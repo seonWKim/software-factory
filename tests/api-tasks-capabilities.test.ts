@@ -41,7 +41,7 @@ describe("tasks.list and tasks.create", () => {
       expect(typeof c.input.json).toBe("function");
       expect(typeof c.output.json).toBe("function");
     }
-    expect(Object.keys(create!.input.fields).sort()).toEqual(["id", "project", "words"]);
+    expect(Object.keys(create!.input.fields)).toEqual(expect.arrayContaining(["id", "project", "words", "body", "chat_image_ids"]));
     expect(registryReads(REGISTRY, PATH)).toBe(true);
     expect(registryWrites(REGISTRY, PATH)).toBe(true);
   });

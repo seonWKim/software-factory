@@ -4,17 +4,44 @@
 // (src/api/legacy.ts), through a dynamic import.
 import { type Declared, declare, refuse } from "../registry.js";
 import { type Answer, answered, wiredPost } from "../legacy.js";
-import { boolean, jsonObject, object, optional, string } from "../schema.js";
+import { array, boolean, integer, jsonObject, number, object, optional, string } from "../schema.js";
 
 const OUT = jsonObject();
 const migrates = (d: { pauses?: unknown; migrate?: unknown }): boolean => d.pauses !== undefined && d.migrate !== undefined;
 
+const LOAD = object({
+  says: string(), load_1m: number(), load_5m: number(), load_15m: number(), cores: integer(), top: array(object({ name: string(), processes: integer(), cpu_percent: number() })),
+});
+
 export const SYSTEM: readonly Declared[] = [
+  declare({
+    id: "system.load", area: "system", permission: "read", method: "GET", path: "/api/v1/system/load",
+    description: "This computer's load: says (what the load means for its cores, and its memory, in words), the 1, 5 and 15 minute load averages, its cores and the programs that use the most CPU "
+      + "(name, how many processes, CPU percent together, where 100 is one core; never arguments).",
+    input: object({}), output: LOAD,
+    run: async (c) => {
+      const { MEMORY_SAMPLE_MS, loadWords, readHostLoad } = await import("../../shared/host-load.js");
+      const [load, [sample]] = await Promise.all([readHostLoad(), c.d.store.listHostSamples(MEMORY_SAMPLE_MS)]);
+      return { says: loadWords(load, sample ?? null), ...load };
+    },
+  }),
   declare({
     id: "migrate.run", area: "migrate", permission: "owner", method: "POST", path: "/api/v1/migrate", status: 202,
     description: "Migrate now: without confirm the dry run (200 with what would change); with confirm: true the migration starts in the background (202). 403 for anyone but the owner, 409 with no live supervisor or a migration under way.",
     input: object({ confirm: optional(boolean()) }), output: OUT,
     run: wiredPost(migrates, async (d, i: Answer) => (await import("../../ui/migrate-api.js")).postMigrate(d.migrate!, d.pauses!, i)),
+  }),
+  declare({
+    id: "migrate.contract", area: "migrate", permission: "owner", method: "POST", path: "/api/v1/migrate/contract",
+    description: "Approve the pending contract migrations (the Needs-you checkpoint, `/approve`, `factory migrate --contract`): without confirm, or with dry_run: true, the checkpoint and the dry run (200, nothing changes); with confirm: true the dry run prints, then each table with rows is archived to db/backups (the manifest reason names the approver) and dropped, with no drain (200 with the ids applied). A busy database is retried, three attempts in all. 403 for anyone but the owner, 500 when a migration failed (it is not recorded).",
+    input: object({ confirm: optional(boolean()), dry_run: optional(boolean()) }), output: OUT,
+    run: wiredPost(migrates, async (d, i: Answer) => (await import("../../ui/migrate-api.js")).postContract(d.migrate!, d.pauses!, i)),
+  }),
+  declare({
+    id: "migrate.contract-reject", area: "migrate", permission: "owner", method: "POST", path: "/api/v1/migrate/contract/reject",
+    description: "Reject the pending contract migrations (`/reject`): every table stays, each pending contract id is stored in runtime_contract_rejections and the Needs-you checkpoint stops asking until a new contract migration lands (200 with the ids stored). `/approve` still runs a rejected contract. 403 for anyone but the owner.",
+    input: object({}), output: OUT,
+    run: wiredPost(migrates, async (d) => (await import("../../ui/migrate-api.js")).postContractReject(d.migrate!, d.pauses!)),
   }),
   declare({
     id: "supervisor.read", area: "supervisor", permission: "read", method: "GET", path: "/api/v1/supervisor",

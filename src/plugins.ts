@@ -17,7 +17,8 @@
 // (design 08-schedules): leaving `plugins.schedule_action` out selects none, and no fired occurrence is claimed.
 // SkillEvalSource is optional (design 06-measurement): leaving `plugins.eval_source` out is no source, as `none` is; it is
 // an integration (design 08-settings), so the runtime `integrations` setting may switch it. ActivitySource is optional
-// (design 08-activity): leaving `plugins.activity_source` out selects no source, and no activity event is posted. Computer
+// (design 08-activity): leaving `plugins.activity_source` out selects no source, and no activity event is posted; it is an
+// integration too, so the `integrations` entry's activity_source turns one on (src/activity/selected-source.ts). Computer
 // is optional (design 05-computer-use): leaving `plugins.computer` out selects no plugin, and computer.run refuses.
 // StepBrowser is optional (design 08-schedules-actions): leaving `plugins.step_browser` out selects none, and Confirm
 // on an accepted suggestion stops with that reason and runs nothing.
@@ -89,6 +90,7 @@ const KINDS: { readonly [K in PluginKind]: KindInfo } = {
   clock: { interface: "Clock", configKey: "plugins.clock", guard: false, optional: false },
   updater: { interface: "Updater", configKey: "plugins.updater", guard: false, optional: false },
   awake: { interface: "KeepAwake", configKey: "plugins.awake", guard: false, optional: false },
+  host_metrics: { interface: "HostMetrics", configKey: "plugins.host_metrics", guard: false, optional: false },
   github_auth: { interface: "GitHubCredentials", configKey: "plugins.github_auth", guard: false, optional: false },
   forge: { interface: "Forge", configKey: "plugins.forge", guard: false, optional: true },
   network_probe: { interface: "NetworkProbe", configKey: "plugins.network_probe", guard: false, optional: false },
@@ -99,7 +101,7 @@ const KINDS: { readonly [K in PluginKind]: KindInfo } = {
   calendar: { interface: "CalendarSource", configKey: "calendar", guard: false, optional: true },
   schedule_action: { interface: "ScheduleAction", configKey: "plugins.schedule_action", guard: false, optional: true },
   eval_source: { interface: "SkillEvalSource", configKey: "plugins.eval_source", guard: false, optional: true, integration: true },
-  activity_source: { interface: "ActivitySource", configKey: "plugins.activity_source", guard: false, optional: true },
+  activity_source: { interface: "ActivitySource", configKey: "plugins.activity_source", guard: false, optional: true, integration: true },
   computer: { interface: "Computer", configKey: "plugins.computer", guard: false, optional: true },
   step_browser: { interface: "StepBrowser", configKey: "plugins.step_browser", guard: false, optional: true },
 };
@@ -201,7 +203,7 @@ function checkDescriptor(file: string, d: unknown): PluginDescriptor {
     if (info.optional) throw bad(`${kind} plugins take no default: ${info.interface} is optional, selected only by "${info.configKey}"`);
     const platforms = (dflt as { platforms?: unknown } | null)?.platforms;
     const ok = dflt === true || (Array.isArray(platforms) && platforms.length > 0 && platforms.every((p) => typeof p === "string"));
-    if (!ok) throw bad('default must be true or { platforms: ["darwin", ...] }');
+    if (!ok) throw bad('default must be true or { platforms: [<process.platform values>] }');
   }
   return d as PluginDescriptor;
 }
@@ -310,8 +312,8 @@ export async function withPackPlugins(registry: Registry, files: readonly string
 
 /**
  * The plugin each `plugins` key falls back to when config leaves it out (or all of them when there is no
- * `plugins` object), from the descriptors' `default` fields. Only `awake` depends on the host today:
- * `caffeinate` on macOS, `none` everywhere else.
+ * `plugins` object), from the descriptors' `default` fields. `awake` and `host_metrics` depend on the host:
+ * `caffeinate` and `darwin` on macOS, `none` everywhere else.
  */
 export function defaultPlugins(
   platform: string = process.platform,

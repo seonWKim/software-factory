@@ -27,7 +27,7 @@ export default defineCommand({
     return ctx.withStore(async (store, loaded) => {
       const r = await runLocalCli(await buildLocalCliDeps(store, loaded, identity, cli, action.action === "schedule" && ["draft", "improve"].includes(action.command.verb), { Plugins: ctx.wiring.Plugins, storedProjectCaps, storeProjectResolver }), action);
       // A refused command's answer for the CLI sender (design 04-gate-commands, 2026-11-13), under the item's full ID.
-      if (r.code === 0 && (action.action === "show" || action.action === "command")) {
+      if (r.code === 0 && ((action.action === "show" && !action.json) || action.action === "command")) {
         const item = await resolveItem(store, action.id);
         const id = "lines" in item ? action.id : item.id;
         r.lines.push(...(action.action === "show" ? lastRefusedLines(await store.listItemMessages(id)) : [refusalHint(id, cli)]));

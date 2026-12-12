@@ -30,7 +30,9 @@ export const fake: {
   sendBody: Record<string, unknown>;
   fetched: string[];
   mode: string;
-} = { sends: [], turns: [], sendStatus: 200, sendBody: {}, fetched: [], mode: "ask_irreversible" };
+  starters: { kind: "item" | "suggestion"; id: string; title: string; state: string }[];
+  setup: { project?: string; model?: string };
+} = { sends: [], turns: [], sendStatus: 200, sendBody: {}, fetched: [], mode: "ask_irreversible", starters: [], setup: {} };
 
 export const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 export const item = { id: ITEM, title: "Add a chat panel", state_label: "Running", stage: "implement" };
@@ -39,6 +41,8 @@ beforeEach(() => {
   fake.sends = [];
   fake.fetched = [];
   fake.mode = "ask_irreversible";
+  fake.starters = [];
+  fake.setup = {};
   fake.sendStatus = 200;
   fake.sendBody = { turn_id: "ct_1", session_id: "cs_1", outcome: "answered", reply: REPLY };
   fake.turns = [
@@ -58,7 +62,8 @@ beforeEach(() => {
       fake.sends.push({ token: new Headers(init.headers).get("x-csrf-token"), body: body as (typeof fake.sends)[number]["body"] });
       return json(fake.sendStatus, fake.sendBody);
     }
-    if (u.pathname === "/api/v1/chat/mode") return json(200, { mode: fake.mode });
+    if (u.pathname === "/api/v1/chat/mode") return json(200, { mode: fake.mode, ...fake.setup });
+    if (u.pathname === "/api/v1/chat/starters") return json(200, { starters: fake.starters });
     if (u.pathname === "/api/v1/chat/turns") return json(200, { turns: fake.turns });
     if (u.pathname === "/api/v1/chat/transcript") {
       return json(200, { messages: [

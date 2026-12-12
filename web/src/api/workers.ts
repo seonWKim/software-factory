@@ -6,12 +6,30 @@ import { useApi } from "./client.js";
 import { API } from "./routes.js";
 
 /** The windows the page offers; 6h is the default. */
-export const WORKER_WINDOWS = ["1h", "6h", "24h"] as const;
+export const WORKER_WINDOWS = ["1h", "6h", "24h", "7d"] as const;
 export type WorkerWindow = (typeof WORKER_WINDOWS)[number];
-export const WINDOW_MS: Readonly<Record<WorkerWindow, number>> = { "1h": 3_600_000, "6h": 6 * 3_600_000, "24h": 24 * 3_600_000 };
+export const WINDOW_MS: Readonly<Record<WorkerWindow, number>> = { "1h": 3_600_000, "6h": 6 * 3_600_000, "24h": 24 * 3_600_000, "7d": 7 * 24 * 3_600_000 };
 
 /** The page reads again every 10 seconds while it is visible. */
 const WORKERS_POLL_MS = 10_000;
+
+/** A test-slot wait or hold of an attempt, ISO times. */
+export interface SlotInterval {
+  started_at: string;
+  ended_at: string;
+}
+
+/** One attempt of a run: its host and slot index (split from worker_id host:pid:slot; null when unknown). */
+export interface WindowAttempt {
+  attempt: number;
+  status: string;
+  host: string | null;
+  slot: number | null;
+  started_at: string | null;
+  finished_at: string | null;
+  waits: SlotInterval[];
+  holds: SlotInterval[];
+}
 
 export interface WindowRun {
   id: string;
@@ -28,6 +46,8 @@ export interface WindowRun {
   error_code: string | null;
   model: string | null;
   cost_usd: number | null;
+  /** Absent on the running and queued runs of a read with no window. */
+  attempts?: WindowAttempt[];
 }
 
 export interface WindowRuns {

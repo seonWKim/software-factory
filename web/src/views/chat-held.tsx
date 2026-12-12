@@ -1,5 +1,8 @@
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { chatHeld } from "../api/generated.js";
+import { POLL_MS } from "../api/client.js";
+import { chatHeld, chatHeldResult } from "../api/generated.js";
+import { plainRefusal } from "../api/item-commands.js";
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
 import { type MessageKey } from "../i18n/en.js";
@@ -9,7 +12,8 @@ import { OutcomeText } from "./command-box.js";
 
 // The writes a chat turn held for the owner's Confirm (design 09-dashboard-chat): chat.send's held, drawn under the
 // reply as Cancel and Confirm. Each answers through chat.held: Confirm stores the held write's confirm (the controller
-// runs it on its next poll), Cancel marks it refused and nothing runs. The held write's id is never shown. A confirmed
+// runs it on its next poll), Cancel marks it refused and nothing runs. A confirmed write is then read for a while
+// (chat.held-result): one the factory refused says so with the reason, never only "Confirmed". The held write's id is never shown. A confirmed
 // desktop goal (computer_goal) then shows its run's progress live under the box (chat-computer-run.tsx).
 
 /** A held write under a reply: its id (data only), the chat tool that held it and, once answered, how. */
@@ -37,6 +41,20 @@ export function ChatHeld({ held, token, onAnswered }: { held: readonly HeldWrite
   );
 }
 
+/** How long a confirmed write is read for a refusal: the controller takes it on one of its next passes. */
+const REFUSAL_WAIT_MS = 60_000;
+
+/** How a confirmed write stands: the refusal when the factory did not run it, else the confirmation `text`. */
+function Confirmed({ id, text }: { id: string; text: string }) {
+  const [until] = useState(() => Date.now() + REFUSAL_WAIT_MS);
+  const r = useQuery({
+    queryKey: ["chat", "held", id], queryFn: () => chatHeldResult({ id }), retry: false,
+    refetchInterval: (q) => (q.state.data?.state === "refused" || Date.now() > until ? false : POLL_MS),
+  }).data;
+  if (r?.state !== "refused") return <OutcomeText outcome={{ tone: "status", text }} />;
+  return <OutcomeText outcome={{ tone: "error", text: r.reason ? t("chat.held.refusedWhy", { reason: plainRefusal(r.reason) }) : t("chat.held.refused") }} />;
+}
+
 function HeldRow({ h, token, onAnswered }: { h: HeldWrite; token: string | undefined; onAnswered: (id: string, state: NonNullable<HeldWrite["state"]>) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -62,7 +80,9 @@ function HeldRow({ h, token, onAnswered }: { h: HeldWrite; token: string | undef
       <p className="text-sm text-text-1 text-pretty">{summary !== undefined && what !== undefined ? t(what, { summary }) : t("chat.held.write")}</p>
       {h.state ? (
         <>
-          <OutcomeText outcome={{ tone: "status", text: h.state === "confirmed" && h.tool === "add_task" && summary !== undefined ? t("chat.held.added", { summary }) : t(DONE[h.state]) }} />
+          {h.state === "confirmed"
+            ? <Confirmed id={h.id} text={h.tool === "add_task" && summary !== undefined ? t("chat.held.added", { summary }) : t(DONE.confirmed)} />
+            : <OutcomeText outcome={{ tone: "status", text: t(DONE[h.state]) }} />}
           {h.tool === "computer_goal" && h.state !== "cancelled" && <DesktopRunProgress held_id={h.id} />}
         </>
       ) : (

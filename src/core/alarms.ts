@@ -17,7 +17,7 @@
 
 import type { ChatFailure } from "./chat-agent.js";
 import { groupFailures, normalizeDetail, patternKey, sleptRuns } from "./improver.js";
-import type { Logger } from "./log.js";
+import type { Logger } from "../shared/log.js";
 import { AGENT_STALLED, INTERACTIVE, MODEL_STALL, SESSION_ABANDONED } from "../shared/policy.js";
 import { CODE_VERSION_RESTART } from "./policy.js";
 import { COORDINATOR_LIMIT_KEY, coordinatorLimitKey, dayStart, spendTotals, usd, utcDay, weekStart } from "./spend.js"; import { DAY_MS } from "../shared/time.js";

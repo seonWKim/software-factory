@@ -39,10 +39,58 @@ describe("design tokens", () => {
   it("index.css imports the tokens and maps the Tailwind names", () => {
     const css = readFileSync(join(WEB_SRC, "index.css"), "utf8");
     expect(css).toContain('@import "./tokens.css"');
-    for (const name of ["--color-border:", "--color-surface:", "--color-text-2:", "--color-accent:", "--color-failed:", "--color-on-solid:", "--radius-card:"]) {
+    for (const name of ["--color-border:", "--color-surface:", "--color-text-2:", "--color-accent:", "--color-failed:", "--color-on-solid:", "--color-selected:", "--radius-card:", "--radius-row:"]) {
       expect(css).toContain(name);
     }
     expect(css).toContain("prefers-reduced-motion: reduce");
+  });
+
+  it("the radius scale: control 8px, row and box 10px, card 16px, pill", () => {
+    const tokens = readFileSync(join(WEB_SRC, "tokens.css"), "utf8");
+    const radii = Object.fromEntries([...tokens.matchAll(/--r-([\w-]+): ([^;]+);/g)].map((m) => [m[1], m[2]]));
+    expect(radii).toEqual({ control: "0.5rem", row: "0.625rem", box: "0.625rem", card: "1rem", pill: "9999px" });
+  });
+
+  it("Card and ModalPanel are told by their border and draw no shadow", () => {
+    const ui = (name: string) => readFileSync(join(WEB_SRC, "components", "ui", name), "utf8");
+    expect(ui("card.tsx")).not.toMatch(/"[^"]*\bshadow-/);
+    expect(ui("card.tsx")).toMatch(/rounded-card border border-border bg-surface/);
+    expect(ui("dialog.tsx")).not.toMatch(/"[^"]*\bshadow-/);
+    expect(ui("dialog.tsx")).toMatch(/"border border-border-strong bg-surface/);
+  });
+
+  it("a list box, a row's hover and a menu item take the row radius", () => {
+    const ui = (name: string) => readFileSync(join(WEB_SRC, "components", "ui", name), "utf8");
+    expect(ui("parts.tsx")).toMatch(/LIST_BOX = "rounded-row /);
+    expect(ui("parts.tsx")).toMatch(/export const ROW_HOVER = "rounded-row hover:bg-surface-2"/);
+    expect(ui("menu.tsx")).toMatch(/MENU_ITEM = "[^"]*\brounded-row\b/);
+  });
+
+  it("the moved page lists take LIST_BOX and the row radius, and their rows hover with ROW_HOVER", () => {
+    const views = ["tasks/row", "tasks/dialogs", "rules-shared", "rules-improve", "rules-pushbacks", "standing", "suggestions",
+      "proposals", "task-work", "host-sleeps", "plugins", "evals", "failures", "pages", "item-row"];
+    for (const v of views) {
+      const src = readFileSync(join(WEB_SRC, "views", `${v}.tsx`), "utf8");
+      if (v !== "pages") expect(src, v).not.toMatch(/rounded-(control|box) border border-border/);
+      expect(src, v).not.toMatch(/(?<!hover:|enabled:)bg-surface-2/);
+    }
+    const read = (v: string) => readFileSync(join(WEB_SRC, "views", `${v}.tsx`), "utf8");
+    for (const v of views.filter((x) => !["failures", "pages", "item-row"].includes(x))) expect(read(v), v).toContain("LIST_BOX");
+    expect(read("item-row")).toContain("ROW_HOVER");
+    expect(read("failures")).toMatch(/rounded-row border border-border/);
+    expect(read("pages")).toMatch(/data-testid="worker-process" className="rounded-row border/);
+  });
+
+  it("the current row and a pressed Button share the selected fill with accent text; a checked segment does not", () => {
+    const ui = (name: string) => readFileSync(join(WEB_SRC, "components", "ui", name), "utf8");
+    for (const name of ["CURRENT_TR", "CURRENT_LI"]) {
+      const classes = new RegExp(`const ${name} = "([^"]*)"`).exec(ui("parts.tsx"))![1]!;
+      expect(classes, name).toMatch(/^bg-selected text-accent /);
+      expect(classes, name).toContain("shadow-[inset_2px_0_0_var(--color-nav-active)]");
+    }
+    expect(ui("button.tsx")).toContain('"aria-pressed:bg-selected aria-pressed:text-accent aria-checked:bg-surface-2"');
+    // Without it the variant's enabled:hover fill wins and accent text sits on surface-2 (4.3:1 in Nord dark).
+    expect(ui("button.tsx")).toContain('"aria-pressed:enabled:hover:bg-selected"');
   });
 
   it("index.css maps every type step to text-<step> and both shadows to shadow-sm and shadow-lg", () => {
@@ -110,6 +158,14 @@ describe("design tokens", () => {
       .filter((f) => f.endsWith(".tsx"))
       .flatMap((f) => [...readFileSync(f, "utf8").matchAll(/<(h2|h3)\b[^>]*>/g)].filter((m) => !m[0].includes(m[1] === "h2" ? "CARD_TITLE" : "SUB_TITLE")).map((m) => `${f}: ${m[0]}`));
     expect(bad).toEqual([]);
+  });
+
+  it("motion uses the tokens, names its properties and is off without motion", () => {
+    const bad = (src: string) => src.match(/(?<![\w-])(?:duration-\d+|duration-\[|transition-all|ease-in(?:-out)?)(?![\w-])|(?<!motion-safe:enabled:)active:scale-/g) ?? [];
+    const found = files(WEB_SRC).filter((f) => /\.tsx?$/.test(f)).flatMap((f) => bad(readFileSync(f, "utf8")).map((c) => `${f}: ${c}`));
+    expect(found).toEqual([]);
+    // Self-check: each kind is caught, so a raw duration or a press that jumps under reduced motion cannot come back.
+    expect(bad("motion-safe:duration-150 transition-all ease-in active:scale-95")).toHaveLength(4);
   });
 
   it("no file under web/src except tokens.css holds a hex colour", () => {
@@ -228,7 +284,11 @@ describe("design tokens", () => {
 
 describe("contrast", () => {
   const css = readFileSync(join(WEB_SRC, "tokens.css"), "utf8");
-  const block = (name: string) => new RegExp(`${name} \\{([^}]*)\\}`).exec(css)![1]!;
+  // The declarations of the rule whose selector is exactly `selector` (written as in the CSS, e.g. `[data-theme="nord"]`).
+  const block = (selector: string) => {
+    const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, (c) => `\\${c}`);
+    return new RegExp(`(?:^|\\n)${esc} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+  };
   const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
   const lum = (hex: string) => {
     const [r, g, b] = rgb(hex).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)) as [number, number, number];
@@ -243,19 +303,39 @@ describe("contrast", () => {
     return [...src.matchAll(/"bg-([\w-]+) text-([\w-]+)"/g)].map((m) => [token(m[1]!), token(m[2]!)]);
   };
 
+  // Each theme in each mode, with the token lookup the page would see: the dark block over the light one over :root.
+  // Gongbang is the default and has no data-theme block; the others come from tokens.json's `themes`.
+  const slugs = Object.keys((JSON.parse(readFileSync(join(ROOT, "design-system", "tokens.json"), "utf8")) as { themes: object }).themes);
+  const cases = [["gongbang", null], ...slugs.map((s) => [s, `[data-theme="${s}"]`] as const)].flatMap(([slug, sel]) =>
+    (["light", "dark"] as const).map((mode) => {
+      const layers = [mode === "dark" && sel && `.dark${sel}`, mode === "dark" && ".dark", sel, ":root"].filter(Boolean) as string[];
+      const t = (name: string) => {
+        for (const l of layers) {
+          const m = new RegExp(`--${name}: (#[0-9A-Fa-f]{6});`).exec(block(l));
+          if (m) return m[1]!;
+        }
+        throw new Error(`--${name} missing in ${slug} ${mode}`);
+      };
+      return { label: `${slug} ${mode}`, t };
+    }),
+  );
+
+  it("covers the default and the five named themes", () => {
+    expect(slugs).toEqual(expect.arrayContaining(["nord", "rose-pine", "gruvbox", "high-contrast", "color-blind-safe"]));
+    for (const s of slugs) {
+      expect(css).toContain(`[data-theme="${s}"] {`);
+      expect(css).toContain(`.dark[data-theme="${s}"] {`);
+    }
+  });
+
   it("reads every Badge tone, the neutral one included", () => {
     const tones = badgeTones();
     for (const s of ["ok", "warn", "bad", "info"]) expect(tones).toContainEqual([`pill-${s}-bg`, `pill-${s}-fg`]);
     expect(tones).toContainEqual(["surface-2", "text"]);
   });
 
-  for (const [theme, selector] of [["light", ":root"], ["dark", "\\.dark"]] as const) {
-    it(`meets 4.5:1 in ${theme}, text and pill-*-fg on each pill-{ok,warn,bad,info}-bg included`, () => {
-      const root = block(":root");
-      const t = (name: string) => {
-        const m = new RegExp(`--${name}: (#[0-9A-Fa-f]{6});`).exec(theme === "light" ? root : block(selector) + root);
-        return m![1]!;
-      };
+  for (const { label, t } of cases) {
+    it(`meets 4.5:1 in ${label}, text and pill-*-fg on each pill-{ok,warn,bad,info}-bg included`, () => {
       const pairs: [string, string][] = [];
       for (const fg of ["text", "text-2", "text-3"]) for (const bg of ["bg", "surface", "surface-2", "sidebar"]) pairs.push([fg, bg]);
       for (const fg of ["accent", "running", "done", "failed"]) pairs.push([fg, "surface"]);
@@ -268,21 +348,35 @@ describe("contrast", () => {
       for (const [bg, fg] of badgeTones()) pairs.push([fg, bg]);
       // Text on a filled accent or failed background (a primary button, a destructive confirm).
       for (const bg of ["accent", "failed"]) pairs.push(["on-solid", bg]);
-      for (const [fg, bg] of pairs) expect(ratio(t(fg), t(bg)), `${theme} ${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+      // The selected row and a pressed Button: accent text, and the muted text (a time, a count) a row keeps.
+      for (const fg of ["accent", "text", "text-2", "text-3"]) pairs.push([fg, "selected"]);
+      for (const [fg, bg] of pairs) expect(ratio(t(fg), t(bg)), `${label} ${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
     });
   }
 
-  for (const [theme, selector] of [["light", ":root"], ["dark", "\\.dark"]] as const) {
-    it(`the current-page bar (nav-active) meets 3:1 on the sidebar in ${theme}`, () => {
-      const t = (name: string) => new RegExp(`--${name}: (#[0-9A-Fa-f]{6});`).exec(theme === "light" ? block(":root") : block(selector) + block(":root"))![1]!;
-      expect(ratio(t("nav-active"), t("sidebar")), `${theme} nav-active on sidebar`).toBeGreaterThanOrEqual(3);
+  it("every theme sets its own selected colour in both modes: its accent mixed 5 to 12% over its surface", () => {
+    type Mode = { colors: Record<string, string> };
+    const json = JSON.parse(readFileSync(join(ROOT, "design-system", "tokens.json"), "utf8")) as { colors: Record<"light" | "dark", Record<string, string>>; themes: Record<string, Record<"light" | "dark", Mode>> };
+    const own = (["light", "dark"] as const).flatMap((m) => [json.colors[m], ...Object.values(json.themes).map((th) => th[m].colors)]).map((c) => c.selected);
+    expect(own).toHaveLength(12);
+    for (const hex of own) expect(hex).toMatch(/^#[0-9A-F]{6}$/);
+    for (const { label, t } of cases) {
+      const [accent, surface, selected] = [rgb(t("accent")), rgb(t("surface")), rgb(t("selected"))];
+      // One share for all three channels, within a step of rounding.
+      const shares = [5, 6, 7, 8, 9, 10, 11, 12].filter((p) => selected.every((x, i) => Math.abs(x - (accent[i]! * p + surface[i]! * (100 - p)) / 100) <= 1 / 255));
+      expect(shares, label).not.toEqual([]);
+    }
+  });
+
+  for (const { label, t } of cases) {
+    it(`the current-page bar (nav-active) meets 3:1 on the sidebar in ${label}`, () => {
+      expect(ratio(t("nav-active"), t("sidebar")), `${label} nav-active on sidebar`).toBeGreaterThanOrEqual(3);
     });
   }
 
-  for (const [theme, selector] of [["light", ":root"], ["dark", "\\.dark"]] as const) {
-    it(`the current-page fill (sidebar-active) is at least 1.1:1 from the sidebar in ${theme}`, () => {
-      const t = (name: string) => new RegExp(`--${name}: (#[0-9A-Fa-f]{6});`).exec(theme === "light" ? block(":root") : block(selector) + block(":root"))![1]!;
-      expect(ratio(t("sidebar-active"), t("sidebar")), `${theme} sidebar-active on sidebar`).toBeGreaterThanOrEqual(1.1);
+  for (const { label, t } of cases) {
+    it(`the current-page fill (sidebar-active) is at least 1.1:1 from the sidebar in ${label}`, () => {
+      expect(ratio(t("sidebar-active"), t("sidebar")), `${label} sidebar-active on sidebar`).toBeGreaterThanOrEqual(1.1);
     });
   }
 
@@ -527,5 +621,13 @@ describe("background jobs are visible on the Activity page", () => {
     const kinds = [...BACKGROUND_JOBS.map((j) => j.kind), "new_job"];
     expect(jobsWithoutActivity(kinds, ACTOR_WORDS)).toEqual(["new_job"]);
     expect(jobsWithoutActivity(["x"], { x: { name: "", about: "a", idle: "i" } })).toEqual(["x"]);
+  });
+});
+
+describe("failure causes use plain words", () => {
+  it("no failure title, meaning or next step uses a machinery word", async () => {
+    const { health } = await import("../web/src/i18n/en/health.js");
+    const bad = Object.entries(health).filter(([k, v]) => /^failure\.[a-z_]+\.(title|meaning|next)$/.test(k) && /\b(lease|heartbeat|heartbeating|broker|egress|forge|claims)\b/i.test(v)).map(([k]) => k);
+    expect(bad).toEqual([]);
   });
 });

@@ -3,6 +3,7 @@
 // (the sandbox, the green bases table) is inline, as the unit's.
 
 import { checkCommands, missingToolchain } from "../../../shared/checks.js"; import { failureClass, runKey } from "../../../shared/policy.js"; import { canRevertLocal } from "../../../shared/local-merge-sandbox.js"; import { LOCAL_SOURCE } from "../../../shared/local-commands.js";
+import { REVERTED_TO_GREEN } from "../../../shared/alerts.js";
 import type { Run } from "../../../shared/types.js";
 import { AUTO, SYSTEM } from "../support.js";
 import type { Ctx } from "../context.js";
@@ -151,7 +152,7 @@ export async function revertedRound(c: Ctx, project: string, first: Round, r: Re
   const lm = c.unit("local-merge");
   if (again.failed === null && again.tip !== null) await greenBases(c)?.set(project, again.tip);
   const reverted = `the factory reverted the merge of ${r.item} (\`${r.merge_sha}\`) as \`${r.revert_sha}\``;
-  if (again.failed === null) await lm.redMain(project, first.tip, `${first.failed}; ${reverted}, and the checks pass on it`, first.output, r.revert_sha);
+  if (again.failed === null) await lm.redMain(project, first.tip, `${first.failed}; ${reverted}, ${REVERTED_TO_GREEN}`, first.output, r.revert_sha);
   else await lm.redMain(project, again.tip ?? r.revert_sha, `${again.failed}; ${reverted} after \`${first.command}\` ${first.how} on the merge`, again.output);
 }
 

@@ -3,11 +3,17 @@
 // transcript (src/api/legacy.ts viaApi); the rest call the handler their hand-wired route calls, through a dynamic import.
 // A `:name` segment is a required input field. An attachment's largest body is the server's own (MAX_ATTACH_BODY), checked
 // before the guards.
-import { type Declared, declare } from "../registry.js";
+import { type Declared, declare, refuse } from "../registry.js";
 import { type Answer, hasCommands, viaApi, wiredGet, wiredPost } from "../legacy.js";
-import { bytes, integer, jsonObject, object, optional, string } from "../schema.js";
+import { array, bytes, integer, jsonObject, nullable, number, object, optional, string } from "../schema.js";
 
 const OUT = jsonObject();
+
+const PLAN = object({ id: string(), title: nullable(string()), done_criteria: array(string()), allowed_paths: array(string()), updated_at: string() });
+const MERGED = object({ hours: number(), items: array(object({ id: string(), title: nullable(string()), merge_sha: string(), closed_at: string() })) });
+/** The default window of items.merged, in hours, and the most closed items it reads. */
+const MERGED_HOURS = 2;
+const MERGED_SCAN = 500;
 
 export const ITEMS_DETAIL: readonly Declared[] = [
   declare({
@@ -17,8 +23,32 @@ export const ITEMS_DETAIL: readonly Declared[] = [
     run: (c, i) => viaApi(c, "/api/v1/items/:id", i),
   }),
   declare({
+    id: "items.plan", area: "items", permission: "read", method: "GET", path: "/api/v1/items/:id/plan",
+    description: "One item's plan alone: id, title, the stored done-when lines (done_criteria), allowed_paths and updated_at; 404 for an unknown item.",
+    input: object({ id: string() }), output: PLAN,
+    run: async (c, i) => {
+      const w = await c.d.store.getWorkItem(i.id as never);
+      if (w === null) return refuse(404, "Not found.");
+      return { id: w.id, title: w.title, done_criteria: w.done_criteria ?? [], allowed_paths: w.allowed_paths, updated_at: String(w.updated_at) };
+    },
+  }),
+  declare({
+    id: "items.merged", area: "items", permission: "read", method: "GET", path: "/api/v1/items/merged",
+    description: "Items closed completed with a merge_sha in the last `hours` (default 2), newest first: id, title, merge_sha and when they closed.",
+    input: object({ hours: optional(number()) }), output: MERGED,
+    run: async (c, i) => {
+      const hours = i.hours !== undefined && i.hours > 0 ? i.hours : MERGED_HOURS;
+      const since = new Date(c.d.clock.now().getTime() - hours * 3_600_000).toISOString();
+      const rows = await c.d.store.listWorkItemsWhere({ stage: "CLOSED", updated_since: since as never, limit: MERGED_SCAN });
+      const items = rows.filter((w) => w.close_reason === "completed" && w.merge_sha !== null)
+        .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))
+        .map((w) => ({ id: w.id, title: w.title, merge_sha: w.merge_sha!, closed_at: String(w.updated_at) }));
+      return { hours, items };
+    },
+  }),
+  declare({
     id: "items.graph", area: "items", permission: "read", method: "GET", path: "/api/v1/items/graph",
-    description: "The items and the runs of a window (24h or 7d) as the dependency graph's nodes and edges; 400 for a window it does not take.",
+    description: "The items and the runs of a window (1h, 6h, 24h or 7d) as the dependency graph's nodes and edges; 400 for a window it does not take.",
     input: object({ window: optional(string()) }), output: OUT,
     run: (c, i) => viaApi(c, "/api/v1/items/graph", i),
   }),
@@ -49,8 +79,9 @@ export const ITEMS_DETAIL: readonly Declared[] = [
   }),
   declare({
     id: "items.attach", area: "items", permission: "owner", method: "POST", path: "/api/v1/attachments",
-    description: "Attach a link (kind link, url, label) or an image (kind image, data as base64, name, size) to an item (id), as `factory attach`. 400 for a bad body, 403, 404 for an unknown item, 409 with the one refusal `factory attach` gives, 503 with no commands actor.",
-    input: object({ id: string(), kind: string(), url: optional(string()), label: optional(string()), data: optional(bytes()), name: optional(string()), size: optional(integer()) }), output: OUT,
+    description: "Attach a link (kind link, url, label) or an image (kind image, data as base64, name, size) to an item (id), as `factory attach`. 400 for a bad body, 403, 404 for an unknown item, 409 with the one refusal `factory attach` gives, 503 with no commands actor. "
+      + "chat_image_ids (stored chat images, at most 5; kind then left out) copies those images onto the item as new attachments, only while it is New (409 otherwise); the chat keeps its own.",
+    input: object({ id: string(), kind: optional(string()), chat_image_ids: optional(array(string())), url: optional(string()), label: optional(string()), data: optional(bytes()), name: optional(string()), size: optional(integer()) }), output: OUT,
     run: wiredPost(hasCommands, async (d, i: Answer) => {
       const { writeAttachment } = await import("../../ui/attachments-api.js"), { attach } = await import("../../shared/attachments.js");
       return writeAttachment(d, i, attach);

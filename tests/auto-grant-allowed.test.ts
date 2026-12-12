@@ -44,14 +44,15 @@ describe("an implement run that asks only for paths already allowed", () => {
     expect(ask!.body).toContain("```\n/retry +paths src/shared/policy.ts\n```");
   });
 
-  it("a second covered-only ask on the same item holds on agent_needs_human", async () => {
+  it("is requeued up to three times per item; a fourth covered-only ask holds on agent_needs_human", async () => {
     const f = await factory(() => askFor([RATCHET]));
     await f.approve();
     await f.step();
-    expect(await f.grants()).toHaveLength(1);
+    expect(await f.grants()).toHaveLength(3);
+    expect(f.comments("auto-grant")).toHaveLength(3);
     expect(await f.item()).toMatchObject({ blocked_on: "human", blocked_reason: "agent_needs_human" });
     expect(f.comments("needs-human")).toHaveLength(1);
-    expect(await f.runs("implement")).toHaveLength(2);
+    expect(await f.runs("implement")).toHaveLength(4);
   });
 
   it("follows auto_grant_test_paths: switched off, globally or for the project, the ask waits for the owner", async () => {

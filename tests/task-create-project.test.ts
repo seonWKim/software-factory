@@ -7,6 +7,7 @@ import { HealthMonitor } from "../src/ui/health.js";
 import { type ApiDeps, type UiRequest, respond } from "../src/ui/server.js";
 import { newCsrfToken } from "../src/ui/settings-api.js";
 import { TASK_CREATE_PATH } from "../src/ui/tasks-api.js";
+import { shortTaskId } from "../src/core/tasks.js";
 import { silent } from "./helpers/fakes/config.js";
 import { PROJECT_KEY, newStore } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
@@ -54,7 +55,7 @@ describe("factory task create --project", () => {
     const s = await setup();
     const r = await s.cli(...create);
     expect(r.code).toBe(0);
-    expect(r.lines).toEqual([r.lines[0], r.lines[0]!.slice(3, 11), `http://${HOST}/app/items/${r.lines[0]}`, "triage queued; you'll be asked to approve the spec"]);
+    expect(r.lines).toEqual([r.lines[0], r.lines[0]!.slice(3, 11), `http://${HOST}/app/items/${r.lines[0]}`, "triage queued; you'll be asked to approve the plan"]);
     const item = (await s.store.getWorkItem(r.lines[0] as WorkItemId))!;
     expect(item).toMatchObject({ title: "Design rules checked", problem: "Design rules checked\n\nthe body", source: { type: "local" } });
     expect(item.source.id).not.toContain("local-task-");
@@ -68,7 +69,7 @@ describe("factory task create --project", () => {
     const [task] = await s.store.listTasks(100);
     expect(task).toMatchObject({ title: "Design rules checked", created_by: USER, done_at: null });
     expect(r.lines).toEqual([
-      task!.work_item_id, task!.work_item_id!.slice(3, 11), `task ${task!.id} in +improve-factory`, `http://${HOST}/app/items/${task!.work_item_id}`, "triage queued; you'll be asked to approve the spec",
+      task!.work_item_id, task!.work_item_id!.slice(3, 11), `task ${task!.id} in +improve-factory`, `http://${HOST}/app/items/${task!.work_item_id}`, "triage queued; you'll be asked to approve the plan",
     ]);
     const item = (await s.store.getWorkItem(task!.work_item_id!))!;
     expect(item).toMatchObject({ stage: "NEW", title: "Design rules checked", problem: "Design rules checked\n\nthe body", project: PROJECT_KEY, requester_id: USER, source: { type: "local", id: `local-task-${task!.id}` } });
@@ -149,7 +150,7 @@ describe("POST /api/v1/tasks/create (the dashboard's create flow)", () => {
     });
     expect(await s.store.listTaskProjectSlugs([ID])).toEqual({ [ID]: ["improve-factory"] });
     const listed = await s.cli("list", "--project", "improve-factory");
-    expect(listed.lines.some((l) => l.includes(ID))).toBe(true);
+    expect(listed.lines.some((l) => l.startsWith(`${shortTaskId(ID)}\t`))).toBe(true);
     const before = await s.snapshot();
     const again = await s.post(body);
     expect(JSON.parse(again.body)).toEqual({ ...v, created: false });

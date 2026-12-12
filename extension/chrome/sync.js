@@ -9,8 +9,10 @@ import { eventFor, hostAllowed, stepFor, stepHostAllowed, webPage } from "./filt
 
 /** The intake route, for page events; its answer carries the lists. */
 export const INGEST_PATH = "/api/v1/activity/ingest";
-/** The steps route, for flow steps. No other route is called. */
+/** The steps route, for flow steps. */
 export const STEPS_PATH = "/api/v1/activity/steps";
+/** The automation route the runner claims a confirmed run at; `/<id>/step` and `/<id>/finish` under it take its results. */
+export const PENDING_PATH = "/api/v1/automation/pending";
 /** The factory's address before the owner changes it (the dashboard's default port). */
 export const DEFAULT_BASE = "http://localhost:4310";
 /** Most events kept while the factory is down; past it the oldest are dropped first. */
@@ -28,6 +30,8 @@ export const POST_TIMEOUT_MS = 10_000;
 export const FLUSH_ALARM = "flush";
 export const STEPS_FLUSH_ALARM = "flush-steps";
 export const REFRESH_ALARM = "refresh-lists";
+export const RUN_ALARM = "run-poll";
+export const RUN_POLL_MINUTES = 0.5;
 export const PAUSED_BADGE = "paused";
 /** The content script's id, and its files in the order Chrome runs them. */
 export const CONTENT_SCRIPT_ID = "myday-steps";
@@ -147,14 +151,14 @@ async function scheduleFlush(deps, lane, minutes, replace) {
   await deps.chrome.alarms.create(lane.alarm, { delayInMinutes: minutes });
 }
 
-/** One POST of `items` to the lane's route with the token; its status and JSON body, or status 0 when the factory is down. */
-async function post(deps, s, lane, items) {
+/** One POST of `fields` with the token to `path`; its status and JSON body, or status 0 when the factory is down. */
+async function post(deps, s, path, fields) {
   try {
     const signal = typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(POST_TIMEOUT_MS) : undefined;
-    const r = await deps.fetch(`${s.base}${lane.path}`, {
+    const r = await deps.fetch(`${s.base}${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(lane.field ? { token: s.token, [lane.field]: items } : { token: s.token }),
+      body: JSON.stringify({ token: s.token, ...fields }),
       ...(signal ? { signal } : {}),
     });
     let body = null;
@@ -209,7 +213,7 @@ export async function flush(deps, lane = VISITS) {
       return sent;
     }
     const batch = queue.slice(0, BATCH_SIZE);
-    const r = await post(deps, s, lane, batch.map(({ q, ...item }) => item));
+    const r = await post(deps, s, lane.path, { [lane.field]: batch.map(({ q, ...item }) => item) });
     if (r.status === 0 || r.status >= 500) {
       await retryLater(deps, lane, s[lane.attempts] + 1);
       return sent;
@@ -306,6 +310,7 @@ export async function pair(deps, token, base = DEFAULT_BASE) {
   const connected = await refreshLists(deps);
   await deps.chrome.alarms.create(REFRESH_ALARM, { periodInMinutes: REFRESH_MINUTES });
   await deps.chrome.alarms.create(AGENT_ALARM, { periodInMinutes: AGENT_POLL_MINUTES });
+  await deps.chrome.alarms.create(RUN_ALARM, { periodInMinutes: RUN_POLL_MINUTES });
   if (connected) await scheduleFlushes(deps);
   return status(deps);
 }
@@ -317,12 +322,50 @@ export async function pair(deps, token, base = DEFAULT_BASE) {
 export async function refreshLists(deps) {
   const s = await load(deps);
   if (s.token === "") return false;
-  const r = await post(deps, s, VISITS, []);
+  const r = await post(deps, s, VISITS.path, { [VISITS.field]: [] });
   const fresh = r.status === 200 ? answerLists(r.body) : null;
   if (fresh) await save(deps, { ...fresh, connected: true });
   else if (r.status !== 0 && r.status < 500) await save(deps, { connected: false });
   if (fresh) await trySyncContentScripts(deps);
   return fresh !== null;
+}
+
+/** Whether the owner paused the extension. */
+export async function isPaused(deps) {
+  return (await load(deps)).paused;
+}
+
+/**
+ * Claims the next confirmed automation run (design 09-my-day, the runner): its id and steps, or null when none is
+ * pending, while paused, before pairing, when not connected, or when the factory is down or refuses.
+ */
+export async function claimRun(deps) {
+  const s = await load(deps);
+  if (s.paused || s.token === "" || !s.connected) return null;
+  const r = await post(deps, s, PENDING_PATH, {});
+  const run = r.status === 200 ? r.body?.run : null;
+  return run && typeof run.id === "string" && Array.isArray(run.steps) ? run : null;
+}
+
+/** Posts one step's result of the claimed run `id`: `step` is 1-based; `{ ok: true, url }` or `{ ok: false, reason }`. */
+export async function postStepResult(deps, id, step, result) {
+  const s = await load(deps);
+  const r = await post(deps, s, `${PENDING_PATH}/${encodeURIComponent(id)}/step`, { step, ...result });
+  return r.status === 200;
+}
+
+/** Finishes the claimed run `id` once, as `done` or `failed`, with its reason. */
+export async function finishRun(deps, id, status, reason) {
+  const s = await load(deps);
+  const r = await post(deps, s, `${PENDING_PATH}/${encodeURIComponent(id)}/finish`, { status, reason });
+  return r.status === 200;
+}
+
+/** Posts the claimed run `id`'s one final screenshot (a JPEG data URL). Answers whether the factory stored it. */
+export async function postScreenshot(deps, id, screenshot) {
+  const s = await load(deps);
+  const r = await post(deps, s, `${PENDING_PATH}/${encodeURIComponent(id)}/screenshot`, { screenshot });
+  return r.status === 200;
 }
 
 /** Sets each queue's flush alarm, keeping one already set. */
@@ -349,7 +392,7 @@ async function showBadge(deps, paused) {
 export async function pollAgentActive(deps) {
   const s = await load(deps);
   if (s.token === "") return;
-  const r = await post(deps, s, { path: AGENT_ACTIVE_PATH }, undefined);
+  const r = await post(deps, s, AGENT_ACTIVE_PATH, {});
   if (r.status === 200 && r.body && typeof r.body === "object" && "agent_active" in r.body) await applyActive(deps, r.body.agent_active);
   else await expire(deps);
 }
@@ -378,6 +421,9 @@ export async function restore(deps) {
   }
   if (s.token !== "" && !(await deps.chrome.alarms.get(AGENT_ALARM))) {
     await deps.chrome.alarms.create(AGENT_ALARM, { periodInMinutes: AGENT_POLL_MINUTES });
+  }
+  if (s.token !== "" && !(await deps.chrome.alarms.get(RUN_ALARM))) {
+    await deps.chrome.alarms.create(RUN_ALARM, { periodInMinutes: RUN_POLL_MINUTES });
   }
   for (const lane of LANES) if (s[lane.queue].length > 0) await scheduleFlush(deps, lane, FIRST_RETRY_MINUTES, false);
   if (s.token !== "") await trySyncContentScripts(deps);

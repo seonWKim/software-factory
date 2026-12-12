@@ -102,9 +102,10 @@ describe("Standing approvals section (stubbed API)", { timeout: TEST_MS }, () =>
     // No user ID and no ISO time.
     expect(li.textContent).not.toContain("github:");
     expect(li.textContent).not.toContain(AT);
-    // A rule that is off is a ListRow under the page's Details, not in In effect.
+    // A rule that is off is a ListRow of the Auto-approve card, outside any Details, not in In effect.
     expect(li.matches("[data-list-row]")).toBe(true);
-    expect(li.closest("[data-standing-off]")!.closest("details[data-page-details]")).not.toBeNull();
+    expect(li.closest("details")).toBeNull();
+    expect(li.closest("section")!.getAttribute("aria-label")).toBe("Auto-approve");
     expect(screen.getByRole("region", { name: "In effect" }).querySelector('[data-rule="spec-t1"]')).toBeNull();
     // No config key path next to the threshold.
     expect(li.textContent).not.toContain("standing_approvals.threshold");
@@ -117,13 +118,28 @@ describe("Standing approvals section (stubbed API)", { timeout: TEST_MS }, () =>
     expect(ruleItem(list, "spec-t1").textContent).not.toContain("github:1");
   });
 
-  it("a pending proposal is a row of Waiting for you; a rule that is on is a row of In effect", async () => {
+  it("a pending proposal and a rule that is on are rows of the Auto-approve card, not of Waiting for you or In effect", async () => {
     view = { ...view, rules: [{ ...view.rules[0]!, enabled: true }] };
     await show();
-    const waiting = screen.getByRole("region", { name: "Waiting for you" });
-    expect(waiting.querySelector('li[data-proposal="sp_1"]')!.matches("[data-list-row]")).toBe(true);
-    await waitFor(() => expect(screen.getByRole("region", { name: "In effect" }).querySelector('li[data-rule="spec-t1"]')).not.toBeNull(), SLOW);
-    expect(document.querySelector("[data-standing-off]")).toBeNull();
+    const card = screen.getByRole("region", { name: "Auto-approve" });
+    expect(card.querySelector('li[data-proposal="sp_1"]')!.matches("[data-list-row]")).toBe(true);
+    await waitFor(() => expect(card.querySelector('li[data-rule="spec-t1"]')).not.toBeNull(), SLOW);
+    expect(screen.getByRole("region", { name: "Waiting for you" }).querySelector("li[data-proposal]")).toBeNull();
+    expect(screen.getByRole("region", { name: "In effect" }).querySelector("li[data-rule]")).toBeNull();
+  });
+
+  it("2 rules on and 1 off: all 3 rows show outside any Details, the line counts them, and In effect counts written rules only", async () => {
+    const row = (rule: string, enabled: boolean) => ({ ...view.rules[0]!, rule, enabled });
+    view = { ...view, proposals: [], rules: [row("spec-t1", true), row("spec-t2", true), row("spec-t3", false)] };
+    await show();
+    const card = screen.getByRole("region", { name: "Auto-approve" });
+    await waitFor(() => expect(card.querySelectorAll("li[data-rule]").length).toBe(3), SLOW);
+    expect([...document.querySelectorAll("li[data-rule]")].every((li) => li.closest("details") === null)).toBe(true);
+    expect(card.textContent).toContain("The factory approves these for you without asking: 2 on, 1 off.");
+    expect(within(card).getAllByRole("switch")).toHaveLength(3);
+    // No written rule: the In effect count is 0 although 2 switches are on.
+    expect(within(screen.getByRole("region", { name: "In effect" })).queryByText("2")).toBeNull();
+    expect(screen.getByRole("region", { name: "In effect" }).querySelector("[data-in-effect-empty]")).not.toBeNull();
   });
 
   it("shows no proposal row when none waits, and no rule row when there is no rule", async () => {

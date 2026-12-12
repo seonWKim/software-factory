@@ -92,7 +92,7 @@ export async function show() {
 }
 
 /** The page's two sections, by title. */
-export const section = (name: "In effect" | "Waiting for you") => screen.getByRole("region", { name });
+export const section = (name: "In effect" | "Waiting for you" | "Auto-approve") => screen.getByRole("region", { name });
 /** Opens the page's one Details disclosure (at its end) once the rules are loaded, and returns it. */
 export async function openDetails(): Promise<HTMLElement> {
   const details = await waitFor(() => {
@@ -110,8 +110,8 @@ export const whyToggle = (id: string) => within(card(id)).getByText("Why and whe
 export const dialog = () => document.querySelector<HTMLDialogElement>("dialog[data-dialog]")!;
 /** Picks a verdict: Promote is the row's visible button; Hold and Reject are items of its ⋯ menu. */
 export const choose = (el: HTMLElement, label: string) => {
-  if (label === "Promote") {
-    fireEvent.click(within(el).getByRole("button", { name: "Promote" }));
+  if (label === "Approve") {
+    fireEvent.click(within(el).getByRole("button", { name: "Approve" }));
     return;
   }
   fireEvent.click(within(el).getByRole("button", { name: /^Decide:/ }));

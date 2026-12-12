@@ -42,6 +42,7 @@ async function harness() {
   const parts = {
     clock, store, scanner: cleanScanner, sandbox, broker, auth: new FakeAuth(), github: {} as SessionParts["github"], config,
     local: { broker, sandbox }, learned: { get: () => undefined } as unknown as SessionParts["learned"], identity, close: async () => {},
+    live: { values: () => ({ lease_ms: config.lease_ms }) } as unknown as SessionParts["live"], install_cache: "/run-deps",
   } as SessionParts;
   const stateDir = tempDir("session-passport-");
   const process = () => sessionDeps(parts, stateDir, new AbortController().signal, WHO, new NoKeepAwake()).sessions;

@@ -4,6 +4,12 @@
 
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { availableParallelism } from "node:os";
+import { TestSlot } from "./worker/test-slot.js";
+import { TEST_WORKERS_ENV, testWorkerShare } from "./worker/support.js";
+import { testSlotCap } from "./worker/settings/test-slots.setting.js";
+import { recordTestSlotWait } from "./impl/store/sql/test-slots.js";
+import { INTERACTIVE } from "./shared/policy.js";
 import type { Loaded, SessionParts } from "./compose.js";
 import { cliUserConfig } from "./shared/cli-user-config.js";
 import { type Logger, errorText } from "./shared/log.js";
@@ -22,20 +28,22 @@ import type { ExternalIdentity } from "./shared/auth-provider.js";
 import type { KeepAwake } from "./shared/keep-awake.js";
 
 export const SESSION_USAGE = `factory interactive start <issue number | work item id> [--spec <file> [--wait]] [--transcript <url>] [--as <github login>]
-                    status | note [<text>] [--tokens <n>] [--transcript <url>] | finish [--tokens <n>] | abandon [--tokens <n>]
+                    status | note [<text>] [--tokens <n>] [--transcript <url>] | finish [--tokens <n>] | abandon [--tokens <n>] | release
   an interactive task: you handle the item in your own session (\`factory session\` is the same command)
+  release: the owner ends the session as abandon does, through the session.release capability, so the runs it holds can start
   --wait: on a NEW item, reserve it (triage skips it) and start once no running run shares its files (at most 2 hours)
   you act as the CLI identity (cli_user, else git user.email, else the OS user, else anonymous), with no GitHub call;
   --as <login>: act as that GitHub account instead, checked on GitHub (needs the github-issues source)
-  status, note, finish and abandon take a work item id first, or use the only open interactive task here (SET_UP.md)`;
+  status, note, finish, abandon and release take a work item id first, or use the only open interactive task here (SET_UP.md)`;
 
 type SessionAction =
   | { cmd: "start"; target: string; spec?: string; transcript?: string; as?: string; wait?: true }
   | { cmd: "status"; id?: WorkItemId }
   | { cmd: "note"; id?: WorkItemId; text?: string; tokens?: number; transcript?: string }
-  | { cmd: "finish" | "abandon"; id?: WorkItemId; tokens?: number };
+  | { cmd: "finish" | "abandon"; id?: WorkItemId; tokens?: number }
+  | { cmd: "release"; id?: WorkItemId };
 
-const FLAGS = { start: ["--spec", "--transcript", "--as", "--wait"], status: [], note: ["--tokens", "--transcript"], finish: ["--tokens"], abandon: ["--tokens"] };
+const FLAGS = { start: ["--spec", "--transcript", "--as", "--wait"], status: [], note: ["--tokens", "--transcript"], finish: ["--tokens"], abandon: ["--tokens"], release: [] };
 /** Flags that take no value. */
 const SWITCHES = ["--wait"];
 const ITEM_ID = /^wi_[A-Za-z0-9]+$/;
@@ -71,7 +79,7 @@ export function parseSessionArgs(args: readonly string[]): SessionAction | { err
     return { cmd: c, ...opt("id", id), ...opt("text", text || undefined), ...tokens, ...transcript };
   }
   if (after.length > 0) return { error: `session ${c} takes at most a work item id` };
-  return c === "status" ? { cmd: c, ...opt("id", id) } : { cmd: c, ...opt("id", id), ...tokens };
+  return c === "status" || c === "release" ? { cmd: c, ...opt("id", id) } : { cmd: c, ...opt("id", id), ...tokens };
 }
 
 /** Open sessions as one owner-only JSON file per item under `dir`. A lease token, never a credential. */
@@ -161,15 +169,15 @@ async function startPerson(d: SessionCmdDeps, as: string | undefined): Promise<E
   return (await githubPerson(d.github, as)) ?? { refuse: `refused: no GitHub account ${JSON.stringify(as)} found: check the login, or ${without}` };
 }
 
-/** Runs one command; returns the exit code. `start` returns only when its heartbeat stops. */
-export async function runSession(d: SessionCmdDeps, a: SessionAction): Promise<number> {
+/** Runs one command; returns the exit code. `start` returns only when its heartbeat stops. `release` is the capability's (session.command.ts). */
+export async function runSession(d: SessionCmdDeps, a: Exclude<SessionAction, { cmd: "release" }>): Promise<number> {
   const out = (r: SessionResult): number => {
     for (const l of r.lines) d.print(l);
     return r.ok ? 0 : 1;
   };
   if (a.cmd === "status") return out(await d.sessions.status(a.id));
   if (a.cmd === "note") return out(await d.sessions.note(a));
-  if (a.cmd !== "start") return out(a.cmd === "finish" ? await d.sessions.finish({ ...a, signal: d.stop }) : await d.sessions.abandon(a));
+  if (a.cmd !== "start") return out(a.cmd === "finish" ? await d.sessions.finish({ ...a, signal: d.stop, progress: d.print }) : await d.sessions.abandon(a));
   const person = await startPerson(d, a.as);
   if ("refuse" in person) return out({ ok: false, lines: [person.refuse] });
   const spec = a.spec === undefined ? undefined : await d.readSpec(a.spec).catch(() => null);
@@ -187,6 +195,27 @@ export async function runSession(d: SessionCmdDeps, a: SessionAction): Promise<n
   return 0;
 }
 
+/** The finish's host test slot: the worker's `TestSlot` with round `interactive`, the cap and lease live (absent: the host's cores and `config.lease_ms`), and SF_TEST_WORKERS as a worker's run gets it: the share of `cpus` at the start. */
+export function finishSlot(p: Pick<SessionParts, "store" | "clock" | "config" | "live">, log: Logger, cpus = availableParallelism()): NonNullable<ConstructorParameters<typeof Sessions>[0]["slot"]> {
+  const { store, clock, config, live } = p;
+  const v = () => live?.values() ?? { test_slots: null, lease_ms: config.lease_ms };
+  const cap = () => testSlotCap(v().test_slots, cpus);
+  return (run_id, progress) => {
+    const slot = new TestSlot({
+      store, clock, test_command: config.repo.test_command, cap, lease_ms: () => v().lease_ms,
+      recordWait: (holder, lease_ms) => recordTestSlotWait(store, clock.now(), { holder, lease_ms }),
+      use: { attempt: 1, kind: INTERACTIVE, record: (u) => store.recordTestSlotUse(u) },
+      warn: (msg, fields) => log.warn(msg, fields),
+      on_wait: async () => progress?.(`waiting for a test slot: ${(await store.listTestSlotHolds()).length} of ${cap()} in use`),
+    }, run_id);
+    return {
+      env: { [TEST_WORKERS_ENV]: String(testWorkerShare(cpus, cap(), INTERACTIVE)) },
+      runChecks: (commands, signal, run, unwrap, round) => slot.runChecks(commands, signal, run, unwrap, round),
+      renew: () => slot.renew(),
+    };
+  };
+}
+
 /**
  * The command's deps from the built parts and `who` (the CLI supplies the environment); the learned layer as a run's (08-settings).
  * The lease owner is never a worker id, so `workers pause` skips it. Both brokers sit behind G2: every call is checked
@@ -200,6 +229,7 @@ export function sessionDeps(p: SessionParts, stateDir: string, stop: AbortSignal
   const sessions = new Sessions({
     store: p.store, sandbox: p.sandbox, broker: guard(p.broker), local: { ...p.local, broker: guard(p.local.broker) }, passports,
     scanner: p.scanner, auth: p.auth, clock: p.clock, config: p.config, learned: p.learned,
+    slot: finishSlot(p, log), install_cache: p.install_cache,
     log, files: new FileSessionFiles(join(stateDir, "sessions")), issues: githubIssues(p.github, { owner, name }),
     // The host part is this machine's stable host id: a finished session's push and PR go to `git:<host id>:<branch>`.
     toolEnv: baseEnv(), owner: `session:${hostId(stateDir)}:${process.pid}`,

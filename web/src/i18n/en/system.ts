@@ -1,5 +1,16 @@
 // English text, area: system. A key's prefix (before its first dot) belongs to this file only.
 export const system = {
+  "contract.delete": "Delete old tables",
+  "contract.keep": "Keep them",
+  "contract.title": "Delete old tables?",
+  "contract.consequence": "The old tables are dropped. Any that still hold rows are copied to a backup first. This cannot be undone from the dashboard.",
+  "contract.details": "Details",
+  "contract.id": "Migration {id}",
+  "contract.tableRow": "{table}: {rows} rows",
+  "contract.window": "Window of {days} days ends {end}",
+  "contract.failed": "That did not work. Try again.",
+  "contract.kept": "Old tables kept",
+  "contract.deleted": "Old tables deleted",
   "unpushed.merges": "{count} local merges not pushed",
   "stop.button": "Stop all agents",
   "stop.title": "Stop all agents?",

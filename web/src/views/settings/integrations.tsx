@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import { API, type RulesView, type SettingsView, useApi } from "../../api.js";
 import { Dialog } from "../../components/ui/dialog.js";
 import { Notice } from "../../components/ui/notice.js";
-import { Loading } from "../../components/ui/parts.js";
+import { ErrorNote, Loading } from "../../components/ui/parts.js";
 import { Tooltip } from "../../components/ui/menu.js";
 import { Switch } from "../../components/ui/switch.js";
 import { t } from "../../i18n/index.js";
@@ -29,11 +29,11 @@ function TurnOnDialog({ name, busy, error, onTurnOn, onClose }: { name: string; 
       consequence={t("settings.turnOnConsequence")}
       confirmLabel={t("settings.turnOn")}
       confirmDisabled={busy || !v || v.turn_on === null}
-      error={error ?? (rules.isError ? (rules.error instanceof Error ? rules.error.message : String(rules.error)) : null)}
+      error={error}
       onConfirm={() => v?.turn_on != null && onTurnOn(v.turn_on)}
       onClose={onClose}
     >
-      {!v ? !rules.isError && <Loading rows={2} label="loading.rules" onRetry={() => void rules.refetch()} /> : (
+      {rules.isError ? <ErrorNote error={rules.error} /> : !v ? <Loading rows={2} label="loading.rules" onRetry={() => void rules.refetch()} /> : (
         <>
           {v.home !== null && <AgentsHomePicker home={v.home} />}
           {v.judge !== null && <Notice tone="warn">{v.judge}</Notice>}
@@ -77,7 +77,7 @@ function Lock() {
  * An integration's switch. One set in the config file is read-only (same colour as any on switch), with a lock, and a
  * tooltip and description that say where to change it (`plugins.<kind>`).
  */
-function IntegrationSwitch({ kind, name, on, readOnly, busy, onChange }: { kind: string; name: string; on: boolean; readOnly: boolean; busy: boolean; onChange: () => void }) {
+export function IntegrationSwitch({ kind, name, on, readOnly, busy, onChange }: { kind: string; name: string; on: boolean; readOnly: boolean; busy: boolean; onChange: () => void }) {
   const descId = useId();
   const sw = <Switch aria-label={t("settings.integrationLabel", { name })} checked={on} readOnly={readOnly} disabled={busy} onCheckedChange={onChange} aria-describedby={readOnly ? descId : undefined} />;
   if (!readOnly) return sw;
@@ -99,7 +99,7 @@ function IntegrationsSection({ view }: { view: SettingsView }) {
   const { busy, error, done, write } = useWrite(view.csrf_token);
   const [turningOn, setTurningOn] = useState<{ kind: string; name: string } | null>(null);
   const row = view.keys.find((k) => k.key === "integrations");
-  const integrations = view.integrations ?? [];
+  const integrations = (view.integrations ?? []).filter((i) => i.kind !== "activity_source");
   if (!row || integrations.length === 0) return null;
   const entry = () => ({ ...(asObject(row.value) ?? {}) });
   const back = (kind: string) => {

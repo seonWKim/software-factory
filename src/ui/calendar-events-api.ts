@@ -1,7 +1,7 @@
 // The Calendar page's read (design 09-dashboard-app, Calendar page): GET /api/v1/calendar/events?from=YYYY-MM-DD&to=YYYY-MM-DD
 // answers each local day from `from` through `to` (the calendar component's rangeError: at most MAX_SPAN_DAYS) with
 // the stored events that overlap it (core/tasks.ts calendarDays, in this server's time zone) and whether the day is
-// synced, plus each connected calendar's last sync as `calendar`. Read-only: it reads the stored copy the calendar
+// synced, plus each connected calendar's last sync as `calendar`, with a failed one's stored `error` (egress-scanned as the titles are). Read-only: it reads the stored copy the calendar
 // sync left, calls no calendar source and writes no row, so moving the page's period costs no remote call.
 //
 // Connected means listed in the live `calendar` setting, read through the one list Settings → Integrations reads
@@ -98,7 +98,8 @@ export async function readCalendarEvents(d: UiDeps, from: string | null, to: str
   const days = calendarDays(events, from!, to!).map((day) => ({
     ...day, synced: synced(sources, stored.ranges, day.date), events: day.events.map((e) => ({ ...e, kind: e.source === AGENT_SOURCE ? "agent" : "event" })),
   }));
+  const calendar = await Promise.all(sources.map(async (s) => s.error === undefined ? s : { ...s, error: (await w.plain(s.error)).text }));
   const pending = stored.pending.some((p) => p.from === from && p.to === to);
   const copy = (await d.settings?.calendar?.copyTarget?.()) ?? null;
-  return { status: 200, value: { from, to, time_zone: processTimeZone(), days, calendar: sources, sync_pending: pending, copy } };
+  return { status: 200, value: { from, to, time_zone: processTimeZone(), days, calendar, sync_pending: pending, copy } };
 }

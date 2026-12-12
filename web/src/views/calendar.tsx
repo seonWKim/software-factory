@@ -1,10 +1,11 @@
 import { ChevronLeft, ChevronRight, Plus, RefreshCw } from "lucide-react";
 import { type ReactNode, useMemo, useRef, useState } from "react";
-import { API, type CalendarDay, type CalendarEvent, type CalendarEvents, type CalendarSync, type Session, postCalendarSync, useApi, useCalendarEvents } from "../api.js";
+import { API, type CalendarDay, type CalendarEvent, type CalendarEvents, type CalendarSync, RECONNECT_ERROR, type Session, postCalendarSync, useApi, useCalendarEvents } from "../api.js";
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
 import { Notice, PageHeader, PageToolbar } from "../components/ui/notice.js";
 import { LINK_CLASS } from "../components/ui/link-style.js";
+import { Clamp } from "../components/ui/clamp.js";
 import { ErrorNote, Loading } from "../components/ui/parts.js";
 import { CARD_TITLE, Card } from "../components/ui/card.js";
 import { SegmentedControl } from "../components/ui/segmented-control.js";
@@ -15,6 +16,7 @@ import { NewScheduleDialog, SchedulesTab } from "./schedules.js";
 import { cn } from "../lib/cn.js";
 import { Link } from "../nav.js";
 import { BASE } from "../pages.js";
+import { useReconnect } from "./calendar-connect.js";
 import { CalendarActionsContext } from "./calendar-event.js";
 import { EventDialog, type EventDialogTarget } from "./calendar-event-dialog.js";
 import { MonthGrid, WeekDays } from "./calendar-grid.js";
@@ -26,8 +28,8 @@ import { MonthGrid, WeekDays } from "./calendar-grid.js";
 // Previous and next move by one week or month; Today returns to the period holding today in the browser's time zone.
 // The month shows its whole weeks, the days outside it faint (read with them). Each event has a colour chosen from its source's name and names its source only when several calendars are
 // connected. A day the last syncs did not cover is shaded, never drawn empty, and one note above the grid names those
-// days; an empty synced day shows no text. A source whose last sync failed is named with its last sync time, and its
-// stored events stay listed. A connected calendar that has not synced yet is named with "Not synced yet". The read
+// days; an empty synced day shows no text. A source whose last sync failed says why in plain words, with its last sync time
+// and a Reconnect button (calendar-connect.tsx), and its stored events stay listed. A connected calendar that has not synced yet is named with "Not synced yet". The read
 // lists the calendars the live `calendar` setting connects, as Settings → Integrations does; with none connected the
 // grid still shows the owner's own events, no day shaded, under an info note that links to the Integrations tab of
 // Settings. New event (the toolbar's last button, primary) and a click on a day's empty area open the shared dialog
@@ -35,7 +37,8 @@ import { MonthGrid, WeekDays } from "./calendar-grid.js";
 // CalendarActionsContext, so no props reach the grids. With the Agent filter the primary button is New schedule instead,
 // the Schedules tab's Dialog (NewScheduleDialog) starting at Asks an agent; the grid rereads once it closes.
 // A second SegmentedControl, All / Human / Agent (All on a first visit), filters the entries shown, in the page only: Human hides
-// the agent entries (a schedule's runs and next slot), Agent hides the owner's and the calendars' events.
+// the agent entries (a schedule's runs and next slot), Agent hides the owner's and the calendars' events. Whatever the
+// filter, a day's agent entries are one "N agent runs" line after the owner's events (calendar-grid.tsx).
 // Sync (shown once a calendar is connected) and the note's "Sync these days" post one request to sync every calendar
 // for the days shown (POST /api/v1/calendar/sync); both show "Syncing…", disabled, until the request is done (the
 // read's `sync_pending`), and a second press sends nothing.
@@ -96,20 +99,33 @@ function heading(view: View, { from, to }: { from: Date; to: Date }): string {
 }
 
 
-/** The sources whose last sync failed, each with its last sync time: their events shown are the last stored ones. */
+/** The sources whose last sync failed, one warning for all: their events shown are the last stored ones. */
 function StaleCalendars({ calendar }: { calendar: readonly CalendarSync[] }) {
   const failed = calendar.filter((c) => c.failed);
   if (failed.length === 0) return null;
-  const when = (at: string | null) =>
-    at === null ? t("calendarPage.neverSynced") : t("calendarPage.lastSynced", { at: new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) });
   return (
-    <Notice tone="warn" title={t("calendarPage.syncFailed")}>
-      {failed.map((c) => (
-        <p key={c.source} data-calendar-stale={c.source} data-raw className="text-pretty break-words">
-          {t("calendarPage.stale", { source: c.source, when: when(c.synced_at) })}
-        </p>
-      ))}
+    <Notice tone="warn">
+      <div className="space-y-3">
+        {failed.map((c) => <StaleCalendar key={c.source} calendar={c} />)}
+      </div>
     </Notice>
+  );
+}
+
+/** One failed source: that it failed and why in plain words, what the page still shows, how a sign-in goes, and Reconnect at the end. */
+function StaleCalendar({ calendar: c }: { calendar: CalendarSync }) {
+  const { button, note } = useReconnect(c.source, { banner: true });
+  const when = c.synced_at === null ? t("calendarPage.neverSynced") : t("calendarPage.lastSynced", { at: new Date(c.synced_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) });
+  return (
+    <div data-calendar-stale={c.source} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <div className="min-w-0 grow basis-64 space-y-1">
+        <p className="font-semibold">{t("calendarPage.syncFailed")}</p>
+        {c.error === RECONNECT_ERROR ? <p>{t("calendarPage.signInExpired")}</p> : c.error && <Clamp data-raw>{t("calendarPage.syncError", { error: c.error })}</Clamp>}
+        <p data-raw className="text-xs text-pretty wrap-anywhere">{t("calendarPage.stale", { source: c.source, when })}</p>
+        {note}
+      </div>
+      {button}
+    </div>
   );
 }
 

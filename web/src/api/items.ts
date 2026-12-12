@@ -2,6 +2,7 @@
 // GET /api/v1/items/:id (one item), with the merge helpers the Merge button uses.
 
 import { useQuery } from "@tanstack/react-query";
+import type { ItemDecisionFields } from "../../../src/shared/item-decision.js";
 import { t } from "../i18n/index.js";
 import { POLL_MS, postJson } from "./client.js";
 import { itemsList } from "./generated.js";
@@ -172,6 +173,8 @@ export interface ItemRow {
   /** An ask's rank reason ("Merge", "Blocks another item", "Waiting for you", "Held until 09:00") and whether it is held until `review_time`; absent on a row that asks nothing of a person. */
   rank_reason?: string;
   held?: boolean;
+  /** The error code of the recurring failure that holds the item: Needs you shows the items that share one as one row. Null (or absent) for any other item. */
+  cause?: string | null;
   /** A Needs-you row's buttons: the state-changing commands that apply now (not budget), each allowed or not for the viewer. */
   commands?: ItemCommand[];
   /** A ready-to-merge Needs-you row: the other ready items it shares changed files with (exact paths); empty for none. */
@@ -286,6 +289,8 @@ export interface ItemDetail {
   thread?: ThreadEntry[];
   /** The commands that apply in the item's current state, each allowed or not for the viewer, in the order to show them. */
   commands?: ItemCommand[];
+  /** What the owner is asked to do: the advice, the main button's command and the failure behind them (src/shared/item-decision.ts). */
+  decision?: ItemDecisionFields;
   /** A spec waiting for approval (or at the revision limit): its In short and its decisions; null for any other item. */
   spec?: WaitingSpec | null;
   /** The item's app command requests, oldest first; the note is never returned. */

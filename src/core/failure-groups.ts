@@ -1,6 +1,6 @@
 // Failure groups (design §7): the improve run's and the alarm step's grouping of failed runs by error code and
 // normalized detail, and of the owner's pushbacks by their normalized words (issue #571); and the flaky tests merge
-// checks named (a failing test that passed its one rerun).
+// checks and implement runs named (a failing test that passed its one rerun).
 
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";
@@ -67,18 +67,19 @@ export function groupFailures(runs: readonly Run[], pushbacks: readonly Pushback
   return { groups: all.filter((g) => g.run_ids.length > 1), patterns: all.filter((g) => g.run_ids.length === 1) };
 }
 
-/** A flaky-test entry's error code (design §7): a merge check's failing test passed its one rerun. */
+/** A flaky-test entry's error code (design §7): a merge check's or an implement run's failing test passed its one rerun. */
 export const FLAKY_TEST = "flaky_test";
 
 /**
- * The flaky tests the merge-check runs among `runs` named on their green result (`flaky_tests`, `file > name`): one
- * entry per name under the code `flaky_test`, its detail the name as written (cut to 200 characters), with every run
- * and item that named it. Pure: runs in (finished_at, id) order, entries by name.
+ * The flaky tests the merge-check and implement runs among `runs` named on their succeeded outcome (`flaky_tests`,
+ * `file > name`; an implement run's passed on a second try before its push, design 04-pre-push-tests): one entry per
+ * name under the code `flaky_test`, its detail the name as written (cut to 200 characters), with every run and item
+ * that named it. Pure: runs in (finished_at, id) order, entries by name.
  */
 export function flakyTests(runs: readonly Run[]): FailureGroup[] {
   const byName = new Map<string, FailureGroup>();
   for (const r of [...runs].sort(byFinish)) {
-    const named = r.kind === "merge-check" && r.outcome?.status === "succeeded" ? r.outcome.data.flaky_tests : undefined;
+    const named = (r.kind === "merge-check" || r.kind === "implement") && r.outcome?.status === "succeeded" ? r.outcome.data.flaky_tests : undefined;
     for (const name of Array.isArray(named) ? named : []) {
       if (typeof name !== "string" || name.trim() === "") continue;
       const detail = name.trim().slice(0, DETAIL_CHARS);

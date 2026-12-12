@@ -6,6 +6,7 @@
 import type { ServerDeps } from "../ui/server.js";
 import { type Declared, type Registry, type RegistryDeps, buildRegistry } from "./registry.js";
 import { ACTIVITY } from "./capabilities/activity.js";
+import { APPEARANCE } from "./capabilities/appearance.js";
 import { AUTOMATION } from "./capabilities/automation.js";
 import { CALENDAR } from "./capabilities/calendar.js";
 import { CHAT } from "./capabilities/chat.js";
@@ -16,12 +17,16 @@ import { DATA } from "./capabilities/data.js";
 import { EVALS } from "./capabilities/evals.js";
 import { ITEMS } from "./capabilities/items.js";
 import { ITEMS_DETAIL } from "./capabilities/items-detail.js";
+import { LAND } from "./capabilities/land.js";
+import { LOGS } from "./capabilities/logs.js";
+import { OVERVIEW_BRIEF } from "./capabilities/overview-brief.js";
 import { PAUSES } from "./capabilities/pauses.js";
 import { PLUGINS } from "./capabilities/plugins.js";
 import { PROJECTS } from "./capabilities/projects.js";
 import { PROPOSALS } from "./capabilities/proposals.js";
 import { RULES } from "./capabilities/rules.js";
 import { SCHEDULES } from "./capabilities/schedules.js";
+import { SESSIONS } from "./capabilities/sessions.js";
 import { SETTINGS } from "./capabilities/settings.js";
 import { STATUS } from "./capabilities/status.js";
 import { SUGGESTIONS } from "./capabilities/suggestions.js";
@@ -30,7 +35,7 @@ import { TASKS } from "./capabilities/tasks.js";
 
 /** Every declared capability. */
 export const DECLARATIONS: readonly Declared[] = [
-  ...ACTIVITY, ...AUTOMATION, ...CALENDAR, ...CHAT, ...COMPUTER, ...CONTEXTS, ...COORDINATOR, ...DATA, ...EVALS, ...ITEMS, ...ITEMS_DETAIL, ...PAUSES, ...PLUGINS, ...PROJECTS, ...PROPOSALS, ...RULES, ...SCHEDULES, ...SETTINGS, ...STATUS, ...SUGGESTIONS, ...SYSTEM, ...TASKS,
+  ...ACTIVITY, ...APPEARANCE, ...AUTOMATION, ...CALENDAR, ...CHAT, ...COMPUTER, ...CONTEXTS, ...COORDINATOR, ...DATA, ...EVALS, ...ITEMS, ...ITEMS_DETAIL, ...LAND, ...LOGS, ...OVERVIEW_BRIEF, ...PAUSES, ...PLUGINS, ...PROJECTS, ...PROPOSALS, ...RULES, ...SCHEDULES, ...SESSIONS, ...SETTINGS, ...STATUS, ...SUGGESTIONS, ...SYSTEM, ...TASKS,
 ];
 
 export const REGISTRY: Registry = buildRegistry(DECLARATIONS);

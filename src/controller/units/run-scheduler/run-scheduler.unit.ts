@@ -21,7 +21,7 @@ export class RunSchedulerUnit {
 
   async load(r: ControllerReader): Promise<Plan> {
     const live = this.c.k.live, coordination = live.config().coordination;
-    return r.planRunRequests({ workers: live.workers(), ...(coordination ? { coordination } : {}) });
+    return r.planRunRequests({ workers: live.workers(), project_workers: (p) => live.projectWorkers(p), ...(coordination ? { coordination } : {}) });
   }
 
   decide(p: Plan): ControllerDecision {

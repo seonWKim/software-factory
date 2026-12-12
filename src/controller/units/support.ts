@@ -8,7 +8,7 @@ import type { TransitionInput } from "../../interfaces/factory-store.js";
 import type { SourceEvent } from "../../shared/source-adapter.js";
 
 // The split, delivery and gate states the approve gate checks live in core, shared with the dashboard's request path.
-export { FLOOR_TIER, RULE_OF_TWO, awaitingMerge, splitFiling, splitOpen } from "../../shared/phase.js"; export { commandPhase, phaseLabel } from "../../shared/commands.js"; export { DELIVERY_FAILED } from "../../shared/phase.js";
+export { FLOOR_TIER, RULE_OF_TWO, awaitingMerge, splitFiling, splitOpen } from "../../shared/phase.js"; export { commandPhase, phaseLabel } from "../../shared/commands.js"; export { DELIVERY_FAILED } from "../../shared/phase.js"; export { noteNextRunLine } from "../../core/commands.js";
 // Types the controller files outside units/ take from here (the golden gate), so they import no legacy module themselves.
 export type { Actor, Run, RunId, RunInput, Tier, WipRef, WorkItem, WorkItemId } from "../../shared/types.js";
 export { branchFor, runKey } from "../../shared/policy.js";

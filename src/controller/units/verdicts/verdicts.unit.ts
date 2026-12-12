@@ -174,8 +174,9 @@ export class VerdictsUnit {
 
   /**
    * A base-branch commit that reverts a factory merge: one `reverted` row on each original item it names,
-   * by merge sha (`This reverts commit <sha>`) or by change ref (a `Revert ...` subject, in the forge's form). The
-   * row changes no field. Dedupe key: (item, reason, reverting commit), checked inside decide so a conflict re-reads.
+   * by merge sha (`This reverts commit <sha>`) or by change ref (a `Revert ...` subject, in the forge's form). A ref
+   * no item has that is a `<branch_prefix>wi_<id>` branch names the local item with that ID (a local item has no
+   * change ref). The row changes no field. Dedupe key: (item, reason, reverting commit), checked inside decide so a conflict re-reads.
    */
   async recordReverts(e: BaseCommitEvent): Promise<void> {
     // Change refs are read only through the kernel's link reader; with none, no commit names a change.
@@ -188,7 +189,7 @@ export class VerdictsUnit {
       if (it) targets.add(it.id);
     }
     for (const ref of links.reverted_refs) {
-      const it = await this.c.k.reader.getWorkItemByPr(project, ref);
+      const it = (await this.c.k.reader.getWorkItemByPr(project, ref)) ?? (await this.itemOfBranch(project, ref));
       if (it) targets.add(it.id);
     }
     const detail = { reverting_commit: e.sha, reverting_pr: refDetail(links.reverting_ref) };
@@ -208,13 +209,41 @@ export class VerdictsUnit {
     }
   }
 
+  /** The item in `project` that a `<branch_prefix>wi_<id>` branch names, by its full or short ID; else null. */
+  private async itemOfBranch(project: string, branch: string): Promise<WorkItem | null> {
+    const id = workItemIdFromBranch(branch, this.c.k.cfg.branch_prefix);
+    return id !== null && isWorkItemIdText(id) ? this.itemById(project, id) : null;
+  }
+
+  /** The item in `project` with this ID, or the one item whose ID starts with it (a short ID); null when none or several. */
+  private async itemById(project: string, id: string): Promise<WorkItem | null> {
+    const ids = await this.c.k.reader.findWorkItemIds(id);
+    const exact = ids.find((x) => x === id);
+    const one = exact ?? (ids.length === 1 ? ids[0]! : null);
+    const it = one === null ? null : await this.c.k.reader.getWorkItem(one);
+    return it?.project === project ? it : null;
+  }
+
   /**
    * A new item that says `Fixes <ref>` or `Follow-up to <ref>`, where ref is a factory change (in the forge's form):
    * the first such change links. A numbered one becomes its `fixes_pr`, and the item with that change gets one
-   * `fixed_forward` row. Refs that are not factory changes are ignored. Both steps are no-ops when already done.
+   * `fixed_forward` row. Refs that are not factory changes are ignored. Failing those, the first item named by ID
+   * (`since wi_<id>`, `Fixes wi_<id>`, `regression from wi_<id>`, full or short ID) gets the `fixed_forward` row; an
+   * item ID sets no `fixes_pr`. Every step is a no-op when already done.
    */
   async linkFixForward(id: WorkItemId, text: string): Promise<void> {
     const project = this.c.k.project();
+    if (await this.linkedByRef(id, project, text)) return;
+    for (const named of fixWorkItemIds(text)) {
+      const original = await this.itemById(project, named);
+      if (!original || original.id === id) continue;
+      await this.recordFixedForward(original.id, id);
+      return;
+    }
+  }
+
+  /** The change-ref form of linkFixForward: whether a factory change was named (linked now or before). */
+  private async linkedByRef(id: WorkItemId, project: string, text: string): Promise<boolean> {
     for (const ref of this.c.k.links?.parseLinks(text).fix_refs ?? []) {
       const original = await this.c.k.reader.getWorkItemByPr(project, ref);
       if (!original || original.id === id) continue;
@@ -226,15 +255,21 @@ export class VerdictsUnit {
             : { patch: { fixes_pr: n }, actor: LINKS, reason: "fixes_pr_linked", detail: { original_work_item_id: original.id } },
         );
         // An earlier delivery may have linked another change first; record the forward link only for the one kept.
-        if ((await this.c.k.reader.getWorkItem(id))?.fixes_pr !== n) return;
+        if ((await this.c.k.reader.getWorkItem(id))?.fixes_pr !== n) return true;
       }
-      await this.c.unit("transitions").decide(original.id, async (it) =>
-        (await this.hasDetail(it.id, "fixed_forward", "fix_work_item_id", id))
-          ? null
-          : { patch: {}, actor: LINKS, reason: "fixed_forward", detail: { fix_work_item_id: id } },
-      );
-      return;
+      await this.recordFixedForward(original.id, id);
+      return true;
     }
+    return false;
+  }
+
+  /** One `fixed_forward` row on `original` naming the fix item; none when it already has one. */
+  private async recordFixedForward(original: WorkItemId, fix: WorkItemId): Promise<void> {
+    await this.c.unit("transitions").decide(original, async (it) =>
+      (await this.hasDetail(it.id, "fixed_forward", "fix_work_item_id", fix))
+        ? null
+        : { patch: {}, actor: LINKS, reason: "fixed_forward", detail: { fix_work_item_id: fix } },
+    );
   }
 
   async hasDetail(id: WorkItemId, reason: string, key: string, value: StateChangeDetail[string]): Promise<boolean> {
@@ -250,6 +285,23 @@ function noVerdictReason(it: WorkItem): string | null {
   const closed = verdictRefusal(it);
   if (closed !== null) return closed;
   return it.change_ref === null && it.source.type !== LOCAL_SOURCE ? "the work item has no PR yet" : null;
+}
+
+/** One work item ID in text: `wi_` and 8 to 32 lowercase hex characters (a short ID or the full one). */
+const WORK_ITEM_ID = /(wi_[0-9a-f]{8,32})(?![\w-])/;
+
+/** Whether `s` is a whole work item ID in that form, such as the part of a `factory/wi_<id>` branch after its prefix. */
+function isWorkItemIdText(s: string): boolean {
+  return new RegExp(`^${WORK_ITEM_ID.source}$`).test(s);
+}
+
+/**
+ * The work item IDs a new item names as the cause (design §6): `since wi_<id>`, `Fixes wi_<id>` or `regression from
+ * wi_<id>`, keywords case-insensitive, in order of first mention. No forge: the item ID is the factory's own.
+ */
+export function fixWorkItemIds(text: string): string[] {
+  const re = new RegExp(`(?<![\\w-])(?:since|fixes|regression from)\\s+${WORK_ITEM_ID.source}`, "gi");
+  return [...new Set([...text.matchAll(re)].map((m) => m[1]!).filter(isWorkItemIdText))];
 }
 
 /** A change ref in a state-change detail: a numbered change as its number (as before change refs), else the ref. */

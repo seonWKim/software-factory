@@ -7,7 +7,7 @@ import { type JudgeInput, renderJudgePrompt } from "../src/worker/runs/judge/jud
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
-import { claimRequested } from "./helpers/bus-claim.js";
+import { claimNext, claimRequested } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
@@ -40,8 +40,7 @@ describe("run start log of a held implement run (design 05-dependencies, 2026-11
     const held = await implementing(store, clock, 2);
     // Item 1's run is left running elsewhere; item 2's run is held behind it.
     expect(await claimRequested(store, clock, (await store.listRuns(first))[0]!, "parked", ["implement"], 1e12)).toMatchObject({ work_item_id: first });
-    // claimRun stays here until wi_020d9b44dfad4de8af6e00ef00d7844e (Run scheduler records claim decisions) lands; only claimRun records claim decisions today.
-    expect(await store.claimRun({ worker_id: "parked" as WorkerId, kinds: ["implement"], lease_ms: 1e12 })).toBeNull();
+    expect(await claimNext(store, clock, "parked", ["implement"], { lease_ms: 1e12 })).toBeNull();
     clock.advance(120 * MIN);
 
     const log = recordingLog();

@@ -1,10 +1,8 @@
 import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { Plugins, settingsBase } from "../../../compose.js";
-import { type ImportSelection, foundLine, importLine, parseImportArgs, scanSelection, storeFound, viaCapabilityOf } from "../../../import/import-plugins.js";
+import { type ImportSelection, foundLine, importLine, parseImportArgs, scanSelection, skillRefCommand, storeFound, viaCapabilityOf } from "../../../import/import-plugins.js";
 import { type Found, IMPORT_KINDS, IMPORT_SOURCES, type ScanResult } from "../../../import/scan.js";
-import { createPlugin } from "../../../plugins.js";
 import { capabilitySources } from "../../../ui/capabilities-api.js";
 import { PLUGIN_KINDS, type PluginKind, pluginLines, pluginRows } from "../../../ui/plugins-api.js";
 import { type CommandContext, defineCommand } from "../../command.js";
@@ -20,7 +18,8 @@ import { cliEnvironment } from "../../support.js";
 // shared with the chat's plugins_import.
 
 const USAGE = `usage: npm run factory -- plugins list [--kind ${PLUGIN_KINDS.join("|")}]
-usage: npm run factory -- plugins import [--dry-run] [--kind ${IMPORT_KINDS.join("|")}|all] [--source ${IMPORT_SOURCES.join("|")}] [--from <path>]`;
+usage: npm run factory -- plugins import [--dry-run] [--kind ${IMPORT_KINDS.join("|")}|all] [--source ${IMPORT_SOURCES.join("|")}] [--from <path>]
+usage: npm run factory -- plugins skills refresh|remove <path>`;
 
 /** The kinds to list, or null when the arguments are not a plugins list command. */
 function parseListArgs(args: readonly string[]): readonly PluginKind[] | null {
@@ -48,8 +47,18 @@ export default defineCommand({
                (skills/<name>/SKILL.md, commands/*.md, .mcp.json). Stores every item as a pointer, never a copy:
                a skill or command as its path and SHA-256, an MCP server as its file, key and SHA-256, pending.
                A changed item updates its row; an MCP server is then pending again. Starts, approves and grants
-               nothing. --dry-run lists what it finds and writes nothing. Exits 1 when a config does not parse`,
+               nothing. --dry-run lists what it finds and writes nothing. Exits 1 when a config does not parse
+  plugins skills refresh|remove <path>
+               refresh re-reads an imported skill's SKILL.md: unchanged says current and writes nothing; changed is
+               egress-scanned, then its row is updated and the new text kept as a version; a missing file is refused.
+               remove deletes the skill's row only: the file and its stored versions stay. One plain line, no hash`,
   async run(args, ctx) {
+    if (args[0] === "skills" && (args[1] === "refresh" || args[1] === "remove") && args.length === 3) {
+      const loaded = await ctx.load();
+      const { line, code } = await skillRefCommand(loaded, await cliEnvironment(loaded.root), args[1], args[2]!);
+      (code === 0 ? console.log : console.error)(line);
+      return code;
+    }
     const kinds = parseListArgs(args);
     if (kinds !== null) return list(ctx, kinds);
     const cmd = parseImportArgs(args);
@@ -83,7 +92,7 @@ async function scan(ctx: CommandContext, cmd: ImportSelection): Promise<ScanResu
 async function list(ctx: CommandContext, kinds: readonly PluginKind[]): Promise<number> {
   const loaded = await ctx.load();
   // The configured clock, egress scanner (the Withholder), store and shared storage (last used), as `factory ui` builds them.
-  const p = new Plugins(loaded);
+  const p = new ctx.wiring.Plugins(loaded);
   const clock = await p.clock();
   const secrets = await p.secrets();
   const scanner = await p.scanner(secrets);
@@ -91,8 +100,8 @@ async function list(ctx: CommandContext, kinds: readonly PluginKind[]): Promise<
   const store = await p.store(secrets, clock);
   try {
     await store.migrate();
-    const storage = await createPlugin(loaded.registry, "storage", loaded.plugins.storage, p.base);
-    const rows = await pluginRows({ store, scanner, storage }, settingsBase(loaded), await capabilitySources(loaded, store));
+    const storage = await ctx.wiring.createPlugin(loaded.registry, "storage", loaded.plugins.storage, p.base);
+    const rows = await pluginRows({ store, scanner, storage }, ctx.wiring.settingsBase(loaded), await capabilitySources(loaded, store));
     for (const kind of kinds) {
       if (kinds.length > 1) console.log(`${HEADINGS[kind]}:`);
       const lines = pluginLines(rows, kind);

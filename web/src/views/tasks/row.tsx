@@ -21,6 +21,7 @@ import type { Nested } from "./groups.js";
 import { ALERT, Rows, idFor, useTaskAction } from "./shared.js";
 import { Badge } from "../../components/ui/badge.js";
 import { SUB_TITLE } from "../../components/ui/card.js";
+import { LIST_BOX } from "../../components/ui/parts.js";
 
 /** A linked task's item's close reason, as the row says it in its details line, open or done (design 02-tasks). */
 const closedKey = (reason: NonNullable<TaskRow["close_reason"]>): MessageKey =>
@@ -230,7 +231,7 @@ export function Group({ title, rows, overdue, date = null }: { title: string; ro
   return (
     <div className="space-y-1">
       <h3 className={SUB_TITLE}>{title}</h3>
-      <ul aria-label={title} className="divide-y divide-border rounded-control border border-border">
+      <ul aria-label={title} className={`divide-y divide-border ${LIST_BOX}`}>
         {rows.map(({ row, sub }) => (
           <TaskCard key={row.id} task={row} overdue={overdue} sub={sub} date={date} />
         ))}

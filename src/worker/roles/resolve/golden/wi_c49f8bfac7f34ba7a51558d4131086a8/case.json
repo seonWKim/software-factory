@@ -1,0 +1,11 @@
+{
+  "id": "wi_c49f8bfac7f34ba7a51558d4131086a8",
+  "pr_number": null,
+  "work_item_id": "wi_c49f8bfac7f34ba7a51558d4131086a8",
+  "base_sha": "6e4a4ced16cda2ee5447c59d61a16785666c34a7",
+  "expect": "should_pass",
+  "outcome": "clean_merge",
+  "human_verdict": null,
+  "revert_reason": null,
+  "source_record_ids": []
+}

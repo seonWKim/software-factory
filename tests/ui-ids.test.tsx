@@ -119,7 +119,7 @@ function rawIds(): string[] {
 }
 
 const PAGES: [string, string][] = [
-  ["", "Spec waiting"],
+  ["tasks", "Spec waiting"],
   ["items", "Spec waiting"],
   [`items/${LOCAL_ITEM}`, "A local task"],
   ["runners", "Being built"],
@@ -154,6 +154,12 @@ describe("raw IDs", () => {
   });
 });
 
+/** The expanded failure group lists its workers behind a closed Details: open it. */
+function openWorkers() {
+  const group = document.querySelector("main [data-testid=failure-group]:has(table)") as HTMLElement;
+  fireEvent.click(within(group).getAllByText("Details").at(-1)!);
+}
+
 describe("narrow windows (check:responsive at 390px)", () => {
   it("a name is a plain label with the full ID in a tooltip on hover, and a click copies it", async () => {
     const written: string[] = [];
@@ -161,6 +167,7 @@ describe("narrow windows (check:responsive at 390px)", () => {
     await mountAt("failures", "checks_failed");
     within(document.querySelector("main")!).getByRole("button", { expanded: false }).click();
     await screen.findByText("A local task");
+    openWorkers();
     // The Workers page lists each worker by name.
     const names = [...document.querySelectorAll("main [data-id]")];
     expect(names.length).toBeGreaterThan(0);
@@ -184,6 +191,7 @@ describe("narrow windows (check:responsive at 390px)", () => {
     await mountAt("failures", "checks_failed");
     within(document.querySelector("main")!).getByRole("button", { expanded: false }).click();
     await screen.findByText("A local task");
+    openWorkers();
     const label = document.querySelector("main [data-id]") as HTMLElement;
     fireEvent.click(label);
     await new Promise((r) => setTimeout(r, 0));
@@ -204,9 +212,9 @@ describe("item links", () => {
     await mountAt(`items/${LOCAL_ITEM}`, "A local task");
     const crumbs = [...screen.getByRole("navigation", { name: "Breadcrumb" }).querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")]);
     expect(crumbs).toEqual([["Tasks", "/app/tasks"], ["Work", "/app/tasks?tab=work"], ["c86970ff", `/app/items/${LOCAL_ITEM}`]]);
-    for (const path of [`items/${LOCAL_ITEM}`, "items", ""]) {
+    for (const path of [`items/${LOCAL_ITEM}`, "items", "tasks"]) {
       cleanup();
-      await mountAt(path, path === "" ? "Spec waiting" : "A local task");
+      await mountAt(path, path === "tasks" ? "Spec waiting" : "A local task");
       const hrefs = [...document.querySelectorAll("main a")].map((a) => a.getAttribute("href")!);
       expect(hrefs.length).toBeGreaterThan(0);
       for (const h of hrefs) expect(h, path).toMatch(/^(\/app\/|https?:\/\/)/);

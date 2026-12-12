@@ -14,7 +14,7 @@
 
 import { cyrb53 } from "../shared/hash.js";
 import { judgeCalibrated } from "./skill-eval-calibration.js";
-import { errorText, type Logger } from "./log.js";
+import { errorText, type Logger } from "../shared/log.js";
 import { MODEL_CLASSES, type ModelClass } from "../shared/model-choice.js";
 import type { SkillImproveConfig } from "./skill-improve-config.js";
 import type { UserId } from "../shared/types.js";

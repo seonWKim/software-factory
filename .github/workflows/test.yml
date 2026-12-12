@@ -25,7 +25,9 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The suite takes 15 to 19 minutes on most runners and about 27 on a slow one, so 20 cancelled it on a green main
+    # (2026-12-12; docs/design/05-ci-gate.md, CI gate).
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

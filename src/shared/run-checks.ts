@@ -3,7 +3,7 @@
 
 import type { ExecResult, Sandbox, SandboxHandle } from "./sandbox.js";
 import { CHECK_TAIL_CHARS, REDACTED, exitText, ranFields, redact, type CheckResult, type CheckRound, type GateEntry } from "./checks.js";
-import { stripAnsi } from "./output-summary.js";
+import { MAX_FAILING_TESTS, failingTestsAndSuites, stripAnsi } from "./output-summary.js";
 
 /**
  * Runs `commands` in order, each in its own folder (a `{ dir, argv }` entry: `dir`; a plain argv: the run folder; both
@@ -44,7 +44,9 @@ export async function runChecks(o: {
     }
     // The whole output is redacted before it is cut, so a value cut in half at the tail's start cannot slip through.
     const whole = redact(stripAnsi(`${r.stdout}${r.stderr}`), o.redact);
-    const failed = { ...ran, ok: false, how: exitText(r), tail: cutTail(whole, o.redact) };
+    // The names come from the whole output: the failing step can sit before the tail.
+    const names = failingTestsAndSuites(whole, MAX_FAILING_TESTS);
+    const failed = { ...ran, ok: false, how: exitText(r), tail: cutTail(whole, o.redact), ...(names.length > 0 ? { failing_tests: names } : {}) };
     results.push(failed);
     return { results, failed };
   }
