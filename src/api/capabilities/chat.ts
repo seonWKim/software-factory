@@ -126,7 +126,7 @@ async function turnRunner(
   c: Ctx, llm: NonNullable<NonNullable<NonNullable<Ctx["d"]["settings"]>["ask"]>["llm"]>, session_id: string, turn_id: string, begin: () => Promise<void>,
   run: (deps: ChatDeps, opts: TurnOpts) => Promise<ChatTurnResult>,
 ) {
-  const [{ CHAT_DETAIL_MAX }, { ChatToolBroker, chatToolsOf }, { readFeatureMap }, { registryOf }, { Withholder }, { chatPluginImport }, { contextTools }, { effectiveContexts }, { redactText }] = await Promise.all([
+  const [{ CHAT_DETAIL_MAX }, { ChatToolBroker, chatToolsOf }, { readFeatureMap }, { registryOf }, { Withholder }, { chatPluginImport }, { contextTools }, { effectiveContexts }, { isCredentialPath, redactText }] = await Promise.all([
     import("../../core/chat-agent.js"), import("../../core/chat-agent-tools.js"), import("../feature-map.js"), import("../index.js"),
     import("../../ui/withhold.js"), import("../../import/import-plugins.js"), import("../../core/contexts.js"), import("./contexts.js"), import("../../core/secret-guard.js"),
   ]);
@@ -149,7 +149,9 @@ async function turnRunner(
       const cap = registry.capabilities.find((x) => x.id === id && x.method === "POST");
       return cap ? { reversible: cap.reversible === true } : null;
     },
-    call: (id: string, input: Record<string, unknown>) => callWrite(registry, c.d, id, input, owner),
+    // A credential file reads as missing here too (projects.read-file takes a path).
+    call: async (id: string, input: Record<string, unknown>) =>
+      typeof input.path === "string" && isCredentialPath(input.path) ? { status: 404, value: { error: "No such file." } } : callWrite(registry, c.d, id, input, owner),
   } : undefined;
   return async (text?: TextStream, signal?: AbortSignal) => {
     const started = c.d.clock.now().getTime();
@@ -266,7 +268,7 @@ export const CHAT: readonly Declared[] = [
     permission: "owner", method: "GET", path: "/api/v1/chat/transcript",
     input: object({ session_id: string() }), output: object({ messages: array(jsonObject()) }),
     run: async (c, i) => ({
-      messages: (await c.d.store.listChatMessages(i.session_id)).map(({ images, ...m }) => ({
+      messages: (await Promise.all((await c.d.store.listChatMessages(i.session_id)).map(async (m) => (await import("../../core/secret-guard.js")).redactMessage(c.d.scanner, m)))).map(({ images, ...m }) => ({
         ...m, ...(images?.length && { images: images.map(({ id, name, media_type, size_bytes }) => ({ id, name, media_type, size_bytes })) }),
       })),
     }),

@@ -7,7 +7,8 @@ import type { EgressScanner } from "../shared/egress-scanner.js";
 import { isRecord } from "../shared/is-record.js";
 import { ENV_EXAMPLE } from "../shared/tools/policy.js";
 import type { ContextReader } from "./contexts.js";
-import { REDACTED, withoutShapes } from "./secret-shapes.js";
+import { REDACTED } from "../shared/redaction.js";
+import { withoutShapes } from "./secret-shapes.js";
 
 /** Folders that hold credentials: nothing under them is read. */
 const CREDENTIAL_DIRS = new Set([".git", ".ssh", ".aws", ".gnupg", ".kube", ".docker", ".azure", ".gcloud", "gcloud", ".password-store", "keychains", ".secrets"]);
@@ -33,17 +34,20 @@ export function isCredentialPath(path: string): boolean {
   });
 }
 
-type Scanner = Pick<EgressScanner, "scan">;
+type Scanner = Pick<EgressScanner, "scan" | "redact">;
 
-/** `text` without the configured secrets and without whatever looks like one. A line the scanner flags goes whole; a finding no single line explains takes the whole text. */
+/**
+ * `text` without the configured secrets and without whatever looks like one: the known values first, while each is whole,
+ * then the shapes. A line the scanner still flags goes whole; a finding no single line explains takes the whole text.
+ */
 export async function redactText(scanner: Scanner, text: string): Promise<string> {
   const clean = async (s: string) => (await scanner.scan("tool_result", s)).clean;
-  let out = text;
+  let out = withoutShapes(scanner.redact ? await scanner.redact(text) : text);
   if (!(await clean(out))) {
     out = (await Promise.all(out.split("\n").map(async (l) => ((await clean(l)) ? l : REDACTED)))).join("\n");
     if (!(await clean(out))) return REDACTED;
   }
-  return withoutShapes(out);
+  return out;
 }
 
 /** A field whose name says its text is a secret (`csrf_token`, `clientSecret`). */
@@ -57,6 +61,16 @@ export async function redactDeep(scanner: Scanner, value: unknown): Promise<unkn
   if (!isRecord(value)) return value;
   return Object.fromEntries(await Promise.all(Object.entries(value).map(async ([k, v]) =>
     [await redactText(scanner, k), typeof v === "string" && v !== "" && SECRET_FIELD.test(fieldName(k)) ? REDACTED : await redactDeep(scanner, v)] as const)));
+}
+
+/** A stored chat message as it is read again: a tool result stored before this guard loses its secrets too. */
+export async function redactMessage<M extends { role: string; content: string }>(scanner: Scanner, m: M): Promise<M> {
+  if (m.role !== "tool") return m;
+  try {
+    return { ...m, content: JSON.stringify(await redactDeep(scanner, JSON.parse(m.content))) };
+  } catch {
+    return { ...m, content: await redactText(scanner, m.content) };
+  }
 }
 
 /** `.env.example` lists names and must hold no value: one that does loses it. */

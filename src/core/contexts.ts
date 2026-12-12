@@ -158,7 +158,7 @@ const listedNames = new WeakMap<ContextReader, Map<string, { at: number; files: 
  * nearest the top), at most CONTEXT_FILES_MAX_ROWS: a match in the file's own name first. Names only, no file is read;
  * a credential file is left out (secret-guard.ts).
  */
-export async function contextFiles(unguarded: ContextReader, scanner: Pick<EgressScanner, "scan">, contexts: readonly ContextEntry[], q: string, now: Date): Promise<{ context: string; path: string }[]> {
+export async function contextFiles(unguarded: ContextReader, scanner: Pick<EgressScanner, "scan" | "redact">, contexts: readonly ContextEntry[], q: string, now: Date): Promise<{ context: string; path: string }[]> {
   const reader = guardedReader(unguarded, scanner);
   const kept = listedNames.get(reader) ?? new Map<string, { at: number; files: Promise<string[]> }>();
   listedNames.set(reader, kept);
@@ -192,7 +192,7 @@ async function inside(reader: ContextReader, c: ContextEntry, rel: string): Prom
  * result names the context and the file's path in it. Every read goes through guardedReader (secret-guard.ts), so a
  * search and a cut see a file's text without its secrets; the chat scans every result too (channel tool_result).
  */
-export function contextTools(contexts: readonly ContextEntry[], unguarded: ContextReader, scanner: Pick<EgressScanner, "scan">): ChatTool[] {
+export function contextTools(contexts: readonly ContextEntry[], unguarded: ContextReader, scanner: Pick<EgressScanner, "scan" | "redact">): ChatTool[] {
   if (contexts.length === 0) return [];
   const reader = guardedReader(unguarded, scanner);
   const names = contexts.map((c) => c.name);

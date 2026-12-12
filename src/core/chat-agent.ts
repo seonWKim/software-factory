@@ -51,7 +51,7 @@ import {
 } from "./chat-agent-tools.js";
 import { type AppearanceSetter, appearanceSetTool } from "./chat-appearance.js";
 import { windowHistory } from "./chat-history.js";
-import { redactDeep, redactText } from "./secret-guard.js";
+import { redactDeep, redactMessage, redactText } from "./secret-guard.js";
 import { utcDay } from "./spend.js";
 import { CHAT_PLUGINS_IMPORT, CHAT_SUGGESTION_ANSWER } from "./authorize.js";
 
@@ -336,6 +336,8 @@ async function runSteps(
 ): Promise<ChatTurnResult> {
   const { onText, signal } = opts;
   const seq = turn[0]!.seq;
+  const earlier = await Promise.all(before.map((m) => redactMessage(d.scanner, m)));
+  turn.splice(0, turn.length, ...(await Promise.all(turn.map((m) => redactMessage(d.scanner, m)))));
   const offered = chatTools(d.broker);
   const allowed = new Set(offered.map((t) => t.name));
   const add = canAddTask(d.store) ? addTaskTool({ store: d.store, scanner: d.scanner }, turn_id, (turn[0]?.images ?? []).map((i) => i.id), d.writes && ((id, input) => d.writes!.call(id, input))) : null;
@@ -375,7 +377,7 @@ async function runSteps(
       break;
     }
     await phase("writing");
-    const windowed = await windowHistory(d.llm, [...before, ...turn.map(toLLM)], summaries, signal);
+    const windowed = await windowHistory(d.llm, [...earlier, ...turn.map(toLLM)], summaries, signal);
     if (windowed.usage) spent(windowed.usage);
     const messages = windowed.messages;
     let r: LLMResponse;
@@ -398,11 +400,13 @@ async function runSteps(
       result = await modelFailure(d.scanner, r.stop_reason, r.text);
       break;
     }
-    if (r.text !== "" && !(await clean(d.scanner, "ui", r.text))) {
+    const calls = r.tool_calls ?? [];
+    // What the model writes: its text, and each call's arguments before the call runs (a task, a write, a search).
+    const written = [r.text, ...calls.map((c) => c.arguments)].filter((s) => s !== "");
+    if (!(await Promise.all(written.map((s) => clean(d.scanner, "ui", s)))).every(Boolean)) {
       result = { ok: false, reason: "withheld" };
       break;
     }
-    const calls = r.tool_calls ?? [];
     if (calls.length === 0) {
       const reply = namingRefused(namingSources(namingAdded(r.text, add?.added() ?? resumedAdd), read), call?.refused() ?? []);
       if (onText && reply.length > r.text.length && reply.startsWith(r.text)) onText(reply.slice(r.text.length));
