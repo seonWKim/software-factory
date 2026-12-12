@@ -8,6 +8,78 @@ import { conflictAsk, conflictRetryLines } from "./conflict-ask.js";
 import { differs, unmerged } from "./implement-checks.js";
 
 /**
+ * Fetches origin/<base> into the clone from the factory repo (never the clone's own remote, design §5) and
+ * returns its SHA. The base may only move forward from the base the sandbox resolved before any agent ran.
+ */
+async function fetchBase(w: Worker, item: WorkItem, handle: SandboxHandle, trustedBaseSha: string): Promise<string> {
+  const { repo } = w.cfg;
+  const fresh = await w.route(item).sandbox.updateBase({ repo: repo.path, base_ref: repo.base_branch });
+  await w.git(handle, ["fetch", "--quiet", "--no-tags", repo.path, baseRefspec(w.cfg, w.route(item).local)]);
+  const baseSha = (await w.git(handle, ["rev-parse", "--verify", "--end-of-options", `origin/${repo.base_branch}^{commit}`])).trim();
+  if (baseSha !== fresh) throw new RunFailure("untrusted_base", "the clone's base does not match the factory repo's");
+  if (baseSha !== trustedBaseSha) {
+    const forward = await w.gitRaw(handle, ["merge-base", "--is-ancestor", trustedBaseSha, baseSha]);
+    if (forward.exit_code !== 0) throw new RunFailure("untrusted_base", "the fetched base does not contain the base resolved before the run");
+  }
+  return baseSha;
+}
+
+/**
+ * Merge before the builder (design §4, decided 2026-12-13): the factory merges the fetched base into the branch
+ * in its own git, outside the agent's sandbox, so a base change under `.claude/` (read-only for the builder)
+ * is in place before the builder starts. A clean merge is committed (`merged`: the caller moves its start past
+ * it, so it is not the builder's commit). `conflicts`: every file the merge conflicted in, which the scope gate lets
+ * through as syncBase's are; `left`: those the builder resolves. A conflict of only appended lines is merged in code
+ * and committed the same way, so none is left. Other conflicts stay in the working tree for the builder; one inside
+ * `.claude/` aborts the merge and asks the owner.
+ */
+export async function mergeBaseFirst(
+  w: Worker, item: WorkItem, handle: SandboxHandle, trustedBaseSha: string,
+): Promise<{ merged: boolean; baseSha: string; conflicts: string[]; left: string[] } | { needs_human: NeedsHuman }> {
+  const baseRef = `origin/${w.cfg.repo.base_branch}`;
+  const baseSha = await fetchBase(w, item, handle, trustedBaseSha);
+  const ancestor = await w.gitRaw(handle, ["merge-base", "--is-ancestor", baseSha, "HEAD"]);
+  if (ancestor.exit_code === 0) return { merged: false, baseSha, conflicts: [], left: [] };
+  if (ancestor.exit_code !== 1) throw new RunFailure("git_failed", `git merge-base: ${ancestor.stderr.trim()}`, true);
+  const { conflicts, left } = await mergeIn(w, handle, baseSha, mergeMessage(w, item, baseSha), gitIdentity(w.cfg.agent_git_identity));
+  if (left.length === 0) return { merged: true, baseSha, conflicts, left };
+  const locked = conflicts.filter((f) => f === ".claude" || f.startsWith(".claude/"));
+  if (locked.length > 0) {
+    await w.gitRaw(handle, [...NO_HOOKS, "merge", "--abort"]);
+    return { needs_human: {
+      reason: `merging ${baseRef} into the branch conflicts in files the builder may not change: ${locked.join(", ")}`.slice(0, NEEDS_HUMAN_MAX_CHARS),
+      question: `Merge ${baseRef} into the branch outside the sandbox, resolve ${locked.join(", ")}, then reply with /retry.`.slice(0, NEEDS_HUMAN_MAX_CHARS),
+    } };
+  }
+  await w.recordConflicts(item, baseSha, conflicts);
+  return { merged: false, baseSha, conflicts, left };
+}
+
+function mergeMessage(w: Worker, item: WorkItem, baseSha: string): string {
+  return `Merge origin/${w.cfg.repo.base_branch} (${baseSha.slice(0, 8)}) into ${branchFor(item, w.cfg.branch_prefix)}`;
+}
+
+/**
+ * The base merge both mergeBaseFirst and syncBase start with: merges `baseSha` into the branch with a merge
+ * commit, hooks off. Clean: committed, no conflicts. Only appended lines on both sides (issue #297): merged in
+ * code, base lines first, and committed, so `left` is empty while `conflicts` names the files. Otherwise the
+ * conflicts stay in the working tree and `left` holds them all.
+ */
+async function mergeIn(
+  w: Worker, handle: SandboxHandle, baseSha: string, message: string, identity: Record<string, string>,
+): Promise<{ conflicts: string[]; left: string[] }> {
+  const merge = await w.gitRaw(handle, [...NO_HOOKS, "merge", "--no-ff", "--no-edit", "-m", message, baseSha], identity);
+  if (merge.exit_code === 0) return { conflicts: [], left: [] };
+  const conflicts = await unmerged(w, handle);
+  if (conflicts.length === 0) throw new RunFailure("git_failed", `git merge: ${merge.stderr.trim()}`, true);
+  if (await mergeAppendedConflicts(w.mergeIO(handle), conflicts)) {
+    await w.gitWith(handle, [...NO_HOOKS, "commit", "--no-edit"], identity);
+    return { conflicts, left: [] };
+  }
+  return { conflicts, left: conflicts };
+}
+
+/**
  * Sync before push (design §4, decided 2026-11-01): fetches origin/<base> after the implementer exited and
  * merges that commit into the branch with a merge commit (never a rebase, never a force push). A conflict
  * gets an agent step in the same run to resolve the files; the worker, not the agent, then decides: no
@@ -32,18 +104,8 @@ export async function syncBase(
   resumed: boolean, // a resumed run (design §5 Restarts): one resolve step only
   keep: (err: RunFailure, head: string, conflicts: string[]) => Promise<RunFailure>, // keeps head on the wip branch
 ): Promise<{ baseSha: string; merged: boolean; conflicts: string[] } | { needs_human: NeedsHuman }> {
-  const { repo } = w.cfg;
-  const baseRef = `origin/${repo.base_branch}`;
-  // From the factory repo, freshly fetched outside the clone; never the clone's own remote (design §5).
-  const fresh = await w.route(item).sandbox.updateBase({ repo: repo.path, base_ref: repo.base_branch });
-  await w.git(handle, ["fetch", "--quiet", "--no-tags", repo.path, baseRefspec(w.cfg, w.route(item).local)]);
-  const baseSha = (await w.git(handle, ["rev-parse", "--verify", "--end-of-options", `${baseRef}^{commit}`])).trim();
-  if (baseSha !== fresh) throw new RunFailure("untrusted_base", "the clone's base does not match the factory repo's");
-  // The fetched base may only move forward from the base the sandbox resolved before any agent ran.
-  if (baseSha !== trustedBaseSha) {
-    const forward = await w.gitRaw(handle, ["merge-base", "--is-ancestor", trustedBaseSha, baseSha]);
-    if (forward.exit_code !== 0) throw new RunFailure("untrusted_base", "the fetched base does not contain the base resolved before the run");
-  }
+  const baseRef = `origin/${w.cfg.repo.base_branch}`;
+  const baseSha = await fetchBase(w, item, handle, trustedBaseSha);
 
   const ancestor = await w.gitRaw(handle, ["merge-base", "--is-ancestor", baseSha, "HEAD"]);
   if (ancestor.exit_code === 0) return { baseSha, merged: false, conflicts: [] };
@@ -54,17 +116,13 @@ export async function syncBase(
 
   const identity = gitIdentity(w.cfg.agent_git_identity);
   const branch = branchFor(item, w.cfg.branch_prefix);
-  const message = `Merge ${baseRef} (${baseSha.slice(0, 8)}) into ${branch}`;
-  const merge = await w.gitRaw(handle, [...NO_HOOKS, "merge", "--no-ff", "--no-edit", "-m", message, baseSha], identity);
-  if (merge.exit_code === 0) return { baseSha, merged: true, conflicts: [] };
-
-  const conflicts = await unmerged(w, handle);
-  if (conflicts.length === 0) throw new RunFailure("git_failed", `git merge: ${merge.stderr.trim()}`, true);
-  // Only appended lines on both sides (issue #297): merged in code, base lines first. No agent step, and no
-  // recorded conflict, so no learned weight. The pre-push gates and checks still run on the merged tree.
-  if (await mergeAppendedConflicts(w.mergeIO(handle), conflicts)) {
-    w.d.log.info("merge conflict merged in code: only appended lines", { run_id: run.id, files: conflicts.join(", ") });
-    return commitSync(w, handle, baseSha, conflicts, true, identity);
+  const message = mergeMessage(w, item, baseSha);
+  const { conflicts, left: open } = await mergeIn(w, handle, baseSha, message, identity);
+  // Merged in code (only appended lines): no agent step, and no recorded conflict, so no learned weight. The
+  // pre-push gates and checks still run on the merged tree.
+  if (open.length === 0) {
+    if (conflicts.length > 0) w.d.log.info("merge conflict merged in code: only appended lines", { run_id: run.id, files: conflicts.join(", ") });
+    return { baseSha, merged: true, conflicts };
   }
   await w.recordConflicts(item, baseSha, conflicts);
   const step = { run, item, handle, signal, gitDir, dirs, baseSha, conflicts, identity, model };
