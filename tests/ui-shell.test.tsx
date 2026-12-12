@@ -83,11 +83,15 @@ describe("app shell", () => {
     (RESPONSES as Record<string, unknown>)["/api/v1/settings"] = SETTINGS;
     history.replaceState(null, "", "/app/settings");
     mount();
-    return screen.findByRole("radiogroup", { name: "Theme" });
+    return screen.findByRole("radiogroup", { name: "Mode" });
   }
-  // The SegmentedControl is a radiogroup: the chosen theme is its aria-checked radio.
-  const choose = (name: string) => fireEvent.click(within(screen.getByRole("radiogroup", { name: "Theme" })).getByRole("radio", { name }));
-  const pressed = () => within(screen.getByRole("radiogroup", { name: "Theme" })).getAllByRole("radio").filter((b) => b.getAttribute("aria-checked") === "true").map((b) => b.textContent);
+  // The SegmentedControl is a radiogroup: the chosen mode is its aria-checked radio.
+  const choose = (name: string) => fireEvent.click(within(screen.getByRole("radiogroup", { name: "Mode" })).getByRole("radio", { name }));
+  const pressed = () => within(screen.getByRole("radiogroup", { name: "Mode" })).getAllByRole("radio").filter((b) => b.getAttribute("aria-checked") === "true").map((b) => b.textContent);
+  /** The theme chips of the Appearance card, in order, and the pressed one's label. */
+  const chips = () => within(screen.getByRole("group", { name: "Theme" })).getAllByRole("button");
+  const pressedChip = () => chips().filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.textContent);
+  const seeThrough = () => screen.getByRole("switch", { name: "See-through panels" });
   /** The mocked appearance.read answer: the server's stored choice. */
   const answer = (a: object) => void (RESPONSES["/api/v1/appearance"] = { mode: "system", theme: "gongbang", see_through: false, ...a });
   const themeAttr = () => document.documentElement.getAttribute("data-theme");
@@ -96,6 +100,7 @@ describe("app shell", () => {
   afterEach(() => {
     for (const url of ["/api/v1/settings", "/api/v1/appearance", "/api/v1/session"]) delete (RESPONSES as Record<string, unknown>)[url];
     document.documentElement.removeAttribute("data-theme");
+    document.documentElement.removeAttribute("data-see-through");
   });
 
   it("the top bar has no Theme control; Settings > General's Appearance offers System, Light and Dark, System pressed by default", async () => {
@@ -209,6 +214,62 @@ describe("app shell", () => {
     expect(isDark()).toBe(false);
     expect(themeAttr()).toBeNull();
     expect(storedChoice()).toEqual({ mode: "light", theme: "gongbang", see_through: false });
+  });
+
+  it("Appearance shows six theme chips in order, Gongbang pressed by default, each with a light and a dark preview of its own theme", async () => {
+    answer({});
+    await mountAppearance();
+    await waitFor(() => expect(state.fetched).toContain("/api/v1/appearance"));
+    expect(chips().map((b) => b.textContent)).toEqual(["Gongbang", "Nord", "Rosé Pine", "Gruvbox", "High contrast", "Color-blind safe"]);
+    expect(pressedChip()).toEqual(["Gongbang"]);
+    for (const chip of chips()) {
+      const slug = chip.getAttribute("data-theme-chip")!;
+      const halves = [...chip.querySelectorAll(`[data-theme-preview="${slug}"] > [data-theme]`)];
+      // Each half sets its own data-theme, so it shows that theme's tokens whatever the page's theme is.
+      expect(halves.map((h) => [h.getAttribute("data-theme"), h.classList.contains("dark")])).toEqual([[slug, false], [slug, true]]);
+      expect(chip.querySelector("[aria-hidden]")).not.toBeNull();
+    }
+    expect(seeThrough().getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("picking a theme repaints the root at once and saves only the theme through appearance.write with the session's token", async () => {
+    answer({ mode: "light" });
+    RESPONSES["/api/v1/session"] = { as_of: AT, csrf_token: "tok", commands_enabled: true };
+    await mountAppearance();
+    await waitFor(() => expect(pressed()).toEqual(["Light"]));
+    fireEvent.click(chips()[1]!);
+    expect(themeAttr()).toBe("nord");
+    expect(pressedChip()).toEqual(["Nord"]);
+    expect(pressed()).toEqual(["Light"]);
+    await waitFor(() => expect(writes()).toEqual([{ theme: "nord" }]));
+    expect(state.posts.find((p) => p.url === "/api/v1/appearance")!.headers["x-csrf-token"]).toBe("tok");
+    fireEvent.click(chips()[0]!);
+    expect(themeAttr()).toBeNull();
+    await waitFor(() => expect(writes()).toEqual([{ theme: "nord" }, { theme: "gongbang" }]));
+  });
+
+  it("the See-through panels switch sets data-see-through on the root and saves see_through; off removes it", async () => {
+    answer({});
+    RESPONSES["/api/v1/session"] = { as_of: AT, csrf_token: "tok", commands_enabled: true };
+    await mountAppearance();
+    await waitFor(() => expect(state.fetched).toContain("/api/v1/appearance"));
+    expect(document.documentElement.hasAttribute("data-see-through")).toBe(false);
+    fireEvent.click(seeThrough());
+    expect(document.documentElement.hasAttribute("data-see-through")).toBe(true);
+    expect(seeThrough().getAttribute("aria-checked")).toBe("true");
+    await waitFor(() => expect(writes()).toEqual([{ see_through: true }]));
+    fireEvent.click(seeThrough());
+    expect(document.documentElement.hasAttribute("data-see-through")).toBe(false);
+    await waitFor(() => expect(writes()).toEqual([{ see_through: true }, { see_through: false }]));
+  });
+
+  it("the saved theme and see-through read back through appearance.read select their chip and switch", async () => {
+    answer({ theme: "gruvbox", see_through: true });
+    await mountAppearance();
+    await waitFor(() => expect(pressedChip()).toEqual(["Gruvbox"]));
+    expect(seeThrough().getAttribute("aria-checked")).toBe("true");
+    expect(themeAttr()).toBe("gruvbox");
+    expect(document.documentElement.hasAttribute("data-see-through")).toBe(true);
   });
 
   it("an old browser value is not used: the server default applies until a choice is saved", async () => {
