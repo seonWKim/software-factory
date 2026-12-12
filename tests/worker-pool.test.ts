@@ -11,10 +11,11 @@ import { CODE_VERSION_ENV } from "../src/shared/updater.js";
 import type { FactoryConfig } from "../src/shared/config-types.js";
 import type { Logger } from "../src/shared/log.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
-import { type RunKind, type WorkItem, usageTokens } from "../src/shared/types.js";
+import { type RunId, type RunKind, type WorkItem, usageTokens } from "../src/shared/types.js";
 import { CountedKeepAwake, WorkerPool } from "../src/worker/index.js";
 import { BusClaim } from "../src/worker/claim.js";
 import { testWorkerShare } from "../src/worker/index.js";
+import { TEST_SLOT_POLL_MS } from "../src/worker/test-slot.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { AgentRunResult } from "../src/shared/agent-runner.js";
@@ -549,13 +550,13 @@ describe("SF_WORKER_INDEX", () => {
     }
   }
 
-  async function poolWith(kind: RunKind, workers: number, indexBase?: number, cpus?: number) {
+  async function poolWith(kind: RunKind, workers: number, indexBase?: number, cpus?: number, fullSuite = false) {
     const clock = new FakeClock();
     const { store } = await newStore(clock);
     const { item } = await store.createWorkItem(issue(1), system);
     await store.transition({
       id: item.id, expected_version: 1, patch: { change_ref: "7", allowed_paths: ["docs/"] }, actor: system, reason: "x",
-      enqueue: { kind, idempotency_key: kind, ...(kind === "merge-check" ? { input: { merge_check: { base_ref: "main", branches: [`factory/${item.id}`] } } } : {}) },
+      enqueue: { kind, idempotency_key: kind, ...(kind === "merge-check" ? { input: { merge_check: fullSuite ? { base_ref: "main", branches: [], full_suite: { tip: null, ui: false } } : { base_ref: "main", branches: [`factory/${item.id}`] } } } : {}) },
     });
     const sandbox = new UpdateSandbox();
     const runner = new FakeRunner({ triage: (): Partial<AgentRunResult> => ({ output: triageSpec }) });
@@ -606,6 +607,28 @@ describe("SF_WORKER_INDEX", () => {
     expect(check.sandbox.testEnvs.length).toBeGreaterThan(0);
     expect(check.sandbox.testEnvs.every((e) => e.SF_TEST_WORKERS === "5")).toBe(true);
   });
+
+  it("the full run on main gets the ordinary share, and its test command waits for a test slot", async () => {
+    const full = await poolWith("merge-check", 3, undefined, 10, true);
+    const ran: string[] = [];
+    const exec = full.sandbox.exec.bind(full.sandbox);
+    full.sandbox.exec = async (h, cmd, o) => {
+      ran.push(cmd.join(" "));
+      return exec(h, cmd, o);
+    };
+    const busy = [1, 2, 3].map((n) => `run_busy${n}` as RunId);
+    for (const holder of busy) expect(await full.store.takeTestSlot({ holder, cap: 3, lease_ms: 600_000, merge_check: false })).toBe(true);
+    const [run] = await full.store.listRuns(full.item.id);
+    const done = full.pool.workers[0]!.tick();
+    await vi.waitFor(async () => expect(await full.store.listTestSlotWaits()).toEqual([run!.id]));
+    expect(ran).not.toContain("npm test");
+    await full.store.releaseTestSlot(busy[0]!, full.clock.now().toISOString());
+    full.clock.advance(TEST_SLOT_POLL_MS);
+    expect(await done).toBe(true);
+    expect(ran).toContain("npm test");
+    expect((await full.store.listRuns(full.item.id))[0]).toMatchObject({ status: "succeeded", outcome: { data: { result: "green" } } });
+    expect(full.sandbox.testEnvs.map((e) => e.SF_TEST_WORKERS)).toEqual(full.sandbox.testEnvs.map(() => "3"));
+  });
 });
 
 describe("testWorkerShare", () => {
@@ -630,6 +653,11 @@ describe("testWorkerShare", () => {
     expect(testWorkerShare(2, 5, "merge-check")).toBe(1);
     expect(testWorkerShare(2, 1, "merge-check")).toBe(1);
     expect(testWorkerShare(1, 1, "merge-check")).toBe(1);
+  });
+
+  it("gives the full run on main the ordinary share, not the merge check's", () => {
+    expect(testWorkerShare(10, 3, "merge-check", true)).toBe(3);
+    expect(testWorkerShare(10, 3, "merge-check", false)).toBe(5);
   });
 });
 

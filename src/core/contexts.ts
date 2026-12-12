@@ -21,6 +21,12 @@ export const CONTEXT_READ_MAX_CHARS = 16_000;
 export const CONTEXT_SEARCH_MAX_FILES = 2_000;
 /** The most characters of a matching line a hit shows. */
 const LINE_MAX = 200;
+/** The most files one contexts.files answers. */
+export const CONTEXT_FILES_MAX_ROWS = 20;
+/** The most files and folders contextFiles lists per context: names only, so it can look further than a search that reads each file. */
+const CONTEXT_FILES_MAX_LISTED = 10_000;
+/** How long contextFiles keeps a folder's file names, so typing a name lists the folder once, not once per letter. */
+const CONTEXT_FILES_KEEP_MS = 30_000;
 /** Folders context_search never enters, beside every hidden one. */
 const SKIPPED = new Set(["node_modules"]);
 
@@ -112,6 +118,61 @@ async function filesOf(reader: ContextReader, root: string): Promise<string[]> {
   };
   await walk(root);
   return out;
+}
+
+/**
+ * The files of `root` by name, the ones nearest the top first, skipping what filesOf skips. filesOf goes depth first and
+ * stops at 2,000 files, so in a large folder its first deep sub-folder hides every other one; a name someone types is
+ * most often near the top. No file is read.
+ */
+async function namesOf(reader: ContextReader, root: string): Promise<string[]> {
+  const out: string[] = [];
+  let level = [root], listed = 0;
+  while (level.length > 0 && listed < CONTEXT_FILES_MAX_LISTED) {
+    const next: string[] = [];
+    // A few folders at a time, so a wide level opens no thousand folders at once.
+    for (let i = 0; i < level.length && listed < CONTEXT_FILES_MAX_LISTED; i += 32) {
+      const dirs = level.slice(i, i + 32);
+      const lists = await Promise.all(dirs.map((d) => reader.list(d).catch(() => [])));
+      for (const [k, entries] of lists.entries()) {
+        for (const e of [...entries].sort((a, b) => a.name.localeCompare(b.name))) {
+          if (listed >= CONTEXT_FILES_MAX_LISTED) break;
+          if (e.type === "dir" && !e.name.startsWith(".") && !SKIPPED.has(e.name)) next.push(`${dirs[k]!}/${e.name}`);
+          else if (e.type === "file" && !e.name.startsWith(".")) out.push(`${dirs[k]!}/${e.name}`);
+          else continue;
+          listed++;
+        }
+      }
+    }
+    level = next;
+  }
+  return out;
+}
+
+/** Per reader and folder: the names last listed, and when. Only a copy: another worker lists for itself. */
+const listedNames = new WeakMap<ContextReader, Map<string, { at: number; files: Promise<string[]> }>>();
+
+/**
+ * The files of `contexts` whose context name and path hold every word of `q` (case-insensitive; an empty `q`: the files
+ * nearest the top), at most CONTEXT_FILES_MAX_ROWS: a match in the file's own name first. Names only, no file is read.
+ */
+export async function contextFiles(reader: ContextReader, contexts: readonly ContextEntry[], q: string, now: Date): Promise<{ context: string; path: string }[]> {
+  const kept = listedNames.get(reader) ?? new Map<string, { at: number; files: Promise<string[]> }>();
+  listedNames.set(reader, kept);
+  // NFC: macOS gives some names in decomposed letters, so a Korean name typed whole would never match.
+  const plain = (s: string) => s.normalize("NFC").toLowerCase();
+  const words = plain(q).split(/\s+/).filter(Boolean);
+  const named: { context: string; path: string }[] = [], under: typeof named = [];
+  for (const c of contexts) {
+    let names = kept.get(c.path);
+    if (names === undefined || now.getTime() - names.at >= CONTEXT_FILES_KEEP_MS) kept.set(c.path, (names = { at: now.getTime(), files: namesOf(reader, c.path) }));
+    for (const file of await names.files) {
+      const path = relativeTo(file, c.path), whole = plain(`${c.name}/${path}`), name = whole.slice(whole.lastIndexOf("/") + 1);
+      if (words.every((w) => name.includes(w))) named.push({ context: c.name, path });
+      else if (words.every((w) => whole.includes(w))) under.push({ context: c.name, path });
+    }
+  }
+  return [...named, ...under].slice(0, CONTEXT_FILES_MAX_ROWS);
 }
 
 /** The real path of `rel` in `c`, or why not: missing, or outside the context once symlinks are resolved. */

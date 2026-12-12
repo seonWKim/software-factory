@@ -119,7 +119,7 @@ function rawIds(): string[] {
 }
 
 const PAGES: [string, string][] = [
-  ["", "Spec waiting"],
+  ["tasks", "Spec waiting"],
   ["items", "Spec waiting"],
   [`items/${LOCAL_ITEM}`, "A local task"],
   ["runners", "Being built"],
@@ -212,9 +212,9 @@ describe("item links", () => {
     await mountAt(`items/${LOCAL_ITEM}`, "A local task");
     const crumbs = [...screen.getByRole("navigation", { name: "Breadcrumb" }).querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")]);
     expect(crumbs).toEqual([["Tasks", "/app/tasks"], ["Work", "/app/tasks?tab=work"], ["c86970ff", `/app/items/${LOCAL_ITEM}`]]);
-    for (const path of [`items/${LOCAL_ITEM}`, "items", ""]) {
+    for (const path of [`items/${LOCAL_ITEM}`, "items", "tasks"]) {
       cleanup();
-      await mountAt(path, path === "" ? "Spec waiting" : "A local task");
+      await mountAt(path, path === "tasks" ? "Spec waiting" : "A local task");
       const hrefs = [...document.querySelectorAll("main a")].map((a) => a.getAttribute("href")!);
       expect(hrefs.length).toBeGreaterThan(0);
       for (const h of hrefs) expect(h, path).toMatch(/^(\/app\/|https?:\/\/)/);

@@ -166,11 +166,16 @@ describe("a chat turn that uses a context file", () => {
     expect(CHAT_SYSTEM).toContain("name the context and the file's path");
   });
 
+  it("the system prompt names the factory repo context at origin/main and logs.tail", () => {
+    expect(CHAT_SYSTEM).toMatch(/factory context is the factory's own repository at origin\/main, read-only/);
+    expect(CHAT_SYSTEM).toContain("logs.tail");
+  });
+
   it("a reply that does not name the file gets a line naming the context and the path", async () => {
     const llm = scripted([{ text: "", tool_calls: [call("context_read", { context: "notes", path: "plan.md" })] }, { text: "You launch on Friday." }]);
     const { d, store } = await turnDeps(llm, FILES);
     try {
-      expect(await chatTurn(d, "s1", "When do I launch?")).toEqual({ ok: true, reply: "You launch on Friday.\n\nSource: notes: plan.md." });
+      expect(await chatTurn(d, "s1", "When do I launch?")).toEqual({ ok: true, cost_usd: null, reply: "You launch on Friday.\n\nSource: notes: plan.md." });
     } finally {
       await store.close();
     }
@@ -180,7 +185,7 @@ describe("a chat turn that uses a context file", () => {
     const llm = scripted([{ text: "", tool_calls: [call("context_read", { context: "notes", path: "plan.md" })] }, { text: "Friday (notes, plan.md)." }]);
     const { d, store } = await turnDeps(llm, FILES);
     try {
-      expect(await chatTurn(d, "s1", "When?")).toEqual({ ok: true, reply: "Friday (notes, plan.md)." });
+      expect(await chatTurn(d, "s1", "When?")).toEqual({ ok: true, cost_usd: null, reply: "Friday (notes, plan.md)." });
     } finally {
       await store.close();
     }

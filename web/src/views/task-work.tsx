@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { API, type ItemRow as Item, type Items, type Overview, type SystemAction, type UnreviewedMerges, mergeCheckLabel, mergeInFlight, useApi, useItems } from "../api.js";
 import { Button, buttonClass } from "../components/ui/button.js";
+import { Clamp } from "../components/ui/clamp.js";
 import { Dialog } from "../components/ui/dialog.js";
 import { DisclosureChevron } from "../components/ui/disclosure.js";
 import { BLOCK_LINK_CLASS, LINK_CLASS, ROW_LINK_CLASS } from "../components/ui/link-style.js";
@@ -127,21 +128,15 @@ export function WorkState({ id, title, open: taskOpen }: { id: string; title: st
 
 const GROUPS: readonly [NeedGroup, MessageKey][] = [["merge", "needs.groupMerge"], ["approve", "needs.groupApprove"], ["answer", "needs.groupAnswer"]];
 
-/** Since when an ask waits: the age, its exact local time on hover; on a phone one width, so the buttons after it line up. */
+/** Since when an ask waits: the age, its exact local time on hover. */
 const Waited = ({ since }: { since: string }) => (
-  <time dateTime={since} className="max-sm:inline-block max-sm:min-w-12" title={t("needs.waitingSince", { time: localDateTime(since) })}>{relativeTime(since, Date.now())}</time>
+  <time dateTime={since} title={t("needs.waitingSince", { time: localDateTime(since) })}>{relativeTime(since, Date.now())}</time>
 );
 
 /**
- * A row's reason: the line under the title. On a phone it wraps in full; from `sm` up it is one line cut with an
- * ellipsis (a linked one is a 24px target, so it gives back the 8px under its text).
- */
-const REASON = "min-w-0 basis-full break-words sm:order-last sm:truncate";
-
-/**
- * One Needs you row, an ItemRow (comfortable, as every row on Tasks): the item's title linking to it, how long it has
- * waited, its one button (NeedButton's Merge or Approve, else Open), the "⋯" menu with the other commands, and under the
- * title why it waits (needReason; it links to the item's latest thread entry when the need names one). No state or rank
+ * One Needs you row, an ItemRow in its `ask` layout: the item's title linking to it, how long it has waited, its one
+ * button (NeedButton's Merge or Approve, else Open), the "⋯" menu with the other commands, and under the title why it
+ * waits (needReason, on up to two lines; it links to the item's latest thread entry when the need names one). No state or rank
  * label: the group and the button say them. A failed send's error and a merge's refusal are the row's last line, never
  * the menu cell (design-system/patterns.md C-050). `member`: an item listed in its cause's row, which says the reason
  * and has the button.
@@ -155,9 +150,12 @@ function WorkRow({ it, member = false }: { it: Item; member?: boolean }) {
   const conflicts = it.merge_check?.state === "conflicts" ? it.merge_check.conflicts : null;
   const toNeed = it.need?.anchor ? `${itemPath(it.id)}#${it.need.anchor}` : null;
   const title = it.title ?? t("item.untitled");
-  const said = CODE_REASON.test(reason) ? <Badge>{reason}</Badge> : reason;
+  const code = CODE_REASON.test(reason);
+  const said = code ? <Badge>{reason}</Badge> : reason;
+  const linked = toNeed ? <Link href={toNeed} className={cn(ROW_LINK_CLASS, "text-text-2 focus-visible:-outline-offset-2")}>{said}</Link> : said;
   return (
     <ItemRow
+      layout="ask"
       variant="comfortable"
       itemId={it.id}
       data-key={it.id}
@@ -165,11 +163,7 @@ function WorkRow({ it, member = false }: { it: Item; member?: boolean }) {
       title={title}
       titleRaw={it.title !== null}
       href={itemPath(it.id)}
-      why={reason !== "" && (
-        <span data-need title={conflicts ? conflicts.join("\n") : reason} className={cn(REASON, toNeed && "sm:-mb-2")}>
-          {toNeed ? <Link href={toNeed} className={cn("sm:truncate", ROW_LINK_CLASS, "text-text-2")}>{said}</Link> : said}
-        </span>
-      )}
+      why={reason !== "" && (code ? <span data-need>{linked}</span> : <Clamp data-need title={conflicts ? conflicts.join("\n") : reason}>{linked}</Clamp>)}
       details={it.change_ref !== null && <span className="shrink-0 tabular-nums">#{it.change_ref}</span>}
       age={<Waited since={it.since} />}
       action={shown ? (
@@ -195,7 +189,7 @@ function causeName(it: Item): string {
 
 /**
  * The one row of the items one recurring failure holds ("Tests time out: 3 items held"): the cause and the count, what
- * it means, the longest wait, and its one button, which lists the items in place, each linking to its page with its
+ * it means and what to do (in full, at every width), the longest wait, and its one button, which lists the items in place, each linking to its page with its
  * commands in its "⋯" menu. Closed until opened; `p` presses the button, as a row's primary.
  */
 function CauseRow({ cause, items }: { cause: string; items: readonly Item[] }) {
@@ -207,11 +201,12 @@ function CauseRow({ cause, items }: { cause: string; items: readonly Item[] }) {
   const label = t(open ? "needs.hideItems" : "needs.showItems");
   return (
     <ItemRow
+      layout="ask"
       variant="comfortable"
       data-key={`cause:${cause}`}
       data-cause={cause}
       title={name}
-      why={meaning && next && <span data-need title={`${t(meaning)} ${t(next)}`} className={REASON}>{t(meaning)} {t(next)}</span>}
+      why={meaning && next && <p data-need className="text-pretty">{t(meaning)} {t(next)}</p>}
       age={<Waited since={items.reduce((a, it) => (it.since < a ? it.since : a), items[0]!.since)} />}
       action={
         <Button size="sm" data-shortcut={PRIMARY_KEY} aria-expanded={open} aria-controls={open ? list : undefined} aria-label={t("needs.actionFor", { action: label, title: name })} className={cn("group", NEED_BUTTON)} onClick={() => setOpen(!open)}>
@@ -219,11 +214,9 @@ function CauseRow({ cause, items }: { cause: string; items: readonly Item[] }) {
           {label}
         </Button>
       }
-      menu={<span aria-hidden className="w-8" />}
     >
       {open && (
-        // As wide as the row: it runs under the menu column, which a cause leaves empty so its button lines up with the others.
-        <ul id={list} aria-label={name} className="mt-3 -mr-11 divide-y divide-border border-t border-border pt-1">
+        <ul id={list} aria-label={name} className="mt-2 divide-y divide-border border-t border-border pt-1">
           {items.map((it) => <WorkRow key={it.id} it={it} member />)}
         </ul>
       )}

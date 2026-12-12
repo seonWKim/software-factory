@@ -48,10 +48,11 @@ export const TEST_WORKERS_ENV = "SF_TEST_WORKERS";
 /**
  * A run's CPU share: CPUs over the test slot count, rounded down, at least 1; a merge check (the serial gate) at
  * least ceil(cpus / 2); at most cpus - 1, at least 1. Ten CPUs, three slots: merge check 5, others 3 (design §5).
+ * `full_suite`: a merge-check run that is the full run on main, which nothing waits for: the ordinary share.
  */
-export function testWorkerShare(cpus: number, slots: number, kind: RunKind): number {
+export function testWorkerShare(cpus: number, slots: number, kind: RunKind, full_suite = false): number {
   const even = Math.floor(cpus / Math.max(1, slots));
-  return Math.max(1, Math.min(cpus - 1, kind === "merge-check" ? Math.max(even, Math.ceil(cpus / 2)) : even));
+  return Math.max(1, Math.min(cpus - 1, kind === "merge-check" && !full_suite ? Math.max(even, Math.ceil(cpus / 2)) : even));
 }
 
 /** Git hooks off for every command the worker runs after an agent step (merge, commit, checkout). */

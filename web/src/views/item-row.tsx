@@ -1,5 +1,6 @@
 import { Copy } from "lucide-react";
 import type { KeyboardEventHandler, ReactNode, Ref } from "react";
+import { Clamp } from "../components/ui/clamp.js";
 import { copyToClipboard } from "../components/ui/copy.js";
 import { announceStatus } from "../components/ui/dialog.js";
 import { LINK_CLASS, ROW_LINK_CLASS } from "../components/ui/link-style.js";
@@ -12,10 +13,10 @@ import { cn } from "../lib/cn.js";
 import { Link } from "../nav.js";
 
 // The one row of every list of work items (design 09-dashboard-tasks, 09-dashboard-system, 09-dashboard-item): Tasks,
-// the Needs you rows, Work (its table and its tree), Runners' running runs and the item page's Runs. The slots come in
+// the Needs you rows (items, causes and alarms), Work (its table and its tree), Runners' running runs and the item page's Runs. The slots come in
 // one order: title (the link to the item) · StatusBadge · why it is in this state · project · worker · age · one
 // primary action · "⋯" menu. The title comes first (design-system/patterns.md "List rows"), so the titles of a list
-// start on one left edge whatever badge a row has (2026-11-24, the owner's alignment review). A second line shows only for "held behind X" or an error. A raw ID is never row text:
+// start on one left edge whatever badge a row has (2026-11-24, the owner's alignment review). A Needs you row (`ask`) has no badge and puts its reason under the title. A second line shows only for "held behind X" or an error. A raw ID is never row text:
 // Copy ID in the "⋯" menu is the way to it.
 
 /** compact (Work, Runners) or comfortable (Tasks): they differ in spacing only. */
@@ -133,15 +134,31 @@ interface TableProps extends ItemRowSlots {
   columns: readonly Slot[];
 }
 
-type ItemRowProps = (ListProps | TreeProps | TableProps) & DataAttrs;
+interface AskProps extends ItemRowSlots {
+  layout: "ask";
+  variant: RowVariant;
+  /** The work item's ID, as `data-item-id`; none for a cause or an alarm. */
+  itemId?: string | undefined;
+  /** The row's anchor (the auto-mode stop's, which a Settings link names). */
+  id?: string | undefined;
+  /** Data attributes of the title itself. */
+  titleData?: DataAttrs;
+  className?: string | undefined;
+  /** What the row opens or lists, under its lines at the row's full width. */
+  children?: ReactNode;
+}
+
+type ItemRowProps = (ListProps | TreeProps | TableProps | AskProps) & DataAttrs;
 
 /**
  * One row of a list of work items. `list` (default) is an `li` of a bordered list; `tree` the content of a Work tree
- * row (its chevron and indentation stay outside); `table` a Table row, one cell per slot (ItemTable).
+ * row (its chevron and indentation stay outside); `table` a Table row, one cell per slot (ItemTable); `ask` a Needs you
+ * row, whose title wraps onto two lines (AskRow).
  */
 export function ItemRow(props: ItemRowProps) {
   if (props.layout === "table") return <TableRow {...props} />;
   if (props.layout === "tree") return <TreeRow {...props} />;
+  if (props.layout === "ask") return <AskRow {...props} />;
   return <ListRowOf {...props} />;
 }
 
@@ -177,6 +194,44 @@ function ListRowOf(props: ListProps & DataAttrs) {
         {children}
       </div>
       {menu && <div data-row-menu className="flex shrink-0 items-start">{menu}</div>}
+    </li>
+  );
+}
+
+/**
+ * One Needs you row (a waiting item, a cause, an alarm; design 09-dashboard-tasks-needs): the title on up to two lines
+ * (Clamp), why it waits under it, the details and the age, one button, the "⋯" menu. One grid for every row, with the
+ * menu's 32px column kept when there is no menu, so the buttons share one right edge. From `sm` up the age, the button
+ * and the menu are on the title's first line. Below it the title and the menu come first, then the reason, then the age
+ * with the button at the row's right edge, under the menu; a row with no age has its reason on the button's line.
+ */
+function AskRow(props: AskProps & DataAttrs) {
+  const { variant, itemId, id, title, href, titleRaw, titleData, why, details, age, action, second, className, children } = props;
+  const menu = rowMenu(props);
+  const meta = Boolean(details) || Boolean(age);
+  const mark = { title, "data-row-title": "", "data-raw": titleRaw ? "" : undefined, ...titleData };
+  return (
+    <li id={id} {...dataOf(props)} data-item-row={variant} data-item-id={itemId} className={cn("grid grid-cols-[minmax(0,1fr)_auto_2rem] items-start gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto_auto_2rem]", ROW_SPACE.list[variant], className)}>
+      {/* The first 20px line is centred on the button's and the menu's 32px line. */}
+      <div className={cn("min-w-0 pt-1.5 pb-0.5 text-text-2 sm:col-span-1 sm:col-start-1", menu ? "col-span-2" : "col-span-3")}>
+        {href ? (
+          // The focus ring is inside the link's box: Clamp cuts what is outside its own.
+          <Clamp className="text-sm font-medium text-text-1"><Link href={href} {...mark} className={cn(ROW_LINK_CLASS, "focus-visible:-outline-offset-2")}>{title}</Link></Clamp>
+        ) : (
+          <Clamp {...mark} className="text-sm font-medium text-text-1">{title}</Clamp>
+        )}
+      </div>
+      {why && <div data-row-why className={cn("min-w-0 text-xs leading-5 text-text-2", meta || !action ? "col-span-full" : "self-center sm:col-span-full")}>{why}</div>}
+      {meta && (
+        <div data-details className="flex min-h-8 min-w-0 flex-wrap items-center gap-x-3 text-xs text-text-2 sm:col-start-2 sm:row-start-1">
+          {details}
+          {age && <span data-row-age className={AGE}>{age}</span>}
+        </div>
+      )}
+      {action && <div data-row-action className="col-start-2 col-end-4 flex min-h-8 items-center justify-end sm:col-start-3 sm:row-start-1">{action}</div>}
+      {menu && <div data-row-menu className="col-start-3 row-start-1 flex items-start sm:col-start-4">{menu}</div>}
+      {second && <div data-row-second className="col-span-full text-xs text-pretty break-words">{second}</div>}
+      {children && <div className="col-span-full min-w-0 space-y-1 empty:hidden">{children}</div>}
     </li>
   );
 }
