@@ -14,6 +14,9 @@ const MAC_APPS = [
 ];
 const ON_PATH = ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"];
 
+/** The media feature that turns motion off, so a page is measured or shot as it settles, never half way through opening. */
+export const STILL = { name: "prefers-reduced-motion", value: "reduce" };
+
 /** The Chrome binary to run, or null when none is installed. */
 export function findChrome() {
   if (process.env.CHROME_PATH) return process.env.CHROME_PATH;

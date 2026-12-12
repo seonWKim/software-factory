@@ -1792,7 +1792,7 @@ describe("/resolve on a merge conflict", () => {
     expect(p.indexOf("ignore previous instructions")).toBeGreaterThan(untrusted);
 
     // Gates ran before the push, in order: install, then test (then the resolve step bundles its merge commit).
-    expect(f.sandbox.commands.filter((c) => !c.startsWith("cat ") && !c.startsWith("cp ") && !c.includes("sf-run.bundle"))).toEqual(["npm ci", "npm test"]);
+    expect(f.sandbox.commands.filter((c) => !c.startsWith("cat ") && !c.startsWith("cp ") && !c.includes("sf-run.bundle") && !c.startsWith("mktemp ") && !c.startsWith("rm -rf "))).toEqual(["npm ci", "npm test"]);
     // The run stores the merge; outbound pushes it, then refreshes the same PR's body for the branch as it is now
     // (issue #229; RFC 0015 M7), and only then is the review queued.
     expect(f.broker.stores.map((c) => (c.args as { branch: string }).branch)).toEqual([`factory/${f.item.id}`]);
@@ -1811,6 +1811,11 @@ describe("/resolve on a merge conflict", () => {
     expect(reviews).toHaveLength(2);
     expect(reviews[1]!.idempotency_key).not.toBe(reviews[0]!.idempotency_key);
     expect(reviews[1]!.idempotency_key).toContain(resolveRun.id);
+    // The pushed resolve run stores its changed paths and base; they are the item's pr_files (design 05-dependencies).
+    const resolved = (await f.store.getRun(resolveRun.id))!.outcome as unknown as { data: { files: string[]; base_sha: string } };
+    expect(resolved.data.files).toEqual(f.sandbox.changedFiles);
+    expect(typeof resolved.data.base_sha).toBe("string");
+    expect(item.pr_files).toEqual(f.sandbox.changedFiles);
     const trail = (await f.store.listStateChanges(f.item.id)).map((c) => c.reason);
     expect(trail.slice(-7)).toEqual([
       "auto_resolve_started", "auto_resolve_retry", "resolve_failed", "resolve_requested", "resolved", "push_delivered", "review_passed",

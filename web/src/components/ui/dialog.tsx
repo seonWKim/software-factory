@@ -139,7 +139,8 @@ export function Dialog({ title, consequence, confirmLabel, confirmDisabled = fal
           submit();
         }
       }}
-      className="m-auto max-h-[calc(100dvh-2rem)] max-w-xl flex-col overflow-hidden rounded-card open:flex"
+      // It grows in from its middle (patterns.md, Motion). ModalPanel does not: it holds the search, opened by ⌘K all day.
+      className="m-auto max-h-[calc(100dvh-2rem)] max-w-xl flex-col overflow-hidden rounded-card transition-[opacity,scale] duration-panel ease-out open:flex starting:scale-[0.97] starting:opacity-0"
     >
       {/* The title and the footer stay put; only the body between them scrolls, so Cancel and the confirm are always in view.
           The form and the body keep their content height and only shrink (min-h-0) to the dialog's max height: none of

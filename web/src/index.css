@@ -4,6 +4,27 @@
 /* Dark mode follows the `dark` class on <html>, set from the theme choice (web/src/theme.ts). */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* See-through panels (design 09-dashboard-settings, Appearance): only with `data-see-through` on <html> (theme.ts)
+   and where the browser can blur what is behind; elsewhere the variant's styles never apply. */
+@custom-variant see-through {
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    &:where([data-see-through] *) {
+      @slot;
+    }
+  }
+}
+
+/* A panel over the page (the top bar, the chat message box): solid `surface` by default; with see-through on, the
+   surface at 72% over a blur of what scrolls behind it. */
+@utility panel {
+  background-color: var(--surface);
+  @variant see-through {
+    background-color: color-mix(in srgb, var(--surface) 72%, transparent);
+    -webkit-backdrop-filter: blur(12px) saturate(1.4);
+    backdrop-filter: blur(12px) saturate(1.4);
+  }
+}
+
 @theme {
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
@@ -71,6 +92,12 @@
   --container-page-read: var(--page-read);
   --shadow-sm: var(--sh-sm);
   --shadow-lg: var(--sh-lg);
+  --transition-duration-press: var(--mo-press);
+  --transition-duration-small: var(--mo-small);
+  --transition-duration-menu: var(--mo-menu);
+  --transition-duration-panel: var(--mo-panel);
+  --ease-out: var(--ez-out);
+  --ease-move: var(--ez-move);
 }
 
 /* TypingDots (components/ui/typing-dots.tsx): a dot rises 3px and brightens, then settles; each dot runs it 1.2 s a loop

@@ -44,6 +44,8 @@ import { Withholder } from "./withhold.js";
 export const CSRF_HEADER = "x-csrf-token";
 /** The rows `settings history` shows by default. */
 export const SETTINGS_HISTORY = 50;
+/** Changes read to find a key's rows when the history is filtered by key. */
+const HISTORY_SCAN = 1000;
 /** Work items read to find the configured repo's project key from a stored label. */
 const PROJECT_SCAN = 500;
 /** Learned audit rows read to find each learned value's evidence: far more than the per-project keys a daily run writes. */
@@ -266,6 +268,34 @@ const kindOf = (k: SettableKey): Kind => {
   return "text";
 };
 
+/** The change history rows, newest first (`key`: only that key's changes), strings withheld; `labels` caches project labels. */
+async function historyRows(d: UiDeps, text: (v: string) => Promise<string>, label: (p: string) => string, labels: Map<string, string>, key?: string) {
+  const changes = (await d.store.listSettingChanges(key === undefined ? SETTINGS_HISTORY : HISTORY_SCAN)).filter((c) => key === undefined || c.key === key).slice(0, SETTINGS_HISTORY);
+  for (const p of new Set(changes.map((c) => c.project).filter((p) => p !== ""))) {
+    if (!labels.has(p)) labels.set(p, await readProjectLabel(d.store, p));
+  }
+  const history = [];
+  for (const c of changes) {
+    history.push({
+      seq: c.seq,
+      at: c.at,
+      actor: await text(c.actor),
+      key: c.key,
+      project: c.project ? await text(label(c.project)) : null,
+      old_value: c.old_value === null ? null : await text(c.old_value),
+      new_value: c.new_value === null ? null : await text(c.new_value),
+    });
+  }
+  return history;
+}
+
+/** The change history alone (settings.history), newest first, with an optional key filter. */
+export async function readSettingsHistory(d: UiDeps, key?: string) {
+  const w = new Withholder(d.scanner);
+  const labels = new Map<string, string>();
+  return historyRows(d, async (v) => (await w.plain(v)).text, (p) => labels.get(p) ?? p, labels, key);
+}
+
 /** GET /api/v1/settings. */
 export async function readSettings(d: UiDeps, s: UiSettings) {
   const w = new Withholder(d.scanner);
@@ -350,22 +380,7 @@ export async function readSettings(d: UiDeps, s: UiSettings) {
     ignored.push({ key: i.key, project: i.project ? await text(label(i.project)) : null, value: await text(i.value), reason: await text(i.reason) });
   }
 
-  const changes = await d.store.listSettingChanges(SETTINGS_HISTORY);
-  for (const p of new Set(changes.map((c) => c.project).filter((p) => p !== ""))) {
-    if (!labels.has(p)) labels.set(p, await readProjectLabel(d.store, p));
-  }
-  const history = [];
-  for (const c of changes) {
-    history.push({
-      seq: c.seq,
-      at: c.at,
-      actor: await text(c.actor),
-      key: c.key,
-      project: c.project ? await text(label(c.project)) : null,
-      old_value: c.old_value === null ? null : await text(c.old_value),
-      new_value: c.new_value === null ? null : await text(c.new_value),
-    });
-  }
+  const history = await historyRows(d, text, label, labels);
 
   return {
     as_of: d.clock.now().toISOString(),

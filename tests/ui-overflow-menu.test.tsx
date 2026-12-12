@@ -7,12 +7,19 @@ import { OverflowMenu } from "../web/src/components/ui/menu.js";
 // jsdom has no layout, so each element's rectangle is stubbed: the page content (`main`) starts at x = 300 (a 300 px
 // sidebar beside it), the menu's list is 160 px wide, and the "⋯" button sits where each test puts it.
 function rects(buttonLeft: number) {
+  size(160, 32);
   return vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     const box = (left: number, width: number) => ({ left, right: left + width, width, top: 0, bottom: 32, height: 32, x: left, y: 0, toJSON() {} });
     if (this.tagName === "MAIN") return box(300, 1200);
     if (this.getAttribute("role") === "menu") return box(0, 160);
     return box(buttonLeft, 32);
   });
+}
+
+/** The list's layout size, which the menu reads instead of its rectangle: that one is smaller while the list grows in. */
+function size(width: number, height: number) {
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(width);
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(height);
 }
 
 function openMenu() {
@@ -137,6 +144,7 @@ describe("OverflowMenu look and keys (owner design review #85)", () => {
   });
 
   it("opens above the button when the viewport has no room below", () => {
+    size(192, 160);
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
       const box = (left: number, top: number, width: number, height: number) => ({ left, right: left + width, width, top, bottom: top + height, height, x: left, y: top, toJSON() {} });
       if (this.tagName === "MAIN") return box(300, 0, 1200, innerHeight);

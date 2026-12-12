@@ -29,7 +29,7 @@ export function DisclosureChevron({ open, className }: { open: boolean; classNam
       data-chevron
       strokeWidth={2.25}
       className={cn(
-        "size-3.5 shrink-0 text-text-3 group-hover:text-text-2 motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out",
+        "size-3.5 shrink-0 text-text-3 group-hover:text-text-2 motion-safe:transition-transform motion-safe:duration-small motion-safe:ease-out",
         open && "rotate-90",
         className,
       )}
