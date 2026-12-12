@@ -244,5 +244,20 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
       // Exactly 7 days old is kept: only a slot that started before the cut goes.
       expect((await rows(store)).map((r) => r.swap_used_mb)).toEqual([2]);
     });
+
+    it("lists the samples whose slot started within the given span, newest first, processes parsed", async () => {
+      const { store, clock } = await make();
+      clock.set("2026-12-11T09:55:00.000Z");
+      await store.writeHostSample(sample(1));
+      clock.set("2026-12-11T10:03:00.000Z");
+      await store.writeHostSample(sample(2));
+      clock.set("2026-12-11T10:12:00.000Z");
+      await store.writeHostSample(sample(3));
+      // 20 minutes: the 09:50 slot is older and left out.
+      expect(await store.listHostSamples(20 * 60_000)).toEqual([
+        { slot_at: "2026-12-11T10:10:00.000Z", sampled_at: "2026-12-11T10:12:00.000Z", ...sample(3) },
+        { slot_at: "2026-12-11T10:00:00.000Z", sampled_at: "2026-12-11T10:03:00.000Z", ...sample(2) },
+      ]);
+    });
   });
 });

@@ -65,9 +65,14 @@ export type ActivityPendingFinishOutput = { "id": string; "status": "done" | "fa
 export const activityPendingFinish = (token: string, input: ActivityPendingFinishInput, signal?: AbortSignal) => { const { id: _id, ...rest } = input; return postJson<ActivityPendingFinishOutput & { error?: string }>(`/api/v1/automation/pending/${encodeURIComponent(input.id)}/finish`, token, rest, signal); };
 
 export type ActivityPendingRunInput = { "token"?: string };
-export type ActivityPendingRunOutput = { "run": { "id": string; "held_id": string; "steps": Array<{ "action": "click" | "input" | "submit" | "select"; "role": string; "name": string; "url": string }>; "status": "pending" | "claimed" | "done" | "failed"; "reason": string | null; "created_at": string; "claimed_at": string | null; "claimed_by": string | null; "finished_at": string | null } | null };
+export type ActivityPendingRunOutput = { "run": { "id": string; "held_id": string; "steps": Array<{ "action": "click" | "input" | "submit" | "select"; "role": string; "name": string; "url": string }>; "status": "pending" | "claimed" | "done" | "failed"; "reason": string | null; "created_at": string; "claimed_at": string | null; "claimed_by": string | null; "finished_at": string | null; "values": Array<{ "step": number; "value": string }> } | null };
 /** Where a paired activity source polls for the next confirmed automation run: its pairing token claims the oldest pending run for its source, once, and answers it with its steps (null when none is pending). 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out. (POST /api/v1/automation/pending, permission source) */
 export const activityPendingRun = (token: string, input: ActivityPendingRunInput, signal?: AbortSignal) => postJson<ActivityPendingRunOutput & { error?: string }>("/api/v1/automation/pending", token, input, signal);
+
+export type ActivityPendingScreenshotInput = { "id": string; "token"?: string; "screenshot": string };
+export type ActivityPendingScreenshotOutput = { "recorded": boolean };
+/** Where the source that claimed an automation run posts its one final screenshot of the run's tab, once: its pairing token and the screenshot (a JPEG data URL, at most 1 MB). 404 for an unknown run, 409 for a run this source did not claim, one already finished, or one that already has a screenshot, 400 for a screenshot that is not a JPEG data URL, 413 for a body over 1 MB. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out. (POST /api/v1/automation/pending/:id/screenshot, permission source) */
+export const activityPendingScreenshot = (token: string, input: ActivityPendingScreenshotInput, signal?: AbortSignal) => { const { id: _id, ...rest } = input; return postJson<ActivityPendingScreenshotOutput & { error?: string }>(`/api/v1/automation/pending/${encodeURIComponent(input.id)}/screenshot`, token, rest, signal); };
 
 export type ActivityPendingStepInput = { "id": string; "token"?: string; "step": number; "ok": boolean; "url"?: string; "reason"?: string };
 export type ActivityPendingStepOutput = { "recorded": boolean };
@@ -78,6 +83,16 @@ export type ActivityStepsInput = { "token"?: string; "steps": Array<{ "url": str
 export type ActivityStepsOutput = { "stored": number; "skipped": number };
 /** Where a paired activity source posts page steps: its pairing token and its steps, each only the page url, at, action (click, input, submit or select), the control's role and name, and its order on the page (0 or more); any other field, such as typed text, is 400, and a name over 80 characters is cut to 80. A step is stored once only when its host, or a domain it is under, is opted in (activity.steps_hosts, empty by default), or on any host when activity.steps_scope is all, and in either case not on the skip list or off a non-empty allow list; the rest, and a step with no page host or time, are dropped. Answers how many it stored and skipped. 401 for a missing or unknown token, 403 for a source turned off, 404 while plugins.activity_source is left out. (POST /api/v1/activity/steps, permission source) */
 export const activitySteps = (token: string, input: ActivityStepsInput, signal?: AbortSignal) => postJson<ActivityStepsOutput & { error?: string }>("/api/v1/activity/steps", token, input, signal);
+
+export type AppearanceReadInput = { [key: string]: never };
+export type AppearanceReadOutput = { "mode": "system" | "light" | "dark"; "theme": "gongbang" | "nord" | "rose-pine" | "gruvbox" | "high-contrast" | "color-blind-safe"; "see_through": boolean };
+/** The dashboard's appearance: mode (system, light or dark), theme (gongbang, nord, rose-pine, gruvbox, high-contrast or color-blind-safe) and see_through. Defaults: system, gongbang, false. (GET /api/v1/appearance, permission read) */
+export const appearanceRead = (input: AppearanceReadInput): Promise<AppearanceReadOutput> => getJson<AppearanceReadOutput>("/api/v1/appearance" + query(input));
+
+export type AppearanceWriteInput = { "mode"?: "system" | "light" | "dark"; "theme"?: "gongbang" | "nord" | "rose-pine" | "gruvbox" | "high-contrast" | "color-blind-safe"; "see_through"?: boolean };
+export type AppearanceWriteOutput = { "mode": "system" | "light" | "dark"; "theme": "gongbang" | "nord" | "rose-pine" | "gruvbox" | "high-contrast" | "color-blind-safe"; "see_through": boolean };
+/** Set the dashboard's appearance, such as theme nord for "use Nord": any of mode, theme and see_through; a field left out keeps its value. 400 for an unknown mode or theme, 503 with no acting user. (POST /api/v1/appearance, permission owner) */
+export const appearanceWrite = (token: string, input: AppearanceWriteInput, signal?: AbortSignal) => postJson<AppearanceWriteOutput & { error?: string }>("/api/v1/appearance", token, input, signal);
 
 export type AutomationRunInput = { "id": string; "answer": "confirm" | "save_task" | "save_schedule" | "cancel"; "values"?: Array<{ "step": number; "value": string }> };
 export type AutomationRunOutput = { "state": "cancelled" | "saved" | "scheduled" | "needs_values" | "running"; "run_id"?: string; "steps"?: Array<number>; "task_id"?: string; "schedule_id"?: string; "posted"?: boolean };
@@ -321,6 +336,16 @@ export type ItemsListOutput = { "as_of": string; "total": number; "items": Array
 /** The work items, ranked, with the list's facets and counts; filtered by state, stage, tier, run kind, unblocks, closed, words (q), task project and blocked_on (human: the items blocked on the owner). (GET /api/v1/items, permission read) */
 export const itemsList = (input: ItemsListInput): Promise<ItemsListOutput> => getJson<ItemsListOutput>("/api/v1/items" + query(input));
 
+export type ItemsMergedInput = { "hours"?: number };
+export type ItemsMergedOutput = { "hours": number; "items": Array<{ "id": string; "title": string | null; "merge_sha": string; "closed_at": string }> };
+/** Items closed completed with a merge_sha in the last `hours` (default 2), newest first: id, title, merge_sha and when they closed. (GET /api/v1/items/merged, permission read) */
+export const itemsMerged = (input: ItemsMergedInput): Promise<ItemsMergedOutput> => getJson<ItemsMergedOutput>("/api/v1/items/merged" + query(input));
+
+export type ItemsPlanInput = { "id": string };
+export type ItemsPlanOutput = { "id": string; "title": string | null; "done_criteria": Array<string>; "allowed_paths": Array<string>; "updated_at": string };
+/** One item's plan alone: id, title, the stored done-when lines (done_criteria), allowed_paths and updated_at; 404 for an unknown item. (GET /api/v1/items/:id/plan, permission read) */
+export const itemsPlan = (input: ItemsPlanInput): Promise<ItemsPlanOutput> => { const { id: _id, ...rest } = input; return getJson<ItemsPlanOutput>(`/api/v1/items/${encodeURIComponent(input.id)}/plan` + query(rest)); };
+
 export type ItemsRecheckInput = { "id": string };
 export type ItemsRecheckOutput = { [key: string]: unknown };
 /** Re-check an item's merge check: deletes its stored one, so the next read makes a new one; cleared says whether there was one. 404 for an unknown item. (POST /api/v1/items/:id/merge-check/recheck, permission owner) */
@@ -415,6 +440,16 @@ export type PluginsListInput = { [key: string]: never };
 export type PluginsListOutput = { [key: string]: unknown };
 /** The Plugins page: the plugins and skills the factory discovered, which are selected and which can be written; 404 on a server with no settings. (GET /api/v1/plugins, permission read) */
 export const pluginsList = (input: PluginsListInput): Promise<PluginsListOutput> => getJson<PluginsListOutput>("/api/v1/plugins" + query(input));
+
+export type PluginsSkillsRefreshInput = { "source": string; "path": string };
+export type PluginsSkillsRefreshOutput = { "outcome": "current" | "updated" | "refused" | "removed" | "absent"; "name": string; "source": string; "rules": Array<string>; "line": string };
+/** Refresh one imported skill, keyed by its source and SKILL.md path, as `factory plugins skills refresh <path>`: the file's SHA-256 is the row's, answers current and writes nothing; changed, the import path runs (egress scan first, a finding refuses and changes nothing; then the row is updated and the next version kept). A missing SKILL.md is refused and the row stays. 403 when no factory user acts; 404 for an unknown source and path (a command is not a skill). (POST /api/v1/plugins/skills/refresh, permission owner) */
+export const pluginsSkillsRefresh = (token: string, input: PluginsSkillsRefreshInput, signal?: AbortSignal) => postJson<PluginsSkillsRefreshOutput & { error?: string }>("/api/v1/plugins/skills/refresh", token, input, signal);
+
+export type PluginsSkillsRemoveInput = { "source": string; "path": string };
+export type PluginsSkillsRemoveOutput = { "outcome": "current" | "updated" | "refused" | "removed" | "absent"; "name": string; "source": string; "rules": Array<string>; "line": string };
+/** Remove one imported skill's ref row, keyed by its source and SKILL.md path, as `factory plugins skills remove <path>`: the file and the stored versions stay. Answers removed, or absent (ok) when no row; writes nothing then. 403 when no factory user acts; 404 when the row is a command. (POST /api/v1/plugins/skills/remove, permission owner) */
+export const pluginsSkillsRemove = (token: string, input: PluginsSkillsRemoveInput, signal?: AbortSignal) => postJson<PluginsSkillsRemoveOutput & { error?: string }>("/api/v1/plugins/skills/remove", token, input, signal);
 
 export type ProjectsCreateInput = { "id": string; "name": string };
 export type ProjectsCreateOutput = { [key: string]: unknown };
@@ -571,6 +606,11 @@ export type SettingsCapabilitiesOutput = { "as_of": string; "roles": Array<strin
 /** Every capability source (plugins, skills, MCP servers) with what it gives, and the roles a tool may be granted to. (GET /api/v1/settings/capabilities, permission read) */
 export const settingsCapabilities = (input: SettingsCapabilitiesInput): Promise<SettingsCapabilitiesOutput> => getJson<SettingsCapabilitiesOutput>("/api/v1/settings/capabilities" + query(input));
 
+export type SettingsHistoryInput = { "key"?: string };
+export type SettingsHistoryOutput = { "history": Array<{ [key: string]: unknown }> };
+/** The settings change history alone, newest first (seq, at, actor, key, project, old and new value), with an optional key filter. (GET /api/v1/settings/history, permission read) */
+export const settingsHistory = (input: SettingsHistoryInput): Promise<SettingsHistoryOutput> => getJson<SettingsHistoryOutput>("/api/v1/settings/history" + query(input));
+
 export type SettingsReadInput = { [key: string]: never };
 export type SettingsReadOutput = { "as_of": string; "csrf_token": string; "repo": string; "project": string | null; "project_keys": Array<string>; "keys": Array<{ [key: string]: unknown }>; "pr_only": Array<{ [key: string]: unknown }>; "file_keys": { [key: string]: unknown } | null; "integrations": Array<{ [key: string]: unknown }>; "ignored": Array<{ [key: string]: unknown }>; "history": Array<{ [key: string]: unknown }>; "auto_stop": { [key: string]: unknown } | null };
 /** Every settable key with its value, source and per-project values, the file-only keys, integrations, ignored rows and the change history. (GET /api/v1/settings, permission read) */
@@ -625,6 +665,11 @@ export type SupervisorWriteInput = { "action": string; "confirm"?: boolean };
 export type SupervisorWriteOutput = { [key: string]: unknown };
 /** File a request for the supervisor's next poll: action start or restart, with confirm: true. 202 with the action; 400 for another action or no confirm, 403 for anyone but the owner, 409 when it is not offered. (POST /api/v1/supervisor, permission owner) */
 export const supervisorWrite = (token: string, input: SupervisorWriteInput, signal?: AbortSignal) => postJson<SupervisorWriteOutput & { error?: string }>("/api/v1/supervisor", token, input, signal);
+
+export type SystemLoadInput = { [key: string]: never };
+export type SystemLoadOutput = { "load_1m": number; "load_5m": number; "load_15m": number; "top": Array<{ "name": string; "cpu_percent": number }> };
+/** This host's load: the 1, 5 and 15 minute load averages and the top processes by CPU (command name and CPU percent; never arguments). (GET /api/v1/system/load, permission read) */
+export const systemLoad = (input: SystemLoadInput): Promise<SystemLoadOutput> => getJson<SystemLoadOutput>("/api/v1/system/load" + query(input));
 
 export type TasksBodyInput = { "id": string; "body": string };
 export type TasksBodyOutput = { "task": { [key: string]: unknown } };

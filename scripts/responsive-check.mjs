@@ -17,7 +17,7 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { findChrome, launch } from "./responsive/cdp.mjs";
+import { findChrome, launch, STILL } from "./responsive/cdp.mjs";
 import { startFixture } from "./responsive/fixture.mjs";
 import { LIMITS, checkLayout } from "./responsive/rules.mjs";
 import { SYSTEM_WEBKIT_VIEWPORTS, systemWebkitPass } from "./responsive/system-webkit.mjs";
@@ -176,7 +176,7 @@ async function main() {
   try {
     for (const p of pages) {
       for (const theme of THEMES) {
-        await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
+        await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }, STILL] });
         await page.send("Emulation.setDeviceMetricsOverride", { ...VIEWPORTS[0], deviceScaleFactor: 1, mobile: false });
         await page.goto(`${fixture.url}/app/${p.path}`);
         // The app keeps a chosen theme in localStorage (sf-theme); the profile is fresh, so it follows the media.

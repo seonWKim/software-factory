@@ -1,5 +1,5 @@
-// How much memory and swap the host has left, and which processes hold the most (docs/plugins/host-metrics.md; phase 1 of the
-// host memory alarms). Names only: a plugin never reads or keeps a command line, which may carry a secret.
+// How much memory and swap the host has left, and which processes hold the most (docs/plugins/host-metrics.md; the host
+// memory alarms, design 05-alarms). Names only: a plugin never reads or keeps a command line, which may carry a secret.
 
 /** One process name (the last path segment of its executable) and the memory its processes hold, in whole megabytes. */
 export interface HostProcess {
@@ -22,6 +22,12 @@ export interface HostMetrics {
   sample(): Promise<HostSample | null>;
 }
 
+/** A stored sample: the start of its 10-minute slot and when it was read. */
+export interface StoredHostSample extends HostSample {
+  slot_at: string;
+  sampled_at: string;
+}
+
 /**
  * Where samples are kept (a part of FactoryStore): one per 10-minute slot, `controller_host_samples`. Time comes
  * from the store's Clock.
@@ -31,4 +37,6 @@ export interface HostSampleStore {
   writeHostSample(s: HostSample): Promise<boolean>;
   /** Deletes the samples whose slot started more than `older_than_ms` ago; returns how many. */
   pruneHostSamples(older_than_ms: number): Promise<number>;
+  /** The samples whose slot started less than `within_ms` ago, newest first. */
+  listHostSamples(within_ms: number): Promise<StoredHostSample[]>;
 }

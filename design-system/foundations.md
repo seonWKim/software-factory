@@ -85,6 +85,19 @@ Steps (Tailwind's unit is 0.25rem): `1` 0.25rem, `2` 0.5rem, `3` 0.75rem, `4` 1r
 
 Both live in `tokens.json` (`shadows`, per theme) and reach `tokens.css` as `--sh-sm` and `--sh-lg`.
 
+## Motion
+
+| Token | Value | Class | Use |
+|---|---|---|---|
+| `motion.press` | 120 ms | `duration-press` | a pressed button |
+| `motion.small` | 150 ms | `duration-small` | tooltip, segment and switch thumb, chevron |
+| `motion.menu` | 180 ms | `duration-menu` | menu, popover, toast |
+| `motion.panel` | 240 ms | `duration-panel` | dialog |
+| `ease.out` | `cubic-bezier(0.23, 1, 0.32, 1)` | `ease-out` | what enters, leaves or answers a press |
+| `ease.move` | `cubic-bezier(0.77, 0, 0.175, 1)` | `ease-move` | what moves from one place to another on screen |
+
+`tokens.css` declares them as `--mo-*` and `--ez-*`. `ease-out` is our curve, not Tailwind's. When to move at all: `patterns.md`, Motion.
+
 ## Breakpoint
 
 `SM_PX` (640, Tailwind's `sm`) in `parts.tsx`: below it every table is a list of cards and the sidebar is narrow.

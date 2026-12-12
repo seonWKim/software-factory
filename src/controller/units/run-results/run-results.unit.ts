@@ -43,6 +43,14 @@ export {
 const CHANGES_REQUESTED = "changes_requested";
 /** The reason of the close of an implement run that answered already_done. */
 const ALREADY_DONE = "already_done";
+/** A run's changed paths when its outcome carries them as a list of strings (design 05-dependencies, pr_files); else null. */
+const outcomeFiles = (data: Record<string, unknown>): string[] | null =>
+  Array.isArray(data.files) && data.files.every((f) => typeof f === "string") ? (data.files as string[]) : null;
+/** The decision with the run's files as the item's pr_files; unchanged when the outcome has none. */
+const withFiles = (d: Decision, data: Record<string, unknown> | null | undefined): Decision => {
+  const files = data ? outcomeFiles(data) : null;
+  return d && files && d.reason !== "run_ignored" ? { ...d, patch: { ...d.patch, pr_files: files } } : d;
+};
 /** The state a PR waiting on its merge conflict is in; every comment that sets it ends with its footer (`/resolve`). */
 export const CONFLICT_PATCH = { stage: "REVIEW", blocked_on: "human", blocked_reason: CONFLICT_PENDING } as const;
 /**
@@ -162,7 +170,7 @@ export class RunResultsUnit {
       // The agent asked for a human (decided 2026-11-07): a finished run with data, never retried on its own.
       if ((run.kind === "implement" || run.kind === "review" || run.kind === "resolve") && data.needs_human != null) {
         const ask = parseNeedsHuman(data.needs_human);
-        if (ask.ok && ask.value) return needsHuman(this.c, it, run, ask.value, tokens);
+        if (ask.ok && ask.value) return run.kind === "implement" ? withFiles(await needsHuman(this.c, it, run, ask.value, tokens), data) : needsHuman(this.c, it, run, ask.value, tokens);
         if (run.kind === "resolve") return resolveFailed(this.c, it, run, "invalid_output");
         return this.retryOrBlock(it, run, "task", "invalid_output");
       }
@@ -290,11 +298,11 @@ export class RunResultsUnit {
           };
         }
         case "implement": {
-          if (data.floor_block === true) return floorBlock(this.c, it, run, data, tokens);
+          if (data.floor_block === true) return withFiles(await floorBlock(this.c, it, run, data, tokens), data);
           // No commits and an already_done answer that passed the check gate (design 04-pre-push-gates, decided 2026-11-28).
-          if (typeof data.already_done === "string" && data.already_done.trim()) return alreadyDone(this.c, it, run, data.already_done.trim(), tokens, doneChecksDetail(data));
+          if (typeof data.already_done === "string" && data.already_done.trim()) return withFiles(await alreadyDone(this.c, it, run, data.already_done.trim(), tokens, doneChecksDetail(data)), data);
           // What the PR changes, for the coordination cost (design §5, 2026-11-03); absent on older outcomes.
-          const files = Array.isArray(data.files) && data.files.every((f) => typeof f === "string") ? (data.files as string[]) : null;
+          const files = outcomeFiles(data);
           // The run stored its push and PR as intents (RFC 0015 M7): the item waits for outbound, and `prDelivered`
           // applies the PR number and queues the review once the PR delivery completes. One delivered before this
           // result is applied (outbound ran first) is applied here, so the wait never misses it.
@@ -354,9 +362,9 @@ export class RunResultsUnit {
           // The worker pushed the merge to the same PR branch. A fresh review checks it; its key comes from
           // this run's id, so it never collides with the review of an earlier loop or resolve.
           await autoResolvedComment(this.c, it, run);
-          if (await pushPending(this.c, data)) return pushWait(run, "resolved", { token_cost: tokens });
+          if (await pushPending(this.c, data)) return withFiles(pushWait(run, "resolved", { token_cost: tokens }), data);
           const pushed = await pushApplied(this.c, it, run);
-          return { ...pushed, patch: { ...pushed.patch, token_cost: tokens }, reason: "resolved", ack_run: run.id };
+          return withFiles({ ...pushed, patch: { ...pushed.patch, token_cost: tokens }, reason: "resolved", ack_run: run.id }, data);
         }
         case "manual":
           // Written already acknowledged, so never here; kept for exhaustiveness.
@@ -430,6 +438,12 @@ export class RunResultsUnit {
 
   /** A failed or cancelled run's decision, before its usage is added (`apply` does that). A takeover's run: no retry (05-restarts). */
   async applyFailedRun(it: WorkItem, run: Run): Promise<Decision> {
+    const d = await this.failedDecision(it, run);
+    // A failed implement run's changed paths (design 05-dependencies, pr_files); a resolve failure keeps none.
+    return run.kind === "implement" && run.outcome?.status === "failed" ? withFiles(d, run.outcome as unknown as Record<string, unknown>) : d;
+  }
+
+  private async failedDecision(it: WorkItem, run: Run): Promise<Decision> {
     // One owner comment per forge-auth pause, from the run that started it (marker-keyed on the pause end).
     if (run.outcome?.status === "failed" && run.outcome.error_code === FORGE_AUTH && run.outcome.pause_started) {
       await forgeAuthComment(this.c, it, run);

@@ -3,7 +3,8 @@
 // never an owner tab), finds each click or submit step's control by getByRole(role, { name }) (steps.js, injected into
 // the run tab), waits at most 10 seconds for a navigation or network idle, posts each result to .../{id}/step, and
 // finishes the run at .../{id}/finish: done with no reason, or failed with the reason it stopped at (paused, host not
-// granted, control not found, or fill and select not supported yet).
+// granted, control not found), fills an input step and picks a select step from the claim's typed values, and posts one
+// screenshot of its own tab at .../{id}/screenshot before finishing done.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -14,7 +15,7 @@ import { describe, expect, it } from "vitest";
 const DIR = join(import.meta.dirname, "..", "extension", "chrome");
 type Item = Record<string, unknown>;
 type RunStep = { action: string; role: string; name: string; url: string };
-type Run = { id: string; steps: RunStep[] };
+type Run = { id: string; steps: RunStep[]; values?: { step: number; value: string }[] };
 type RunResult = { status: string; reason: string };
 type Runner = {
   POLL_MS: number;
@@ -26,11 +27,11 @@ type Runner = {
 const runner = (await import(pathToFileURL(join(DIR, "run.js")).href)) as Runner;
 type Steps = {
   getByRole(root: unknown, role: string, o: { name: string }): unknown;
-  run(root: unknown, step: { action: string; role: string; name: string }): { ok: boolean; reason?: string };
+  run(root: unknown, step: { action: string; role: string; name: string; value?: string }): { ok: boolean; reason?: string };
   waitIdle(d: { count: () => number; sleep: (ms: number) => Promise<void>; now: () => number }, quietMs: number, limitMs: number): Promise<boolean>;
 };
 /** steps.js as Chrome injects it: a classic script in its own global scope. */
-const context: Record<string, unknown> = {};
+const context: Record<string, unknown> = { Event: class { constructor(public type: string, init: { bubbles: boolean }) { Object.assign(this, init); } } };
 runInNewContext(readFileSync(join(DIR, "steps.js"), "utf8"), context);
 const steps = context.mydaySteps as Steps;
 
@@ -74,13 +75,34 @@ describe("a claimed step runs on its control, found by getByRole(role, { name })
     expect(done).toEqual(["click A:Docs", "submit FORM:Sign up", "submit FORM:Sign up"]);
   });
 
-  it("answers control not found with the role and name, and runs no input or select step", () => {
+  it("answers control not found with the role and name, for a click, input or select step", () => {
     const { root, done } = page(el("INPUT", { type: "text", "aria-label": "Title" }));
     expect(steps.run(root, { action: "click", role: "button", name: "Save" })).toEqual({ ok: false, reason: 'control not found: button "Save"' });
     for (const action of ["input", "select"]) {
-      expect(steps.run(root, { action, role: "textbox", name: "Title" })).toEqual({ ok: false, reason: "fill and select are not supported yet" });
+      expect(steps.run(root, { action, role: "textbox", name: "Nope", value: "x" })).toEqual({ ok: false, reason: 'control not found: textbox "Nope"' });
     }
     expect(done).toEqual([]);
+  });
+
+  it("fills an input step's control and fires input then change", () => {
+    const events: string[] = [];
+    const box: Item = { nodeType: 1, tagName: "INPUT", childNodes: [], labels: [], getAttribute: (n: string) => ({ type: "text", "aria-label": "Title" })[n] ?? null, value: "", dispatchEvent: (e: { type: string; bubbles: boolean }) => { events.push(`${e.type}:${String(e.bubbles)}:${String(box.value)}`); } };
+    const { root } = page(box);
+    expect(steps.run(root, { action: "input", role: "textbox", name: "Title", value: "Hello" })).toEqual({ ok: true });
+    expect(box.value).toBe("Hello");
+    expect(events).toEqual(["input:true:Hello", "change:true:Hello"]);
+  });
+
+  it("picks a select step's option by value or by text, then fires change, and fails for an option that is not there", () => {
+    const events: string[] = [];
+    const options = [{ value: "a", textContent: "Alpha" }, { value: "b", textContent: " Beta " }];
+    const choose: Item = { nodeType: 1, tagName: "SELECT", childNodes: [], labels: [], getAttribute: (n: string) => ({ "aria-label": "Letter" })[n] ?? null, options, value: "", dispatchEvent: (e: { type: string }) => { events.push(`${e.type}:${String(choose.value)}`); } };
+    const { root } = page(choose);
+    const pick = (value: string) => steps.run(root, { action: "select", role: "combobox", name: "Letter", value });
+    expect(pick("a")).toEqual({ ok: true });
+    expect(pick("Beta")).toEqual({ ok: true });
+    expect(pick("Gamma")).toEqual({ ok: false, reason: 'select could not set combobox "Letter"' });
+    expect(events).toEqual(["change:a", "change:b"]);
   });
 
   it("waits for the network to go idle, and gives up at the limit while requests keep finishing", async () => {
@@ -105,11 +127,11 @@ function runnerFakes(runs: Run[], o: { granted?: string[]; controls?: () => Item
   const store = new Map<string, unknown>([["token", "tok"], ["connected", true], ["paused", false]]);
   const granted = new Set(o.granted ?? ["https://docs.example.com/*"]);
   const created: Record<string, unknown>[] = [];
-  const updated: [number, { url: string }][] = [];
+  const updated: [number, { url?: string; active?: boolean }][] = [];
   const captured: unknown[] = [];
   const sleeps: number[] = [];
   const listeners = new Set<(id: number, change: { status?: string }) => void>();
-  const tabs = new Map<number, { id: number; url: string; status: string; incognito: boolean }>();
+  const tabs = new Map<number, { id: number; windowId: number; url: string; status: string; incognito: boolean }>();
   const injected: string[][] = [];
   const claims: Item[] = [];
   const results: { url: string; body: Item }[] = [];
@@ -124,20 +146,21 @@ function runnerFakes(runs: Run[], o: { granted?: string[]; controls?: () => Item
     tabs: {
       create: async (p: { url: string; active?: boolean }): Promise<unknown> => {
         created.push(p);
-        const t = { id: 50 + created.length, url: p.url, status: "complete", incognito: false };
+        const t = { id: 50 + created.length, windowId: 7, url: p.url, status: "complete", incognito: false };
         tabs.set(t.id, t);
         return { ...t };
       },
       get: async (id: number): Promise<unknown> => ({ ...tabs.get(id)! }),
-      update: async (id: number, p: { url: string }): Promise<unknown> => {
+      update: async (id: number, p: { url?: string; active?: boolean }): Promise<unknown> => {
         updated.push([id, p]);
+        if (p.url === undefined) return { ...tabs.get(id)! };
         for (const fn of [...listeners]) fn(id, { status: "loading" });
         tabs.get(id)!.url = p.url;
         current = page(...controls());
         for (const fn of [...listeners]) fn(id, { status: "complete" });
         return { ...tabs.get(id)! };
       },
-      captureVisibleTab: async (...a: unknown[]) => { captured.push(a); return "data:"; },
+      captureVisibleTab: async (...a: unknown[]) => { captured.push(a); return SHOT; },
       onUpdated: { addListener: (fn: never) => listeners.add(fn), removeListener: (fn: never) => listeners.delete(fn) },
     },
     scripting: {
@@ -174,6 +197,7 @@ function runnerFakes(runs: Run[], o: { granted?: string[]; controls?: () => Item
   return { deps, store, created, updated, captured, sleeps, injected, claims, results, listeners, done: () => current.done };
 }
 
+const SHOT = "data:image/jpeg;base64,AAAA";
 const RUN: Run = {
   id: "pr_1",
   steps: [
@@ -204,7 +228,7 @@ describe("the runner", () => {
     expect(r.created).toHaveLength(1);
   });
 
-  it("opens one new background tab on the first step's page, runs each step there, posts each result, then finishes done with no reason and no screenshot", async () => {
+  it("opens one new background tab on the first step's page, runs each step there, posts each result, then posts one screenshot of its tab and finishes done with no reason", async () => {
     const r = runnerFakes([RUN]);
     expect(await runner.poll(r.deps)).toEqual({ status: "done", reason: "" });
     expect(r.created).toEqual([{ url: "https://docs.example.com/a", active: false }]);
@@ -213,9 +237,11 @@ describe("the runner", () => {
     expect(posted(r)).toEqual([
       ["pr_1/step", { token: "tok", step: 1, ok: true, url: "https://docs.example.com/a" }],
       ["pr_1/step", { token: "tok", step: 2, ok: true, url: "https://docs.example.com/a" }],
+      ["pr_1/screenshot", { token: "tok", screenshot: SHOT }],
       ["pr_1/finish", { token: "tok", status: "done", reason: "" }],
     ]);
-    expect(r.captured).toEqual([]);
+    expect(r.captured).toEqual([[7, { format: "jpeg", quality: 60 }]]);
+    expect(r.updated).toEqual([[51, { active: true }]]);
     expect(r.listeners.size).toBe(0);
   });
 
@@ -244,16 +270,30 @@ describe("the runner", () => {
     ]);
   });
 
-  it("stops an input or select step with fill and select are not supported yet, and finishes failed", async () => {
-    for (const action of ["input", "select"]) {
-      const r = runnerFakes([{ id: "pr_2", steps: [{ action, role: "textbox", name: "Title", url: "https://docs.example.com/a" }] }]);
-      const reason = "fill and select are not supported yet";
-      expect(await runner.poll(r.deps)).toEqual({ status: "failed", reason });
-      expect(posted(r)).toEqual([
-        ["pr_2/step", { token: "tok", step: 1, ok: false, reason }],
-        ["pr_2/finish", { token: "tok", status: "failed", reason }],
-      ]);
-    }
+  it("fills an input step and picks a select step from the claim's values by step number, then posts the screenshot and finishes done", async () => {
+    const r = runnerFakes([{
+      id: "pr_3", values: [{ step: 1, value: "Hello" }, { step: 2, value: "b" }],
+      steps: [
+        { action: "input", role: "textbox", name: "Title", url: "https://docs.example.com/a" },
+        { action: "select", role: "combobox", name: "Letter", url: "https://docs.example.com/a" },
+      ],
+    }], { controls: () => {
+      const base = { nodeType: 1, childNodes: [], labels: [], value: "", dispatchEvent: () => true, click: () => undefined };
+      const attrs = (a: Record<string, string>) => ({ getAttribute: (n: string) => a[n] ?? null });
+      return [
+        { ...base, ...attrs({ type: "text", "aria-label": "Title" }), tagName: "INPUT" },
+        { ...base, ...attrs({ "aria-label": "Letter" }), tagName: "SELECT", options: [{ value: "b", textContent: "B" }] },
+      ];
+    } });
+    expect(await runner.poll(r.deps)).toEqual({ status: "done", reason: "" });
+    expect(posted(r).map(([url]) => url)).toEqual(["pr_3/step", "pr_3/step", "pr_3/screenshot", "pr_3/finish"]);
+  });
+
+  it("posts no screenshot for a failed or stopped run", async () => {
+    const r = runnerFakes([{ id: "pr_2", steps: [{ action: "click", role: "button", name: "Missing", url: "https://docs.example.com/a" }] }]);
+    expect((await runner.poll(r.deps))?.status).toBe("failed");
+    expect(r.captured).toEqual([]);
+    expect(posted(r).some(([url]) => String(url).endsWith("/screenshot"))).toBe(false);
   });
 
   it("stops with host not granted, before opening any tab", async () => {
@@ -291,7 +331,7 @@ describe("the runner", () => {
     const r = runnerFakes([TWO_HOSTS], { granted: ["https://a.example/*", "https://b.example/*"] });
     expect(await runner.poll(r.deps)).toEqual({ status: "done", reason: "" });
     expect(r.created).toHaveLength(1);
-    expect(r.updated).toEqual([[51, { url: "https://b.example/y" }]]);
+    expect(r.updated).toEqual([[51, { url: "https://b.example/y" }], [51, { active: true }]]);
     expect(r.done()).toEqual(["click BUTTON:Save"]);
     expect(r.results[1]!.body).toMatchObject({ step: 2, ok: true, url: "https://b.example/y" });
     expect(r.listeners.size).toBe(0);
@@ -346,12 +386,13 @@ describe("the runner", () => {
     ]);
   });
 
-  it("never reuses, closes or navigates an owner tab, never asks for incognito and takes no screenshot: it only creates and updates its own tab", () => {
+  it("never reuses, closes or navigates an owner tab, never asks for incognito and captures only its own tab in run.js: it only creates and updates its own tab", () => {
     for (const file of ["run.js", "background.js", "sync.js"]) {
       const code = readFileSync(join(DIR, file), "utf8");
       for (const call of code.match(/tabs\.update\([^,]*/g) ?? []) expect(call, file).toBe("tabs.update(tabId");
       for (const call of code.match(/await navigateTo\([^,]*,[^,]*/g) ?? []) expect(call, file).toBe("await navigateTo(deps, tab.id");
-      expect(code, file).not.toMatch(/tabs\.(remove|query|discard|reload|goBack|goForward|move|captureVisibleTab)\b|windows\.create|incognito:\s*true/);
+      if (file !== "run.js") expect(code, file).not.toMatch(/captureVisibleTab/);
+      expect(code, file).not.toMatch(/tabs\.(remove|query|discard|reload|goBack|goForward|move)\b|windows\.create|incognito:\s*true/);
     }
     const manifest = JSON.parse(readFileSync(join(DIR, "manifest.json"), "utf8")) as { incognito: string };
     expect(manifest.incognito).toBe("not_allowed");

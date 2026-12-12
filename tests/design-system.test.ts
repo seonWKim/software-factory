@@ -112,6 +112,14 @@ describe("design tokens", () => {
     expect(bad).toEqual([]);
   });
 
+  it("motion uses the tokens, names its properties and is off without motion", () => {
+    const bad = (src: string) => src.match(/(?<![\w-])(?:duration-\d+|duration-\[|transition-all|ease-in(?:-out)?)(?![\w-])|(?<!motion-safe:enabled:)active:scale-/g) ?? [];
+    const found = files(WEB_SRC).filter((f) => /\.tsx?$/.test(f)).flatMap((f) => bad(readFileSync(f, "utf8")).map((c) => `${f}: ${c}`));
+    expect(found).toEqual([]);
+    // Self-check: each kind is caught, so a raw duration or a press that jumps under reduced motion cannot come back.
+    expect(bad("motion-safe:duration-150 transition-all ease-in active:scale-95")).toHaveLength(4);
+  });
+
   it("no file under web/src except tokens.css holds a hex colour", () => {
     // Six or eight digits always; three or four only with a letter a-f, so "#192" is not flagged.
     const hex = /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|(?=[0-9]*[a-fA-F])[0-9a-fA-F]{3,4})\b/;

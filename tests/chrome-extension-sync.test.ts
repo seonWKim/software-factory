@@ -19,6 +19,7 @@ const sync = (await import(pathToFileURL(join(DIR, "sync.js")).href)) as {
   QUEUE_LIMIT: number;
   FLUSH_ALARM: string;
   PAUSED_BADGE: string;
+  postScreenshot(d: Deps, id: string, screenshot: string): Promise<boolean>;
   pair(d: Deps, token: string, base?: string): Promise<string>;
   status(d: Deps): Promise<string>;
   record(d: Deps, tab: Tab, win?: object, extra?: { kind?: string; duration_ms?: number }): Promise<boolean>;
@@ -144,6 +145,16 @@ describe("events, batches and the queue", () => {
       const routes = readFileSync(join(DIR, file), "utf8").match(/\/api\/v1\/[a-z/.-]+/g) ?? [];
       expect(routes.every((r) => ["/api/v1/activity/ingest", "/api/v1/activity/steps", "/api/v1/computer/agent-active", "/api/v1/automation/pending"].includes(r)), file).toBe(true);
     }
+  });
+
+  it("posts a run's screenshot to its own screenshot route with the token, and answers whether it was stored", async () => {
+    const f = fakes();
+    await sync.pair(f.deps, "tok");
+    f.posts.length = 0;
+    expect(await sync.postScreenshot(f.deps, "run 1", "data:image/jpeg;base64,AAAA")).toBe(true);
+    expect(f.posts).toEqual([{ url: "http://localhost:4310/api/v1/automation/pending/run%201/screenshot", method: "POST", body: { token: "tok", screenshot: "data:image/jpeg;base64,AAAA" } }]);
+    f.state.status = 409;
+    expect(await sync.postScreenshot(f.deps, "run 1", "data:image/jpeg;base64,AAAA")).toBe(false);
   });
 
   it("a down factory loses nothing: the queue keeps every event and the retry backs off through the flush alarm", async () => {

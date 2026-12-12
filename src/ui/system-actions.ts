@@ -34,6 +34,15 @@ export const MODEL_CREDENTIAL_TITLE = "Add a model credential";
 
 export type SystemActionCode = "migration_pending" | "contract_pending" | "token_expiring" | "model_credential" | "claim_pause" | "worker_pause" | "alarm" | "base_push_conflict" | "revision_mismatch";
 
+/** A contract checkpoint's internals: the row's sentence names none of them, its Details lists them. */
+export interface ContractDetails {
+  id: string;
+  tables: { table: string; rows: number }[];
+  window_end: string;
+  window_days: number;
+  command: string;
+}
+
 export interface SystemAction {
   code: SystemActionCode;
   /** One sentence; may carry store text (an alarm's detail), so the API passes it through the Withholder. */
@@ -58,6 +67,8 @@ export interface SystemAction {
   auto_stop?: AutoStopNote;
   /** On a claim pause: the pause's name, which its Needs-you row's Resume now posts. */
   pause?: ResumablePause;
+  /** On a contract checkpoint: the id, tables with row counts, window end and command, which its row shows under Details only. */
+  contract?: ContractDetails;
 }
 
 /** Each claim pause's plain name: the text of its Needs-you row, never the stored name. */
@@ -173,7 +184,10 @@ export async function systemActions(x: SystemInput): Promise<SystemAction[]> {
   // The dashboard action first (the row's Migrate now button), the CLI command as the fallback.
   if (migration) add("migration_pending", migration, "Migrate now, or factory migrate");
 
-  for (const c of await pendingContractRows(x.deps)) add("contract_pending", c.text, "/approve or /reject, or factory migrate --contract");
+  for (const c of await pendingContractRows(x.deps)) {
+    add("contract_pending", CONTRACT_SENTENCE, c.contract.command);
+    out.at(-1)!.contract = c.contract;
+  }
 
   const days = x.deps.lastChecks?.tokenDays() ?? null;
   if (typeof days === "number" && days < TOKEN_WARN_DAYS) {
@@ -254,21 +268,20 @@ async function contractCheckpoints(stateDir: string): Promise<ContractCheckpoint
   }
 }
 
+/** The contract row's one visible sentence: no id, table name, date or command (those are `contract`, under Details). */
+const CONTRACT_SENTENCE = "Delete old database tables. Tables with rows are archived first.";
+
 /**
  * One Needs-you row per pending contract migration (not run, its `after` migrations applied), derived from the database:
  * its tables with their row counts, the archive note, the end of the 14-day window and the proposal. /approve runs
  * migrate.contract (dry run, archive, drop); /reject keeps the tables and the checkpoint pending. A read error lists nothing.
  */
-async function pendingContractRows(deps: SystemDeps): Promise<{ text: string }[]> {
+async function pendingContractRows(deps: SystemDeps): Promise<{ contract: ContractDetails }[]> {
   if (!deps.migrate) return [];
   try {
-    return (await contractCheckpoints(deps.migrate.stateDir)).map((c) => {
-      const tables = c.tables.length === 0 ? "no tables left" : c.tables.map((t) => `${t.table} (${t.rows} row${t.rows === 1 ? "" : "s"})`).join(", ");
-      return {
-        text: `Contract ${c.id} drops ${tables}. Tables with rows are archived to db/backups first. The ${CONTRACT_WINDOW_DAYS}-day window ends ${c.window_end}. ` +
-          `Proposal: keep the tables until ${c.window_end}, then /approve; /reject keeps them and stops asking until a new contract migration lands.`,
-      };
-    });
+    return (await contractCheckpoints(deps.migrate.stateDir)).map((c) => ({
+      contract: { id: c.id, tables: c.tables.map((t) => ({ table: t.table, rows: t.rows })), window_end: c.window_end, window_days: CONTRACT_WINDOW_DAYS, command: "/approve or /reject, or factory migrate --contract" },
+    }));
   } catch {
     return [];
   }

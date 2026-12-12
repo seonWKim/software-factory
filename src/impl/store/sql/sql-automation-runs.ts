@@ -26,6 +26,7 @@ function rowToRun(r: Row): PendingRun {
     reason: opt(r.reason), created_at: String(r.created_at) as Timestamp, claimed_at: opt(r.claimed_at) as Timestamp | null,
     claimed_by: opt(r.claimed_by), finished_at: opt(r.finished_at) as Timestamp | null,
     step_results: r.step_results == null ? [] : (JSON.parse(String(r.step_results)) as PendingRunStepResult[]),
+    values: r.typed_values == null ? [] : (JSON.parse(String(r.typed_values)) as { step: number; value: string }[]),
   };
 }
 
@@ -78,6 +79,11 @@ export function recordPendingRunStep(db: SqlDriver, s: PendingRunStep): Promise<
     results.push({ step: s.step, ok: s.ok, url: s.url, reason: s.reason });
     return (await tx.run(`UPDATE ${TABLE} SET step_results = ? WHERE id = ? AND status = 'claimed' AND claimed_by = ?`, [JSON.stringify(results), s.id, s.by])) > 0;
   });
+}
+
+/** The run's one screenshot (a JPEG data URL) stored while `by` holds its claim: false when it is not claimed by `by` or already has one. */
+export async function recordPendingRunScreenshot(db: SqlDriver, id: string, by: string, screenshot: string): Promise<boolean> {
+  return (await db.run(`UPDATE ${TABLE} SET screenshot = ? WHERE id = ? AND status = 'claimed' AND claimed_by = ? AND screenshot IS NULL`, [screenshot, id, by])) > 0;
 }
 
 /**

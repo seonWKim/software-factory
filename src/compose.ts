@@ -73,7 +73,6 @@ import { holdSkillDraft, promoteSkillDraft, rejectSkillDraft, withHandOff } from
 import { Cleaner, type CleanupStore, agentTempRoots, cleanupConfig, hostProcesses } from "./cleanup/index.js";
 import { RUN_FOLDER } from "./setup-paths.js";
 import { randomUUID } from "node:crypto"; import { CHAT_EVAL_QUESTIONS, chatEvalDaily, chatEvalSchedule } from "./core/chat-eval.js"; import { readFeatureMap } from "./api/feature-map.js"; import { REGISTRY } from "./api/index.js"; import { selectStepBrowser } from "./api/capabilities/automation.js";
-
 export { CODE_ROOT_ENV, CONFIG_ENV, WORKER_INDEX_BASE_ENV } from "./shared/updater.js";
 
 /** The GitHub project key's resolution, for the CLI commands that resolve the key outside startup. */
@@ -185,6 +184,7 @@ export interface Built {
   controller: ControllerRole;
   /** `config.max_workers` worker slots, `workers` of them claiming; `run(signal)` runs them all. */
   worker: WorkerPool;
+  migrate: import("./ui/migrate-api.js").UiMigrate;
   close(): Promise<void>;
 }
 
@@ -291,8 +291,8 @@ export async function build(
     config,
     log: new ConsoleLogger(clock, "controller"),
     scanner,
-    llm, computer: { computer: sel.computer === undefined ? null : await createPlugin(registry, "computer", sel.computer, base), banks: (await import("./computer/computer-run.js")).computerBanks(loaded.file) }, // a confirmed `computer run`'s desktop and computer.banks, built once, as buildUiParts does (design 05-computer-use)
-    calendar: calendars.feeds, // synced every 5 minutes (design 02-tasks); [] unless the `calendar` setting lists some
+    llm, computer: { computer: sel.computer === undefined ? null : await createPlugin(registry, "computer", sel.computer, base), banks: (await import("./computer/computer-run.js")).computerBanks(loaded.file) }, contexts: { entries: loaded.contexts ?? [], reader: CONTEXT_READER, check: contextsCheck(loaded, process.env.HOME ?? "") }, // a confirmed `computer run`'s desktop and computer.banks (design 05-computer-use), and a confirmed held contexts.set's checks (design 08-contexts), built once, as buildUiParts does
+    calendar: calendars.feeds, host_metrics: await createPlugin(registry, "host_metrics", sel.host_metrics, { ...base, run: runProcess }), // calendars synced every 5 minutes (design 02-tasks), [] unless the `calendar` setting lists some; the host read once per 10 minutes for the memory alarms (05-alarms)
     ...(schedule_action ? { schedule_action } : {}), // absent: the schedule unit claims nothing
     network_probe, bus, ticks, tacit, // tacit: the owner's ledger (#570), whose capture CLI outbound runs; no agent run gets it
     // Owner of a stream source's listener lease while this process holds it (docs/architecture.md, Intake).
@@ -349,7 +349,7 @@ export async function build(
     list_mcp_tools: () => listRequestedMcpTools({ db: storeSql(store), now: () => clock.now().toISOString(), by: id_prefix, start: startPackMcpServer }),
   });
 
-  return { loaded, clock, store, secrets, project, controller, worker, close: () => refreshed.then(() => identity.stop()).then(() => store.close()) };
+  return { loaded, clock, store, secrets, project, controller, worker, migrate: (await import("./ui/migrate-api.js")).uiMigrate({ stateDir, clock, runTimeoutMs: loaded.config.run_timeout_ms, githubApi: () => p.githubApi(), resolveProject }), close: () => refreshed.then(() => identity.stop()).then(() => store.close()) };
 }
 
 /**

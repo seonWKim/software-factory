@@ -47,7 +47,7 @@ export function ChatPage() {
   const follow = useRef(true);
   const itemId = itemOf();
   const composer = useComposerImages();
-  const { chat, update, continuable, continuing, continueLast, send, stop, mineBefore, keptSend, startEdit, reset, regenerate, answerHeld } = useChatConversation({
+  const { chat, update, continuable, continuing, continueLast, send, continueTurn, stop, mineBefore, keptSend, startEdit, reset, regenerate, answerHeld } = useChatConversation({
     token,
     itemId,
     onSend: () => {
@@ -127,6 +127,11 @@ export function ChatPage() {
       ) : (
         <Button variant="secondary" size="sm" disabled={chat.pending !== undefined} onClick={() => void send(m.text, m.images ?? [], m.id)}>
           {t("chat.retry")}
+        </Button>
+      )}
+      {m.turn !== undefined && (
+        <Button variant="secondary" size="sm" disabled={chat.pending !== undefined} onClick={() => void continueTurn(m.id, m.turn!)}>
+          {t("chat.continueTurn")}
         </Button>
       )}
     </li>
@@ -288,10 +293,11 @@ export function ChatPage() {
       )}
       {/*
         Pinned to the bottom of the scrolling column; the page's colour behind it, faded in above it, hides the messages
-        scrolling under. The safe-area inset keeps it above a phone's home indicator.
+        scrolling under. The safe-area inset keeps it above a phone's home indicator. With see-through panels the
+        colour and the fade go, and the message box (a `panel`) blurs the messages behind it.
       */}
       <form
-        className="sticky bottom-0 bg-bg pt-2 pb-[env(safe-area-inset-bottom)] before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-linear-to-t before:from-bg"
+        className="sticky bottom-0 bg-bg pt-2 pb-[env(safe-area-inset-bottom)] before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-linear-to-t before:from-bg see-through:bg-transparent see-through:before:hidden"
         onSubmit={(e) => {
           e.preventDefault();
           submit();
@@ -305,7 +311,7 @@ export function ChatPage() {
           </Button>
         )}
         <ComposerTray images={composer.images} remove={composer.remove} />
-        <div data-dropping={drop.dragging || undefined} className={cn("relative rounded-card", drop.dragging && "ring-2 ring-focus")}>
+        <div data-dropping={drop.dragging || undefined} className={cn("panel relative rounded-card", drop.dragging && "ring-2 ring-focus")}>
           <AttachImages add={composer.add} disabled={chat.pending !== undefined} className="absolute bottom-1.5 left-2 rounded-pill!" />
           <Textarea
             ref={field}
@@ -313,7 +319,7 @@ export function ChatPage() {
             aria-describedby={hint}
             placeholder={t("chat.placeholder")}
             rows={1}
-            className="block w-full resize-none rounded-card! py-3 pr-14 pl-12 leading-5 shadow-sm"
+            className="block w-full resize-none rounded-card! bg-transparent! py-3 pr-14 pl-12 leading-5 shadow-sm"
             defaultValue={text}
             onChange={(e) => {
               typed.current = e.target.value;

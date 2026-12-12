@@ -114,8 +114,9 @@ export function App() {
         </aside>
         {/* A word longer than its line breaks (overflow-wrap is inherited), so no page's text widens the column. */}
         <div data-scroll-root className="flex min-w-0 flex-1 flex-col overflow-y-auto wrap-break-word">
-          {/* One row at every width, only what matters at a glance: the mode, a failed update, Stop all agents, Search and More. */}
-          <header className="flex items-center gap-x-3 border-b border-border px-4 py-2 max-sm:gap-x-2">
+          {/* One row at every width, only what matters at a glance: the mode, a failed update, Stop all agents, Search and More.
+              A `panel` pinned to the top of the scrolling column, so see-through panels show the page scrolling under it. */}
+          <header className="panel sticky top-0 z-10 flex items-center gap-x-3 border-b border-border px-4 py-2 max-sm:gap-x-2">
             <ModeChip />
             <span className="ml-auto min-w-0 truncate text-sm text-text-2" aria-live="polite">
               {overview.isError ? t("topbar.updateFailed") : null}

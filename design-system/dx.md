@@ -4,9 +4,9 @@ How to build or change a dashboard page, and how it is checked. Layout rules: `p
 
 ## Build steps
 
-1. Read `patterns.md` and `writing.md`, then find the component you need in `components.md`.
+1. Read `patterns.md` and `writing.md`, then find the component you need in `components.md`. Read [skills/README.md](skills/README.md) and the two files it names for every change under `web/` (`vercel/command.md`, `impeccable/operate.md`); read `emil-kowalski/review-animations/STANDARDS.md` only when something moves, opens or closes. Where they disagree with this folder, this folder wins.
 2. Compose the page from `web/src/components/ui/`. A missing piece is a new component there, with a section in `components.md`, not a one-off in the page.
-3. Take colours, type, spacing and radius from the token classes. A new token goes in `tokens.json`, then `npm run build:tokens`. Never edit `web/src/tokens.css`.
+3. Take colours, type, spacing, radius and motion from the token classes. A new token goes in `tokens.json`, then `npm run build:tokens`. Never edit `web/src/tokens.css`.
 4. Put every text in `web/src/i18n/en.ts` and read it with `t()`.
 5. Run the checks below, then `npm run typecheck` and `npm test`.
 
@@ -35,6 +35,7 @@ The raw-controls check applies to every file under `web/src` outside `components
 - [ ] Text follows `writing.md`: sentence case, a next step, no raw IDs, no command as the main text, compact times, no code names outside Details, the glossary's words.
 - [ ] Every text is in `en.ts` and read with `t()`.
 - [ ] Colours are token classes; no hex.
+- [ ] Checked against `skills/vercel/command.md`; motion uses the tokens and follows `patterns.md`, Motion.
 - [ ] Usable by keyboard, with a visible focus ring and a visible label on every field.
 - [ ] A change of design is recorded in `docs/design/09-dashboard-app.md` and a change of tokens in `design-system/README.md`'s changelog.
 - [ ] `npm run typecheck`, `npm test` pass; `npm run check:responsive` passes at merge.

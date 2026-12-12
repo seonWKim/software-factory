@@ -54,7 +54,7 @@ export interface Instances {
   clock: Clock;
   updater: Updater;
   awake: KeepAwake;
-  /** Reads the host's memory and swap (docs/plugins/host-metrics.md); nothing calls it yet. */
+  /** Reads the host's memory and swap (docs/plugins/host-metrics.md) for the host memory alarms (design 05-alarms). */
   host_metrics: HostMetrics;
   /** The credentials and the one forge client over them (docs/plugins/github-credentials.md). */
   github_auth: GitHubAccess;

@@ -448,10 +448,14 @@ describe("Settings page", () => {
     const select = within(hold).getByRole("combobox", { name: `${keyLabel("hold_policy")}` });
     expect(optionsOf(select).map((o) => o.value)).toEqual(["hold", "start", "wait"]);
     expect(optionsOf(select).map((o) => o.textContent)).toEqual([
-      "Hold: keeps the run queued until /approve",
-      "Start: the run starts at once.",
-      "Wait: starts the run after the minutes below",
+      "Wait for me to approve",
+      "Start anyway",
+      "Start after a delay",
     ]);
+    expect(keyLabel("hold_policy")).toBe("When two tasks would edit the same files");
+    // The chat command appears once, inside Details.
+    expect(hold.textContent?.match(/\/approve/g)).toHaveLength(1);
+    expect(hold.querySelector("details")?.textContent).toContain("From chat: /approve starts a paused task now.");
     expect(hold.querySelector("textarea")).toBeNull();
     expect(within(hold).queryByLabelText(`${keyLabel("hold_policy")} minutes`)).toBeNull();
     // start writes {"mode":"run"}.
@@ -463,6 +467,7 @@ describe("Settings page", () => {
     pick(select, "wait");
     const minutes = within(hold).getByLabelText(`${keyLabel("hold_policy")} minutes`) as HTMLInputElement;
     expect(minutes.value).toBe("120");
+    expect(within(hold).getByText("Wait this many minutes")).toBeTruthy();
     fireEvent.change(minutes, { target: { value: "5" } });
     fireEvent.click(within(hold).getByRole("button", { name: `Save ${keyLabel("hold_policy")}` }));
     await waitFor(() => expect(posts).toHaveLength(2));
@@ -516,6 +521,24 @@ describe("Settings page", () => {
     expect(selectedTab()).toBe("General");
     expect(regions()).toEqual(["Auto mode", "Appearance"]);
     expect(screen.queryByRole("region", { name: "Speed" })).toBeNull();
+  });
+
+  it("General's Appearance card holds the mode, the six theme chips with previews and the See-through panels switch", async () => {
+    await show("");
+    const card = screen.getByRole("region", { name: "Appearance" });
+    expect(within(within(card).getByRole("radiogroup", { name: "Mode" })).getAllByRole("radio").map((r) => r.textContent)).toEqual(["System", "Light", "Dark"]);
+    const chips = within(within(card).getByRole("group", { name: "Theme" })).getAllByRole("button");
+    expect(chips.map((c) => c.textContent)).toEqual(["Gongbang", "Nord", "Rosé Pine", "Gruvbox", "High contrast", "Color-blind safe"]);
+    expect(chips.map((c) => c.querySelector("[data-theme-preview]")?.getAttribute("data-theme-preview"))).toEqual(["gongbang", "nord", "rose-pine", "gruvbox", "high-contrast", "color-blind-safe"]);
+    expect(chips.filter((c) => c.getAttribute("aria-pressed") === "true").map((c) => c.textContent)).toEqual(["Gongbang"]);
+    const seeThrough = within(card).getByRole("switch", { name: "See-through panels" });
+    expect(seeThrough.getAttribute("aria-checked")).toBe("false");
+    // The switch saves through appearance.write with the session's token.
+    fireEvent.click(seeThrough);
+    await waitFor(() => expect(posts.map((p) => [p.url, JSON.parse(String(p.init.body))])).toEqual([["/api/v1/appearance", { see_through: true }]]));
+    expect(new Headers(posts[0]!.init.headers).get("x-csrf-token")).toBe("t");
+    fireEvent.click(seeThrough);
+    document.documentElement.removeAttribute("data-see-through");
   });
 
   it("each tab holds its sections: Integrations has Integrations, Calendar and Contexts; Advanced has the goal groups, then Where settings live with the file keys, PR-only keys, History, Commands and the changes not applied", async () => {

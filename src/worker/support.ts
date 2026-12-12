@@ -131,6 +131,8 @@ export class RunFailure extends Error {
       output_tail?: string; reset_at?: Timestamp | null; wip?: WipRef;
       /** The implement run's test selection before push (design 04-pre-push-gates, test tiers), recorded on the failed outcome. */
       test_selection?: object | undefined;
+      /** The branch's changed paths against its base, capped at MAX_PR_FILES, and that base (design 05-dependencies, pr_files). */
+      files?: string[]; base_sha?: string | null;
     } = {},
   ) {
     super(detail);

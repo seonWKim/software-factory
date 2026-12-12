@@ -52,7 +52,9 @@ interface ButtonProps extends ComponentProps<"button"> {
  */
 export function buttonClass({ variant = "secondary", size = "md", solid = false, flush = false, className }: { variant?: ButtonVariant; size?: ButtonSize; solid?: boolean; flush?: boolean; className?: string | undefined } = {}): string {
   return cn(
-    "inline-flex items-center gap-1.5 rounded-control font-medium motion-safe:transition-colors",
+    "inline-flex items-center gap-1.5 rounded-control font-medium",
+    // Pressed, it shrinks a little (patterns.md, Motion); without motion it never does.
+    "motion-safe:transition-[color,background-color,border-color,scale] motion-safe:duration-press motion-safe:ease-out motion-safe:enabled:active:scale-[0.97]",
     "aria-pressed:bg-surface-2 aria-checked:bg-surface-2",
     FOCUS,
     DISABLED,

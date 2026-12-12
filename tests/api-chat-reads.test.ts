@@ -1,0 +1,97 @@
+// The chat's four live reads (design 04-chat-agent, call_feature): settings.history, items.plan, items.merged and a
+// one-read chat turn. Capabilities are called in process with a fake store; no live model.
+
+import { describe, expect, it } from "vitest";
+import { REGISTRY } from "../src/api/index.js";
+import { callCapability } from "../src/api/registry.js";
+import { ChatToolBroker, callFeatureTool, featureMapTools } from "../src/core/chat-agent-tools.js";
+import { readFeatureMap } from "../src/api/feature-map.js";
+import { type ChatDeps, chatTurn } from "../src/core/chat-agent.js";
+import { FakeClock } from "../src/impl/clock/fake-clock.js";
+import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
+import type { ServerDeps } from "../src/ui/server.js";
+import { Withholder } from "../src/ui/withhold.js";
+
+const clock = new FakeClock("2026-12-12T12:00:00.000Z");
+const scanner = new PatternEgressScanner(async () => []);
+const iso = (minutesAgo: number) => new Date(clock.now().getTime() - minutesAgo * 60_000).toISOString();
+const item = (id: string, over: Record<string, unknown>) => ({ id, title: `Title ${id}`, stage: "CLOSED", close_reason: "completed", merge_sha: null, done_criteria: null, allowed_paths: [], updated_at: iso(0), ...over });
+const ITEMS = [
+  item("wi_old", { merge_sha: "aaa", updated_at: iso(300) }),
+  item("wi_a", { merge_sha: "bbb", updated_at: iso(90) }),
+  item("wi_b", { merge_sha: "ccc", updated_at: iso(10) }),
+  item("wi_nomerge", { updated_at: iso(5) }),
+  item("wi_abandoned", { close_reason: "abandoned", merge_sha: "ddd", updated_at: iso(5) }),
+  item("wi_plan", { stage: "IMPLEMENTING", close_reason: null, done_criteria: ["It works"], allowed_paths: ["src/a.ts"], updated_at: iso(1) }),
+];
+const CHANGES = [
+  { seq: 3, key: "auto_merge_max_tier", project: "", old_value: "3", new_value: "2", actor: "local:owner", at: iso(5) },
+  { seq: 2, key: "other.key", project: "", old_value: null, new_value: "x", actor: "local:owner", at: iso(50) },
+  { seq: 1, key: "auto_merge_max_tier", project: "", old_value: null, new_value: "3", actor: "local:owner", at: iso(500) },
+];
+const store = {
+  getWorkItem: async (id: string) => ITEMS.find((i) => i.id === id) ?? null,
+  listWorkItemsWhere: async (f: { stage?: string; updated_since?: string }) => ITEMS.filter((i) => i.stage === f.stage && (f.updated_since === undefined || i.updated_at >= f.updated_since)),
+  listSettingChanges: async (limit: number) => CHANGES.slice(0, limit),
+};
+const d = { clock, store, scanner } as unknown as ServerDeps;
+const call = (id: string, input: unknown) => callCapability(REGISTRY, d, id, input, new Withholder(scanner));
+
+describe("settings.history", () => {
+  it("is a registered read and lists the changes newest first", async () => {
+    expect(REGISTRY.capabilities.find((c) => c.id === "settings.history")?.method).toBe("GET");
+    const r = await call("settings.history", {});
+    expect(r.status).toBe(200);
+    expect((r.value as { history: { seq: number }[] }).history.map((h) => h.seq)).toEqual([3, 2, 1]);
+  });
+  it("filters on key", async () => {
+    const r = await call("settings.history", { key: "auto_merge_max_tier" });
+    const h = (r.value as { history: { seq: number; old_value: string | null; new_value: string | null }[] }).history;
+    expect(h.map((x) => x.seq)).toEqual([3, 1]);
+    expect([h[0]!.old_value, h[0]!.new_value]).toEqual(["3", "2"]);
+  });
+});
+
+describe("items.plan", () => {
+  it("answers id, title, done-when lines, allowed paths and updated_at", async () => {
+    const r = await call("items.plan", { id: "wi_plan" });
+    expect(r.status).toBe(200);
+    expect(r.value).toEqual({ id: "wi_plan", title: "Title wi_plan", done_criteria: ["It works"], allowed_paths: ["src/a.ts"], updated_at: iso(1) });
+  });
+  it("answers 404 for an unknown item", async () => {
+    expect((await call("items.plan", { id: "wi_nope" })).status).toBe(404);
+  });
+});
+
+describe("items.merged", () => {
+  const ids = (v: unknown) => (v as { items: { id: string }[] }).items.map((i) => i.id);
+  it("lists completed closes with a merge_sha in the last 2 hours by default, newest first", async () => {
+    const r = await call("items.merged", {});
+    expect(r.status).toBe(200);
+    expect(ids(r.value)).toEqual(["wi_b", "wi_a"]);
+    expect((r.value as { items: Record<string, unknown>[] }).items[0]).toEqual({ id: "wi_b", title: "Title wi_b", merge_sha: "ccc", closed_at: iso(10) });
+  });
+  it("takes a hours window", async () => {
+    expect(ids((await call("items.merged", { hours: 1 })).value)).toEqual(["wi_b"]);
+    expect(ids((await call("items.merged", { hours: 24 })).value)).toEqual(["wi_b", "wi_a", "wi_old"]);
+  });
+});
+
+describe("a chat turn with one read call", () => {
+  it("answers from the read and does not end in too_many_steps", async () => {
+    const seen: LLMRequest[] = [];
+    const steps: Partial<LLMResponse>[] = [
+      { tool_calls: [{ id: "c1", name: "call_feature", arguments: JSON.stringify({ id: "items.merged", input: {} }) }] },
+      { text: "2 merged: wi_b and wi_a." },
+    ];
+    const llm: LLMProvider = { async complete(req) { seen.push(req); return { text: "", stop_reason: "end", usage: { input_tokens: 1, output_tokens: 1, cost_usd: 0 }, ...steps[seen.length - 1] }; } };
+    const memory = (): ChatDeps["store"] => ({ listChatMessages: async () => [], appendChatMessages: async () => true, recordChatSpend: async () => true });
+    const caller = (id: string, input: unknown) => callCapability(REGISTRY, d, id, input, new Withholder(scanner));
+    const tools = [...featureMapTools((p) => readFeatureMap(REGISTRY, p)), callFeatureTool(caller)];
+    const r = await chatTurn({ store: memory(), llm, broker: new ChatToolBroker(tools), scanner, clock, newTurnId: () => "ct_1" }, "s1", "What merged in the last 2 hours?");
+    expect(r).toMatchObject({ ok: true });
+    expect(seen).toHaveLength(2);
+    expect(JSON.stringify(seen[1])).toContain("wi_b");
+  });
+});

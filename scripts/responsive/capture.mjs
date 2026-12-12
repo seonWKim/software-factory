@@ -13,7 +13,7 @@
 // grows to the content's full height and the capture takes all of it. The dashboard's shell is one window high and its
 // content column scrolls (`[data-scroll-root]`), so the document alone is never taller than the window.
 import { createInterface } from "node:readline";
-import { findChrome, launch } from "./cdp.mjs";
+import { findChrome, launch, STILL } from "./cdp.mjs";
 
 // stdout carries the protocol only: anything the fixture or the driver logs goes to stderr.
 console.log = console.error;
@@ -71,7 +71,7 @@ async function main() {
     for await (const line of createInterface({ input: process.stdin })) {
       const { shoot } = JSON.parse(line);
       try {
-        await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: shoot.theme }] });
+        await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: shoot.theme }, STILL] });
         const metrics = (height) => page.send("Emulation.setDeviceMetricsOverride", { width: shoot.width, height, deviceScaleFactor: 1, mobile: false });
         await metrics(shoot.height);
         await page.goto(`${fixture.url}/app/${at(shoot.path)}`);

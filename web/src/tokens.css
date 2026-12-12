@@ -60,6 +60,12 @@
   --r-pill: 9999px;
   --page-wide: 100%;
   --page-read: 60rem;
+  --mo-press: 120ms;
+  --mo-small: 150ms;
+  --mo-menu: 180ms;
+  --mo-panel: 240ms;
+  --ez-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ez-move: cubic-bezier(0.77, 0, 0.175, 1);
   --sh-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
   --sh-lg: 0 12px 32px -8px rgb(0 0 0 / 0.16), 0 4px 8px -4px rgb(0 0 0 / 0.08);
 }
@@ -103,6 +109,84 @@
   --pill-info-border: #3D5C85;
   --sh-sm: 0 1px 2px 0 rgb(0 0 0 / 0.4);
   --sh-lg: 0 12px 32px -8px rgb(0 0 0 / 0.6), 0 4px 8px -4px rgb(0 0 0 / 0.4);
+}
+
+[data-theme="gongbang"] {
+  --bg: #F7F9F7;
+  --surface: #FFFFFF;
+  --surface-2: #EEF2EF;
+  --sidebar: #EDF1EE;
+  --nav-active: #1A1F1D;
+  --sidebar-active: #D7DED9;
+  --border: #DDE3DF;
+  --border-strong: #BAC3BE;
+  --text: #1A1F1D;
+  --text-2: #59625E;
+  --text-3: #616A66;
+  --accent: #2C6A5C;
+  --ember: #F2A55F;
+  --running: #1D4ED8;
+  --done: #15803D;
+  --failed: #B91C1C;
+  --focus: #1D4ED8;
+  --on-solid: #FFFFFF;
+  --kind-triage: #7C3AED;
+  --kind-implement: #0369A1;
+  --kind-review: #B45309;
+  --kind-resolve: #BE185D;
+  --kind-merge-check: #047857;
+  --kind-other: #6B7280;
+  --pill-ok-bg: #E8F2EC;
+  --pill-ok-fg: #0E5328;
+  --pill-ok-border: #ADD3BB;
+  --pill-warn-bg: #F8EEE6;
+  --pill-warn-fg: #753606;
+  --pill-warn-border: #E5C3A9;
+  --pill-bad-bg: #F8E8E8;
+  --pill-bad-fg: #B91C1C;
+  --pill-bad-border: #E7B0B0;
+  --pill-info-bg: #E8EDFB;
+  --pill-info-fg: #1D4ED8;
+  --pill-info-border: #B0C1F1;
+}
+
+.dark[data-theme="gongbang"] {
+  --bg: #151917;
+  --surface: #1E2321;
+  --surface-2: #29302D;
+  --sidebar: #1A1F1D;
+  --nav-active: #EFF3F1;
+  --sidebar-active: #29302D;
+  --border: #323A36;
+  --border-strong: #56605B;
+  --text: #EFF3F1;
+  --text-2: #9FA8A4;
+  --text-3: #909A95;
+  --accent: #8CCDBB;
+  --ember: #F2A55F;
+  --running: #60A5FA;
+  --done: #4ADE80;
+  --failed: #F87171;
+  --focus: #60A5FA;
+  --on-solid: #151917;
+  --kind-triage: #A78BFA;
+  --kind-implement: #38BDF8;
+  --kind-review: #FBBF24;
+  --kind-resolve: #F472B6;
+  --kind-merge-check: #34D399;
+  --kind-other: #9CA3AF;
+  --pill-ok-bg: #284335;
+  --pill-ok-fg: #4ADE80;
+  --pill-ok-border: #33764E;
+  --pill-warn-bg: #483D25;
+  --pill-warn-fg: #FBBF24;
+  --pill-warn-border: #836825;
+  --pill-bad-bg: #482F33;
+  --pill-bad-fg: #FBAAAA;
+  --pill-bad-border: #824547;
+  --pill-info-bg: #2C394B;
+  --pill-info-fg: #60A5FA;
+  --pill-info-border: #3D5C85;
 }
 
 [data-theme="nord"] {

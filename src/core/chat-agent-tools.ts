@@ -20,6 +20,8 @@
 // the owner. A suggestion already answered keeps its first answer, and the result says so.
 // computer_goal holds one goal run per turn (design 05-computer-use): the write `computer run`, its words the goal and
 // its caps, held in every mode, full too; it never runs one. The owner's confirm of the held write runs it.
+// call_write runs any POST capability by id and input through authorizeWrite with its declared reversible (design
+// 04-chat-agent); CHAT_DENIED is refused in every mode. Run, chat.send's caller runs it as the owner; held, the confirm.
 // A tool call that names a command of the command table (`task_done`, `merge`) is an agent write in a chat turn: the
 // permission gate refuses it in every mode, and the owner types the command instead.
 
@@ -27,7 +29,7 @@ import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { ToolBroker, ToolCallContext, ToolDescriptor, ToolResult } from "../shared/tool-broker.js";
 import type { RunId, UserId, WorkItemId } from "../shared/types.js";
-import { CHAT_ADD_TASK, CHAT_COMPUTER_GOAL, CHAT_PLUGINS_IMPORT, CHAT_SUGGESTION_ANSWER, authorizeWrite, permissionGate } from "./authorize.js";
+import { CHAT_ADD_TASK, CHAT_CALL_WRITE, CHAT_COMPUTER_GOAL, CHAT_PLUGINS_IMPORT, CHAT_SUGGESTION_ANSWER, authorizeWrite, permissionGate } from "./authorize.js";
 import { COMMAND_TABLE, type TableCommand } from "../shared/command-table.js";
 import { parseQuickAdd } from "./quick-add.js";
 import { ProjectRefused } from "./tasks.js";
@@ -483,6 +485,57 @@ export function suggestionAnswerTool(d: { store: ChatGateStore; scanner: Pick<Eg
         ? { ok: true, content: { outcome: "answered", mode: gate.mode, suggestion: shown, message: `Suggestion ${id} is now ${String(suggestion.state)}.` } }
         : { ok: true, content: { outcome: "already_answered", mode: gate.mode, suggestion: shown, message: `Suggestion ${id} was already answered (${String(suggestion.state)}): its first answer stays and nothing changed.` } };
     },
+  };
+}
+
+/** call_write's capabilities, injected by chat.send: the owner (the gate's actor), a POST id's declared reversible
+ * (null for none), and a call as the owner: 200 with its answer, else a status with `{ error }`. */
+export interface WriteCaller {
+  owner: UserId;
+  declared(id: string): { reversible: boolean } | null;
+  call(id: string, input: Record<string, unknown>): Promise<{ status: number; value: unknown }>;
+}
+
+/** call_write for one chat turn: its descriptor, its call, and the gate's refusal replies, in call order. */
+export interface CallWriteTool extends ChatWriteTool {
+  refused(): string[];
+}
+
+/** call_write for turn `turn_id`: the agent's `call write <id> <input JSON>`, keyed `cw_<turn_id>_<n>`, through
+ * authorizeWrite. Refused, `refused` keeps the reply; held, it answers `confirm <id>`; run, the answer, cut as
+ * call_feature's. An id that is no POST capability writes nothing. */
+export function callWriteTool(d: { store: ChatGateStore; scanner: Pick<EgressScanner, "scan"> }, w: WriteCaller, turn_id: string): CallWriteTool {
+  let calls = 0;
+  const refusals: string[] = [];
+  return {
+    descriptor: {
+      name: CHAT_CALL_WRITE.tool,
+      read_only: false,
+      description: "Runs one POST feature (a write) by its id with its input, as the owner, under the permission mode: it may be held for the owner's confirm, and some features are never run from the chat. Find the feature and its input with the feature map first.",
+      input_schema: { type: "object", required: ["id"], additionalProperties: false, properties: {
+        id: { type: "string", description: "The POST feature's id, such as contexts.set." },
+        input: { type: "object", description: "The feature's input, as get_feature_schema gives it; {} for none." },
+      } },
+    },
+    async call(args) {
+      const id = stringArg(args, "id");
+      if (id === null) return badArgs("id");
+      const input = isRecord(args) ? (args.input ?? {}) : {};
+      if (!isRecord(input)) return { ok: false, error_code: "bad_args", message: "input must be an object" };
+      const declared = w.declared(id);
+      if (declared === null) return { ok: false, error_code: "not_found", message: `No POST feature ${id}.` };
+      const gate = await authorizeWrite(d, {
+        command: CHAT_CALL_WRITE.command, args: [id, JSON.stringify(input)], actor: w.owner, origin: "agent", in_chat_turn: true,
+        chat_tool: CHAT_CALL_WRITE.tool, capability: id, reversible: declared.reversible, key: `cw_${turn_id}_${++calls}`,
+      });
+      if (gate.outcome === "refused") return (refusals.push(gate.reply), { ok: false, error_code: gate.reason, message: gate.reply });
+      if (gate.outcome === "held") return { ok: true, content: { outcome: "held", id, held_write: gate.id, mode: gate.mode, message: gate.reply } };
+      const r = await w.call(id, input);
+      if (r.status !== 200) return { ok: false, error_code: callError(r.status), message: isRecord(r.value) && typeof r.value.error === "string" ? r.value.error : `${id} answered ${r.status}` };
+      const { value, trimmed } = trimResult(r.value);
+      return { ok: true, content: { outcome: "ran", id, mode: gate.mode, result: value, ...(trimmed.length > 0 && { trimmed }) } };
+    },
+    refused: () => [...refusals],
   };
 }
 
