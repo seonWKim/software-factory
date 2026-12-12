@@ -53,7 +53,7 @@ export function SegmentedControl<T extends string>({ label, options, value, onCh
           data-thumb
           // One segment wide, moved by whole segments: the track's inner width (100% less its 2px padding each side) over the count.
           style={{ width: `calc((100% - 0.25rem) / ${options.length})`, transform: `translateX(${index * 100}%)` }}
-          className="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-[calc(var(--radius-control)-2px)] bg-surface shadow-sm ring-1 ring-border motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out dark:bg-border-strong dark:ring-0"
+          className="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-[calc(var(--radius-control)-2px)] bg-surface shadow-sm ring-1 ring-border motion-safe:transition-transform motion-safe:duration-small motion-safe:ease-move dark:bg-border-strong dark:ring-0"
         />
       )}
       {options.map((o, i) => {

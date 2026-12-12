@@ -30,6 +30,8 @@ export function render() {
       ...scale("sp", tokens.space),
       ...scale("r", tokens.radius),
       ...scale("page", tokens.page),
+      ...scale("mo", tokens.motion),
+      ...scale("ez", tokens.ease),
       ...shadows("light"),
     ]),
     block(".dark", [...colors(tokens.colors.dark), ...pills(tokens.pills.dark), ...shadows("dark")]),

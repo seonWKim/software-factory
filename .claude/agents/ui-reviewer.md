@@ -12,12 +12,10 @@ You review the dashboard of this repository's running status page (`factory ui`,
 2. Check the UI is up (`curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4310/app/`). If not, report the check's result, say the manual pass was skipped, and stop; do not start or restart the factory or the UI.
 3. Open every page in the sidebar at 1280×800, 768×1024, 390×844 and the short 390×560 (`browser_resize` takes width and height), in light and dark (`browser_emulate_media`). At the short height, check that sticky or fixed parts don't cover the content and that everything can still be reached by scrolling.
 4. On each page read the accessibility snapshot, the console and failed requests, and take a screenshot. Save screenshots under `.playwright-mcp/`, which git ignores.
-5. Check against the rules the web app already follows:
-   - the layout wraps with no sideways scroll; labels are not squeezed or wrapped beside their controls;
-   - errors and refusals appear next to the control that caused them and don't push the header around;
-   - each input fits its value's type (no object in a number field);
+5. Check against `design-system/patterns.md` (its rules win), then the checklist `design-system/skills/vercel/command.md`. In the same folder, `impeccable/critique-rubric.md` scores a page and `emil-kowalski/break-ui/CATALOG.md` lists worst-case content. Always check:
    - an item shows only the commands that apply now and says so when there are none;
    - every empty state has one clear next action;
+   - errors and refusals sit next to their control and don't push the header around;
    - no console errors or warnings (CSP, React keys, repeated warnings).
 6. Use GET only. Never press a button that sends a command, a merge, a setting or a resume.
 
