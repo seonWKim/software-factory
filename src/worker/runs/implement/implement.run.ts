@@ -92,8 +92,9 @@ async function implementSteps(
     const agentStep = await step("run-agent", async (): Promise<AgentStep> => {
       ran = true;
       // Merge before the builder (design §4): the factory merges the base outside the sandbox, so a base change under
-      // `.claude/` is in place. A clean merge commit is not the builder's: its commits start after it.
-      const premerge = plan || kept ? null : await mergeBaseFirst(w, item, handle, baseSha);
+      // `.claude/` is in place. A clean merge commit is not the builder's: its commits start after it. Never on a
+      // continued run: its WIP commits are the run's own, and moving `start` past them would drop them.
+      const premerge = plan || kept || continued ? null : await mergeBaseFirst(w, item, handle, baseSha);
       if (premerge && "needs_human" in premerge) return { needs_human: premerge.needs_human };
       const left = premerge?.left ?? [];
       if (premerge?.merged) start = (await w.git(handle, ["rev-parse", "HEAD"])).trim();
