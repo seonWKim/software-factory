@@ -28,27 +28,28 @@ async function fetchBase(w: Worker, item: WorkItem, handle: SandboxHandle, trust
  * Merge before the builder (design §4, decided 2026-12-13): the factory merges the fetched base into the branch
  * in its own git, outside the agent's sandbox, so a base change under `.claude/` (read-only for the builder)
  * is in place before the builder starts. A clean merge is committed (`merged`: the caller moves its start past
- * it, so it is not the builder's commit). A conflict of only appended lines is merged in code and committed the same way (no conflicts left). Other conflicts
- * stay in the working tree for the builder, listed in `conflicts`; one inside `.claude/` aborts the merge and
- * asks the owner.
+ * it, so it is not the builder's commit). `conflicts`: every file the merge conflicted in, which the scope gate lets
+ * through as syncBase's are; `left`: those the builder resolves. A conflict of only appended lines is merged in code
+ * and committed the same way, so none is left. Other conflicts stay in the working tree for the builder; one inside
+ * `.claude/` aborts the merge and asks the owner.
  */
 export async function mergeBaseFirst(
   w: Worker, item: WorkItem, handle: SandboxHandle, trustedBaseSha: string,
-): Promise<{ merged: boolean; baseSha: string; conflicts: string[] } | { needs_human: NeedsHuman }> {
+): Promise<{ merged: boolean; baseSha: string; conflicts: string[]; left: string[] } | { needs_human: NeedsHuman }> {
   const baseRef = `origin/${w.cfg.repo.base_branch}`;
   const baseSha = await fetchBase(w, item, handle, trustedBaseSha);
   const ancestor = await w.gitRaw(handle, ["merge-base", "--is-ancestor", baseSha, "HEAD"]);
-  if (ancestor.exit_code === 0) return { merged: false, baseSha, conflicts: [] };
+  if (ancestor.exit_code === 0) return { merged: false, baseSha, conflicts: [], left: [] };
   if (ancestor.exit_code !== 1) throw new RunFailure("git_failed", `git merge-base: ${ancestor.stderr.trim()}`, true);
   const identity = gitIdentity(w.cfg.agent_git_identity);
   const message = `Merge ${baseRef} (${baseSha.slice(0, 8)}) into ${branchFor(item, w.cfg.branch_prefix)}`;
   const merge = await w.gitRaw(handle, [...NO_HOOKS, "merge", "--no-ff", "--no-edit", "-m", message, baseSha], identity);
-  if (merge.exit_code === 0) return { merged: true, baseSha, conflicts: [] };
+  if (merge.exit_code === 0) return { merged: true, baseSha, conflicts: [], left: [] };
   const conflicts = await unmerged(w, handle);
   if (conflicts.length === 0) throw new RunFailure("git_failed", `git merge: ${merge.stderr.trim()}`, true);
   if (await mergeAppendedConflicts(w.mergeIO(handle), conflicts)) {
     await w.gitWith(handle, [...NO_HOOKS, "commit", "--no-edit"], identity);
-    return { merged: true, baseSha, conflicts: [] };
+    return { merged: true, baseSha, conflicts, left: [] };
   }
   const locked = conflicts.filter((f) => f === ".claude" || f.startsWith(".claude/"));
   if (locked.length > 0) {
@@ -59,7 +60,7 @@ export async function mergeBaseFirst(
     } };
   }
   await w.recordConflicts(item, baseSha, conflicts);
-  return { merged: false, baseSha, conflicts };
+  return { merged: false, baseSha, conflicts, left: conflicts };
 }
 
 /**

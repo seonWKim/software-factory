@@ -95,7 +95,7 @@ async function implementSteps(
       // `.claude/` is in place. A clean merge commit is not the builder's: its commits start after it.
       const premerge = plan || kept ? null : await mergeBaseFirst(w, item, handle, baseSha);
       if (premerge && "needs_human" in premerge) return { needs_human: premerge.needs_human };
-      const left = premerge?.conflicts ?? [];
+      const left = premerge?.left ?? [];
       if (premerge?.merged) start = (await w.git(handle, ["rev-parse", "HEAD"])).trim();
       const previous = await previousContext(w, item, run);
       const notes = [await w.approverNotes(item), decisionsSection(await w.d.store.listStateChanges(item.id), fenced)].filter(Boolean).join("\n\n");
@@ -186,7 +186,7 @@ async function implementSteps(
         if (marks.exit_code === 0) throw await keep(new RunFailure("merge_conflict", `conflict marks left in: ${marks.stdout.trim().split("\n").join(", ")}`.slice(0, 500)));
       }
       const done = {
-        commits: commits.length, summary: out.value.summary, next_steps: out.value.next_steps, conflicts: left,
+        commits: commits.length, summary: out.value.summary, next_steps: out.value.next_steps, conflicts: premerge?.conflicts ?? [],
         missing: withoutUiCheck(out.value.missing, w.cfg.repo.ui_check), deviations: out.value.deviations,
       };
       const head = (await w.git(handle, ["rev-parse", "HEAD"])).trim();
