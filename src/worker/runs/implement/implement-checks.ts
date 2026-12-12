@@ -5,12 +5,15 @@ import { AGENT_STOP_CHECKS_DEFAULT, settingValues, type FloorHit, NumstatError, 
 import { type FixContext, NO_HOOKS, RunFailure, failingTestNames, gitIdentity, renderWorkItem, scopeReply, tail } from "../../support.js";
 import type { Worker } from "../../runner.js";
 import { failingTestsOf, outputLines } from "./conflict-ask.js";
+import type { GateEntry } from "../../../shared/checks.js";
+import { MAX_FAILING_TESTS } from "../../../shared/output-summary.js";
 
 /**
  * The pre-push checks of an implement run (design §4, decided 2026-11-03): `repo.check_commands` in order on
- * the committed branch, stopping at the first failure. A failure gets one fix step in the same run (the
- * implement prompt with the failing command and its output tail; the agent commits the fix), then the whole
- * list runs again. On a second failure the failing test files run again on the base commit (failsOnBase):
+ * the committed branch, stopping at the first failure. The run's first failure may be a test that only timed out on a
+ * busy host, so its failing test files run again alone, once (passesAlone); when they pass, the list goes on after that
+ * command and `flaky` names those tests. Any other failure gets one fix step in the same run (the implement prompt
+ * with the failing command and its output tail; the agent commits the fix), then the whole list runs again. On a second failure the failing test files run again on the base commit (failsOnBase):
  * when they all fail there too, the run fails with `checks_env`. When every failing test file outside allowed_paths
  * failed in this run and passes on the base, they are granted in the run (inRunGrant, design 04-pre-push-gates,
  * 2026-12-05): the item's allowed_paths widen in the store and one more fix step runs, then the list again. Otherwise
@@ -20,19 +23,28 @@ import { failingTestsOf, outputLines } from "./conflict-ask.js";
  * item with the allowed_paths the run now has; the caller commits the lowered lists, then runs the scope, size and floor
  * gates again on the final diff.
  */
-export async function checksBeforePush(w: Worker, run: Run, item: WorkItem, handle: SandboxHandle, signal: AbortSignal, s: FixContext, sel: PrePushSelection): Promise<{ results: CheckResult[]; fixed: boolean; done: DoneCheckResult[] | undefined; item: WorkItem }> {
+export async function checksBeforePush(w: Worker, run: Run, item: WorkItem, handle: SandboxHandle, signal: AbortSignal, s: FixContext, sel: PrePushSelection): Promise<{ results: CheckResult[]; fixed: boolean; done: DoneCheckResult[] | undefined; item: WorkItem; flaky?: string[] }> {
   // Each round runs the test command on the test files its own diff reaches, plus the always-run list (design §4).
   // The item's done checks run in the same round, after the check list (doneCheckRound); their failure is a failed check.
   // The full test command runs under the run's host test slot (design 04-pre-push-gates); a narrowed one takes none.
   const done = doneCheckRound(w.cfg.repo, item.done_checks);
-  const round = async () => {
-    const r = done.mark(await w.runCheckList(run, handle, signal, { ...SHRINK_ENV, slot: true, commands: await sel.commands(done.commands, (a) => w.git(handle, a), s.baseSha) }));
+  // `passed`: the results so far of a round that goes on after a second try; only the commands after them run.
+  const round = async (passed: readonly CheckResult[] = []) => {
+    const commands = (await sel.commands(done.commands, (a) => w.git(handle, a), s.baseSha)).slice(passed.length);
+    const ran = await w.runCheckList(run, handle, signal, { ...SHRINK_ENV, slot: true, commands });
+    const r = done.mark({ ...ran, results: [...passed, ...ran.results] });
     // A failed test file check whose file the branch does not have says so, not its exit code (design 04-pre-push-gates).
     return done.testFile(r) ? done.missing(r, (await w.git(handle, ["ls-files", "-z", "--", "tests"])).split("\0").filter(Boolean)) : r;
   };
   await cleanTree(w, handle);
-  const first = await round();
-  if (!first.failed) return { results: first.results, fixed: false, done: done.results(first), item };
+  let first = await round();
+  let flaky: { flaky?: string[] } = {};
+  if (first.failed && !toolchainMissing(first.failed.tail) && (await passesAlone(w, run, handle, signal, s.baseSha, first.failed))) {
+    flaky = { flaky: [...failingTestsOf(first.failed)] };
+    const { command, dir } = first.failed;
+    first = await round([...first.results.slice(0, -1), { command, ...(dir === undefined ? {} : { dir }), ok: true, how: SECOND_TRY, tail: "" }]);
+  }
+  if (!first.failed) return { results: first.results, fixed: false, done: done.results(first), item, ...flaky };
   // A missing install is the host's, not the branch's: no fix step, and an infra failure (issue #229).
   const missing = toolchainMissing(first.failed.tail);
   if (missing) throw new RunFailure(TOOLCHAIN_MISSING, `\`${ranText(w, first.failed)}\` could not start its tools: ${missing}`.slice(0, 500), true, { output_tail: first.failed.tail });
@@ -40,7 +52,7 @@ export async function checksBeforePush(w: Worker, run: Run, item: WorkItem, hand
   for (let granted = false; ; granted = true) {
     await cleanTree(w, handle);
     const next = await round();
-    if (!next.failed) return { results: next.results, fixed: true, done: done.results(next), item };
+    if (!next.failed) return { results: next.results, fixed: true, done: done.results(next), item, ...flaky };
     const base = next.failed.missing ? null : await failsOnBase(w, run, handle, signal, s.baseSha, next.failed);
     if (base && base.files.every((f) => base.failing.has(f))) return checksEnv(w, run, item, next.failed, base.files);
     const outside = outsideTests(item, [first.failed, next.failed], ask?.paths ?? []);
@@ -49,6 +61,46 @@ export async function checksBeforePush(w: Worker, run: Run, item: WorkItem, hand
     item = widened;
     ask = await fixStep(w, run, item, handle, signal, s, next.failed, outside);
   }
+}
+
+/** How a command whose failing test files passed on their second try reads, in its check result and the PR body. */
+const SECOND_TRY = "passed on a second try";
+/** The most failing test files that get a second try: more than these is a fault, not a slow host. */
+const MAX_SECOND_TRY_FILES = 5;
+
+/** The failing test files a failed check's whole output names, not only its tail; names that are no vitest file are left out. */
+function failedFiles(failed: CheckResult): string[] {
+  const named = failingTestsOf(failed).map((t) => t.split(" > ")[0]!).filter((f) => /\.test\.tsx?$/.test(f));
+  return [...new Set([...named, ...failingTestFiles(failed.tail)])];
+}
+
+/** The entry that runs `files` alone: a test command the selection narrowed already names its own files, which are dropped. */
+function onFiles(w: Worker, failed: CheckResult, files: readonly string[]): GateEntry {
+  const test = w.cfg.repo.test_command;
+  const narrowed = failed.dir === undefined && test.every((a, i) => failed.command[i] === a);
+  return withTestFiles(narrowed ? test : w.checkTools.ranEntry(failed), files);
+}
+
+/**
+ * The second try (design 04-pre-push-tests, 2026-12-12): whether the failing test files of the run's first failed check
+ * pass when they run again alone, with the same env and time limit, no model call and no test slot. False with no rerun
+ * when a pass could hide a fault: the command did not end by itself (a timeout leaves files that never ran), a failing
+ * test or file is not named, more than MAX_SECOND_TRY_FILES failed, or the branch changed one of them.
+ */
+async function passesAlone(w: Worker, run: Run, handle: SandboxHandle, signal: AbortSignal, baseSha: string, failed: CheckResult): Promise<boolean> {
+  const files = failedFiles(failed);
+  if (failed.missing || !/^exited \d+$/.test(failed.how) || files.length === 0 || files.length > MAX_SECOND_TRY_FILES) return false;
+  const names = failingTestsOf(failed);
+  if (!names.every((t) => files.includes(t.split(" > ")[0]!))) return false;
+  // The list of names is capped: vitest's own count says whether it holds every failed file.
+  const count = /^\s*Test Files\s+(\d+) failed/m.exec(failed.tail)?.[1];
+  if (count === undefined ? names.length >= MAX_FAILING_TESTS : Number(count) !== files.length) return false;
+  const changed = new Set((await w.git(handle, ["diff", "--name-only", "-z", "--no-renames", baseSha, "HEAD"])).split("\0"));
+  // A folder entry's output names its files from that folder; git names them from the run folder.
+  if (files.some((f) => changed.has(failed.dir === undefined ? f : `${failed.dir}/${f}`))) return false;
+  const passed = !(await w.runCheckList(run, handle, signal, { ...SHRINK_ENV, commands: [onFiles(w, failed, files)] })).failed;
+  w.d.log.info(passed ? "failing test files passed on a second try" : "failing test files failed again on a second try", { run_id: run.id, files: files.join(" ") });
+  return passed;
 }
 
 /**
@@ -133,7 +185,10 @@ export async function fixStep(
   const testLines = named.length > 0 && (await w.d.scanner.scan("log", named.join("\n"))).clean
     ? ["Failing tests:", ...named.map((t) => `- \`${t.replace(/`/g, "'")}\``), ""] : [];
   const cmd = "check" in failed ? failed.check : ranText(w, failed);
-  const confirm = cmd === commandText(w.cfg.repo.test_command)
+  const files = "check" in failed ? [] : failedFiles(failed);
+  const confirm = !("check" in failed) && files.length > 0
+    ? `run only the failed test files yourself to confirm, \`${commandText(onFiles(w, failed, files))}\`, never the whole test command`
+    : cmd === commandText(w.cfg.repo.test_command)
     ? "run the test files related to your change yourself to confirm, as file arguments, never the whole test command"
     : `run \`${cmd}\` yourself to confirm`;
   const result = await w.agent(run, item, handle, signal, {
