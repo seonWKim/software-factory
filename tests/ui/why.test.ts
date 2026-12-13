@@ -49,6 +49,7 @@ describe("whyWaiting: every case", () => {
     ["repeated failure, building", input({ item: { stage: "RUNNING", blocked_on: "human", blocked_reason: "repeated_failure" } }), "Building failed twice the same way. Decide what happens next", "human", []],
     ["repeated failure in review", input({ item: { stage: "REVIEW", blocked_on: "human", blocked_reason: "repeated_failure" } }), "A step failed twice the same way. Decide what happens next", "human", []],
     ["agent asked", input({ item: { blocked_on: "human", blocked_reason: "agent_needs_human" } }), "The agent asked a question: a person answers it", "human", []],
+    ["a departure", input({ item: { stage: "REVIEW", blocked_on: "human", blocked_reason: "departure_unanswered" } }), "Built differently from the plan: a person accepts the difference or sends it back", "human", []],
     ["rule of two", input({ item: { blocked_on: "human", blocked_reason: "rule_of_two" } }), "Held by the Rule of Two: a person approves the run before it starts", "human", []],
     ["unknown hold code", input({ item: { blocked_on: "human", blocked_reason: "something_new" } }), "Waiting for a person to decide what happens next", "human", []],
     ["other human", input({ item: { blocked_on: "human", blocked_reason: "needs a decision on #7" } }), "Waiting for a person: needs a decision on #7", "human", [7]],

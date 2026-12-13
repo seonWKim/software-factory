@@ -27,6 +27,7 @@ export const REASON_WORDS: Record<string, string> = {
   repeated_implement: "Building failed twice the same way. Decide what happens next",
   repeated_step: "A step failed twice the same way. Decide what happens next",
   agent_needs_human: "The agent asked a question: a person answers it",
+  departure_unanswered: "Built differently from the plan: a person accepts the difference or sends it back",
   floor_tier: "The change touches a protected area: a person approves it",
   rule_of_two: "Held by the Rule of Two: a person approves the run before it starts",
   session_released: "The terminal session ended without a change: a person retries or rejects it",

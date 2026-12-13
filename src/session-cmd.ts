@@ -25,9 +25,10 @@ import type { ExternalIdentity } from "./shared/auth-provider.js";
 import type { KeepAwake } from "./shared/keep-awake.js";
 
 export const SESSION_USAGE = `factory interactive start <issue number | work item id> [--spec <file> [--wait]] [--transcript <url>] [--as <github login>]
-                    status | note [<text>] [--tokens <n>] [--transcript <url>] | finish [--tokens <n>] | abandon [--tokens <n>] | release
+                    status | note [<text>] [--departure] [--tokens <n>] [--transcript <url>] | finish [--tokens <n>] | abandon [--tokens <n>] | release
   an interactive task: you handle the item in your own session (\`factory session\` is the same command)
   release: the owner ends the session as abandon does, through the session.release capability, so the runs it holds can start
+  --departure: the note says what you built differently from the spec and why, quoting the done-when line exactly; it waits for the owner's yes
   --wait: on a NEW item, reserve it (triage skips it) and start once no running run shares its files (at most 2 hours)
   you act as the CLI identity (cli_user, else git user.email, else the OS user, else anonymous), with no GitHub call;
   --as <login>: act as that GitHub account instead, checked on GitHub (needs the github-issues source)
@@ -36,13 +37,13 @@ export const SESSION_USAGE = `factory interactive start <issue number | work ite
 type SessionAction =
   | { cmd: "start"; target: string; spec?: string; transcript?: string; as?: string; wait?: true }
   | { cmd: "status"; id?: WorkItemId }
-  | { cmd: "note"; id?: WorkItemId; text?: string; tokens?: number; transcript?: string }
+  | { cmd: "note"; id?: WorkItemId; text?: string; departure?: true; tokens?: number; transcript?: string }
   | { cmd: "finish" | "abandon"; id?: WorkItemId; tokens?: number }
   | { cmd: "release"; id?: WorkItemId };
 
-const FLAGS = { start: ["--spec", "--transcript", "--as", "--wait"], status: [], note: ["--tokens", "--transcript"], finish: ["--tokens"], abandon: ["--tokens"], release: [] };
+const FLAGS = { start: ["--spec", "--transcript", "--as", "--wait"], status: [], note: ["--departure", "--tokens", "--transcript"], finish: ["--tokens"], abandon: ["--tokens"], release: [] };
 /** Flags that take no value. */
-const SWITCHES = ["--wait"];
+const SWITCHES = ["--wait", "--departure"];
 const ITEM_ID = /^wi_[A-Za-z0-9]+$/;
 
 export function parseSessionArgs(args: readonly string[]): SessionAction | { error: string } {
@@ -73,7 +74,8 @@ export function parseSessionArgs(args: readonly string[]): SessionAction | { err
   if (c === "note") {
     const text = after.join(" ").trim();
     if (!text && t === undefined && flags["--transcript"] === undefined) return { error: "session note needs a text, --tokens or --transcript" };
-    return { cmd: c, ...opt("id", id), ...opt("text", text || undefined), ...tokens, ...transcript };
+    if (!text && flags["--departure"] !== undefined) return { error: "session note --departure needs a text" };
+    return { cmd: c, ...opt("id", id), ...opt("text", text || undefined), ...opt("departure", flags["--departure"] === undefined ? undefined : true), ...tokens, ...transcript };
   }
   if (after.length > 0) return { error: `session ${c} takes at most a work item id` };
   return c === "status" || c === "release" ? { cmd: c, ...opt("id", id) } : { cmd: c, ...opt("id", id), ...tokens };
