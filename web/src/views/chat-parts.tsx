@@ -34,8 +34,8 @@ const modelName = (model: string): string => (/^[a-z]+$/.test(model) ? model[0]!
 export function ComposerFooter({ project, model, hint, memory }: { project: string | undefined; model: string | undefined; hint: string; memory: { on: boolean; toggle: () => void } }) {
   const names = [project, model && modelName(model)].filter(Boolean).join(" · ");
   return (
-    <div className="flex flex-wrap items-baseline justify-center gap-x-4 gap-y-1 px-4 py-2 text-xs sm:justify-between">
-      <Chip pressed={memory.on} onClick={memory.toggle} data-chat-memory title={t("chat.memoryHint")} className="min-h-6! px-2 text-xs">
+    <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 px-4 py-2 text-xs sm:justify-between">
+      <Chip pressed={memory.on} onClick={memory.toggle} data-chat-memory title={t("chat.memoryHint")} className="min-h-7! px-2 text-xs">
         {t("chat.memory")}
       </Chip>
       {names !== "" && <p data-chat-context data-raw className="max-w-full min-w-0 truncate text-text-2">{names}</p>}
