@@ -182,8 +182,8 @@ export const chatSend = (token: string, input: ChatSendInput, signal?: AbortSign
 export const chatSendStream = (token: string, input: Omit<ChatSendInput, "stream">, onText: (text: string) => void, signal?: AbortSignal) => postStream<ChatSendOutput>("/api/v1/chat/send", token, input, onText, signal);
 
 export type ChatStartersInput = { [key: string]: never };
-export type ChatStartersOutput = { "starters": Array<{ "kind": "item" | "suggestion"; "id": string; "title": string; "state": string }> };
-/** What the empty chat offers to start from, at most 6 rows in this order: up to 2 items that need the owner (as items.list ranks them), up to 2 new suggestions (newest first) and up to 2 other open items (the last changed first). Each row gives its kind (item or suggestion), id, title and state (an item's item_phase, or new). A source with nothing to offer adds no row; only the store is read. (GET /api/v1/chat/starters, permission owner) */
+export type ChatStartersOutput = { "starters": Array<{ "kind": "item" | "suggestion" | "system"; "id": string; "title": string; "state": string; "reason_code"?: string | null }> };
+/** What the empty chat offers to start from, at most 6 rows in this order: up to 2 that need the owner (system needs first: the missing model credential, an open alarm, a pause, as the overview counts them, then items that need the owner as items.list ranks them), up to 2 new suggestions (newest first) and up to 2 other open items (the last changed first). Each row gives its kind (item, suggestion or system), id (a system row: its action code), title and state (an item's item_phase, a system row's code, or new); an item row also gives reason_code (why it waits, or null). A source with nothing to offer adds no row; only the store is read. (GET /api/v1/chat/starters, permission owner) */
 export const chatStarters = (input: ChatStartersInput): Promise<ChatStartersOutput> => getJson<ChatStartersOutput>("/api/v1/chat/starters" + query(input));
 
 export type ChatTranscriptInput = { "session_id": string };

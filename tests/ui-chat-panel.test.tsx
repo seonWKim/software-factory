@@ -257,6 +257,35 @@ describe("the empty chat", () => {
     expect(screen.getByText("Needs you")).toBeTruthy();
   });
 
+  it("with no owner card and a total above zero the other cards sit under Also worth a look, never untitled under Needs you", async () => {
+    needsYou = 1;
+    starters = json(200, { starters: [{ kind: "item", id: "wi_q", title: "Queued", state: "queued", reason_code: "paused_model_credential" }] });
+    mount();
+    const rest = await screen.findByRole("list", { name: "Also worth a look" }, SLOW);
+    expect(screen.getByText("Needs you")).toBeTruthy();
+    expect(rest.textContent).toBe("QueuedWaiting for a model credential");
+  });
+
+  it("a queued item with another reason keeps Waiting its turn", async () => {
+    starters = json(200, { starters: [{ kind: "item", id: "wi_q", title: "Queued", state: "queued", reason_code: null }] });
+    mount();
+    expect((await screen.findByRole("list", { name: "Things to start from" }, SLOW)).textContent).toBe("QueuedWaiting its turn");
+  });
+
+  it("a model credential need is a card under Needs you that opens the credential dialog; another system need links to Tasks", async () => {
+    needsYou = 2;
+    starters = json(200, { starters: [
+      { kind: "system", id: "model_credential", title: "Add a model credential", state: "model_credential" },
+      { kind: "system", id: "alarm", title: "An alarm is open", state: "alarm" },
+    ] });
+    mount();
+    const needs = await screen.findByRole("list", { name: "Needs you" }, SLOW);
+    expect(needs.querySelectorAll("[data-action-card]")).toHaveLength(2);
+    expect(screen.getByRole("link", { name: /An alarm is open/ }).getAttribute("href")).toBe("/app/tasks");
+    fireEvent.click(screen.getByRole("button", { name: /Add a model credential/ }));
+    await screen.findByRole("dialog", {}, SLOW);
+  });
+
   describe("the message box's focus", () => {
     it.each([[true, true], [false, false]])("with a fine pointer = %s the field has the focus = %s", async (fine, focused) => {
       vi.stubGlobal("matchMedia", (query: string) => ({ matches: fine && query === "(pointer: fine)", media: query }));
