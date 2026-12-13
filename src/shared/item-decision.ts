@@ -1,4 +1,4 @@
-// What an item asks its owner to do (design 09-dashboard-item-commands): the advice as a code, the command its one main
+// What an item asks its owner to do (design 09-dashboard-decision-card): the advice as a code, the command its one main
 // button sends, and the failure behind it. Pure, one rule for every surface: the item API (src/ui/api.ts `decision`)
 // computes it, chat.decision passes it on, and the web app words the codes (web/src/views/decision-card.tsx decisionWords). No text
 // is written here. primaryOf is the order of a state that has no advice of its own; the Needs you rows read it too.

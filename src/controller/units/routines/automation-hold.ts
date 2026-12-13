@@ -1,4 +1,4 @@
-// Recorded steps held for the owner's Confirm (design 08-schedules-actions, local-task-tk_e51d0a15): a sibling of the
+// Recorded steps held for the owner's Confirm (design 08-automation, local-task-tk_e51d0a15): a sibling of the
 // routines unit, as held-writes.ts is of the commands unit. Accept on a routine suggestion that lists recorded steps
 // (phase 1), and each due occurrence of an automation schedule (phase 2, through the schedule route's card port that
 // compose binds), store the steps as one held write (controller_held_writes) and post one confirm card; nothing runs

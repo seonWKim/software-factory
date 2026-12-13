@@ -1,4 +1,4 @@
-// `factory land <branch>` (design 10-event-driven, the merge queue): the request half, which the land unit
+// `factory land <branch>` (design 10-merge-queue, the merge queue): the request half, which the land unit
 // (land.unit.ts) reads back. A branch built by hand has no work item, so a direct push to main was the only way to land
 // it, which moves the base under the merge queue. This creates the item the queue takes: one local item per branch head
 // (its source id is a hash of the branch and its head sha, the pattern of LocalSource.fileIssue, so a second run for the

@@ -14,6 +14,7 @@ import { CHECK_SESSION_PREFIX, FACTORY_THREAD, type ChatAppendNext, type ChatSes
 import type { LLMToolCall } from "../../../shared/llm-provider.js";
 import type { Row, SqlDriver, SqlExecutor } from "../../../state/index.js";
 import { insertChatImages, listChatImages } from "./attachments.js";
+import { removed } from "./chat-removal.js";
 import { insertOnce } from "./store-steps.js";
 
 const INSERT = `INSERT INTO controller_chat_messages (session_id, seq, role, content, tool_calls, tool_call_id, created_at)
@@ -38,10 +39,12 @@ async function holds(tx: SqlExecutor, session_id: string, m: NewChatMessage, fro
  * written. With `next` (ChatAppendNext) the batch is moved, its order kept, to the seqs after the session's newest
  * message. That seq is read under the transaction's write lock, so no other appender, in this process or another, can
  * take it before the insert; it is read before `replace` removes anything, so a removed message's seq is not used again.
+ * A chat the owner removed takes no message: false.
  */
 export async function appendChatMessages(db: SqlDriver, session_id: string, messages: readonly NewChatMessage[], at: Timestamp, next?: ChatAppendNext): Promise<boolean> {
   try {
     return await db.transaction(async (tx) => {
+      if (await removed(tx, session_id)) return false;
       let batch = messages;
       if (next !== undefined && messages.length > 0) {
         if (next.once_from !== undefined && (await holds(tx, session_id, messages[0]!, next.once_from))) return false;
@@ -100,17 +103,17 @@ export async function listChatSpendBetween(db: SqlExecutor, from: string, to: st
 
 const INSERT_TURN = "INSERT INTO controller_chat_turns (turn_id, session_id, status, reason, created_at, finished_at) VALUES (?, ?, 'running', NULL, ?, NULL)";
 
-/** A chat.send turn's row, running, in one transaction; false, nothing written, when its turn id is stored already. */
+/** A chat.send turn's row, running, in one transaction; false, nothing written, when its turn id is stored already or the owner removed the chat. */
 export async function startChatTurn(db: SqlDriver, turn_id: string, session_id: string, at: Timestamp): Promise<boolean> {
-  return db.transaction((tx) => insertOnce(db, tx, INSERT_TURN, [turn_id, session_id, at]));
+  return db.transaction(async (tx) => !(await removed(tx, session_id)) && insertOnce(db, tx, INSERT_TURN, [turn_id, session_id, at]));
 }
 
 /**
  * Ends a running turn in one transaction, its phase cleared and its trajectory set (as JSON; NULL without one) and, on an answered finish only, the ids of its item cards (JSON; NULL without); false
- * when no running turn has this id, so an ended turn keeps its end.
+ * when no running turn has this id, so an ended turn keeps its end. A removed chat's turn (one taken as lost) keeps no trajectory.
  */
 export async function finishChatTurn(db: SqlDriver, turn_id: string, status: Exclude<ChatTurnStatus, "running">, reason: string | null, at: Timestamp, trajectory?: ChatTrajectory, item_ids?: readonly string[]): Promise<boolean> {
-  const sql = "UPDATE controller_chat_turns SET status = ?, reason = ?, finished_at = ?, phase = NULL, trajectory = ?, item_ids = ? WHERE turn_id = ? AND status = 'running'";
+  const sql = "UPDATE controller_chat_turns SET status = ?, reason = ?, finished_at = ?, phase = NULL, trajectory = CASE WHEN session_id IN (SELECT session_id FROM controller_chat_removals) THEN NULL ELSE ? END, item_ids = ? WHERE turn_id = ? AND status = 'running'";
   const stored = trajectory === undefined ? null : JSON.stringify(trajectory);
   const ids = status === "answered" && item_ids !== undefined && item_ids.length > 0 ? JSON.stringify(item_ids) : null;
   return (await db.transaction((tx) => tx.run(sql, [status, reason, at, stored, ids, turn_id]))) > 0;

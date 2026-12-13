@@ -1,4 +1,4 @@
-// The land capability (design 10-event-driven, the merge queue): `land.branch`, POST /api/v1/land, puts a hand-built
+// The land capability (design 10-merge-queue, the merge queue): `land.branch`, POST /api/v1/land, puts a hand-built
 // local branch into the merge queue as an owner-approved item, as `factory land <branch> [--title <t>]`. The CLI (which
 // calls it in process), chat and dashboard call this one declaration. The handler stays in src/ui/land-api.ts, imported
 // inside the run so scripts/gen-api.mjs never loads it; its deps (`land`) are built in compose.ts buildUiParts.

@@ -1,8 +1,8 @@
-// The owner's chats (design 04-chat-agent): chats.recent lists the conversations the Chat page offers to open again.
-// One row per session, unlike chat.turns, which lists turns. Read only.
+// The owner's chats (design 04-chat-list): chats.recent lists the conversations the Chat page offers to open again,
+// one row per session, unlike chat.turns, which lists turns; chats.remove removes one for good.
 
-import { type Declared, declare } from "../registry.js";
-import { array, integer, nullable, number, object, optional, string } from "../schema.js";
+import { type Declared, declare, refuse } from "../registry.js";
+import { array, boolean, integer, nullable, number, object, optional, string } from "../schema.js";
 import { previewOf } from "./chat.js";
 
 /** chats.recent's rows when no limit is given, and the most it gives. */
@@ -28,6 +28,27 @@ export const CHATS: readonly Declared[] = [
         chats: await Promise.all(chats.map(async (s) => ({ session_id: s.session_id, preview: previewOf((await w.plain(s.question)).text), last_at: s.last_at }))),
         total,
       };
+    },
+  }),
+  declare({
+    id: "chats.remove", area: "chats",
+    description: "Remove one chat (session_id from chats.recent) for good: its messages, images and the stored messages of its stopped turns are deleted, and what it still held for the owner's Confirm is cancelled. "
+      + "What the chat cost, when its turns ran and how they ended stay, with no word of it, and so do the tasks and changes it made. "
+      + "A message sent to it later is refused (chat.send, 409). Removing it again changes nothing (removed false). "
+      + "409 while a turn of it is running and for the Factory thread; 404 when nothing is stored under the id; 403 for anyone but the owner. From a chat turn it is held for the owner's Confirm in every permission mode.",
+    permission: "owner", method: "POST", path: "/api/v1/chats/remove",
+    input: object({ session_id: string() }), output: object({ removed: boolean() }),
+    run: async (c, i) => {
+      const pauses = c.d.pauses; // write-routes.ts serves the registry's writes only with pauses wired
+      if (pauses === undefined) return refuse(404, "Not found.");
+      const [{ ownerOf }, { FACTORY_THREAD }] = await Promise.all([import("../../ui/rules-api.js"), import("../../shared/stores/chat.js")]);
+      const who = await ownerOf(c.d, pauses, "removes a chat");
+      if ("error" in who) return refuse(403, who.error);
+      if (i.session_id === FACTORY_THREAD) return refuse(409, "The Factory thread cannot be removed: the coordinator works in it.");
+      const did = await c.d.store.removeChatSession(i.session_id);
+      if (did === "running") return refuse(409, "This chat is still answering. Wait for the answer or stop it, then remove the chat.");
+      if (did === "unknown") return refuse(404, "No chat has this id.");
+      return { removed: did === "removed" };
     },
   }),
 ];

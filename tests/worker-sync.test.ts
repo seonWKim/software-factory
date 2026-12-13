@@ -23,6 +23,7 @@ import { failingTestFiles } from "../src/shared/checks.js";
 import { NEEDS_HUMAN_MAX_CHARS, NEEDS_HUMAN_MAX_PATHS } from "../src/shared/outputs.js";
 import { isCovered } from "../src/shared/policy.js";
 import { newStore } from "./helpers/store.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // Sync before push (design §4, decided 2026-11-01): an implement run merges the freshly fetched
 // origin/<base> into its branch before the pre-push checks, and resolves a conflict in the same run.
@@ -188,7 +189,7 @@ async function setup(opts: {
   });
   const step = async () => {
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   const src = issueRef(5);

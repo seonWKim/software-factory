@@ -1,4 +1,4 @@
-// BrowseSteps (design 08-schedules-actions): the checks every recorded step of an accepted suggestion passes before
+// BrowseSteps (design 08-automation): the checks every recorded step of an accepted suggestion passes before
 // Confirm hands any of them to the step browser (src/shared/step-browser.ts): the browse guards Browse holds
 // (src/worker/tools/browse.ts: an http or https URL, with no credentials in it), the secret rule (a step that types into
 // a password, token, code or card field is never typed, whatever value it was given), a value for every input or

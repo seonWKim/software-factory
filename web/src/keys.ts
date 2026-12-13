@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { WORK_PATH } from "./pages.js";
 
 // The app's keyboard shortcuts (design §9). One listener on the document. None fires while focus is in an input,
-// textarea, select or contenteditable element, nor with Ctrl, Alt or Shift held (⌘K is the one chord here; ⌘Z is the
+// textarea, select or contenteditable element, nor with Ctrl, Alt or Shift held (⌘K and ⌘B are the chords here; ⌘Z is the
 // Tasks page's own listener, through isUndo).
 
 /** The help list's groups, in the order it shows them. */
@@ -13,7 +13,7 @@ export type ShortcutGroup = (typeof SHORTCUT_GROUPS)[number];
 export interface Shortcut {
   keys: string;
   group: ShortcutGroup;
-  what: "keys.search" | "keys.help" | "keys.refresh" | "keys.goWork" | "keys.chatCommand" | "keys.chatThing" | "keys.chatSkill" | "keys.next" | "keys.prev" | "keys.open" | "keys.primary" | "keys.addTask" | "keys.editTask" | "keys.deleteTask" | "keys.undoDone";
+  what: "keys.search" | "keys.help" | "keys.refresh" | "keys.sidebar" | "keys.goWork" | "keys.chatCommand" | "keys.chatThing" | "keys.chatSkill" | "keys.next" | "keys.prev" | "keys.open" | "keys.primary" | "keys.addTask" | "keys.editTask" | "keys.deleteTask" | "keys.undoDone";
 }
 
 // The chat group's signs are typed in the message box and read there (web/src/views/chat-picker.tsx).
@@ -21,6 +21,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { keys: "⌘K", group: "general", what: "keys.search" },
   { keys: "?", group: "general", what: "keys.help" },
   { keys: "r", group: "general", what: "keys.refresh" },
+  { keys: "⌘B", group: "general", what: "keys.sidebar" },
   { keys: "g w", group: "navigation", what: "keys.goWork" },
   { keys: "g a", group: "navigation", what: "keys.goWork" },
   { keys: "/", group: "chat", what: "keys.chatCommand" },
@@ -127,10 +128,10 @@ function pressPrimary(): boolean {
 }
 
 /** Installs the shortcuts. `path` clears the row selection on a page change. */
-export function useShortcuts({ navigate, openSearch, openHelp, refresh, path }: { navigate: (to: string) => void; openSearch: () => void; openHelp: () => void; refresh: () => void; path: string }): void {
+export function useShortcuts({ navigate, openSearch, openHelp, refresh, toggleSidebar, path }: { navigate: (to: string) => void; openSearch: () => void; openHelp: () => void; refresh: () => void; toggleSidebar: () => void; path: string }): void {
   const g = useRef(0);
-  const handlers = useRef({ navigate, openSearch, openHelp, refresh });
-  handlers.current = { navigate, openSearch, openHelp, refresh };
+  const handlers = useRef({ navigate, openSearch, openHelp, refresh, toggleSidebar });
+  handlers.current = { navigate, openSearch, openHelp, refresh, toggleSidebar };
   useEffect(() => {
     for (const r of document.querySelectorAll<HTMLElement>(ROWS)) clearRow(r);
   }, [path]);
@@ -138,9 +139,10 @@ export function useShortcuts({ navigate, openSearch, openHelp, refresh, path }: 
     const on = (e: KeyboardEvent) => {
       if (e.defaultPrevented || inField(e.target)) return;
       const h = handlers.current;
-      if (e.metaKey && !e.ctrlKey && !e.altKey && e.key.toLowerCase() === "k") {
+      const chord = e.metaKey && !e.ctrlKey && !e.altKey ? { k: h.openSearch, b: h.toggleSidebar }[e.key.toLowerCase()] : undefined;
+      if (chord) {
         e.preventDefault();
-        h.openSearch();
+        chord();
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;

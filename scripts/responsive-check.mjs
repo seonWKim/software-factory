@@ -136,6 +136,15 @@ const RECENT_CHATS = `(async () => {
   await wait(() => document.querySelector("[data-chat-list] li"));
   await new Promise((r) => setTimeout(r, 150));
 })()`;
+/** The same list with the question that Remove asks about its longest title; asked again at each size, from the column or the panel. */
+const REMOVE_CHAT = `(async () => {
+  const wait = async (find) => { for (const end = Date.now() + 3000; Date.now() < end; await new Promise((r) => setTimeout(r, 50))) { const el = find(); if (el) return el; } return null; };
+  document.querySelector("dialog[open] [data-dialog-footer] button")?.click();
+  await ${RECENT_CHATS};
+  (await wait(() => document.querySelectorAll("[data-chat-list] li")[1]?.querySelector("[data-row-menu] button")))?.click();
+  await wait(() => document.querySelector("[data-dialog-footer]"));
+  await new Promise((r) => setTimeout(r, 150));
+})()`;
 const OPEN_DETAILS =`document.querySelectorAll("details").forEach((d) => (d.open = true))`;
 
 async function main() {
@@ -183,9 +192,10 @@ async function main() {
     // A stored chat opened by its address, beside the list of recent chats that marks it; and the list in its panel.
     { name: "chat-session", path: `chat?session=${enc(fixture.pages.chat)}` },
     { name: "popover-recent-chats", path: "chat" },
+    { name: "popover-remove-chat", path: "chat" },
     { name: "chat-decision", path: `chat?item=${enc(fixture.pages.item)}` },
   ].filter((p) => only === null || p.name === only);
-  const prepare = { ...PREPARE, evals: openEvals(fixture.pages.skill), "chat-error": CHAT_ERROR, "popover-recent-chats": RECENT_CHATS };
+  const prepare = { ...PREPARE, evals: openEvals(fixture.pages.skill), "chat-error": CHAT_ERROR, "popover-recent-chats": RECENT_CHATS, "popover-remove-chat": REMOVE_CHAT };
 
   await rm(SHOTS, { recursive: true, force: true });
   await mkdir(SHOTS, { recursive: true });

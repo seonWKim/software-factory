@@ -1,4 +1,4 @@
-// The classes every control of components/ui shares (docs/design/09-brand-and-tokens.md): all from the tokens.
+// The classes every control of components/ui shares (docs/design/09-controls.md): all from the tokens.
 
 /** Keyboard focus: a 2px outline in the focus token, offset 2px; never the browser's own ring. */
 export const FOCUS =

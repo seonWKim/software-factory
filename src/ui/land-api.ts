@@ -1,4 +1,4 @@
-// The `land.branch` route (design 10-event-driven, the merge queue): POST /api/v1/land, which `factory land` calls in
+// The `land.branch` route (design 10-merge-queue, the merge queue): POST /api/v1/land, which `factory land` calls in
 // process. The request itself (the item per branch head, its review, the conflict refusal) is the controller's
 // landBranch (src/controller/units/land/land-request.ts), handed in by the composition root (compose.ts buildUiParts),
 // so this route imports no controller code; it adds the owner check, the stored project and the sandbox's git reads.

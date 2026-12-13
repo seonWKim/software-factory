@@ -1,4 +1,4 @@
-// The Plugins page's capabilities and the model credential's (design 09-dashboard-settings, 11-plugin-import,
+// The Plugins page's capabilities and the model credential's (design 09-dashboard-plugins, 11-plugin-import,
 // docs/plugins): the plugins and skills discovered, the import of the user's own Claude Code and Codex configs, and the
 // model credential's secret names and save. The handlers stay in src/ui/plugins-api.ts, plugins-import-api.ts and
 // model-credential.ts; each run calls its handler through a dynamic import, so scripts/gen-api.mjs never loads it.

@@ -124,13 +124,13 @@ describe("New chat", () => {
     await waitFor(() => expect(sends).toHaveLength(1), SLOW);
   };
 
-  it("shows the recent chats with no search field and no row menu, and reads no chat.turns and no chat.transcript", async () => {
+  it("shows the recent chats with no search field and only Remove on a row, and reads no chat.turns and no chat.transcript", async () => {
     mount();
     expect(await screen.findByText("What should we do?", {}, SLOW)).toBeTruthy();
     const list = screen.getByRole("navigation", { name: "Recent chats" });
     expect(await within(list).findByRole("link", { name: "An older chat" }, SLOW)).toBeTruthy();
     expect(screen.queryByRole("searchbox")).toBeNull();
-    expect(list.querySelector("[data-row-menu]")).toBeNull();
+    expect(within(list.querySelector<HTMLElement>("[data-row-menu]")!).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Remove chat “An older chat”"]);
     expect(calls.filter((c) => /\/chat\/(turns|transcript)/.test(c))).toEqual([]);
   });
 
