@@ -50,7 +50,7 @@ import { imageText } from "./attachments.js";
 import { type ChatImage } from "../shared/stores/attachments.js";
 import { FACTORY_THREAD } from "../shared/stores/chat.js";
 import {
-  CHAT_ACTOR, type ChatGateStore, type ChatWriteTool, type PluginImport, type SuggestionAnswerer, type WriteCaller, addTaskTool, callWriteTool, canAddTask, canGate, chatCallContext, computerGoalTool, pluginsImportTool,
+  CHAT_ACTOR, type ChatGateStore, type ChatWriteTool, type PluginImport, type SuggestionAnswerer, type WriteCaller, addTaskTool, type OpenWork, callWriteTool, canAddTask, canGate, chatCallContext, computerGoalTool, pluginsImportTool,
   suggestionAnswerTool,
 } from "./chat-agent-tools.js";
 import { type AppearanceSetter, appearanceSetTool } from "./chat-appearance.js";
@@ -91,6 +91,8 @@ export const CHAT_SYSTEM = [
     + "one to three changes, numbered, or none. Something you would first have to check is no suggestion: leave it out, and never fill up to three. The one the owner then picks is a stated change.",
   "A request to change code or docs (such as \"update the README to say X\") calls build_change with a title and a body, never add_task and never an issue on the forge or in the factory; say work is under way only when build_change started a build. "
     + "Keep add_task for the owner's personal to-dos: when the owner asks you to add one (add a task: <words>), call add_task with the words and name the task's id and title. "
+    + "When add_task answers open_work, store nothing: name each candidate that covers the request by id and title and where it stands, ask whether the owner still wants a task, and call add_task with anyway true only when they do. "
+    + "After an added task, say only that it is a plain task the factory does not build until the owner builds it. "
     + "When the owner says \"make this a fix\" or \"file this\" about a picture they sent, call add_task with with_images true and, in body, the page, what is wrong and the design-system parts involved (design-system/components.md).",
   "Under your reply the page shows buttons for each item that gets a card (the first 8 that need the owner), and one Merge button for several that wait to merge: never tell the owner to type a command for them. Do not mention those buttons: the page shows them.",
   "When the owner asks to import skills or MCP servers from Claude Code or Codex, call plugins_import with dry_run true first, then import what the owner named, and say each result.",
@@ -235,6 +237,13 @@ function namingAdded(reply: string, added: Added | null): string {
   if (added === null || reply.includes(added.id)) return reply;
   const line = added.revised ? (added.revised === "held" ? `Revision of ${added.id} is waiting for your click.` : `Sent a revision of ${added.id}.`) : added.built ? `Started build ${added.id}: ${added.title}.` : `Added task ${added.id}: ${added.title}.`;
   return reply.trim() === "" ? line : `${reply.trimEnd()}\n\n${line}`;
+}
+
+/** The reply, with an "Already open" line for each open_work candidate add_task named that the reply does not name, at most 3. */
+function namingOpen(reply: string, open: readonly OpenWork[]): string {
+  const lines = open.filter((o) => !reply.includes(o.id)).slice(0, 3).map((o) => `Already open: ${o.id}: ${o.title} (${o.stage}).`);
+  if (lines.length === 0) return reply;
+  return reply.trim() === "" ? lines.join("\n") : `${reply.trimEnd()}\n\n${lines.join("\n")}`;
 }
 
 /** The reply, with each call_write refusal it does not show as a line of its own. */
@@ -467,7 +476,7 @@ async function runSteps(
     }
     if (calls.length === 0) {
       const started = change?.built() ?? (resumedAdd?.built ? resumedAdd : null);
-      const reply = namingRefused(namingSources(namingAdded(namingMergedTotal(r.text, digest.length > 0 ? opts.digest : undefined), revise?.revised() ?? (started && { ...started, built: true as const }) ?? add?.added() ?? resumedAdd), read), call?.refused() ?? []);
+      const reply = namingRefused(namingSources(namingOpen(namingAdded(namingMergedTotal(r.text, digest.length > 0 ? opts.digest : undefined), revise?.revised() ?? (started && { ...started, built: true as const }) ?? add?.added() ?? resumedAdd), add?.open() ?? []), read), call?.refused() ?? []);
       if (onText && reply.length > r.text.length && reply.startsWith(r.text)) onText(reply.slice(r.text.length));
       turn.push({ seq: seq + turn.length, role: "assistant", content: reply });
       result = { ok: true, reply, cost_usd: usage.cost_usd, ...(held.length > 0 && { held }), ...(started && { built: started.id }) };
