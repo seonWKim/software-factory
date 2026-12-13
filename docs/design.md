@@ -51,6 +51,7 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 - [asks](design/05-restart-asks.md): for paths.
 - [pauses](design/05-restart-pauses.md): claims.
 - [alarms](design/05-alarms.md): repeat errors.
+- [holds](design/05-alarm-holds.md): by alarms.
 - [sandbox](design/05-sandbox.md): run folders, tools.
 - [pool](design/05-sandbox-pool.md): sandboxes.
 - [conflict](design/05-merge-conflict.md): `/resolve`.
