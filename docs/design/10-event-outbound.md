@@ -200,8 +200,7 @@
   joined `src/worker/roles/` on the gate list. No role approves what it proposes, and no
   principal approves its own proposal (`approvalRefusal`). A golden case belongs to the role whose folder holds it
   (`src/worker/roles/<name>/golden/<case-id>/`; changed 2026-11-18, issue #492, see History). `src/worker/roles/` is on the gate list, so a role's facts change only by an owner merge
-  (`tests/architecture/rule-of-two.test.ts`; triage, implement and resolve have no golden cases yet, listed in its
-  ratchet). Every agent step takes its system prompt (the role's file under `prompts/`) and its tools from its role
+  (`tests/architecture/rule-of-two.test.ts`; every role has a golden case, so its ratchet lists none). Every agent step takes its system prompt (the role's file under `prompts/`) and its tools from its role
   (`Worker.roleSpec`; the run kind's role, or `resolve` for implement's conflict retry); a run kind names neither. A
   role whose prompt file is missing fails the run `prompt_missing` before the agent starts.
 - **Hooks veto or annotate, never approve** (since 2026-11-08, RFC 0015 M10; decision changed in the M6 leftovers:

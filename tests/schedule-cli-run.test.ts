@@ -4,7 +4,12 @@ import { describe, expect, it } from "vitest";
 import { SCHEDULE_LOST, pauseSchedule, runDueSchedules } from "../src/core/schedule.js";
 import { type ScheduleStore } from "../src/shared/stores/schedule.js";
 import type { UserId } from "../src/shared/types.js";
+import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
+import { readSchedulesToday } from "../src/ui/schedules-api.js";
 import { ADD, DAILY_PAGE, FIRST, HOUR, MERGE_PAGE, OWNER, page, setup, stored } from "./helpers/schedule-cli.js";
+
+const SECRET = "a-known-secret-value-0123456789";
+
 describe("factory schedule pause and resume", () => {
   it("pause clears the next due time and its slots do not fire; resume sets the first slot after now", async () => {
     const { clock, store, cli } = await setup();
@@ -55,6 +60,23 @@ describe("factory schedule runs", () => {
     await store.recordScheduleRunResult("sch_fb", FIRST, { output: "ok", tokens: 120, cost_usd: 0.5 });
     expect((await cli(["runs", "sch_fb"])).lines).toEqual([`${FIRST}\tfired\t${clock.now().toISOString()}\t120 tokens\t$0.5`]);
     expect(await cli(["runs", "nope"])).toEqual({ code: 1, lines: ["no schedule nope"] });
+  });
+});
+
+describe("schedules.today (the chat's \"what ran today\")", () => {
+  it("says what started since midnight, with its output and cadence in words; a run of an earlier day is left out, and a secret in an output is withheld", async () => {
+    const { clock, store, cli } = await setup();
+    await cli(ADD);
+    const today = async () => (await readSchedulesToday({ store: store as never, clock, scanner: new PatternEgressScanner(async () => [SECRET]) })).value as { says: string; schedules: { repeats: string; ran_today: { result: string; did: string }[] }[] };
+    expect((await today()).says).toBe("No schedule has started since midnight, of 1.");
+    clock.advance(12 * HOUR);
+    await runDueSchedules(store, clock.now());
+    expect((await today()).schedules[0]).toMatchObject({ repeats: "every day at 09:00", ran_today: [{ result: "started", did: "No result is stored yet." }] });
+    // The secret crosses the output's cut: scanned after the cut, its first half would pass.
+    await store.recordScheduleRunResult("sch_fb", FIRST, { output: `${"x".repeat(290)}${SECRET}`, tokens: 1, cost_usd: 0 });
+    expect((await today()).schedules[0]!.ran_today[0]!.did).toMatch(/^\[withheld/);
+    clock.advance(24 * HOUR);
+    expect((await today()).schedules[0]!.ran_today).toEqual([]);
   });
 });
 

@@ -2,6 +2,8 @@
 
 How a dashboard page is put together from the shared components (`components.md`) and the scales (`foundations.md`). `components.md` lists each component, and `tests/web-ui-components.test.tsx` checks each exported one has a section. Text rules: `writing.md`. How to build and check a page: `dx.md`.
 
+Outside design guides are in [skills/README.md](skills/README.md), one line per file with when to read it. A change under `web/`, built or reviewed, also goes through the checklist [skills/vercel/command.md](skills/vercel/command.md); building one also reads [skills/impeccable/operate.md](skills/impeccable/operate.md). Open another file there only when its line fits the change. This folder's own rules win over all of them.
+
 These are rules for new and changed pages. Existing pages move onto them in follow-up issues; the first is the Needs you redesign (wi_fc2c), see `dx.md`.
 
 ## Page layout
@@ -25,6 +27,8 @@ These are rules for new and changed pages. Existing pages move onto them in foll
 - A table of rows uses `DataTable`: a table at `sm` and up, one card per row below it.
 - A table fits the window: its buttons and links never end past the right edge inside the table's sideways-scrolling wrapper, because there the owner can neither see nor reach them (`check:responsive` reports it as `offscreen`). Fix the row the shared way (wrap or stack its actions, as the item page Runs do). Only a table meant to scroll sideways, a wide grid of data read by scrolling, marks its wrapper `data-scroll-x`; never add it to hide a cut-off action.
 - The row opens the item page. Row actions sit at the end of the row.
+- **The ends of a card's rows line up** (owner, 2026-12-12: "please consider the alignments of the components"). In one card all main buttons share one right edge, the row's own padding, one height and one width, and all times share one right edge, at every width. So the ⋯ menu comes before the button, and its place stays empty in a row that has none: no button moves because of its row's menu. A row with no button has its ⋯ in the button's place. Every row has one padding, one title style and one gap from title to reason, the title and the reason are equally wide, and the title's first line is level with the button. Needs you follows this through `ItemRow`'s `ask` layout; `check:responsive` reports a button or a time off the others' edge as `row-end-align`.
+- Text that its row's link shows in full is cut at two lines after a whole word (`CutText`), with no Show more. Text with nowhere else to be read is a `Clamp`.
 - **C-050** (2026-11-15). An action's error shows on its own line below the row's content, full width, or in the shared `Notice` or toast; never in the actions column. The title keeps its space and truncates only at the row's real width; the status badge and the actions never overlap, at every `check:responsive` size. The Tasks page's Factory work row follows it (`SendErrors` on a `basis-full` line); so do the Needs you rows, a merge's refusal included (2026-11-22).
 
 ## Actions
@@ -47,6 +51,17 @@ These are rules for new and changed pages. Existing pages move onto them in foll
 - An item's state is a `Badge`, with the level word the lists use. State is never colour alone: the badge carries a word.
 - A factory-wide state (paused, host asleep, a failing plugin) is a `Notice` at the top of the page, with the next step in it.
 - A short, harmless remark is a `Notice` at the info level; a failure that needs the owner is the failed level.
+
+## Motion
+
+Motion shows what changed or that a press was heard; it never decorates. Tokens: `foundations.md`, Motion. The outside guide is [skills/emil-kowalski/review-animations/STANDARDS.md](skills/emil-kowalski/review-animations/STANDARDS.md); these rules win over it.
+
+- Ask first how often the owner sees it. Seen all day, it does not move: the command search, a keyboard shortcut, a menu opened from the keyboard, live lists and tables, a page load, a number that updates.
+- What opens grows in from 97% and fades, out of the thing that opened it: a `Popover` from its anchor, an `OverflowMenu` from its button. A `Dialog` grows from its middle. A `Tooltip` only fades. Closing is instant.
+- A pressed `Button` shrinks to 97%. A thumb slides to its new place.
+- Only `transform`, `scale`, `opacity` and colours change; never width, height or a margin. Use transitions, with `starting:` for the start state, so a second press turns them round. No `transition-all`, no `ease-in`, no duration outside the tokens, no library.
+- **Under `prefers-reduced-motion` nothing moves.** `index.css` turns every transition and animation off. A change that would still jump without its transition, such as the pressed size, is `motion-safe:`. State always reads from words and colour too.
+- A page composes these from the components; it adds no motion of its own.
 
 ## Autonomous work is visible
 
@@ -100,6 +115,8 @@ Seven short rules from the owner's review of 2026-11-15. Each can be checked on 
    - Bad: a row prints a 10-line description, so only three skills fit on the screen; or a view writes `line-clamp-2` by hand.
 
 ## History
+
+- **Motion had no rules** (until 2026-12-12, RFC 0030). Before: components used Tailwind's `duration-150` and `ease-out` by hand, and menus, popovers, dialogs and tooltips appeared at once.
 
 - **The wide page width was 1232px** (until 2026-12-06, owner UI feedback on the Work tab: "components not using 100% of the parent component width"). Before: `--page-wide` was 77rem, so on a 2,500px window the tabs, toolbar and cards stopped at about half the content area.
 

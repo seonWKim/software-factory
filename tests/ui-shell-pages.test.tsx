@@ -62,13 +62,14 @@ describe("one queued count", () => {
 
 
 describe("app pages", () => {
-  it("/app/ opens the Tasks page with what needs you in its section; Work shows what runs", async () => {
+  it("/app/tasks opens the Tasks page with what needs you in its section; Work shows what runs", async () => {
+    history.replaceState(null, "", "/app/tasks");
     mount();
     // An update in progress is no page banner and there is no header status.
     expect(await screen.findByRole("heading", { level: 1, name: "Tasks" })).toBeTruthy();
     expect(screen.queryByTestId("factory-status")).toBeNull();
     expect(screen.queryByTestId("factory-banner")).toBeNull();
-    await vi.waitFor(() => expect(location.pathname).toBe("/app/tasks"));
+    expect(location.pathname).toBe("/app/tasks");
     const needs = await screen.findByRole("region", { name: "Needs you" });
     expect(within(needs).getByText("Spec waiting")).toBeTruthy();
     expect(within(needs).queryByText("Being built")).toBeNull();
@@ -191,7 +192,7 @@ describe("app pages", () => {
   });
 
   it("every sidebar page has exactly one h1, its menu name, from its own PageHeader", async () => {
-    const names: Record<string, string> = { "": "Tasks", tasks: "Tasks", "tasks?tab=work": "Tasks", calendar: "Calendar", chat: "Chat", health: "Health", rules: "Rules", data: "Data", settings: "Settings" };
+    const names: Record<string, string> = { "": "Chat", tasks: "Tasks", "tasks?tab=work": "Tasks", calendar: "Calendar", chat: "Chat", health: "Health", rules: "Rules", data: "Data", settings: "Settings" };
     for (const [path, name] of Object.entries(names)) {
       history.replaceState(null, "", `/app/${path}`);
       mount();
@@ -214,7 +215,7 @@ describe("app pages", () => {
   it("every page's h1 is in the page title type, and every h2 is the title of a Card (Health's Spend and Failures too) or the Calendar's period in its toolbar", async () => {
     const names: Record<string, string> = { tasks: "Tasks", "tasks?tab=work": "Tasks", calendar: "Calendar", "health?tab=runners": "Health", "health?tab=failures": "Health", rules: "Rules", plugins: "Plugins", data: "Data", settings: "Settings" };
     // The one exception: the Calendar's period heading sits in its toolbar line (09-dashboard-tasks-calendar).
-    const outside = () => screen.queryAllByRole("heading", { level: 2 }).filter((h) => !h.closest("section.rounded-card.bg-surface.shadow-sm, [data-calendar-toolbar]")).map((h) => h.textContent);
+    const outside = () => screen.queryAllByRole("heading", { level: 2 }).filter((h) => !h.closest("section.rounded-card.bg-surface, [data-calendar-toolbar]")).map((h) => h.textContent);
     for (const [path, name] of Object.entries(names)) {
       history.replaceState(null, "", `/app/${path}`);
       mount();
@@ -227,6 +228,7 @@ describe("app pages", () => {
   });
 
   it("an item link opens its page: runs with their error, the timeline, and a way back", async () => {
+    history.replaceState(null, "", "/app/tasks");
     mount();
     fireEvent.click(await screen.findByText("Spec waiting"));
     expect(location.pathname).toBe("/app/items/wi_1");

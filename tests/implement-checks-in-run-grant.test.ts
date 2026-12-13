@@ -23,7 +23,7 @@ import { newStore } from "./helpers/store.js";
 // The in-run grant (design 04-pre-push-gates, 2026-12-05): an implement run whose checks fail, after the fix step, only
 // in test files outside allowed_paths that pass on the base gets those files in the same run, stored on the item, and
 // one more fix step; no needs_human and no new run. A source file outside allowed_paths still asks the owner, and the
-// grant is once per item (MAX_AUTO_GRANTS, shared with the controller's needs-human grant).
+// grant shares the item's budget with the controller's needs-human grant: 3 grants; its test files add nothing to the 6 ordinary-file total (design 05-restart-asks, 2026-12-11).
 
 const OLD = "Old label text";
 const LABEL_TEST = "tests/label.test.ts";
@@ -77,7 +77,7 @@ const GRANTED_NOTE = "The factory added these failing test files to the allowed 
  * An item whose implementer changes the label (removing OLD); the first fix step answers `fix` (by default it changes
  * nothing), and a fix step after a grant updates the label test.
  */
-async function setup(opts: { fix?: () => Partial<AgentRunResult>; grant?: boolean; granted_before?: boolean } = {}) {
+async function setup(opts: { fix?: () => Partial<AgentRunResult>; grant?: boolean; granted_before?: string[][] } = {}) {
   const clock = new FakeClock();
   const { store } = await newStore(clock);
   const repo = join(repos.copy(), "repo");
@@ -134,10 +134,10 @@ async function setup(opts: { fix?: () => Partial<AgentRunResult>; grant?: boolea
   const run = async () => {
     source.queue.push({ kind: "item_requested", source: src, requester: alice, title: "t", body: "b" });
     await step();
-    if (opts.granted_before) {
-      // An earlier automatic grant on the item (the controller's needs-human grant), stored before this run.
+    for (const [i, added] of (opts.granted_before ?? []).entries()) {
+      // An earlier automatic grant on the item (the controller's needs-human grant) that added `added`, stored before this run.
       const it = await item();
-      const r = await store.transition({ id: it.id, expected_version: it.version, patch: {}, actor: { kind: "system", id: "system:controller" }, reason: "retry_requested", detail: { [AUTO_GRANT]: true, run_id: "run_earlier" } });
+      const r = await store.transition({ id: it.id, expected_version: it.version, patch: {}, actor: { kind: "system", id: "system:controller" }, reason: "retry_requested", detail: { [AUTO_GRANT]: true, run_id: `run_earlier_${i}`, added_paths: JSON.stringify(added) } });
       expect(r.ok).toBe(true);
     }
     source.queue.push({ kind: "spec_approved", source: src, comment_id: "700", approver: alice });
@@ -183,8 +183,23 @@ describe("the in-run grant of failing test files", { timeout: 60_000 }, () => {
     expect(posted[0]!.body).toContain(`- \`${LABEL_TEST}\``);
   });
 
-  it("a second automatic grant on the same item waits for the owner", async () => {
-    const f = await setup({ granted_before: true });
+  it("a third automatic grant on the same item still happens", async () => {
+    const f = await setup({ granted_before: [[], ["tests/a.test.ts"]] });
+    await f.run();
+    expect(await f.outcomes()).toEqual(["succeeded"]);
+    expect(await f.inRunGrants()).toHaveLength(1);
+    expect((await f.comments("auto-grant"))[0]!.body).toContain("Up to 3 automatic grants happen per item, at most 6 of their files ordinary (test files do not count)");
+  });
+
+  it("test files granted before do not count toward the 6-file total", async () => {
+    const f = await setup({ granted_before: [["tests/a.test.ts", "tests/b.test.ts", "tests/c.test.ts"], ["tests/d.test.ts", "tests/e.test.ts", "tests/f.test.ts"]] });
+    await f.run();
+    expect(await f.outcomes()).toEqual(["succeeded"]);
+    expect(await f.inRunGrants()).toHaveLength(1);
+  });
+
+  it("a fourth automatic grant on the same item waits for the owner", async () => {
+    const f = await setup({ granted_before: [[], [], []] });
     await f.run();
     expect(await f.outcomes()).toEqual(["checks_failed"]);
     expect(await f.inRunGrants()).toEqual([]);

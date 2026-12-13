@@ -13,7 +13,7 @@
 // first: Host and the CSRF token for the read; Host, Origin, Content-Type, CSRF token, body size and JSON for the write.
 
 import { storeSql } from "../impl/store/sql/store-sql.js";
-import { type ImportOutcome, MAX_IMPORT_ITEMS, PAGE_KINDS, PAGE_SOURCES, importItem, importLine, isStored, itemKey, sharedKeys } from "../import/import-plugins.js";
+import { type ImportDeps, type ImportOutcome, MAX_IMPORT_ITEMS, PAGE_KINDS, PAGE_SOURCES, type SkillRefResult, importItem, importLine, isStored, itemKey, refreshSkillRef, removeSkillRef, sharedKeys } from "../import/import-plugins.js";
 import { type ImportKind, scanUserConfigs } from "../import/scan.js";
 import { canonicalJson } from "../packs/pack-entries.store.js";
 import { scanDescriptor } from "../packs/pack-scans.js";
@@ -105,3 +105,31 @@ export async function writePluginsImport(d: Pick<ApiDeps, "store" | "scanner" | 
   }
   return { status: 200, value: { results, errors: await Promise.all(errors.map(async (e) => ({ source: e.source, message: await text(e.message) }))) } };
 }
+
+/** The body's skill ref key (source and path), or why it is not one. */
+function refKey(body: unknown): { source: string; path: string } | string {
+  const o = typeof body === "object" && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+  if (typeof o.source !== "string" || o.source === "" || typeof o.path !== "string" || o.path === "") return "source and path must be non-empty strings";
+  return { source: o.source, path: o.path };
+}
+
+/** The shared body of plugins.skills.refresh and plugins.skills.remove: 400 for a bad key, 403 with no factory user, 404 for no skill row. */
+async function writeSkillRef(
+  d: Pick<ApiDeps, "store" | "scanner" | "clock">, p: Pick<UiPauses, "principal">, body: unknown,
+  act: (db: ImportDeps, source: string, path: string) => Promise<SkillRefResult | null>,
+): Promise<ApiResult> {
+  const key = refKey(body);
+  if (typeof key === "string") return { status: 400, value: { error: key } };
+  const added_by = await p.principal();
+  if (added_by === null) return { status: 403, value: { error: "No factory user acts from this page: link your local account or set cli_user." } };
+  const r = await act({ db: storeSql(d.store), now: () => d.clock.now().toISOString(), scanner: d.scanner, added_by }, key.source, key.path);
+  if (r === null) return { status: 404, value: { error: "No imported skill has this source and path." } };
+  const w = new Withholder(d.scanner);
+  return { status: 200, value: { ...r, rules: [...r.rules], name: (await w.plain(r.name)).text, line: (await w.plain(r.line)).text } };
+}
+
+/** POST /api/v1/plugins/skills/refresh (plugins.skills.refresh): see refreshSkillRef. */
+export const writeSkillRefresh = (d: Pick<ApiDeps, "store" | "scanner" | "clock">, p: Pick<UiPauses, "principal">, body: unknown): Promise<ApiResult> => writeSkillRef(d, p, body, refreshSkillRef);
+
+/** POST /api/v1/plugins/skills/remove (plugins.skills.remove): see removeSkillRef. */
+export const writeSkillRemove = (d: Pick<ApiDeps, "store" | "scanner" | "clock">, p: Pick<UiPauses, "principal">, body: unknown): Promise<ApiResult> => writeSkillRef(d, p, body, removeSkillRef);

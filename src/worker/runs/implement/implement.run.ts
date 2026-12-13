@@ -6,9 +6,9 @@ import { RESUME_LOST, saveBundle } from "../../bundle.js";
 import { decisionsSection } from "../../../shared/command-notes.js";
 import { DEFAULT_TIMEOUTS, type RunCall, defineRunKind } from "../../run-kind.js";
 import { repairedAnswer, type KeepWork } from "./implement-repair.js";
-import { syncBase } from "./implement-sync.js";
+import { installAfterMerge, mergeBaseFirst, syncBase } from "./implement-sync.js";
 import { RATCHET_LISTS, alreadyDoneChecks, checksBeforePush, fixStep, gateHooks, itemCaps, prePushGates } from "./implement-checks.js";
-import { ASKED_NEXT_STEPS, CONTEXT_CEILING_TOKENS, type DiffBudget, commitWorktree, contextCeiling, endSession, keepContinue, keepFailed, keepStopped, keepWip, overBudget, pauseImplement, preflight, restoreWip, resumeWip, saveRunBundle, storeWip, watchDiff } from "./implement-wip.js";
+import { ASKED_NEXT_STEPS, CONTEXT_CEILING_TOKENS, type DiffBudget, commitWorktree, contextCeiling, endSession, keepContinue, keepFailed, keepStopped, keepWip, outcomeFiles, overBudget, pauseImplement, preflight, restoreWip, resumeWip, saveRunBundle, storeWip, watchDiff } from "./implement-wip.js";
 
 /**
  * The implement run. Before any agent: the preflight (push access, PR API, base fetch). A retry whose input
@@ -23,17 +23,40 @@ async function implement(
   plan: ResumePlan | null, kept: string | null, step: RunCall["step"],
 ) {
   // Where the run's own commits start, once its folder is set up: what keepFailed keeps.
-  const at: { point: (() => { start: string; dirs: string }) | null } = { point: null };
+  const at: { point: (() => { start: string; dirs: string; base: string }) | null } = { point: null };
   try {
-    return await implementSteps(w, run, item, handle, ctx, signal, model, plan, kept, step, at);
+    const out = await implementSteps(w, run, item, handle, ctx, signal, model, plan, kept, step, at);
+    // The changed paths on every outcome (design 05-dependencies, pr_files): the success return has its own `files`.
+    if (at.point && !("files" in out)) return { ...out, ...(await outcomeFiles(w, run, item, handle, at.point().base, at.point().dirs)) };
+    return out;
   } catch (err) {
-    throw await keepFailed(w, run, item, handle, ctx, at.point?.() ?? null, err);
+    const point = at.point?.() ?? null;
+    const held = await keepFailed(w, run, item, handle, ctx, point, err);
+    if (!(held instanceof RunFailure) || held.code === "lease_lost") throw held;
+    // The paths are read after the commits were kept; a failed read keeps the failure and stores no files.
+    const found = point ? await outcomeFiles(w, run, item, handle, point.base, point.dirs) : { files: [], base_sha: null };
+    throw new RunFailure(held.code, held.message, held.infra, { ...held.extra, ...found });
   }
+}
+
+/** The prompt section after the factory merged the base before the builder started: merged, do not merge again, and what is left. */
+function mergedBaseSection(base: string, conflicts: string[], committed: boolean): string {
+  return [
+    "## The base is already merged",
+    "",
+    `The factory already merged \`origin/${base}\` into this branch${committed ? " and committed the merge" : ""}. Do not run \`git merge\`, \`git pull\` or \`git rebase\` of the base again.`,
+    ...(conflicts.length > 0 ? [
+      "",
+      "The merge stopped on these conflicting files, left in the working tree with conflict marks. They are the only files you resolve: remove every mark, \`git add\` them and commit to finish the merge together with your work.",
+      "",
+      ...conflicts.map((f) => `- \`${f}\``),
+    ] : []),
+  ].join("\n");
 }
 
 async function implementSteps(
   w: Worker, run: Run, item: WorkItem, handle: SandboxHandle, ctx: ToolCallContext, signal: AbortSignal, model: ModelClass,
-  plan: ResumePlan | null, kept: string | null, step: RunCall["step"], at: { point: (() => { start: string; dirs: string }) | null },
+  plan: ResumePlan | null, kept: string | null, step: RunCall["step"], at: { point: (() => { start: string; dirs: string; base: string }) | null },
 ) {
   const branch = branchFor(item, w.cfg.branch_prefix);
   let start = (await w.git(handle, ["rev-parse", "HEAD"])).trim();
@@ -42,7 +65,7 @@ async function implementSteps(
   const dirs = await w.gitDirs(handle);
   // The run's own git folder, inside its workdir: the merge step below may write only there.
   const gitDir = (await w.git(handle, ["rev-parse", "--path-format=absolute", "--git-common-dir"])).trim();
-  at.point = () => ({ start, dirs });
+  at.point = () => ({ start, dirs, base: baseSha });
 
   // A paused run (design §5 Pause): its own commits start where the first claim's did, once its WIP is here
   // (the reattached folder, or the bundle restored into a new one).
@@ -68,6 +91,13 @@ async function implementSteps(
     let ran = false;
     const agentStep = await step("run-agent", async (): Promise<AgentStep> => {
       ran = true;
+      // Merge before the builder (design §4): the factory merges the base outside the sandbox, so a base change under
+      // `.claude/` is in place. A clean merge commit is not the builder's: its commits start after it. Never on a
+      // continued run: its WIP commits are the run's own, and moving `start` past them would drop them.
+      const premerge = plan || kept || continued ? null : await mergeBaseFirst(w, item, handle, baseSha);
+      if (premerge && "needs_human" in premerge) return { needs_human: premerge.needs_human };
+      const left = premerge?.left ?? [];
+      if (premerge?.merged) start = (await w.git(handle, ["rev-parse", "HEAD"])).trim();
       const previous = await previousContext(w, item, run);
       const notes = [await w.approverNotes(item), decisionsSection(await w.d.store.listStateChanges(item.id), fenced)].filter(Boolean).join("\n\n");
       const feedback = await prFeedback(w, item, run);
@@ -76,7 +106,7 @@ async function implementSteps(
       const budget = renderBudget(limits);
       // The full prompt of a new session; `more`: the section that says where it starts.
       const fullPrompt = async (more: string) => w.withIndex(
-        [renderWorkItem(item, { includeSpec: true }), newCheckFiles(item), renderRequest(item), budget, notes, feedback, previous, more].filter(Boolean).join("\n\n"),
+        [renderWorkItem(item, { includeSpec: true }), newCheckFiles(item), renderRequest(item), budget, notes, feedback, previous, premerge ? mergedBaseSection(w.cfg.repo.base_branch, left, premerge.merged) : "", more].filter(Boolean).join("\n\n"),
         specQuery(item),
       );
       let prompt = plan?.session || kept
@@ -151,8 +181,13 @@ async function implementSteps(
         if (out.value.already_done) return { already_done: out.value.already_done };
         throw new RunFailure("no_commits", NO_COMMITS_DETAIL, false, { output_tail: tail(result.transcript) });
       }
+      // The files the builder resolved: no conflict marks may be left, and the scope gate lets them through.
+      if (left.length > 0) {
+        const marks = await w.gitRaw(handle, ["grep", "-l", "-E", "^(<<<<<<<|>>>>>>>)( |$)", "HEAD", "--", ...left]);
+        if (marks.exit_code === 0) throw await keep(new RunFailure("merge_conflict", `conflict marks left in: ${marks.stdout.trim().split("\n").join(", ")}`.slice(0, 500)));
+      }
       const done = {
-        commits: commits.length, summary: out.value.summary, next_steps: out.value.next_steps, conflicts: [],
+        commits: commits.length, summary: out.value.summary, next_steps: out.value.next_steps, conflicts: premerge?.conflicts ?? [],
         missing: withoutUiCheck(out.value.missing, w.cfg.repo.ui_check), deviations: out.value.deviations,
       };
       const head = (await w.git(handle, ["rev-parse", "HEAD"])).trim();
@@ -196,6 +231,7 @@ async function implementSteps(
     const sync = await syncBase(w, run, item, handle, signal, gitDir, dirs, baseSha, model, resumed !== null,
       (err, head, files) => keepAt(err, head, [...new Set([...work.conflicts, ...files])]));
     if ("needs_human" in sync) return { early: sync };
+    await installAfterMerge(w, run, item, handle, signal, agentHead);
     // The files an earlier sync of these commits conflicted in still pass the scope gate.
     const conflicts = [...new Set([...work.conflicts, ...sync.conflicts])];
     // A floor block (data, not a failure) keeps the commits on the wip branch too: `/approve` runs the push again on them, with no agent.
@@ -305,6 +341,7 @@ async function implementSteps(
     deviations: work.deviations,
     ...(post.sync_conflicts.length ? { conflicts: post.sync_conflicts } : {}), test_selection: post.test_selection ?? undefined, // the selection before push (design §4)
     ...(checked.done ? { done_checks: checked.done } : {}), // each done-when line: pass, fail, manual or not_run (design §4)
+    ...(checked.flaky ? { flaky_tests: checked.flaky } : {}), // the tests that passed on a second try, for the improve report
   };
 }
 
@@ -432,7 +469,7 @@ async function postAgentBundle(w: Worker, run: Run, item: WorkItem, handle: Sand
   return saveBundle(w, run, item, handle, dirs, { revs: [`${from}..HEAD`], patch, what: "post-agent", suffix: ".post-agent" });
 }
 
-type Checked = { results: CheckResult[]; fixed: boolean; done: DoneCheckResult[] | undefined; item: WorkItem };
+type Checked = { results: CheckResult[]; fixed: boolean; done: DoneCheckResult[] | undefined; item: WorkItem; flaky?: string[] };
 
 /** The journaled result of the post-agent step: an early end (a needs_human sync, a floor block), or what the push needs. */
 type PostAgent =

@@ -52,7 +52,7 @@ describe("the local handler's hints", () => {
     const item = await itemAtSpec(store);
     const r = await command(store, "approve", [item.id]);
     expect(r.code).toBe(0);
-    expect(r.out).toEqual([expect.stringContaining(`see \`gb task show ${item.id}\``), expect.stringContaining(`\`gb task show ${item.id}\` lists the reason`)]);
+    expect(r.out).toEqual([expect.stringContaining(`see \`gb task show ${item.id}\``), `If the factory refuses it, \`gb task show ${item.id.slice(3, 11)}\` says why.`]);
     expect(r.out.join("\n")).not.toContain("factory task show");
   });
 
@@ -61,20 +61,40 @@ describe("the local handler's hints", () => {
     const { store } = await newStore();
     const item = await itemAtSpec(store);
     const r = await command(store, "approve", [item.id]);
-    expect(r.out).toEqual([expect.stringContaining(`see \`factory task show ${item.id}\``), expect.stringContaining(`\`factory task show ${item.id}\` lists the reason`)]);
+    expect(r.out).toEqual([expect.stringContaining(`see \`factory task show ${item.id}\``), `If the factory refuses it, \`factory task show ${item.id.slice(3, 11)}\` says why.`]);
   });
 
-  it("a short ID names the item: show ends with its refusal section, approve's hint names the full ID", async () => {
+  it("a short ID names the item: show ends with its refusal section, approve's hint names the short ID", async () => {
     const { store } = await newStore();
     const item = await itemAtSpec(store);
     const short = item.id.slice(3, 11);
     const shown = await command(store, "task", ["show", short]);
     expect(shown.code).toBe(0);
-    expect(shown.out[0]).toContain(item.id);
+    expect(shown.out[0]).toContain(short);
     expect(shown.out.slice(-2)).toEqual(["Last refused command", "  (none)"]);
     const r = await command(store, "approve", [`wi_${short}`]);
-    expect(r.out).toEqual([expect.stringContaining(`see \`factory task show ${item.id}\``), expect.stringContaining(`\`factory task show ${item.id}\` lists the reason`)]);
+    expect(r.out).toEqual([expect.stringContaining(`see \`factory task show ${item.id}\``), `If the factory refuses it, \`factory task show ${item.id.slice(3, 11)}\` says why.`]);
     expect((await store.listCliCommandsAfter(0, 10)).map((c) => c.args.item)).toEqual([item.id]);
+  });
+
+  it("retry <short id>, as the handler prints it, has no controller, poll or full ID", async () => {
+    const { store } = await newStore();
+    const item = await itemAtSpec(store);
+    const r = await command(store, "retry", [item.id.slice(3, 11)]);
+    expect(r.code).toBe(0);
+    const text = r.out.join("\n");
+    expect(text).not.toMatch(/controller|poll|wi_[0-9a-f]{8}/i);
+    expect(r.out.at(-1)).toBe(`If the factory refuses it, \`factory task show ${item.id.slice(3, 11)}\` says why.`);
+  });
+
+  it("task show prints a stored refusal's time as a short local time, not an ISO timestamp", async () => {
+    const { store } = await newStore();
+    const item = await itemAtSpec(store);
+    await store.recordItemMessage({ work_item_id: item.id, marker: "<!-- factory:refused:r1 -->", body: "not now" });
+    const r = await command(store, "task", ["show", item.id]);
+    const text = r.out.join("\n");
+    expect(text).toContain("not now");
+    expect(text).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
   });
 
   it("task create prints the ID, the short ID, the link on ui.port, then the next step", async () => {
@@ -85,7 +105,7 @@ describe("the local handler's hints", () => {
     writeFileSync(body, "the body\n");
     const r = await command(store, "task", ["create", "--title", "t", "--body-file", body], { port: 5123 });
     expect(r.code).toBe(0);
-    expect(r.out).toEqual([r.out[0], r.out[0]!.slice(3, 11), `http://127.0.0.1:5123/app/items/${r.out[0]}`, "triage queued; you'll be asked to approve the spec"]);
+    expect(r.out).toEqual([r.out[0], r.out[0]!.slice(3, 11), `http://127.0.0.1:5123/app/items/${r.out[0]}`, "triage queued; you'll be asked to approve the plan"]);
     expect(await store.getWorkItem(r.out[0] as WorkItemId)).not.toBeNull();
   });
 });

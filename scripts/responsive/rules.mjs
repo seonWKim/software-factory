@@ -53,26 +53,37 @@
 //   raw-name        visible text holds a snake_case name or a wi_ ID outside [data-raw] (code and pre count as raw).
 //   title-wrap      a row title ([data-row-title]: Work, Tasks and Health's Runners rows) wraps onto more than two
 //                   lines, so the ID, badge or time beside it squeezed it (design 09-dashboard-shell, 2026-11-22).
+//                   A title in a Clamp (Needs you) counts the lines it shows: the cut ones keep their boxes in the page.
 //
 // The item page (docs/design/09-dashboard-item.md, 2026-11-28):
 //
 //   item-primary-top  on the item page ([data-item-main]) at the 1440x900 viewport (1440px wide or more and 900px
 //                   tall or more), the first primary Button's top is `itemPrimaryTopPx` (600) or more from the
-//                   top of the page: the decision and its action must open the page, not sit under About.
+//                   top of the page: the decision and its action must open the page, not sit under About. At every
+//                   viewport 800px tall or more (1280x800 and 390x844 among them) that button's lower edge is also
+//                   inside the window before any scroll: a long plan must not push Approve out of view. A button row
+//                   pinned to the window's lower edge (a card longer than the window) is in view, so it has no 600px limit.
 //
 // Alignment (design 09-dashboard-components, 2026-11-24, the owner's "vertical and horizontal alignments are all wrong"):
 //
 //   row-align       in a row (a table body's <tr>, [data-row], [data-list-row], [data-item-row], [role=row], a table
 //                   card's <li>), a control or badge (button, link, input, select, switch, checkbox, combobox,
 //                   [data-level], [data-status]) that sits on the row's first text line has its vertical centre more
-//                   than `rowAlignPx` (3px) from that line's centre. The line is the row's first painted text outside a
-//                   control or badge; a control on a later line (a details line) is not compared, and a nested row's
+//                   than `rowAlignPx` (2.5px) from that line's centre. The line is the row's title ([data-row-title], also
+//                   when it is a link), else its first painted text outside a control or badge; a control on a later line (a details line) is not compared, and a nested row's
 //                   controls belong to the nested row. A control that wraps onto lines of its own is measured by its
 //                   first line. A 28px button in a top-aligned table cell is 5px low; a 32px "⋯" is 7px low.
 //                   An open menu, listbox, dialog or popover inside the row is an overlay and is not compared.
 //   toolbar-height  in a toolbar ([role=toolbar], or PageToolbar's control row [data-toolbar]), the controls (buttons,
 //                   inputs, selects, comboboxes; a SegmentedControl as one) are not all one height: a 28px sm Button
 //                   beside the 32px search Input (Work, until 2026-11-24).
+//
+//   row-end-align   the list rows ([data-item-row], [data-list-row]) of one card (the nearest <section>, else their list)
+//                   do not line up at the end: a row's main button (the first one in its [data-row-action], at least a
+//                   small Button's height, so a text link is not one) is more than `rowEndPx` (1px) off the right edge
+//                   or the height most of the card's buttons have, or a time in a [data-row-end] is off the times' right
+//                   edge. A row's menu or its absence must not move its button (the owner's 2026-12-12 screenshot:
+//                   Reconnect 44px right of the others and 32px tall beside 28px ones).
 //
 //   disclosure-align a Disclosure (<details>) right under a bordered box (its previous sibling has a left border: a
 //                   bordered list, a table) has its chevron ([data-chevron], else its summary) more than 1px from that
@@ -95,7 +106,10 @@ export const LIMITS = {
   maxProseChars: 75,
   proseMinLines: 2,
   minTarget: 24,
-  rowAlignPx: 3,
+  // 2.5, not 3: the same page measures up to 0.5px more or less in another font (the text's painted height is an odd or an
+  // even number of pixels), so a 3px slip passed on a Mac and failed on CI's Linux fonts (Health > Cost, 2026-12-12).
+  rowAlignPx: 2.5,
+  rowEndPx: 1,
   itemPrimaryTopPx: 600,
   minPanelBodyPx: 60,
   // Pages window-scroll skips, by path prefix: none (see the header comment). A page added here needs a follow-up
@@ -392,12 +406,14 @@ export function checkLayout(limits) {
   for (const el of document.body.querySelectorAll("[data-row-title]")) {
     if (!painted(el)) continue;
     const tops = [];
+    const clamp = [el, el.parentElement].find((e) => /^\d+$/.test(style(e).webkitLineClamp));
+    const bottom = clamp ? clamp.getBoundingClientRect().bottom : Infinity;
     const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     for (let n = texts.nextNode(); n; n = texts.nextNode()) {
       if (!n.textContent.trim() || (n.parentElement !== el && n.parentElement.closest("button"))) continue;
       const range = document.createRange();
       range.selectNodeContents(n);
-      for (const q of range.getClientRects()) if (q.width > 0 && q.height > 0) tops.push(q.top);
+      for (const q of range.getClientRects()) if (q.width > 0 && q.height > 0 && q.top < bottom - 1) tops.push(q.top);
     }
     const lineHeight = parseFloat(style(el).lineHeight) || parseFloat(style(el).fontSize) * 1.2;
     const lines = tops.sort((a, b) => a - b).filter((top, i, all) => i === 0 || top - all[i - 1] > lineHeight / 2).length;
@@ -448,7 +464,8 @@ export function checkLayout(limits) {
   for (const row of document.body.querySelectorAll(ROWS)) {
     if (!painted(row) || row.getAttribute("data-align-skip") !== null) continue;
     const own = (el) => el.closest(ROWS) === row && !skipped(el, row);
-    const line = firstLine(row, (p) => own(p) && painted(p) && !p.closest(ALIGNED));
+    const title = [...row.querySelectorAll("[data-row-title]")].find((el) => own(el) && painted(el));
+    const line = title ? firstLine(title, () => true) : firstLine(row, (p) => own(p) && painted(p) && !p.closest(ALIGNED));
     if (!line) continue;
     const centre = (line[0] + line[1]) / 2;
     const seen = [];
@@ -470,6 +487,36 @@ export function checkLayout(limits) {
     }
   }
 
+  // row-end-align
+  const LIST_ROWS = "[data-item-row], [data-list-row]";
+  const cards = new Map();
+  for (const row of document.body.querySelectorAll(LIST_ROWS)) {
+    if (!painted(row) || row.getAttribute("data-align-skip") !== null) continue;
+    const key = row.closest("section") ?? row.parentElement;
+    const card = cards.get(key) ?? { buttons: [], times: [] };
+    cards.set(key, card);
+    const own = (sel) => [...row.querySelectorAll(sel)].filter((el) => el.closest(LIST_ROWS) === row && painted(el) && !skipped(el, row));
+    const button = own("[data-row-action] button, [data-row-action] a[href]").find((el) => el.getBoundingClientRect().height >= Math.min(...limits.buttonHeights) - 1);
+    if (button) card.buttons.push(button);
+    card.times.push(...own("[data-row-end] [data-row-age]"));
+  }
+  /** Fails each of `els` whose `side` is off the value most of them have (on a tie, the first one's). */
+  const oneEdge = (els, side, words) => {
+    const at = els.map((el) => el.getBoundingClientRect()[side]);
+    const like = at.map((v) => at.filter((o) => Math.abs(o - v) <= limits.rowEndPx).length);
+    const main = at[like.indexOf(Math.max(...like))];
+    els.forEach((el, i) => {
+      const off = Math.round((at[i] - main) * 10) / 10;
+      if (Math.abs(off) > limits.rowEndPx) fail("row-end-align", el, words(off, Math.round(main)));
+    });
+  };
+  const signed = (off) => `${off > 0 ? "+" : ""}${off}px`;
+  for (const { buttons, times } of cards.values()) {
+    oneEdge(buttons, "right", (off, main) => `button's right edge ${signed(off)} from the card's other buttons (${main}px)`);
+    oneEdge(buttons, "height", (off, main) => `button's height ${signed(off)} from the card's other buttons (${main}px)`);
+    oneEdge(times, "right", (off, main) => `time's right edge ${signed(off)} from the card's other times (${main}px)`);
+  }
+
   // toolbar-height
   for (const bar of document.body.querySelectorAll("[role=toolbar], [data-toolbar]")) {
     if (!painted(bar)) continue;
@@ -489,11 +536,16 @@ export function checkLayout(limits) {
 
   // item-primary-top
   const itemMain = document.body.querySelectorAll("[data-item-main]")[0];
-  if (itemMain && window.innerWidth >= 1440 && window.innerHeight >= 900) {
+  if (itemMain && window.innerHeight >= 800) {
     const primary = [...itemMain.querySelectorAll("button.bg-accent")].find(painted);
     if (primary) {
-      const top = Math.round(primary.getBoundingClientRect().top + window.scrollY);
-      if (top >= limits.itemPrimaryTopPx) fail("item-primary-top", primary, `primary button ${top}px from the top, limit ${limits.itemPrimaryTopPx}px`);
+      const box = primary.getBoundingClientRect();
+      const top = Math.round(box.top + window.scrollY);
+      if (box.bottom > window.innerHeight) fail("item-primary-top", primary, `primary button ends ${Math.round(box.bottom)}px down a ${window.innerHeight}px window`);
+      // A card longer than the window pins its button row to the window's lower edge: in view is what counts there.
+      const row = primary.closest("[data-decision-actions]")?.getBoundingClientRect();
+      const pinned = row !== undefined && Math.abs(row.bottom - window.innerHeight) <= 1;
+      if (!pinned && window.innerWidth >= 1440 && window.innerHeight >= 900 && top >= limits.itemPrimaryTopPx) fail("item-primary-top", primary, `primary button ${top}px from the top, limit ${limits.itemPrimaryTopPx}px`);
     }
   }
 

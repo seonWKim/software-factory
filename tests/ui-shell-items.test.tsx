@@ -98,6 +98,7 @@ describe("ItemsTable columns and links (issue #240)", () => {
 
 describe("Floor item links (issue #228)", () => {
   it("Needs you and Work items rows link their title to the item page", async () => {
+    history.replaceState(null, "", "/app/tasks");
     mount();
     const needs = await screen.findByRole("region", { name: "Needs you" });
     expect(within(needs).getByRole("link", { name: "Spec waiting" }).getAttribute("href")).toBe("/app/items/wi_1");
@@ -206,6 +207,7 @@ describe("open alarms on the Tasks page and the why sentence (design 09-status-p
     withAlarm(async () => {
       RESPONSES["/api/v1/failures"] = failures;
       try {
+        history.replaceState(null, "", "/app/tasks");
         mount();
         const list = await screen.findByRole("list", { name: "Check" });
         const li = list.querySelector('[data-check="alarm"]') as HTMLElement;
@@ -231,6 +233,7 @@ describe("open alarms on the Tasks page and the why sentence (design 09-status-p
   it("a red main alarm row's only menu item is What failed, which says no output was kept when the check kept none", () =>
     withAlarm(async () => {
       (overview as Record<string, unknown>).system_actions = [redMain];
+      history.replaceState(null, "", "/app/tasks");
       mount();
       const li = (await screen.findByRole("list", { name: "Check" })).querySelector('[data-check="alarm"]') as HTMLElement;
       fireEvent.click(within(li).getByRole("button", { name: "More commands" }));

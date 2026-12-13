@@ -719,7 +719,7 @@ describe("ui api: Changes tab, Re-check and the overlap note (design 09-dashboar
 describe("ui api: rank reason, held asks and review_time (design 09-status-page)", () => {
   const ORIGIN = "http://127.0.0.1:4310";
   const WORDS = /^(Merge|Blocks another item|Held until \d\d:\d\d|Waiting for you)$/;
-  type Row = { id: string; item_phase: string; rank_reason?: string; held?: boolean };
+  type Row = { id: string; item_phase: string; rank_reason?: string; held?: boolean; cause: string | null };
   type Overview = { needs_you: number; system_actions: unknown[] };
 
   /** The seeded store (a spec to approve, a merge, a custom ask) with settings, its clock at 08:00 local time. */
@@ -770,6 +770,18 @@ describe("ui api: rank reason, held asks and review_time (design 09-status-page)
     list = await rows(d);
     expect(of(items.approve.id)).toMatchObject({ rank_reason: "Waiting for you", held: false });
     expect(of(items.merge.id)).toMatchObject({ rank_reason: "Merge", held: false });
+  });
+
+  it("a row held by a recurring failure carries cause, its last failed run's error code; any other row null; rank_reason and held stay", async () => {
+    const { d, store, items, clock } = await setup();
+    await setReviewTime(d, "");
+    const it9 = await patch(store, await make(store, 60, "Held by a failure"), { blocked_on: "human", blocked_reason: "recurring_failure" });
+    const run = (await claimRequested(store, clock, await enqueue(store, it9, "implement", "held:i:0"), w1))!;
+    await store.completeRun(run.id, run.lease!.token, { status: "failed", error_code: "stop_check_timed_out", detail: "ran past its limit", infra: false });
+    const list = await rows(d);
+    expect(list.find((r) => r.id === it9.id)).toMatchObject({ cause: "stop_check_timed_out", rank_reason: "Waiting for you", held: false });
+    for (const r of list) if (r.id !== it9.id) expect(r.cause, r.id).toBeNull();
+    expect(list.map((r) => r.id)).toContain(items.merge.id);
   });
 
   it("10 open asks: each row has one of the fixed words", async () => {

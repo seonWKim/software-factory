@@ -14,6 +14,7 @@ import { itemCommandSend } from "../../src/ui/commands.js";
 import { pendingContracts } from "../../src/state/migrate/runner.js";
 import { type UiMigrate, postContract, postContractReject } from "../../src/ui/migrate-api.js";
 import type { UiPauses } from "../../src/ui/pause-api.js";
+import { needsYouCount } from "../../src/ui/needs-you.js";
 import { systemActions } from "../../src/ui/system-actions.js";
 import { PROJECT_KEY } from "../helpers/store.js";
 import { tempDir } from "../helpers/temp-dir.js";
@@ -58,21 +59,30 @@ async function setup() {
 afterEach(() => vi.restoreAllMocks());
 
 describe("contract checkpoint: the Needs-you row", () => {
-  it("is one row per pending contract with its tables, row counts, archive note, window end and 14-day proposal", async () => {
+  it("is one row per pending contract: a plain sentence, with the tables, counts, window end and command in `contract`", async () => {
     const s = await setup();
     const rows = (await s.rows()).filter((r) => r.code === "contract_pending");
     expect(rows.length).toBeGreaterThanOrEqual(1);
-    const row = rows.find((r) => r.text.includes(LEGACY_DROP))!;
+    for (const r of rows) {
+      for (const re of [/\d{8}T\d{4}-/, /\b[a-z]+_[a-z_]+\b/, /\d{4}-\d{2}-\d{2}/, /\/approve|\/reject|factory migrate/]) expect(r.text).not.toMatch(re);
+    }
+    const row = rows.find((r) => r.contract?.id === LEGACY_DROP)!;
     const m = (await discoverMigrations()).find((x) => x.id === LEGACY_DROP)!;
-    expect(row.text).toMatch(/legacy_claim_locks \(\d+ rows?\)/);
-    expect(row.text).toContain("db/backups");
-    expect(row.text).toContain("14-day window ends");
-    expect(row.text).toMatch(/window ends \d{4}-\d{2}-\d{2}/);
-    expect(row.text).toContain("Proposal");
+    expect(row.contract!.tables.find((t) => t.table === "legacy_claim_locks")).toBeDefined();
+    expect(row.contract!.command).toContain("factory migrate --contract");
     const [first] = await s.store.db.all("SELECT substr(max(finished_at), 1, 10) AS day FROM runtime_schema_migrations WHERE id IN (" + m.after!.map(() => "?").join(",") + ")", [...m.after!]);
     const day = String(first!.day);
     const end = new Date(Date.parse(day) + 14 * 86_400_000).toISOString().slice(0, 10);
-    expect(row.text).toContain(`window ends ${end}`);
+    expect(row.contract!.window_end).toBe(end);
+  });
+
+  it("counts in Needs you only as rows the owner can act on now: each has its buttons, so each counts once", async () => {
+    const s = await setup();
+    const rows = await s.rows();
+    const contracts = rows.filter((r) => r.code === "contract_pending");
+    expect(contracts.length).toBeGreaterThanOrEqual(1);
+    expect(await needsYouCount(s.store, rows, false)).toBe(rows.length);
+    expect(rows.every((r) => r.code === "contract_pending")).toBe(true);
   });
 
   it("is absent once the contract ran", async () => {

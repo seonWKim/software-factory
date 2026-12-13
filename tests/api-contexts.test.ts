@@ -13,7 +13,7 @@ import { OWNER_KEYS, SETTABLE_DEFAULTS, type SettingsBase, parseSettable } from 
 import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
-import type { LLMProvider, LLMRequest } from "../src/shared/llm-provider.js";
+import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import type { PauseDeps, UiPauses } from "../src/ui/pause-api.js";
 import { respond } from "../src/ui/server.js";
@@ -32,19 +32,23 @@ const CHECK: ContextsCheck = {
 const BASE: SettingsBase = { file: {}, layers: { defaults: {}, projects: {} } };
 const FILE_LIST = [{ name: "file-notes", path: "/home/o/notes", enabled: true }];
 
-async function deps(owner = true) {
+/** With `script`, the model answers its responses in order, then `ok`; the page's acting user is the owner (commands.actor). */
+async function deps(owner = true, script: LLMResponse[] = []) {
   const clock = new FakeClock("2026-12-04T09:00:00.000Z");
   const { store } = await newStore(clock);
   await store.claimOwner("local:owner" as UserId);
   const seen: LLMRequest[] = [];
-  const llm: LLMProvider = { complete: async (req) => (seen.push(req), { stop_reason: "end", text: "ok", usage: { input_tokens: 1, output_tokens: 1, cost_usd: null } }) };
+  const llm: LLMProvider = { complete: async (req) => (seen.push(req), script.shift() ?? { stop_reason: "end", text: "ok", usage: { input_tokens: 1, output_tokens: 1, cost_usd: null } }) };
   const reader: ContextReader = { list: async () => [], read: async () => "", realpath: async (p) => p };
   const pauses: UiPauses = {
     principal: async () => (owner ? "local:owner" : "local:other") as UserId,
     authorize: async () => (owner ? { allow: true } : { allow: false, reason: "Only the owner." }), csrfToken: newCsrfToken(), log: silent,
   };
   const settings = { ask: { llm, log: silent }, base: BASE, contexts: { entries: FILE_LIST, reader, check: CHECK } } as unknown as UiSettings;
-  const d: PauseDeps = { store, scanner: new PatternEgressScanner(async () => []), clock, lease_ms: 300_000, health: new HealthMonitor(async () => [], clock), pauses, settings };
+  const d: PauseDeps = {
+    store, scanner: new PatternEgressScanner(async () => []), clock, lease_ms: 300_000, health: new HealthMonitor(async () => [], clock), pauses, settings,
+    ...(script.length > 0 && { commands: { actor: "local:owner" as UserId, source: "config", token: "" } }),
+  } as PauseDeps;
   const req = (method: "GET" | "POST", url: string, body?: unknown) => respond(d, {
     method, url, host: "127.0.0.1:4310", origin: "http://127.0.0.1:4310", contentType: "application/json", csrfToken: pauses.csrfToken, body: body === undefined ? "" : JSON.stringify(body),
   });
@@ -145,6 +149,42 @@ describe("chat.send reads the effective list at each send", () => {
     expect((await req("POST", "/api/v1/contexts", { contexts: [{ name: "wiki", path: "/home/o/wiki", enabled: false }] })).status).toBe(200);
     expect((await send()).status).toBe(200);
     expect(described()).toBe("");
+  });
+});
+
+describe("the chat adds a context folder with call_write (design 04-chat-agent, 08-permissions)", () => {
+  const USAGE = { input_tokens: 1, output_tokens: 1, cost_usd: null };
+  /** The model asks to add the wiki folder through call_write, then answers `Added.`. */
+  const addWiki = (): LLMResponse[] => [
+    { stop_reason: "end", text: "", usage: USAGE, tool_calls: [{ id: "c1", name: "call_write", arguments: JSON.stringify({ id: "contexts.set", input: { contexts: [{ name: "wiki", path: "/home/o/wiki" }] } }) }] },
+    { stop_reason: "end", text: "Added.", usage: USAGE },
+  ];
+
+  it("contexts.set is declared reversible", () => {
+    expect(CONTEXTS.find((c) => c.id === "contexts.set")!.reversible).toBe(true);
+    expect(CONTEXTS.find((c) => c.id === "contexts.list")!.reversible).toBeUndefined();
+  });
+
+  it.each(["ask_irreversible", "full"] as const)("%s runs it: contexts.list shows the new folder, and one agent command row stores the mode", async (mode) => {
+    const { store, req, json } = await deps(true, addWiki());
+    await store.setSettingOverride({ key: "permission_mode", project: "", value: JSON.stringify(mode), actor: "local:owner" as UserId });
+    const sent = await req("POST", "/api/v1/chat/send", { text: "add my wiki folder /home/o/wiki as a context" });
+    expect(sent.status).toBe(200);
+    expect(await json(sent)).toMatchObject({ reply: "Added." });
+    expect((await json(await req("GET", "/api/v1/contexts"))).contexts).toEqual([{ name: "wiki", path: "/home/o/wiki", enabled: true, on: true }]);
+    expect(await store.listHeldWrites(10)).toEqual([]);
+    expect((await store.listCliCommandsAfter(0, 100)).map((c) => [c.command, c.args, c.write_origin, c.permission_mode]))
+      .toEqual([["call write", expect.anything(), "agent", mode]]);
+  });
+
+  it("ask_all holds it: contexts.list is unchanged, and the turn answers the held write's id", async () => {
+    const { store, req, json } = await deps(true, addWiki());
+    await store.setSettingOverride({ key: "permission_mode", project: "", value: JSON.stringify("ask_all"), actor: "local:owner" as UserId });
+    const sent = await json(await req("POST", "/api/v1/chat/send", { text: "add my wiki folder /home/o/wiki as a context" }));
+    const held = await store.listHeldWrites(10);
+    expect(held.map((h) => [h.command, h.args[0], h.mode, h.status])).toEqual([["call write", "contexts.set", "ask_all", "pending"]]);
+    expect(sent).toMatchObject({ held: [{ id: held[0]!.id, tool: "call_write" }] });
+    expect((await json(await req("GET", "/api/v1/contexts"))).contexts).toEqual([{ name: "file-notes", path: "/home/o/notes", enabled: true, on: true }]);
   });
 });
 

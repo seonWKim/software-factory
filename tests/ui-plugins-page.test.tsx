@@ -248,6 +248,95 @@ describe("Plugins page", () => {
     expect(row!.textContent).toContain("Can change things");
   });
 
+  describe("an imported skill's row menu", () => {
+    const row = (name: string, state: "ok" | "missing" | "changed") =>
+      ({ name, folder: "/home/me/.claude/skills", description: null, roles: [], last_used: null, source: "claude" as const, path: `/home/me/.claude/skills/${name}/SKILL.md`, state });
+    /** Opens the Skills tab on one folder skill (deploy) and three imported ones; each POST answers `answer`. */
+    async function skills(answer: { status?: number; body: object }, token: string | null = "pack-token") {
+      view = { ...FULL, csrf_token: token, skills: [...FULL.skills, row("review", "ok"), row("ship", "missing"), row("old", "changed")] };
+      const read = globalThis.fetch;
+      vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method !== "POST") return read(url, init);
+        posts.push({ url, init });
+        return new Response(JSON.stringify(answer.body), { status: answer.status ?? 200, headers: { "content-type": "application/json" } });
+      }));
+      history.replaceState(null, "", "/app/plugins?tab=skills");
+      show();
+      return rowsOf(await screen.findByRole("table", { name: "Skills" }));
+    }
+    const result = (outcome: string, line: string) => ({ body: { outcome, name: "old", source: "claude", rules: [], line } });
+    const open = (r: HTMLElement, name: string) => fireEvent.click(within(r).getByRole("button", { name: `Actions for ${name}` }));
+    const labels = (r: HTMLElement) => within(r).getAllByRole("menuitem").map((i) => i.textContent);
+    const notice = (text: string) => screen.findByText((_, el) => el?.tagName === "SPAN" && el.textContent === text);
+    const listReads = () => vi.mocked(globalThis.fetch).mock.calls.filter(([url]) => url === "/api/v1/plugins").length;
+    const OLD = { source: "claude", path: "/home/me/.claude/skills/old/SKILL.md" };
+
+    it("sits after Evals on imported rows only; Refresh is there only for a changed file", async () => {
+      const [folder, ok, missing, changed] = await skills(result("updated", ""));
+      expect(within(folder!).queryByRole("button", { name: /^Actions for/ })).toBeNull();
+      expect(changed!.textContent).toContain("Changed since import; refresh it");
+      for (const [r, name, want] of [[ok!, "review", ["Remove"]], [missing!, "ship", ["Remove"]], [changed!, "old", ["Refresh", "Remove"]]] as const) {
+        const evals = within(r).getByRole("button", { name: `Evals for ${name}` });
+        expect(evals.compareDocumentPosition(within(r).getByRole("button", { name: `Actions for ${name}` }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+        open(r, name);
+        expect(labels(r)).toEqual(want);
+        fireEvent.keyDown(within(r).getByRole("menu"), { key: "Escape" });
+      }
+    });
+
+    it("Refresh posts the skill's source and path at once, says so in the notice, and reads the list again", async () => {
+      const changed = (await skills(result("updated", "updated skill old from claude")))[3]!;
+      const before = listReads();
+      open(changed, "old");
+      fireEvent.click(within(changed).getByRole("menuitem", { name: "Refresh" }));
+      const said = await notice("Refreshed old. Agents can use it again.");
+      expect(said.closest("table")).toBeNull();
+      expect(posts.map((p) => [p.url, JSON.parse(String(p.init.body))])).toEqual([["/api/v1/plugins/skills/refresh", OLD]]);
+      expect((posts[0]!.init.headers as Record<string, string>)["x-csrf-token"]).toBe("pack-token");
+      await waitFor(() => expect(listReads()).toBe(before + 1));
+    });
+
+    it("a refused Refresh says what to do next and shows the refusal's own line", async () => {
+      const changed = (await skills(result("refused", "refused skill old from claude: aws_key")))[3]!;
+      open(changed, "old");
+      fireEvent.click(within(changed).getByRole("menuitem", { name: "Refresh" }));
+      expect(await notice("refused skill old from claude: aws_key")).toBeTruthy();
+      expect(await notice("old was not refreshed. Fix its file, then refresh it again.")).toBeTruthy();
+    });
+
+    it("Remove asks first, naming the skill and its file; Cancel sends nothing and Remove posts its source and path", async () => {
+      const changed = (await skills(result("removed", "removed skill old from claude")))[3]!;
+      const ask = () => (open(changed, "old"), fireEvent.click(within(changed).getByRole("menuitem", { name: "Remove" })), screen.getByRole("dialog", { name: "Remove the skill old?" }));
+      let dialog = ask();
+      expect(dialog.textContent).toContain("Claude Code · /home/me/.claude/skills/old/SKILL.md");
+      expect(dialog.textContent).toContain("Its file and its saved versions stay as they are.");
+      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      dialog = ask();
+      expect(posts).toEqual([]);
+      fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+      expect((await notice("Removed old. Import it again to bring it back.")).closest("table")).toBeNull();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(posts.map((p) => [p.url, JSON.parse(String(p.init.body))])).toEqual([["/api/v1/plugins/skills/remove", OLD]]);
+    });
+
+    it("a Remove the server turns down keeps the dialog open with the reason", async () => {
+      const changed = (await skills({ status: 403, body: { error: "No factory user acts from this page." } }))[3]!;
+      open(changed, "old");
+      fireEvent.click(within(changed).getByRole("menuitem", { name: "Remove" }));
+      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }));
+      expect((await within(screen.getByRole("dialog")).findByRole("alert")).textContent).toBe("No factory user acts from this page.");
+    });
+
+    it("without the page's token both actions are off and the menu button's tooltip says why", async () => {
+      const changed = (await skills(result("updated", ""), null))[3]!;
+      fireEvent.focus(within(changed).getByRole("button", { name: "Actions for old" }));
+      expect(within(changed).getByRole("tooltip").textContent).toBe("This server cannot change plugins from the page.");
+      open(changed, "old");
+      expect(within(changed).getAllByRole("menuitem").map((i) => (i as HTMLButtonElement).disabled)).toEqual([true, true]);
+    });
+  });
+
   it("the Skills tab shows each row's source (Folder, Claude Code or Codex), an imported row's path, and a missing or changed file", async () => {
     const imported = (name: string, source: "claude" | "codex", state: "ok" | "missing" | "changed") =>
       ({ name, folder: `/home/me/.${source}/skills`, description: null, roles: [], last_used: null, source, path: `/home/me/.${source}/skills/${name}/SKILL.md`, state });
@@ -284,11 +373,11 @@ describe("Plugins page", () => {
     const cards = await screen.findByRole("list", { name: "Skills" });
     const copy = within(cards).getByRole("button", { name: "Copy Path" });
     const text = cards.querySelector<HTMLElement>(".font-mono")!;
-    // Copy sits in the same row as the path, and the row may wrap below `sm` (nowrap only from `sm` up).
+    // Copy sits in the same row as the path, and the path may wrap in a card or a narrow table (nowrap only from `xl` up).
     const row = copy.parentElement!;
     expect(row.contains(text)).toBe(true);
     expect(row.className.split(/\s+/)).not.toContain("whitespace-nowrap");
-    expect(row.className.split(/\s+/)).toContain("sm:whitespace-nowrap");
+    expect(row.className.split(/\s+/)).toContain("xl:whitespace-nowrap");
     expect(text.className.split(/\s+/)).toEqual(expect.arrayContaining(["min-w-0", "break-all"]));
     expect(text.parentElement!.className.split(/\s+/)).toContain("min-w-0");
     fireEvent.focus(text);

@@ -64,6 +64,16 @@ const APPENDED: Stages = {
 };
 const MERGED = "# Design\n\n## History\n\n- one\n- from the base\n- from the branch\n";
 
+/**
+ * The implement run merges the base before its builder starts (design §4): from then on the fake branch holds the
+ * base, as the real one does, so the sync after the builder has nothing left to merge.
+ */
+async function mergedBeforeBuilder() {
+  let f!: Awaited<ReturnType<typeof pipeline>>;
+  f = await pipeline({ implement: () => { f.sandbox.ancestorExit = 0; return { output: { summary: "s", next_steps: "n" } }; } });
+  return f;
+}
+
 describe("mechanical merges (design §5, issue #297)", () => {
   /** An item through triage, implement and review: PR 42 waits for a human merge. */
   async function withPr() {
@@ -150,7 +160,7 @@ describe("mechanical merges (design §5, issue #297)", () => {
   });
 
   it("the implement sync merges appended lines in code; the scope gate and the check list still run before the push", async () => {
-    const f = await pipeline();
+    const f = await mergedBeforeBuilder();
     f.sandbox.ancestorExit = 1;
     f.sandbox.mergeExit = 1;
     f.sandbox.conflicts = ["docs/design.md"];
@@ -170,7 +180,7 @@ describe("mechanical merges (design §5, issue #297)", () => {
   });
 
   it("a tree merged in code with a file outside allowed_paths is still stopped by the scope gate: nothing is pushed", async () => {
-    const f = await pipeline();
+    const f = await mergedBeforeBuilder();
     f.sandbox.ancestorExit = 1;
     f.sandbox.mergeExit = 1;
     f.sandbox.conflicts = ["docs/design.md"];

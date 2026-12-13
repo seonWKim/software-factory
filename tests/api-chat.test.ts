@@ -8,7 +8,7 @@ import { CHAT, CHAT_SEND_MAX_BODY, CHAT_TURNS_LIMIT } from "../src/api/capabilit
 import { DECLARATIONS, REGISTRY } from "../src/api/index.js";
 import { API_VERSION, registryMaxBody, sendable } from "../src/api/registry.js";
 import { MAX_IMAGE_BYTES } from "../src/shared/attachments.js";
-import type { UserId } from "../src/shared/types.js";
+import type { UserId, WorkItemPatch } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { ChatTurnRecord } from "../src/interfaces/factory-store.js";
@@ -17,8 +17,8 @@ import { HealthMonitor } from "../src/ui/health.js";
 import type { PauseDeps, UiPauses } from "../src/ui/pause-api.js";
 import { respond, startUi } from "../src/ui/server.js";
 import { type UiSettings, newCsrfToken } from "../src/ui/settings-api.js";
-import { silent } from "./helpers/fakes/config.js";
-import { newStore } from "./helpers/store.js";
+import { issueRef, silent } from "./helpers/fakes/config.js";
+import { PROJECT_KEY, newStore } from "./helpers/store.js";
 
 const HOST = "127.0.0.1:4310";
 const SECRET = `ghp_${"Ab3".repeat(12)}`;
@@ -43,7 +43,7 @@ async function setup(llm: LLMProvider | null, known: readonly string[] = []) {
   const clock = new FakeClock("2026-11-26T09:00:00.000Z");
   const { store } = await newStore(clock);
   const pauses: UiPauses = { principal: async () => "local:owner@example.com" as UserId, authorize: async () => ({ allow: true }), csrfToken: newCsrfToken(), log: silent };
-  const settings = { ask: { llm, log: silent } } as unknown as UiSettings;
+  const settings = { ask: { llm, log: silent }, resolveProject: async () => null, repo: { owner: "o", name: "r" } } as unknown as UiSettings;
   const d: PauseDeps = { store, scanner: new PatternEgressScanner(async () => known), clock, lease_ms: 300_000, health: new HealthMonitor(async () => [], clock), pauses, settings };
   const post = (body: unknown) =>
     respond(d, { method: "POST", url: "/api/v1/chat/send", host: HOST, origin: `http://${HOST}`, contentType: "application/json", csrfToken: pauses.csrfToken, body: JSON.stringify(body) });
@@ -60,8 +60,8 @@ async function setup(llm: LLMProvider | null, known: readonly string[] = []) {
 }
 
 describe("the chat declarations", () => {
-  it("declares chat.send, chat.transcript, chat.image, chat.turns, chat.decision, chat.command, chat.held and chat.mode, owner-only with schemas and a description, listed in src/api/index.ts", () => {
-    const ids = ["chat.send", "chat.transcript", "chat.image", "chat.turns", "chat.decision", "chat.command", "chat.held", "chat.mode"];
+  it("declares chat.send, chat.continue, chat.transcript, chat.image, chat.turns, chat.decision, chat.command, chat.held, chat.mode and chat.starters, owner-only with schemas and a description, listed in src/api/index.ts", () => {
+    const ids = ["chat.send", "chat.continue", "chat.transcript", "chat.image", "chat.turns", "chat.decision", "chat.command", "chat.held", "chat.held-result", "chat.mode", "chat.starters"];
     expect(CHAT.map((c) => c.id)).toEqual(ids);
     for (const c of CHAT) {
       expect(c.permission).toBe("owner");
@@ -70,7 +70,7 @@ describe("the chat declarations", () => {
       expect(c.output.json()).toMatchObject({ type: "object" });
       expect(DECLARATIONS).toContain(c);
     }
-    expect(CHAT.filter((c) => c.method === "POST").map((c) => c.id)).toEqual(["chat.send", "chat.command", "chat.held"]);
+    expect(CHAT.filter((c) => c.method === "POST").map((c) => c.id)).toEqual(["chat.send", "chat.continue", "chat.command", "chat.held"]);
   });
 });
 
@@ -85,11 +85,11 @@ describe("chat.send", () => {
     probe = turns;
     const r = await send({ text: "What can you do?" });
     expect(r.status).toBe(200);
-    expect(r.value).toEqual({ turn_id: expect.stringMatching(/^ct_[0-9a-f-]{36}$/), session_id: expect.stringMatching(/^cs_[0-9a-f-]{36}$/), outcome: "answered", reply: "One area: chat." });
+    expect(r.value).toEqual({ turn_id: expect.stringMatching(/^ct_[0-9a-f-]{36}$/), session_id: expect.stringMatching(/^cs_[0-9a-f-]{36}$/), outcome: "answered", reply: "One area: chat.", cost_usd: 0.01, duration_ms: 0, timing: { model_calls: [{ start_ms: 0, ms: 0 }], reads: [] } });
     // Running, writing, while the model was called; answered after, its phase cleared.
     expect(seenStatus).toEqual(["running writing"]);
     const rows = await turns();
-    expect(rows).toEqual([{ turn_id: r.value.turn_id, session_id: r.value.session_id, status: "answered", phase: null, reason: null, preview: "What can you do?", created_at: "2026-11-26T09:00:00.000Z", finished_at: "2026-11-26T09:00:00.000Z" }]);
+    expect(rows).toEqual([{ turn_id: r.value.turn_id, session_id: r.value.session_id, status: "answered", phase: null, reason: null, preview: "What can you do?", created_at: "2026-11-26T09:00:00.000Z", finished_at: "2026-11-26T09:00:00.000Z", item_ids: null }]);
   });
 
   it("keeps a given session, and the spend row uses the turn's own id", async () => {
@@ -172,6 +172,77 @@ describe("chat.send", () => {
   });
 });
 
+describe("what a turn cost and how long it took", () => {
+  it("only an answered turn carries its calls' cost and the injected clock's time; a call with no cost makes the cost null", async () => {
+    let tick = () => {};
+    const llm = scripted([{ text: "", tool_calls: [{ id: "c1", name: "no.such_tool", arguments: "{}" }] }, { text: "Done." }, { text: "Again.", usage: { input_tokens: 1, output_tokens: 1, cost_usd: null } }], async () => tick());
+    const { send, clock } = await setup(llm);
+    tick = () => clock.advance(3000);
+    expect((await send({ text: "Hi" })).value).toMatchObject({ outcome: "answered", cost_usd: 0.02, duration_ms: 6000 });
+    expect((await send({ text: "And now?" })).value).toMatchObject({ outcome: "answered", cost_usd: null, duration_ms: 3000 });
+    // A refused and a failed turn carry neither.
+    const other = await setup(scripted([{ text: `Here: ${SECRET}` }, { text: "", stop_reason: "error" }]));
+    for (const outcome of ["refused", "failed"]) {
+      const { value } = await other.send({ text: "Hi" });
+      expect(value.outcome).toBe(outcome);
+      expect(value).not.toHaveProperty("cost_usd");
+      expect(value).not.toHaveProperty("duration_ms");
+    }
+  });
+});
+
+describe("chat.starters", () => {
+  const system = { kind: "system" as const, id: "system:test" };
+  type Setup = Awaited<ReturnType<typeof setup>>;
+  const add = async ({ store, clock }: Setup, n: number, title: string, patch: WorkItemPatch = {}) => {
+    clock.advance(1000);
+    const { item } = await store.createWorkItem({ source: issueRef(n), title, requester_id: "local:owner@example.com" as UserId, project: PROJECT_KEY, problem: "p", resources: [] }, system);
+    const r = await store.transition({ id: item.id, expected_version: item.version, actor: system, reason: "setup", patch: { ...patch, tier: 2 } });
+    if (!r.ok) throw new Error("setup");
+    return item.id;
+  };
+  const suggest = ({ store }: Setup, title: string) => store.insertSuggestion({ kind: "feedback", title, body: "b", evidence: "e", proposed_action: "{}" });
+  const WAITS: WorkItemPatch = { stage: "READY", blocked_on: "human", blocked_reason: "spec_pending" };
+
+  it("with an empty store answers no rows", async () => {
+    expect(await (await setup(null)).get("/api/v1/chat/starters")).toEqual({ status: 200, value: { starters: [] } });
+  });
+
+  it("answers two of each source: what needs the owner, new suggestions, then the open items changed last", async () => {
+    const h = await setup(null);
+    for (const n of [1, 2, 3]) await add(h, n, `Waits ${n}`, WAITS);
+    for (const n of [4, 5, 6]) await add(h, n, `Open ${n}`);
+    await add(h, 7, "Finished", { stage: "CLOSED", close_reason: "completed" });
+    for (const n of [1, 2, 3]) await suggest(h, `Suggestion ${n}`);
+    const answered = await suggest(h, "Answered");
+    await h.store.answerSuggestion({ id: answered.id, answer: "dismiss", reason: null, by: "local:owner@example.com" as UserId });
+    const { value } = await h.get("/api/v1/chat/starters");
+    const rows = value.starters as { kind: string; id: string; title: string; state: string }[];
+    expect(rows.map((r) => [r.kind, r.title.replace(/\d/, ""), r.state])).toEqual([
+      ["item", "Waits ", "needs_approval"], ["item", "Waits ", "needs_approval"],
+      ["suggestion", "Suggestion ", "new"], ["suggestion", "Suggestion ", "new"],
+      ["item", "Open ", expect.any(String)], ["item", "Open ", expect.any(String)],
+    ]);
+    expect(rows.slice(2).map((r) => r.title)).toEqual(["Suggestion 3", "Suggestion 2", "Open 6", "Open 5"]);
+    expect(new Set(rows.map((r) => r.id)).size).toBe(6);
+  });
+});
+
+describe("chat.mode's project and model", () => {
+  const provider = (plugin: string, models: Record<string, string> | null) => ({ interface: "llm", plugin, selected: true, endpoint: null, models });
+  const read = async (providers: unknown[]) => {
+    const h = await setup(scripted([]));
+    Object.assign(h.d.settings!, { repo: { owner: "acme", name: "shop" }, base: { file: { models: { cheap: "haiku", standard: "sonnet", strong: "opus" } }, layers: { defaults: {}, projects: {} } }, editFile: { capabilities: async () => ({ skill_folders: [], tools: [], providers }) } });
+    return (await h.get("/api/v1/chat/mode")).value;
+  };
+
+  it("names the repository and the one selected Model plugin's model: its own, else the file's; none when several may answer", async () => {
+    expect(await read([provider("claude-cli", null)])).toMatchObject({ project: "shop", model: "haiku" });
+    expect(await read([provider("openai-compatible", { cheap: "small-1" })])).toMatchObject({ model: "small-1" });
+    expect(await read([provider("claude-cli", null), provider("openai-compatible", { cheap: "small-1" })])).not.toHaveProperty("model");
+  });
+});
+
 describe("chat.transcript and chat.turns", () => {
   it("chat.transcript answers a session's messages in order, none for an unknown session, and writes no row", async () => {
     const { send, get, turns } = await setup(scripted([{ text: "Hello." }]));
@@ -195,7 +266,7 @@ describe("chat.transcript and chat.turns", () => {
     const all = await get("/api/v1/chat/turns");
     expect(all.status).toBe(200);
     expect(all.value.turns.map((t: ChatTurnRecord) => t.turn_id)).toEqual([...ids].reverse());
-    expect(all.value.turns[1]).toEqual({ turn_id: ids[1], session_id: expect.stringMatching(/^cs_/), status: "failed", phase: null, reason: "model_error", preview: null, created_at: "2026-11-26T09:00:01.000Z", finished_at: "2026-11-26T09:00:01.000Z" });
+    expect(all.value.turns[1]).toEqual({ turn_id: ids[1], session_id: expect.stringMatching(/^cs_/), status: "failed", phase: null, reason: "model_error", preview: null, created_at: "2026-11-26T09:00:01.000Z", finished_at: "2026-11-26T09:00:01.000Z", item_ids: null });
     expect(all.value.turns[0]).toMatchObject({ preview: "three" });
     expect(all.value.turns[0]).toMatchObject({ status: "answered", reason: null });
     const two = await get("/api/v1/chat/turns?limit=2");
@@ -475,7 +546,7 @@ describe("chat.send with stream: true", () => {
     expect(events.filter((e) => e.type === "text").map((e) => e.text).join("")).toBe(LONG);
     expect(events.filter((e) => e.type === "done")).toHaveLength(1);
     const done = events.at(-1)!;
-    expect(done).toEqual({ type: "done", answer: { turn_id: expect.stringMatching(/^ct_/), session_id: expect.stringMatching(/^cs_/), outcome: "answered", reply: LONG } });
+    expect(done).toEqual({ type: "done", answer: { turn_id: expect.stringMatching(/^ct_/), session_id: expect.stringMatching(/^cs_/), outcome: "answered", reply: LONG, cost_usd: 0, duration_ms: 0, timing: { model_calls: [{ start_ms: 0, ms: 0 }], reads: [{ name: "overview.brief", start_ms: 0, ms: 0 }], first_text_ms: 0 } } });
     const answer = done.answer as { turn_id: string; session_id: string };
     expect(await turns()).toEqual([expect.objectContaining({ turn_id: answer.turn_id, status: "answered", phase: null })]);
   });
@@ -620,5 +691,77 @@ describe("chat.send with stream: true", () => {
       expect(JSON.parse(r.body)).toMatchObject({ outcome: "answered" });
     }
     expect(llm.seen.map((q) => "onText" in q)).toEqual([false, false]);
+  });
+});
+
+describe("chat.send and the status digest (design 04-chat-agent)", () => {
+  const digestOf = (req: LLMRequest) => req.messages.find((m) => m.tool_call_id === "digest")?.content;
+
+  it("reads the digest as a status question is sent, so the first model call holds it with the time it was read; another question gets none", async () => {
+    const llm = scripted([{ text: "All quiet." }, { text: "Hello." }]);
+    const { send } = await setup(llm);
+    const r = await send({ text: "hows it going" });
+    expect(r.value).toMatchObject({ outcome: "answered", reply: "All quiet.", timing: { model_calls: [{ start_ms: 0, ms: 0 }], reads: [{ name: "overview.brief" }] } });
+    expect(JSON.parse(digestOf(llm.seen[0]!)!)).toMatchObject({ id: "overview.brief", read_at: "2026-11-26T09:00:00.000Z", result: { needs_you: { tasks_page_count: 0 }, merged_today: { total: 0 } } });
+    expect((await send({ text: "What can you do?" })).value.timing.reads).toEqual([]);
+    expect(digestOf(llm.seen[1]!)).toBeUndefined();
+  });
+
+  it("a question that names a setting is sent with that setting's stored value and changes", async () => {
+    const llm = scripted([{ text: "It is unset." }]);
+    const { send, d } = await setup(llm);
+    Object.assign(d.settings!, { base: { file: {}, layers: { defaults: {}, projects: {} } } });
+    const r = await send({ text: "What did I decide about review_time and when?" });
+    expect(r.value.timing.reads).toMatchObject([{ name: "settings.history" }]);
+    expect(JSON.parse(digestOf(llm.seen[0]!)!)).toMatchObject({ id: "settings.history", input: { key: "review_time" }, result: { setting: { value: expect.stringContaining("09:00") as string }, history: [] } });
+  });
+
+  it("a failed digest read never fails the turn: the model is called without it", async () => {
+    const llm = scripted([{ text: "I could not read it." }]);
+    const { send, store } = await setup(llm);
+    store.listMergeEvaluations = async () => { throw new Error("store is down"); };
+    const r = await send({ text: "How's it going?" });
+    expect(r.value).toMatchObject({ outcome: "answered", reply: "I could not read it." });
+    expect(llm.seen[0]!.messages).toEqual([{ role: "user", content: "How's it going?" }]);
+  });
+
+  it("a failed turn says where its time went too", async () => {
+    const { send } = await setup(scripted([{ text: "", stop_reason: "error" }]));
+    expect((await send({ text: "Hi" })).value).toMatchObject({ outcome: "failed", timing: { model_calls: [{ start_ms: 0, ms: 0 }], reads: [] } });
+  });
+});
+
+describe("chat.send to the coordinator (design 05-coordinator)", () => {
+  const answerPost = (d: Awaited<ReturnType<typeof setup>>["d"], body: unknown) =>
+    respond(d, { method: "POST", url: "/api/v1/coordinator/answer", host: HOST, origin: `http://${HOST}`, contentType: "application/json", csrfToken: d.pauses!.csrfToken, body: JSON.stringify(body) });
+
+  it("stores the message in the Factory thread and calls no Ask model, with the target or with the address in that thread", async () => {
+    const llm = scripted([]);
+    const { send, store } = await setup(llm);
+    const a = await send({ target: "coordinator", text: "approve the safe plans" });
+    const b = await send({ session_id: "cs_factory", text: "Coordinator, approve the safe plans" });
+    expect([a.status, b.status]).toEqual([200, 200]);
+    expect(a.value).toMatchObject({ session_id: "cs_factory", outcome: "answered" });
+    expect((await store.listChatMessages("cs_factory")).map((m) => [m.role, m.content])).toEqual([
+      ["user", "approve the safe plans"], ["user", "Coordinator, approve the safe plans"],
+    ]);
+    expect(llm.seen).toEqual([]);
+  });
+
+  it("refuses an unaddressed message in the Factory thread and a message with a secret", async () => {
+    const { send, store } = await setup(scripted([]));
+    expect((await send({ session_id: "cs_factory", text: "hello" })).status).toBe(400);
+    expect((await send({ target: "coordinator", text: `key ${SECRET}` })).status).toBe(400);
+    expect(await store.listChatMessages("cs_factory")).toEqual([]);
+  });
+
+  it("answers a question only by the owner's click on one of its options, which the coordinator then reads", async () => {
+    const { d, store } = await setup(null);
+    await store.appendChatMessages("cs_factory", [{ seq: 0, role: "assistant", content: "[question q_1] Merge both? || Yes || No" }]);
+    expect((await answerPost(d, { question: "q_1", option: "Maybe" })).status).toBe(400);
+    expect((await answerPost(d, { question: "q_9", option: "Yes" })).status).toBe(404);
+    expect((await answerPost(d, { question: "q_1", option: "Yes" })).status).toBe(200);
+    expect((await answerPost(d, { question: "q_1", option: "Yes" })).status).toBe(404);
+    expect((await store.listChatMessages("cs_factory")).map((m) => m.content)).toContain("[answer q_1] Yes");
   });
 });

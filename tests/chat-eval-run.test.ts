@@ -4,8 +4,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readFor } from "../src/core/chat-digest.js";
 import {
-  CHAT_EVAL_CURSOR, CHAT_EVAL_FIXTURE, CHAT_EVAL_PASS_BAR, chatEvalCaller, CHAT_EVAL_QUESTIONS, type ChatEvalDeps, type ChatEvalQuestion, chatEvalDaily, chatEvalExitCode,
+  CHAT_EVAL_CURSOR, CHAT_EVAL_FIXTURE, CHAT_EVAL_FIXTURE_LARGE, CHAT_EVAL_PASS_BAR, chatEvalCaller, CHAT_EVAL_QUESTIONS, type ChatEvalDeps, type ChatEvalQuestion, chatEvalDaily, chatEvalExitCode,
   chatEvalJson, chatEvalLines, chatEvalSchedule, type ChatEvalSession, parseChatEvalQuestions, parseChatEvalSessions, runChatEval,
 } from "../src/core/chat-eval.js";
 import { ChatEvalUnit } from "../src/controller/units/chat-eval/chat-eval.unit.js";
@@ -77,8 +78,10 @@ describe("the eval runner", () => {
     const sessions = report.results.map((r) => r.session_id);
     expect(new Set(sessions).size).toBe(QUESTIONS.length);
     for (const s of sessions) expect(s).toMatch(/^cs_/);
-    // Each question opens its session: the first request of a question holds only that question, no earlier turn.
-    const firsts = ask.seen.filter((r) => r.messages.length === 1);
+    // Each question opens its session: the first request of a question holds only that question (and the read it is sent with), no earlier turn.
+    const firsts = QUESTIONS.map((q) => ask.seen.find((r) => r.messages[0]!.content === q.question)!);
+    expect(firsts.map((r) => r.messages.filter((m) => m.role === "user").length)).toEqual(QUESTIONS.map(() => 1));
+    expect(firsts.map((r) => r.messages.length)).toEqual(QUESTIONS.map((q) => (readFor(q.question) === null ? 1 : 3)));
     expect(firsts.map((r) => r.messages[0]!.content)).toEqual(QUESTIONS.map((q) => q.question));
     for (const r of ask.seen) {
       expect(r.model_class).toBe("cheap");
@@ -110,8 +113,11 @@ describe("the eval's live data", () => {
     const owner = await chatEvalCaller("items.list", { blocked_on: "human" });
     expect(owner.status).toBe(200);
     const rows = (owner.value as { items: { id: string; blocked_on: string }[] }).items;
-    expect(rows.map((r) => r.id)).toEqual(CHAT_EVAL_FIXTURE.items.filter((i) => i.blocked_on === "human").map((i) => i.id));
-    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.map((r) => r.id)).toEqual(CHAT_EVAL_FIXTURE_LARGE.items.filter((i) => i.blocked_on === "human").map((i) => i.id));
+    expect([CHAT_EVAL_FIXTURE_LARGE.items.length, rows.length]).toEqual([72, 25]);
+    const brief = (await chatEvalCaller("overview.brief", {})).value as { open: { total: number }; needs_you: { now: { items: { title: string }[] } } };
+    expect(brief.open.total).toBe(72);
+    expect(brief.needs_you.now.items.map((i) => i.title)).toContain("Retry failed pushes once");
     expect(await chatEvalCaller("activity.actors", {})).toEqual({ status: 200, value: { actors: CHAT_EVAL_FIXTURE.actors, alerts: CHAT_EVAL_FIXTURE.alerts } });
     expect((await chatEvalCaller("chat.send", {})).status).toBe(404);
   });
@@ -124,8 +130,10 @@ describe("the eval's live data", () => {
     const [r] = (await runChatEval(d, [q])).results;
     expect(r).toMatchObject({ passed: true, missing_tools: [] });
     const tool = ask.seen.at(-1)!.messages.find((m) => m.role === "tool")!;
-    for (const it of CHAT_EVAL_FIXTURE.items.filter((i) => i.blocked_on === "human")) expect(tool.content).toContain(it.id);
-    expect(tool.content).not.toContain("wi_eval_build");
+    const { result } = JSON.parse(tool.content) as { result: { needs_you: { now: { items: { id: string }[] } } } };
+    const now = result.needs_you.now.items.map((i) => i.id);
+    for (const it of CHAT_EVAL_FIXTURE.items.filter((i) => i.blocked_on === "human")) expect(now).toContain(it.id);
+    expect(now).not.toContain("wi_eval_build");
   });
 });
 

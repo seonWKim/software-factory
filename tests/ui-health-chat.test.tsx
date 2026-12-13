@@ -10,8 +10,8 @@ import { localShortDate } from "../web/src/lib/format.js";
 import { SLOW, health, json, overview, show, useHealthFetch, visibleText } from "./ui-health-helpers.js";
 
 // The failed chat check's Needs-you row (issues #915, #930), which points to this page's Chat check card: its plain
-// sentence naming what to do, wrapped and never cut, "See the chat check" and Dismiss in the row's action slot (below
-// the sentence at 390 px), and the raw error only under its closed Details.
+// sentence naming what to do, "See the chat check" in its reason line, Dismiss as its one button, and the raw error only
+// under its closed Details.
 const CHAT_SENTENCE = "Alarm: the daily chat check failed, so chat answers may be wrong";
 const CHAT_RAW = "Chat check failed today: the run stopped with an error: no answer from CHAT_MODEL (docs/setup.md §3, run: npm run setup).";
 const CODE_NAMES = /[A-Z][A-Z0-9_]{3,}|docs\/|npm run|§/;
@@ -25,7 +25,7 @@ useHealthFetch();
 describe("Needs you: the failed chat check's row links the Chat check card", () => {
   const BANNER_MODULE = "../web/src/views/system-banner.js";
 
-  it("shows the sentence in full, See the chat check and Dismiss in the action slot, and the raw error only inside Details", async () => {
+  it("shows the sentence in full, See the chat check in the reason line, Dismiss as the one button, and the raw error only inside Details", async () => {
     const { CheckRow } = (await import(/* @vite-ignore */ BANNER_MODULE)) as { CheckRow: FunctionComponent<{ action: unknown }> };
     vi.stubGlobal("fetch", vi.fn(async (url: string) => json(url === "/api/v1/pauses" ? 200 : 404, url === "/api/v1/pauses" ? { pauses: [], csrf_token: "t" } : {})));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -35,11 +35,11 @@ describe("Needs you: the failed chat check's row links the Chat check card", () 
     expect(summary.textContent).toBe(CHAT_SENTENCE);
     expect(summary.textContent).toMatch(/so chat answers may be wrong$/);
     expect(summary.className.split(" ")).not.toContain("truncate");
-    const slot = row.querySelector<HTMLElement>("[data-row-action]")!;
-    expect(within(slot).getByRole("link", { name: "See the chat check" }).getAttribute("href")).toBe("/app/health?tab=chatcheck");
-    expect(await within(slot).findByRole("button", { name: "Dismiss" })).toBeTruthy();
-    // The action slot takes its own full-width line below `sm`, like the other rows with a visible action.
-    expect(slot.className.split(" ")).toContain("max-sm:basis-full");
+    const dismiss = await within(row).findByRole("button", { name: "Dismiss" });
+    const link = within(row).getByRole("link", { name: "See the chat check" });
+    expect(link.getAttribute("href")).toBe("/app/health?tab=chatcheck");
+    expect(link.closest("[data-row-why]")).not.toBeNull();
+    expect([...dismiss.closest("[data-row-action]")!.querySelectorAll("a, button")]).toEqual([dismiss]);
     expect(row.querySelector("[data-row-menu]")).toBeNull();
     const details = row.querySelector<HTMLElement>("[data-alarm-details]")!;
     const closed = row.cloneNode(true) as HTMLElement;

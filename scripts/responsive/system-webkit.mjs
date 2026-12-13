@@ -47,7 +47,8 @@ export async function systemWebkitPass({ url, pages, prepare }) {
     for (const dark of [false, true]) {
       for (const vp of SYSTEM_WEBKIT_VIEWPORTS) {
         const where = `${p.name} ${vp.width}x${vp.height} ${dark ? "dark" : "light"} system-webkit`;
-        const js = `${prepare(p.name) ? `await ${prepare(p.name)};` : ""} const r = ${check}; return JSON.stringify(r.failures);`;
+        // A popover still growing in is finished first: the rules measure the settled page.
+        const js = `${prepare(p.name) ? `await ${prepare(p.name)};` : ""} for (const a of document.getAnimations()) if (a instanceof CSSTransition) a.finish(); const r = ${check}; return JSON.stringify(r.failures);`;
         jobs.push({ where, job: { url: `${url}/app/${p.path}`, width: vp.width, height: vp.height, dark, js } });
       }
     }

@@ -12,4 +12,10 @@ export type ScanResult =
 
 export interface EgressScanner {
   scan(channel: EgressChannel, content: string): Promise<ScanResult>;
+  /**
+   * The text with each secret `scan` would find (a private key aside, which the caller removes whole), and each cut piece of a known one, replaced by `[redacted]`, its line
+   * breaks kept; never says what it removed. For text that is read on without it (src/core/secret-guard.ts). Absent:
+   * the caller removes every line `scan` flags.
+   */
+  redact?(content: string): Promise<string>;
 }

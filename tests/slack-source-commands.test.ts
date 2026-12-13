@@ -253,7 +253,7 @@ describe("slack source: one help and refusal text (issue #528)", () => {
     for (const [surface, text] of table) expect({ surface, text }).toEqual({ surface, text: expect.stringContaining(want) });
     expect(stored).toBe(want);
     // The dashboard shows it as plain text; the stored row keeps the backticks.
-    expect(plainRefusal(stored)).toBe("/approve was not applied: the spec is not waiting for approval (the item is triaging).");
+    expect(plainRefusal(stored)).toBe("/approve was not applied: the plan is not waiting for approval (the item is triaging).");
     // The CLI and Slack refused before any write: no `cli:` row (Slack's go through the CLI's), only the others' rows.
     expect((await f.store.listCliCommandsAfter(0, 10)).filter((c) => c.key.startsWith("cli:"))).toEqual([]);
   });

@@ -45,8 +45,8 @@ import { ApprovalsSection } from "./standing.js";
 // Details: the improve report link (Health's Improve tab), standing rules that are off, decided entries, the pushbacks
 // (rules-pushbacks.tsx, when the ledger lists them), Retired, and How this works. Only the owner sends.
 // With the ledger off the page is an EmptyState whose action is Turn on, first, above the standing card (stores `integrations`,
-// the plugin name only, through POST /api/v1/settings, then loads the rules), and an agents home picker over the
-// known homes (AGENTS_HOME when set, ~/.agents) shows the chosen one's check: both CLIs executable, else the missing file.
+// the plugin name only, through POST /api/v1/settings, then loads the rules), and an agents home picker shows the home
+// in use (AGENTS_HOME when set, ~/.agents) and its check: both CLIs executable, else the missing file; the path is under Details.
 
 /** A waiting proposal's first changed lines, by ID, from `GET /api/v1/rules`; a side the ledger did not give is absent. */
 type Excerpt = NonNullable<RulesView["excerpts"]>[string];
@@ -331,7 +331,10 @@ export function RulesPage() {
         </PageToolbar>
       )}
       <div className="flex flex-col gap-6 *:mt-0">
-      {v.judge !== null && <Notice tone="warn">{t("rules.readOnly")}{v.judge}</Notice>}
+      {v.judge !== null && <Notice tone="warn">
+        {t("rules.readOnly", { cause: t("rules.readOnlyCause") })}
+        <Disclosure lazy summary={t("rules.details")}>{v.judge}</Disclosure>
+      </Notice>}
       {v.error !== null && <Notice tone="bad">{v.error}</Notice>}
       <Card title={t("rules.waitingForYou")}>
         {waiting.length + skills.length === 0 && v.error === null && <EmptyState icon={ScrollText} title={t("rules.emptyTitle")} description={t("rules.empty")} />}
@@ -344,7 +347,6 @@ export function RulesPage() {
                 {g.classes && (
                   <div className="space-y-1">
                     <p data-group-line className={`${PROSE} ${muted}`}>{t("rules.groupClassesLine")}</p>
-                    <p data-retire-line className={`${PROSE} ${muted}`}>{t("rules.consequenceRetire")}</p>
                   </div>
                 )}
                 <ul aria-label={t(g.title)} className={LIST}>

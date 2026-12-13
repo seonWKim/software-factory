@@ -23,11 +23,15 @@ function runtimeImports(src: string, dynamic = true): string[] {
 const target = (file: string, spec: string) => join(file, "..", spec).replace(/\.js$/, "");
 
 describe("the CLI reaches the root only through ctx.wiring", () => {
-  it("no file under src/cli/ imports src/compose.ts at runtime (static import; the contexts handler's lazy import() is a later phase)", () => {
+  it("no file under src/cli/ imports src/compose.ts at runtime, by static import or import()", () => {
     for (const f of files("src/cli")) {
-      const hit = runtimeImports(read(f), false).filter((s) => s.startsWith(".") && target(f, s) === "src/compose");
+      const hit = runtimeImports(read(f)).filter((s) => s.startsWith(".") && target(f, s) === "src/compose");
       expect(hit, f).toEqual([]);
     }
+  });
+
+  it("the contexts, day, land and suggestions handlers build the dashboard parts through ctx.wiring.buildUiParts", () => {
+    for (const h of ["contexts", "day", "land", "suggestions"]) expect(read(`src/cli/handlers/${h}/${h}.command.ts`), h).toContain("ctx.wiring.buildUiParts");
   });
 
   it("dev, improve, session, ui, cleanup and support import no top-level src module and not src/ui/server.ts at runtime", () => {

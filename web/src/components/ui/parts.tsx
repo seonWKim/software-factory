@@ -26,11 +26,11 @@ export function useWide(): boolean {
 }
 
 /**
- * A bordered list box inside a Card (the Work tree, a Table's cards): from `sm` up a 1px `border` box with the control radius; below it
+ * A bordered list box inside a Card (the Work tree, a Table's cards): from `sm` up a 1px `border` box with the row radius; below it
  * only its top and bottom lines, square, so a phone does not draw the Card's border and padding and then the box's
  * border again 16px inside it (Work at 390px, 2026-11-24). Its rows drop their side padding below `sm` to match.
  */
-export const LIST_BOX = "rounded-control border border-border max-sm:rounded-none max-sm:border-x-0";
+export const LIST_BOX = "rounded-row border border-border max-sm:rounded-none max-sm:border-x-0";
 
 const TableMode = createContext<{ head: readonly string[]; cards: boolean }>({ head: [], cards: false });
 
@@ -68,10 +68,13 @@ export function Table({ head, children, label, numeric }: { head: readonly strin
   );
 }
 
-/** The selected row (`current`): a `surface-2` fill and a 2px `nav-active` bar at its start, as the sidebar marks the current page. */
+/** A row's hover: the hover fill in the row radius. For a row that is pressed or opens something, in any list. */
+export const ROW_HOVER = "rounded-row hover:bg-surface-2";
+
+/** The selected row (`current`): the `selected` fill with accent text, and a 2px `nav-active` bar at its start. The one place besides a pressed Button where text is in the accent. */
 // Written out whole so Tailwind finds each class: on a <tr> the bar is drawn by its first cell.
-const CURRENT_TR = "bg-surface-2 [&>td:first-child]:shadow-[inset_2px_0_0_var(--color-nav-active)]";
-const CURRENT_LI = "bg-surface-2 shadow-[inset_2px_0_0_var(--color-nav-active)]";
+const CURRENT_TR = "bg-selected text-accent [&>td:first-child]:shadow-[inset_2px_0_0_var(--color-nav-active)]";
+const CURRENT_LI = "bg-selected text-accent shadow-[inset_2px_0_0_var(--color-nav-active)]";
 
 /**
  * One row of a Table: a `<tr>`, or a card below `sm`. Data attributes go on either. `current` marks the row the page
@@ -124,8 +127,10 @@ export const CARD_CELL = "min-w-0 wrap-anywhere [&_a]:max-w-full [&_a[data-id]]:
  * down) and a single-line row is 49px. Text gets 6px above it (its 20px line centred in the 32px one) and keeps that
  * offset when it wraps, so a control in another cell stays level with the first line. A 32px control (an icon or md
  * Button) starts at the top, a 28px one (a small Button, a copyable ID) 2px down and a Switch (24px) 4px down.
+ * A link (24px tall, link-style.ts) is centred on its own text line by equal padding, taken back by its margin, so the
+ * extra height neither lowers it against the other cells nor makes the row taller, whatever the font or line height.
  */
-export const CELL_LINE = "min-w-0 py-1.5 has-[button.min-h-8,button.size-8]:py-0 has-[button.min-h-7]:py-0.5 has-[[role=switch]]:py-1";
+export const CELL_LINE = "min-w-0 py-1.5 has-[button.min-h-8,button.size-8]:py-0 has-[button.min-h-7]:py-0.5 has-[[role=switch]]:py-1 [&_a.min-h-6]:-my-[calc((1.5rem-1lh)/2)] [&_a.min-h-6]:py-[calc((1.5rem-1lh)/2)]";
 
 /** `unlabelled`: in a card, the cell shows without its column's name, for a cell whose control already says it. */
 export function Td({ children, className, unlabelled: _unlabelled, ...attrs }: { children?: ReactNode; className?: string; unlabelled?: boolean } & { [data: `data-${string}`]: string | undefined }) {
@@ -180,11 +185,11 @@ export function Loading({ rows = 3, label, onRetry }: { rows?: number; label: Me
   );
 }
 
-/** The status and raw message of a refused read, behind "Details". */
+/** The status and the server's text (else the route) of a refused read, behind "Details". */
 export function ErrorDetails({ error }: { error: HttpError }) {
   return (
     <Disclosure summary={t("details.raw")} className="w-full">
-      <p className="break-words font-mono text-xs">{error.status}: {error.serverText ?? error.message}</p>
+      <p className="break-words font-mono text-xs">{error.status}: {error.serverText ?? error.url}</p>
     </Disclosure>
   );
 }

@@ -152,10 +152,10 @@ function ModeControl({ view }: { view: SettingsView }) {
   return <Editor row={mode.row} label={t("settings.autoMode")} value={mode.value} token={view.csrf_token} {...(mode.project === undefined ? {} : { project: mode.project })} />;
 }
 
-/** The Mode section's anchor: the top bar's mode chip links to `settings#mode`. */
+/** The Auto mode card's anchor: the top bar's mode chip links to `settings#mode`. */
 export const MODE_ANCHOR = "mode";
 
-/** The mode and, next to it, the auto-merge risk level (design 09): what decides whether the factory merges on its own. */
+/** Auto mode and, next to it, the risk level (design 09): what decides whether the factory merges on its own. */
 function ModeSection({ view }: { view: SettingsView }) {
   const tier = view.keys.find((k) => k.key === "auto_merge_max_tier");
   // Opened from the mode chip (`#mode`): the section scrolls into view once drawn.
@@ -164,17 +164,13 @@ function ModeSection({ view }: { view: SettingsView }) {
   }, []);
   return (
     <Card id={MODE_ANCHOR} title={t("settings.mode")}>
-      <ul className={`${SETTINGS_INTRO} space-y-1`}>
-        {(["settings.modeLineManual", "settings.modeLineAuto", "settings.modeLineBack"] as const).map((line) => (
-          <li key={line}>{t(line)}</li>
-        ))}
-      </ul>
-      {/* Each label sits above its control, so a refusal under one never squeezes the other's label. */}
+      <p className={SETTINGS_INTRO}>{t("settings.modeLineBack")}</p>
+      {/* The card title names the switch, so it has no field label; the risk level's label sits above its control. */}
       <div className="flex flex-wrap items-start gap-x-10 gap-y-4">
-        <Field label={t("settings.mode")} className="max-w-md">
+        <div className="flex max-w-md min-w-0 flex-col gap-2">
           <ModeControl view={view} />
           {view.auto_stop && currentMode(view)?.value === '"manual"' && <AutoStopNote stop={view.auto_stop} view={view} />}
-        </Field>
+        </div>
         {tier && (
           <Field label={t("settings.tierLabel")} className="max-w-md" help={t("settings.tierAbove")}>
             <Editor row={tier} label={t("settings.tierLabel")} value={tier.value} token={view.csrf_token} />
@@ -185,7 +181,7 @@ function ModeSection({ view }: { view: SettingsView }) {
   );
 }
 
-/** The General tab: Mode and the auto-merge risk level, then Notices, then Appearance (the theme). */
+/** The General tab: Auto mode and the risk level, then Notices, then Appearance (the theme). */
 export function GeneralTab({ view }: { view: SettingsView }) {
   return (
     <div>

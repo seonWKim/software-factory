@@ -230,7 +230,7 @@ describe("/revise on a factory PR", () => {
     expect(await f.item(f.it)).toEqual(f.it);
     expect(f.refusals()).toHaveLength(1);
     expect(f.refusals()[0]!.source).toEqual(f.it.source);
-    expect(f.refusals()[0]!.body).toContain("the spec is not waiting for approval (the item is waiting for a human merge)");
+    expect(f.refusals()[0]!.body).toContain("the plan is not waiting for approval (the item is waiting for a human merge)");
     expect(f.refusals()[0]!.body).toContain(`reply \`/revise <feedback>\` on PR #${PR}`);
   });
 
