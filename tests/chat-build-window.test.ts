@@ -1,44 +1,39 @@
 import { describe, expect, it } from "vitest";
-import { Router, type ControllerUnits } from "../src/controller/index.js";
-import { Kernel } from "../src/controller/units/kernel.js";
-import autoWindowUnit from "../src/controller/units/auto-window/auto-window.unit.js";
+import type { Ctx } from "../src/controller/units/context.js";
+import { writeGateDeps } from "../src/controller/units/commands/held-writes.js";
 import { parsePermissionWindow } from "../src/controller/settings/permission-window.setting.js";
-import { FACTORY_THREAD } from "../src/core/chat-agent.js";
-import { authorizeWrite, readPermissionMode } from "../src/core/authorize.js";
-import type { ControllerDeps } from "../src/core/controller-deps.js";
+import { authorizeWrite, readPermissionMode, type WriteRequest } from "../src/core/authorize.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
-import { tickAt } from "../src/shared/ticks/tick-generator.js";
 import type { UserId } from "../src/shared/types.js";
-import { cleanScanner, config, silent } from "./helpers/fakes/config.js";
+import { cleanScanner } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
 
-// A timed permission window (design 08-permissions, "Keep going for an hour"): the stored window reads as `full` until
-// its end, then the stored mode again; the auto-window unit posts one report in the Factory thread and clears it.
+// A timed permission window (design 08-permissions, "Keep going for an hour"): for the chat's own writes, the only ones
+// that pass `now`, the stored window reads as `full` until its end, then the stored mode again. A run agent's write
+// (the commands unit's writeGateDeps passes no `now`) and a typed command keep the stored mode, in and out of a window.
 
 const OWNER = "local:owner" as UserId;
-const START = "2026-12-13T09:00:00.000Z";
-const END = "2026-12-13T10:00:00.000Z";
-const WINDOW = { id: "win_1", mode: "full", ends_at: END };
+const WINDOW = { id: "win_1", mode: "full", ends_at: "2026-12-13T10:00:00.000Z" };
 
 async function setup() {
-  const { store, clock } = await newStore(new FakeClock(START));
+  const { store, clock } = await newStore(new FakeClock("2026-12-13T09:00:00.000Z"));
   const sql = store as SqlFactoryStore;
   await sql.setSettingOverride({ key: "permission_mode", project: "", value: JSON.stringify("ask_all"), actor: OWNER });
   const setWindow = (w: unknown) => sql.setSettingOverride({ key: "permission_window", project: "", value: JSON.stringify(w), actor: OWNER });
-  const none = async () => { throw new Error("no message is written"); };
-  const deps = { store, clock, config, scanner: cleanScanner, log: silent, auth: {}, settings: { values: () => ({}) }, sources: [] } as unknown as ControllerDeps;
-  const k = new Kernel(deps, { record: none, announce: none, emit: none, actions: none, byKey: none }, { beforeMerge: none });
-  const router = new Router([autoWindowUnit] as unknown as ControllerUnits, k, {
-    kinds: [], messages: [], guard: async (_w, fn) => fn(), reader: k.reader, commit: (d) => k.commit(d), now: () => tickAt("event", 1, clock.now().getTime()),
-  });
-  const poll = () => router.step("auto window", tickAt("poll", 1, clock.now().getTime()));
-  const thread = async () => (await sql.listChatMessages(FACTORY_THREAD)).map((m) => m.content);
-  const windows = async () => (await sql.listSettingOverrides()).filter((o) => o.key === "permission_window");
-  return { sql, clock, setWindow, poll, thread, windows };
+  // The chat's gate, as chat.send builds it: the store, the scanner and the injected clock.
+  const chat = { store: sql, scanner: cleanScanner, now: () => clock.now() };
+  // A run agent's and a typed command's gate: the commands unit's own deps.
+  const agent = writeGateDeps({ k: { d: { store: sql, scanner: cleanScanner } } } as unknown as Ctx);
+  return { sql, clock, setWindow, chat, agent };
 }
 
-describe("the window the gate reads", () => {
+const chatWrite = (key: string): WriteRequest => ({
+  command: "call write", args: ["tasks.build", "{}"], actor: OWNER, origin: "agent", in_chat_turn: true, chat_tool: "call_write", capability: "tasks.build", reversible: false, key,
+});
+const agentWrite = (key: string): WriteRequest => ({ command: "merge", args: ["wi_1"], actor: "service:coordinator" as UserId, origin: "agent", in_chat_turn: false, key });
+
+describe("the window the chat's gate reads", () => {
   it("is the window's mode until its end, then the stored mode again", async () => {
     const { sql, clock, setWindow } = await setup();
     expect(await readPermissionMode(sql, clock.now())).toBe("ask_all");
@@ -48,15 +43,13 @@ describe("the window the gate reads", () => {
     expect(await readPermissionMode(sql, clock.now())).toBe("ask_all");
   });
 
-  it("runs a held-by-default write inside the window and holds it after", async () => {
-    const { sql, clock, setWindow } = await setup();
+  it("runs a chat write held by the stored mode inside the window, and holds it after", async () => {
+    const { clock, setWindow, chat } = await setup();
+    expect(await authorizeWrite(chat, chatWrite("w0"))).toMatchObject({ outcome: "held", mode: "ask_all" });
     await setWindow(WINDOW);
-    const write = (key: string) => authorizeWrite({ store: sql, scanner: cleanScanner, now: () => clock.now() }, {
-      command: "call write", args: ["tasks.build", "{}"], actor: OWNER, origin: "agent", in_chat_turn: true, chat_tool: "call_write", capability: "tasks.build", reversible: false, key,
-    });
-    expect(await write("w1")).toMatchObject({ outcome: "run", mode: "full" });
+    expect(await authorizeWrite(chat, chatWrite("w1"))).toMatchObject({ outcome: "run", mode: "full" });
     clock.advance(60 * 60_000);
-    expect(await write("w2")).toMatchObject({ outcome: "held", mode: "ask_all" });
+    expect(await authorizeWrite(chat, chatWrite("w2"))).toMatchObject({ outcome: "held", mode: "ask_all" });
   });
 
   it("is checked in shape: no extra field, a mode of the list, a real time", () => {
@@ -68,32 +61,21 @@ describe("the window the gate reads", () => {
   });
 });
 
-describe("the auto-window unit", () => {
-  it("posts nothing before the end, then one report once, and clears the window", async () => {
-    const { clock, setWindow, poll, thread, windows } = await setup();
+describe("outside the chat, a window changes nothing", () => {
+  it("a run agent's write is gated by the stored mode, and a write it holds stays held", async () => {
+    const { sql, setWindow, agent } = await setup();
     await setWindow(WINDOW);
-    await poll();
-    expect(await thread()).toEqual([]);
-    expect(await windows()).toHaveLength(1);
-    clock.advance(60 * 60_000);
-    await poll();
-    await poll();
-    expect(await thread()).toEqual([expect.stringContaining("[report] [window win_1]")]);
-    expect(await windows()).toEqual([]);
+    expect(await readPermissionMode(sql)).toBe("ask_all");
+    const held = await authorizeWrite(agent, agentWrite("coordinator:merge:wi_1"));
+    expect(held).toMatchObject({ outcome: "held", mode: "ask_all" });
+    // Asked again inside the window, the same write is still the same held write, not run.
+    expect(await authorizeWrite(agent, agentWrite("coordinator:merge:wi_1"))).toMatchObject({ outcome: "held", id: (held as { id: string }).id });
   });
 
-  it("posts nothing more when the same window is delivered again, and a newer window stays", async () => {
-    const { clock, setWindow, poll, thread, windows } = await setup();
-    clock.advance(2 * 60 * 60_000);
+  it("a typed command runs as before and records the stored mode", async () => {
+    const { setWindow, agent } = await setup();
     await setWindow(WINDOW);
-    await poll();
-    await setWindow(WINDOW);
-    await poll();
-    expect(await thread()).toHaveLength(1);
-    const later = { id: "win_2", mode: "full", ends_at: "2026-12-13T12:00:00.000Z" };
-    await setWindow(later);
-    await poll();
-    expect(await windows()).toHaveLength(1);
-    expect(await thread()).toHaveLength(1);
+    expect(await authorizeWrite(agent, { command: "merge", args: ["wi_1"], actor: OWNER, origin: "human_command", in_chat_turn: false, key: "t1" }))
+      .toMatchObject({ outcome: "run", mode: "ask_all" });
   });
 });

@@ -1,14 +1,12 @@
 // Design 08-permissions (2026-12-13, RFC 0028 P7): a timed permission window, "Keep going for an hour". One stored value
 // in the store (so every worker sees it): the window's `id`, its `mode` and its `ends_at`. The permission gate reads the
-// mode as `full` until `ends_at`, then the stored `permission_mode` again; the auto-window unit posts one report when the
-// window has ended and clears it. Owner only (OWNER_KEYS).
+// mode as `full` until `ends_at`, then the stored `permission_mode` again, but only for the chat's own writes (the only
+// callers that pass `now`): a run agent's write, a typed command and a CLI row keep the stored mode. The auto-window
+// unit posts one report when the window has ended and clears it. Owner only (OWNER_KEYS).
 
 import { defineSetting } from "../../shared/setting.js";
 import type { PermissionWindow } from "../../shared/settings-keys.js";
 import { PERMISSION_MODES } from "../../shared/stores/permission-mode.js";
-
-/** A window's default length, in minutes ("Keep going for an hour"). */
-export const WINDOW_DEFAULT_MINUTES = 60;
 
 const SHAPE = `permission_window must be null, or {"id": text, "mode": ${PERMISSION_MODES.join("|")}, "ends_at": an ISO time}`;
 
@@ -37,7 +35,7 @@ export default defineSetting<PermissionWindow | null>({
   owner: "controller",
   type: "object",
   default: null,
-  description: "A timed permission mode (full for an hour) that ends by itself; then permission_mode applies.",
+  description: "For the chat only: a timed mode (full for an hour) that ends by itself; then permission_mode.",
   applies: "the next command the permission gate checks",
   direction: "free",
   changed_by: "runtime",

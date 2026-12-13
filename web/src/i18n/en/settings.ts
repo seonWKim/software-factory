@@ -412,7 +412,7 @@ export const settings = {
   "key.permission_mode.help": "Pick when agents must ask you before they change something. You can change it back here at any time.",
   "key.permission_mode.when": "Set it to ask for every agent write, only for ones that cannot be undone, or none; your own typed commands always run.",
   "key.permission_window.label": "Keep going window",
-  "key.permission_window.help": "A timed stretch in which agents may change things without asking, such as an hour; at its end the setting above applies again and one report lands in the Factory thread.",
+  "key.permission_window.help": "A timed stretch, such as an hour, in which the chat may change things without asking, for the chat only: run agents and your typed commands keep the setting above. At its end the setting above applies to the chat again and one report lands in the Factory thread.",
   "key.permission_window.when": "Set it with the settings command, giving its mode and end time; it ends by itself, and clearing it ends it at once.",
   "settings.permissionMode.ask_all": "Every time",
   "settings.permissionMode.ask_irreversible": "Only if it can't be undone",

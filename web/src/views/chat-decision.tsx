@@ -12,11 +12,13 @@ import { Markdown } from "../components/ui/markdown.js";
 import { Notice } from "../components/ui/notice.js";
 import { Textarea } from "../components/ui/textarea.js";
 import { type MessageKey } from "../i18n/en.js";
+import { changesNothing } from "../../../src/shared/item-decision.js";
 import { t } from "../i18n/index.js";
 import { whyText } from "../lib/format.js";
 import { Link } from "../nav.js";
 import { itemPath } from "../pages.js";
 import { type Outcome, OutcomeText } from "./command-box.js";
+import { closePlanWords } from "./common.js";
 import { AllowResolveDialog, CommandDialog, DIALOGS, type FormName, allowsResolve, pathsOf, primaryLabel, primaryOf, withPaths } from "./item-commands.js";
 import { answerTo, awaitsReply, useReplies } from "./command-send.js";
 import { commandLabel } from "./item-decisions.js";
@@ -108,6 +110,9 @@ export function ChatDecision({ item, token }: { item: string; token: string | un
   const [reply, setReply] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<SendResult | null>(null);
+  /** Reject or Revise pressed with an empty reply box: its dialog asks for the words the command needs. */
+  const [asking, setAsking] = useState<FormName | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
   const field = useId();
   useLaterAnswer(item, result, (r) => {
     setResult(r);
@@ -139,7 +144,7 @@ export function ChatDecision({ item, token }: { item: string; token: string | un
     <section data-chat-decision aria-label={t("chat.decision")} className="min-w-0 space-y-3 rounded-box border border-border-strong p-4">
       {data.title ? <p data-raw className="text-xs text-text-2 break-words">{data.title}</p> : null}
       <div data-decision-question className="min-w-0 break-words">
-        <Markdown text={whyText(data.why as unknown as Why)} />
+        <Markdown text={questionOf(data)} />
       </div>
       <Evidence data={data} />
       {ordered.length > 0 ? (
@@ -151,7 +156,12 @@ export function ChatDecision({ item, token }: { item: string; token: string | un
               data-action={c.name}
               {...(c === primary && { "data-recommended": "" })}
               disabled={!c.allowed || busy || token === undefined}
-              onClick={() => void send(WITH_NOTE.includes(c.name) && text !== "" ? { command: c.name, note: text } : { command: c.name }, WITH_NOTE.includes(c.name))}
+              onClick={(e) => {
+                opener.current = e.currentTarget;
+                if (!WITH_NOTE.includes(c.name)) void send({ command: c.name });
+                else if (text === "") setAsking(c.name as FormName);
+                else void send({ command: c.name, note: text }, true);
+              }}
             >
               {commandLabel(c.name)}
             </Button>
@@ -185,8 +195,18 @@ export function ChatDecision({ item, token }: { item: string; token: string | un
         </ul>
       ) : null}
       <Said result={result} />
+      {asking && (
+        <CommandDialog command={asking} title={data.title ?? t("chat.untitledItem")} pr={null} busy={busy} error={null} returnFocusTo={opener}
+          onSend={(note) => void send({ command: asking, note }).then(() => setAsking(null))} onClose={() => setAsking(null)} />
+      )}
     </section>
   );
+}
+
+/** The question: the why sentence, or for a plan that changes nothing here what the item page says of it. */
+function questionOf({ why, commands }: { why: Record<string, unknown>; commands: readonly Record<string, unknown>[] }): string {
+  const taken = commands as unknown as ItemCommand[];
+  return changesNothing(taken) ? Object.values(closePlanWords(taken)).join(" ") : whyText(why as unknown as Why);
 }
 
 /** The evidence: In short (one clamped paragraph, its bold and code marks left out), then the newest factory message's summary, each clamped. */
@@ -262,7 +282,7 @@ function ItemCard({ card, token, sent, onSent }: { card: ReplyItems["cards"][num
   return (
     <section data-chat-item-card data-item={card.id} aria-label={title} className="min-w-0 space-y-3 rounded-box border border-border-strong p-4">
       <ItemTitle id={card.id} title={card.title} />
-      <div data-decision-question className="min-w-0 break-words"><Markdown text={whyText(card.why as unknown as Why)} /></div>
+      <div data-decision-question className="min-w-0 break-words"><Markdown text={questionOf(card)} /></div>
       {/* With In short, the newest message is the plan itself, whose summary is only its heading. */}
       <Evidence data={{ in_short: card.in_short, evidence: card.in_short ? null : card.evidence }} />
       {isSent(sent) ? null : (

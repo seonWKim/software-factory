@@ -48,6 +48,7 @@ import type { LLMMessage, LLMProvider, LLMResponse, LLMToolCall } from "../share
 import type { ToolBroker, ToolCallContext, ToolDescriptor } from "../shared/tool-broker.js";
 import { imageText } from "./attachments.js";
 import { type ChatImage } from "../shared/stores/attachments.js";
+import { FACTORY_THREAD } from "../shared/stores/chat.js";
 import {
   type ChatWriteTool, type PluginImport, type SuggestionAnswerer, type WriteCaller, addTaskTool, callWriteTool, canAddTask, canGate, chatCallContext, computerGoalTool, pluginsImportTool,
   suggestionAnswerTool,
@@ -475,8 +476,7 @@ async function runSteps(
 // `[question <id>]` (its options after `||`), `[answer <id>]` and `[run <seq>]` (a worker took the owner message at that seq).
 // Anything else from the owner is a message to the coordinator; anything else from the coordinator is its reply.
 
-/** The id of the one Factory thread. */
-export const FACTORY_THREAD = "cs_factory";
+export { FACTORY_THREAD };
 /** A message that starts like this in the Factory thread addresses the coordinator ("Coordinator, approve the safe plans"). */
 export const COORDINATOR_ADDRESS = /^\s*coordinator\s*,/i;
 export const OPTION_SEPARATOR = " || ";

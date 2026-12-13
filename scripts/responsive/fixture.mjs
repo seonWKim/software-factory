@@ -21,6 +21,7 @@ import { SystemClock } from "../../dist/impl/clock/system-clock.js";
 import { PatternEgressScanner } from "../../dist/impl/egress/pattern-egress-scanner.js";
 import { SqlFactoryStore } from "../../dist/impl/store/sql/sql-factory-store.js";
 import { SqliteDriver } from "../../dist/impl/store/sqlite/sqlite-driver.js";
+import { appendChatMessages } from "../../dist/impl/store/sql/chat.js";
 import { storeSql } from "../../dist/impl/store/sql/store-sql.js";
 import { FsSharedStorage } from "../../dist/impl/storage/fs-shared-storage.js";
 import { checkAgentsHome, tacitLedgerAt } from "../../dist/impl/tacit/agents-home-tacit-ledger.js";
@@ -198,6 +199,20 @@ async function seedPlan(store) {
   return item;
 }
 
+/** A plan waiting at the gate that changes no file here: Reject is its main button, and no Approve shows. */
+async function seedNothingPlan(store) {
+  const item = await make(store, `local-${"0b1c2d3e".repeat(6)}-nothing`, "Check that the owner can reject a plan");
+  const spec = {
+    in_short: "AS-IS: the page already does this.\nTO-BE: nothing changes in this repository.",
+    problem: "It is done already.", desired_output: "None.", done_criteria: ["A person agrees"], done_checks: [{ line: "A person agrees", manual: true, reason: "nothing to run" }], scope: "None.", files_to_change: [], estimated_files: 0, estimated_lines: 0, allowed_paths: ["docs/**"],
+    tier: 1, tier_reason: "No change.", decisions: [],
+  };
+  const run = await runOnce(store, item, "triage", "nothing:t", { status: "succeeded", summary: "spec written", data: { spec } });
+  await store.recordItemMessage({ work_item_id: item.id, marker: "<!-- factory:spec nothing -->", body: "## Factory spec\n\nThis plan changes no file." });
+  await patch(store, item, { stage: "READY", blocked_on: "human", blocked_reason: "spec_pending", tier: 1 }, undefined, run.id);
+  return item;
+}
+
 /** The fixture's rows; returns the app paths to check that need an ID (an item, a parent, a transcript). */
 async function seed(store, storage, dir) {
   await saveProject(store, REPO, PROJECT);
@@ -251,6 +266,7 @@ async function seed(store, storage, dir) {
   await store.recordMergeCheck({ work_item_id: back.id, mergeable: true, conflicts: [], head_sha: "a".repeat(40), base_sha: "b".repeat(40) });
 
   const plan = await seedPlan(store);
+  const nothing = await seedNothingPlan(store);
 
   // A phase tree: a parent with three phases, one waiting on the one before it.
   const parent = await make(store, `local-${"f00dfeed".repeat(5)}-split-parent`, `Split: ${LONG_TITLE}`);
@@ -319,6 +335,7 @@ async function seed(store, storage, dir) {
   await store.recordAlert(chatCheck.alert, chatCheck.dedupe_ms);
   await store.pauseClaims(new Date(Date.now() + 3_600_000).toISOString(), "model_stall");
 
+  const chat = await seedChats(store.db);
   await seedStanding(store);
   const skill = await seedSkill(store, dir);
   await seedSchedules(store);
@@ -327,7 +344,7 @@ async function seed(store, storage, dir) {
   await store.setSettingOverride({ key: "model_by", project: "", value: JSON.stringify({ ...MODEL_BY, review: "strong" }), actor: OWNER });
   await store.setSettingOverride({ key: "max_diff_files", project: PROJECT.key, value: "40", actor: OWNER });
 
-  return { item: busy.id, plan: plan.id, parent: parent.id, run: failed.id, skill };
+  return { item: busy.id, plan: plan.id, nothing: nothing.id, parent: parent.id, run: failed.id, skill, chat };
 }
 
 const SKILL_NAME = "fixture-review";
@@ -536,6 +553,25 @@ async function seedCalendar(store, clock) {
       throw new Error("the responsive check never connects a calendar");
     },
   });
+}
+
+/**
+ * The owner's chats for the Chat page's list, over today, yesterday and earlier: short, long, Korean and unbroken first
+ * questions, and more of them than a window holds. Answers the newest one's session.
+ */
+async function seedChats(db) {
+  const now = new Date();
+  const at = (days, minutes) => new Date(new Date(now.getFullYear(), now.getMonth(), now.getDate() - days).getTime() + minutes * 60_000).toISOString();
+  const chats = [
+    [0, 9, "What needs me today?"], [0, 6, "When everything queued is merged, what will the factory look like, and which of it changes how I work?"], [0, 1, "지난주에 끝낸 일들을 정리해서 주간 회고로 만들어 줘"],
+    [1, 1290, "Is main green? If not, which test fails?"], [1, 610, `Why does ${LONG_WORD.replaceAll("_", "")} fail?`], [1, 545, "How's it going?"],
+    ...Array.from({ length: 14 }, (_, i) => [2 + i, 600, ["Plan my week around the two interviews", "Summarize the review notes", "Spend", "Which schedules ran, and what did they do?"][i % 4]]),
+  ];
+  for (const [i, [days, minutes, question]] of chats.entries()) {
+    const answer = "Two tasks need you: the calendar sync review and the failed typecheck.\n\n1. **Calendar sync** passed review and waits for your merge.\n2. **Typecheck** failed twice on the same file; the plan needs one more path.\n\nNothing else is blocked.";
+    await appendChatMessages(db, `cs_responsive_${i}`, [{ seq: 0, role: "user", content: question }, { seq: 1, role: "assistant", content: answer }], at(days, minutes), {});
+  }
+  return "cs_responsive_0";
 }
 
 /**

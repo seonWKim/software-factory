@@ -21,7 +21,7 @@ export class AutoWindowUnit {
   /** A window whose end has come: its one report. Before its end, or with none, nothing. */
   decide(w: PermissionWindow | null, tick: Tick): ControllerDecision {
     if (w === null || new Date(tick.now).getTime() < Date.parse(w.ends_at)) return { writes: [] };
-    return { writes: [{ kind: "window_report", window_id: w.id, text: `The ${w.mode} window ended at ${w.ends_at}; the permission mode is back to what it was before.` }] };
+    return { writes: [{ kind: "window_report", window_id: w.id, text: `The chat's ${w.mode} window ended at ${w.ends_at}; writes in this chat follow the stored permission mode again.` }] };
   }
 }
 

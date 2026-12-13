@@ -127,10 +127,11 @@ export const CHAT_WRITES: readonly { tool: string; command: string }[] = [CHAT_A
 /**
  * The capabilities call_write never runs from a chat turn, in any mode (design 08-permissions): the model credential,
  * the pack approvals and every setting (permission_mode and the guards among them) stay owner-typed, a project file
- * write stays on the page, and the chat's own writes go through their own tools.
+ * write stays on the page, the data question stays on the page too (its model writes SQL, and SQL can return a hidden
+ * value in pieces no scan knows), and the chat's own writes go through their own tools.
  */
 export const CHAT_DENIED: readonly string[] = [
-  "model.credential-write", "packs.approvals", "tasks.create", "plugins.import", "suggestions.answer", "computer.goal", "projects.write-file", "settings.write",
+  "model.credential-write", "packs.approvals", "tasks.create", "plugins.import", "suggestions.answer", "computer.goal", "projects.write-file", "settings.write", "data.ask",
 ];
 /** The gate's refusal: call_write of a capability on CHAT_DENIED, or of none. */
 export const CHAT_WRITE_DENIED = "chat_write_denied";
@@ -139,9 +140,10 @@ const ALWAYS_HELD: readonly string[] = [CHAT_COMPUTER_GOAL.command];
 /**
  * The capabilities a call_write holds for the owner's confirm in every mode, full too: an item command (approve,
  * merge, retry) counts as the owner's only from the owner's click on the held card (RFC 0028 open question 2,
- * design 04-chat-agent).
+ * design 04-chat-agent), and so does a change of the folders the chat reads, which a text it read could ask for
+ * (design 08-contexts).
  */
-const ALWAYS_HELD_CAPABILITIES: readonly string[] = ["items.command"];
+const ALWAYS_HELD_CAPABILITIES: readonly string[] = ["items.command", "contexts.set", "projects.folder"];
 
 /** What the gate decides: run the write, hold it for the owner's confirm, or refuse it. */
 export type GateDecision = { outcome: "run" } | { outcome: "hold" } | { outcome: "refuse"; reason: typeof AGENT_WRITE_IN_CHAT | typeof CHAT_WRITE_DENIED };

@@ -36,8 +36,24 @@ export function commandOutcome(replies: readonly CommandReply[], command: string
   return { tone: "status", text: latest.handled_at === null ? t("commands.sent") : t("commands.done") };
 }
 
+/**
+ * The one command of `names` whose outcome the item says: the last one pressed, so an earlier refusal never stands
+ * beside a later command's "sent". A send that failed has no seq and is the last press (useCommandSend drops it on the
+ * next one); undefined when none was sent.
+ */
+export function lastPressed(names: readonly string[], replies: readonly CommandReply[], local: Readonly<Record<string, LocalSend>>): string | undefined {
+  const at = (name: string): number => {
+    const l = local[name];
+    return l && "error" in l ? Infinity : Math.max(l?.seq ?? -1, ...replies.filter((r) => r.command === name).map((r) => r.seq));
+  };
+  return names.filter((n) => at(n) >= 0).reduce<string | undefined>((a, n) => (a === undefined || at(n) > at(a) ? n : a), undefined);
+}
+
 /** Whether `outcome` is the "sent" state: a request queued, its reply not here yet. */
 export const awaitsReply = (outcome: Outcome): boolean => outcome?.tone === "status" && outcome.text === t("commands.sent");
+
+/** Whether a send failed or was refused: its words stand until the next press. */
+const failed = (l: LocalSend): boolean => "error" in l || !!l.refusal;
 
 /** Whether a send is stored and the page has not read how the controller answered it. */
 const unanswered = (l: LocalSend): l is { seq: number } => "seq" in l && !l.label && !l.refusal;
@@ -66,7 +82,8 @@ function statePatch(s: RequestState): Partial<ItemRow> {
  * command (`local`), merges the item's new state from the response (Approve, Merge) into the item and list queries at
  * once, then re-reads them. A send the controller answers later (every other command) reads the item until that answer
  * (design 09-dashboard-item-commands, 2026-12-12): a refusal joins `local`, so the row or the card says it, and an
- * applied one leaves `local` once the lists are read again, so its control shows the item as it now is. `on`: commands
+ * applied one leaves `local` once the lists are read again, so its control shows the item as it now is. A press takes
+ * the words of an earlier failed or refused one away. `on`: commands
  * are on for this page's session.
  */
 export function useCommandSend(id: string) {
@@ -93,6 +110,7 @@ export function useCommandSend(id: string) {
   const send = async (command: string, note: string, proposal?: string): Promise<boolean> => {
     if (!token) return false;
     setBusy(true);
+    setLocal((m) => Object.fromEntries(Object.entries(m).filter(([, l]) => !failed(l))));
     // A proposal's Confirm all or Cancel is kept under the proposal's ID, every other send under its command.
     const key = proposal ?? command;
     try {
