@@ -228,9 +228,8 @@ async function runTool(broker: ToolBroker, allowed: ReadonlySet<string>, ctx: To
   }
 }
 
-/** What a turn added: a task, a started build (`built`), or a revision of a build (`revised`: held for the owner's click, or sent). */
+/** What a turn added: a task, a build (`built`), or a revision (`revised`: held, or sent). */
 type Added = { id: string; title: string; built?: true; revised?: "held" | "sent" };
-
 /** The reply, with a line naming the task add_task stored, or the item build_change started (`built`), when the reply does not name its ID. */
 function namingAdded(reply: string, added: Added | null): string {
   if (added === null || reply.includes(added.id)) return reply;
@@ -274,16 +273,13 @@ function resultsOf(turn: readonly Pick<NewChatMessage, "role" | "content" | "too
   });
 }
 
-/** What one add_task or build_change result shows, or null. */
+/** What an add_task or build_change result shows. */
 function addedOf(call: LLMToolCall, content: string): Added | null {
   if (call.name !== "add_task" && call.name !== CHAT_BUILD.tool) return null;
-  try {
-    const v = JSON.parse(content) as { outcome?: unknown; task?: { id?: unknown; title?: unknown }; work_item_id?: unknown; title?: unknown } | null;
+  try { const v = JSON.parse(content) as { outcome?: unknown; task?: { id?: unknown; title?: unknown }; work_item_id?: unknown; title?: unknown } | null;
     if (v?.outcome === "added" && typeof v.task?.id === "string" && typeof v.task.title === "string") return { id: v.task.id, title: v.task.title };
     if (v?.outcome === "built" && typeof v.work_item_id === "string" && typeof v.title === "string") return { id: v.work_item_id, title: v.title, built: true };
-  } catch {
-    // not JSON: shows no task
-  }
+  } catch { /* not JSON: shows no task */ }
   return null;
 }
 
@@ -296,15 +292,11 @@ function addedIn(turn: readonly NewChatMessage[]): Added | null {
   return null;
 }
 
-/**
- * The session's open build: the newest build_change result in its history whose item is in the `item_ids` of an answered
- * turn of this session (design 04-chat-agent). Null with none, or with a store that cannot list turns.
- */
+/** The session's open build: the newest build_change item in its history that is in the `item_ids` of an answered turn of this session, or null. */
 async function openBuild(store: ChatDeps["store"], session_id: string, history: readonly LLMMessage[]): Promise<string | null> {
   if (!store.listChatTurns) return null;
   const answered = new Set((await store.listChatTurns(500)).filter((t) => t.session_id === session_id && t.status === "answered").flatMap((t) => t.item_ids ?? []));
-  const built = resultsOf(history).flatMap(({ call, content }) => { const a = addedOf(call, content); return a?.built && answered.has(a.id) ? [a.id] : []; });
-  return built.at(-1) ?? null;
+  return resultsOf(history).flatMap(({ call, content }) => { const a = addedOf(call, content); return a?.built && answered.has(a.id) ? [a.id] : []; }).at(-1) ?? null;
 }
 
 /** A stored message as the model gets it: its images as image input (type and bytes only). */
@@ -413,8 +405,7 @@ async function runSteps(
   const call = d.writes && canGate(d.store) ? callWriteTool(gate(d.store), d.writes, turn_id) : null;
   const build = d.writes && canGate(d.store) ? buildNowTool(gate(d.store), d.writes, turn_id) : null;
   const change = d.project && canGate(d.store) && "createWorkItem" in d.store ? buildChangeTool(gate(d.store as ChatGateStore & Pick<FactoryStore, "createWorkItem">), turn_id, d.project, d.writes?.owner ?? CHAT_ACTOR) : null;
-  const open = canGate(d.store) && d.writes ? await openBuild(d.store, session_id, before) : null;
-  const revise = open !== null && d.writes && canGate(d.store) ? reviseBuildTool(gate(d.store), d.writes, turn_id, open) : null;
+  const open = canGate(d.store) && d.writes ? await openBuild(d.store, session_id, before) : null, revise = open !== null && d.writes && canGate(d.store) ? reviseBuildTool(gate(d.store), d.writes, turn_id, open) : null;
   const writes = [add, plugins, answer, goal, look, call, build, change, revise].filter((w): w is ChatWriteTool => w !== null);
   const tools = [...offered, ...writes.map((w) => w.descriptor)].map((t) => ({ name: t.name, description: t.description, parameters: t.input_schema }));
   const ctx = chatCallContext(session_id);
@@ -577,14 +568,9 @@ export function buildNowTool(d: Parameters<typeof callWriteTool>[0], w: WriteCal
   };
 }
 
-/** The name of the write that sends feedback on the session's open build. */
 export const REVISE_BUILD = "revise_build";
 
-/**
- * revise_build for turn `turn_id` (design 04-chat-agent): `items.command` with `revise` on `item_id`, the build the session
- * holds open, through call_write's gate as a write that cannot be undone. The model gives only the feedback; the item is fixed here.
- * `revised()` is how the reply names it: held for the owner's click, or sent.
- */
+/** revise_build (design 04-chat-agent): `items.command` revise on `item_id`, the session's open build, held through call_write's gate. The model gives only the feedback. */
 export function reviseBuildTool(d: Parameters<typeof callWriteTool>[0], w: WriteCaller, turn_id: string, item_id: string): ChatWriteTool & { revised(): Added | null } {
   const inner = callWriteTool(d, { ...w, declared: (id) => (w.declared(id) === null ? null : { reversible: false }) }, `rb_${turn_id}`);
   let revised: Added | null = null;
@@ -596,11 +582,10 @@ export function reviseBuildTool(d: Parameters<typeof callWriteTool>[0], w: Write
       input_schema: { type: "object", required: ["feedback"], additionalProperties: false, properties: { feedback: { type: "string", description: "What the owner wants changed in the build." } } },
     },
     async call(args) {
-      const v = (args as Record<string, unknown> | null)?.feedback;
-      const note = typeof v === "string" ? v.trim() : "";
+      const note = String((args as Record<string, unknown> | null)?.feedback ?? "").trim();
       if (note === "") return { ok: false, error_code: "bad_args", message: "give the feedback" };
       const r = await inner.call({ id: "items.command", input: { id: item_id, command: "revise", note } });
-      const outcome = r.ok && typeof r.content === "object" && r.content !== null ? (r.content as { outcome?: unknown }).outcome : undefined;
+      const outcome = r.ok ? (r.content as { outcome?: unknown } | null)?.outcome : undefined;
       if (outcome === "held" || outcome === "ran") revised = { id: item_id, title: note, revised: outcome === "held" ? "held" : "sent" };
       return r.ok && outcome === "held" ? { ...r, content: { ...(r.content as object), summary: `Revise ${item_id}`, body: note } } : r;
     },
