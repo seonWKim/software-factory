@@ -1,4 +1,4 @@
-// Skill improvement (design 07-self-improvement, src/core/skill-improve.ts): the drop and stall trigger, one draft per
+// Skill improvement (design 07-skill-drafts, src/core/skill-improve.ts): the drop and stall trigger, one draft per
 // skill version, the draft prompt's content (dev cases' failed check names only), the dev scratch measurement and its
 // gain over the dev replays of the current version's run, the judge calibration gate (no owner labels or agreement below 80%:
 // skipped uncalibrated, no day slot), the proposed-or-tried rule (no owner label: tried untrusted),

@@ -1,4 +1,4 @@
-// POST /api/v1/evals/write op `version.settle` (src/ui/evals-api.ts, design 07-self-improvement and 09-dashboard-evals):
+// POST /api/v1/evals/write op `version.settle` (src/ui/evals-api.ts, design 07-skill-drafts and 09-dashboard-evals):
 // the dashboard's settle of one named held skill version goes through the store method of the bare CLI `factory approve`
 // and `factory reject` (settleSkillVersionGate, through settleHeldSkillVersion there and settleSkillVersion here), dismisses
 // the version's alarm, and refuses a version that is not held in plain words, writing nothing. GET /api/v1/evals lists

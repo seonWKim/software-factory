@@ -1,4 +1,4 @@
-// Starter eval cases (design 07-self-improvement, starter drafts): src/core/skill-eval-starter.ts over a fake model,
+// Starter eval cases (design 07-skill-drafts, starter drafts): src/core/skill-eval-starter.ts over a fake model,
 // a fake scanner and the authoring rules' validateCase.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

@@ -78,6 +78,7 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 
 ## 7. Self-improvement
 - [improve](design/07-self-improvement.md): self-change.
+- [drafts](design/07-skill-drafts.md): of skills.
 - [hot](design/07-conflict-hotspots.md): hotspots.
 - [rules](design/07-learned-rules.md): learned.
 - [report](design/07-improve-report.md): improve run.
