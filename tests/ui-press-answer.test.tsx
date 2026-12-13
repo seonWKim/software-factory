@@ -167,13 +167,21 @@ describe("the chat's Confirm", () => {
 });
 
 describe("the chat card follows the build", () => {
-  const ready = () => ({ ...decision, stage: "REVIEW", merge: { enabled: true, reason: null }, commands: [cmd("merge"), cmd("revise")] });
+  const ready = () => ({ ...decision, stage: "REVIEW", merge: { enabled: true, reason: null }, has_changes: true, commands: [cmd("merge"), cmd("revise")] });
   const reads = () => vi.mocked(fetch).mock.calls.map(([u]) => String(u)).filter((u) => u.includes("/changes"));
 
   it("reads no changed files while the build is not ready, and shows its stage", async () => {
     decision = { ...decision, stage: "RUNNING", merge: { enabled: false, reason: "not waiting for a merge" } };
     mount(<ChatDecision item="wi_1" token="tok" />);
     await waitFor(() => expect(document.querySelector("[data-build-state]")?.textContent).toContain("RUNNING"));
+    expect(reads()).toEqual([]);
+    expect(document.querySelector("[data-build-changes]")).toBeNull();
+  });
+
+  it("a ready build with no branch to show reads no changed files, and still offers Merge", async () => {
+    decision = { ...ready(), has_changes: false };
+    mount(<ChatDecision item="wi_1" token="tok" />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Merge" })).toBeTruthy());
     expect(reads()).toEqual([]);
     expect(document.querySelector("[data-build-changes]")).toBeNull();
   });

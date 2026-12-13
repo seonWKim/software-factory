@@ -365,14 +365,14 @@ export const CHAT: readonly Declared[] = [
       + "(each with its typed lines). advice is what the owner is advised to do (merge, close_plan, approve_plan, start_run, allow_files, retry, retry_tests or revise; null: the why says it), "
       + "main_action the command the one main button sends (null when no command the item takes now does what the advice says) and failure the error code the advice is about. "
       + "They are the item's own decision (items.get), so the item page and the chat say the same. stage is the item's stage and merge its merge readiness "
-      + "(items.get's merge: enabled, or the reason it is not; reason \"not waiting for a merge\" means the build is not ready, null: no merge readiness). An unknown item is a 404.",
+      + "(items.get's merge: enabled, or the reason it is not; reason \"not waiting for a merge\" means the build is not ready, null: no merge readiness); has_changes whether items.changes has a branch to show. An unknown item is a 404.",
     permission: "owner", method: "GET", path: "/api/v1/chat/decision",
     input: object({ item: string() }),
     output: object({
       waiting: boolean(), title: nullable(string()), why: jsonObject(), in_short: nullable(string()), evidence: nullable(string()),
       commands: array(jsonObject()), proposals: array(object({ id: string(), lines: array(string()) })),
       advice: nullable(string()), main_action: nullable(string()), failure: nullable(string()),
-      stage: nullable(string()), merge: nullable(object({ enabled: boolean(), reason: nullable(string()) })),
+      stage: nullable(string()), merge: nullable(object({ enabled: boolean(), reason: nullable(string()) })), has_changes: boolean(),
     }),
     run: async (c, i) => {
       const detail = await itemDetail(c, i.item);
@@ -512,7 +512,7 @@ async function askModel(c: Ctx): Promise<string | null> {
 
 /** The item detail fields chat.decision reads (src/ui/api.ts item). */
 export interface ChatItemDetail {
-  item: { id: string; title: string | null; why: { next_actor?: string } & Record<string, unknown>; stage?: string; merge?: { enabled: boolean; reason?: string | null } | null };
+  item: { id: string; title: string | null; why: { next_actor?: string } & Record<string, unknown>; stage?: string; merge?: { enabled: boolean; reason?: string | null } | null; has_changes?: boolean };
   thread: readonly { role: string; kind: string; body: string }[];
   commands: readonly Record<string, unknown>[];
   spec: { in_short: string | null } | null;
@@ -594,6 +594,6 @@ export function decisionOf(d: ChatItemDetail) {
     waiting: d.item.why.next_actor === "human", title: d.item.title, why: { ...d.item.why }, in_short: d.spec?.in_short ?? null, evidence: latest?.body ?? null,
     commands: [...(d.item.merge?.enabled === true ? [{ name: "merge", allowed: true, reason: null }] : []), ...d.commands.map((x) => ({ ...x }))], proposals: d.proposals.map((p) => ({ id: p.id, lines: p.commands.map((x) => x.line) })),
     ...d.decision,
-    stage: d.item.stage ?? null, merge: d.item.merge ? { enabled: d.item.merge.enabled, reason: d.item.merge.reason ?? null } : null,
+    stage: d.item.stage ?? null, merge: d.item.merge ? { enabled: d.item.merge.enabled, reason: d.item.merge.reason ?? null } : null, has_changes: d.item.has_changes === true,
   };
 }

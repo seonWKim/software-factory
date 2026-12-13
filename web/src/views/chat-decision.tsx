@@ -151,7 +151,7 @@ export function ChatDecision({ item, token }: { item: string; token: string | un
       </div>
       {data.stage ? <p data-build-state className="text-xs text-text-2">{ready ? t("chat.build.ready") : t("chat.build.state", { stage: data.stage })}</p> : null}
       <Evidence data={data} />
-      {ready ? <BuildChanges item={item} /> : null}
+      {ready && data.has_changes ? <BuildChanges item={item} /> : null}
       {ordered.length > 0 ? (
         <ButtonRow data-decision-actions>
           {ordered.map((c) => (
@@ -216,7 +216,7 @@ function withBuildButtons(all: readonly Record<string, unknown>[], merge: { enab
 
 type ChangedFile = { path: string; added: number | null; removed: number | null };
 
-/** The build's changed files with their counts, and a file's diff once the owner opens it: read with items.changes, only while the build is ready (this is mounted for a ready build only). */
+/** The build's changed files with their counts, and a file's diff once the owner opens it: read with items.changes, only while the build is ready and has a branch to show (this is mounted for such a build only). */
 function BuildChanges({ item }: { item: string }) {
   const [picked, pick] = useState<string | null>(null);
   const list = useQuery({ queryKey: ["chat", "changes", item], queryFn: () => itemsChanges({ id: item }), retry: false });
