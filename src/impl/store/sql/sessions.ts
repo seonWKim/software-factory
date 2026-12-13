@@ -15,7 +15,7 @@ export async function updateSession(db: SqlDriver, time: StoreTime, store: Store
     const now = time.now();
     const next: SessionRecord = {
       ...s,
-      ...(update.note !== undefined ? { notes: [...s.notes, { at: now, text: update.note }].slice(-MAX_SESSION_NOTES) } : {}),
+      ...(update.note !== undefined ? { notes: [...s.notes, { at: now, text: update.note, ...(update.departure ? { departure: true as const } : {}) }].slice(-MAX_SESSION_NOTES) } : {}),
       ...(update.last_finish !== undefined ? { last_finish: { ...update.last_finish, at: now } } : {}),
     };
     await tx.run("UPDATE worker_runs SET input = ?, session_tokens = ?, transcript_url = ?, updated_at = ? WHERE id = ?", [

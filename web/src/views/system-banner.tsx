@@ -16,7 +16,7 @@ import { cn } from "../lib/cn.js";
 import { Link } from "../nav.js";
 import { BASE } from "../pages.js";
 import { type MenuItem, OverflowMenu } from "../components/ui/menu.js";
-import { useWide } from "../components/ui/parts.js";
+import { CODE_BLOCK, useWide } from "../components/ui/parts.js";
 import { useReconnect } from "./calendar-connect.js";
 import { When, useNow } from "./common.js";
 import { NEED_BUTTON } from "./item-commands.js";
@@ -122,9 +122,9 @@ export function UpdateNote({ factory }: { factory: FactoryState | null | undefin
 }
 
 /**
- * The running revision in the sidebar footer (design 09-dashboard-shell), one quiet line at the labels' left edge: its
+ * The running revision (design 09-dashboard-shell), one quiet line: its
  * short form and "up to date" or "N behind" ("Factory version" for screen readers and in the tooltip) when the status file says (a separate code checkout); the tooltip says what the hash is.
- * Shown with the full sidebar (from `lg`); the icon sidebar has no room, and Health's code row names it there.
+ * The More menu's last line; Health's code row names it too.
  * Hidden without a factory status or a running revision.
  */
 export function FactoryRevision({ factory }: { factory: FactoryState | null | undefined }) {
@@ -133,8 +133,7 @@ export function FactoryRevision({ factory }: { factory: FactoryState | null | un
   const behind = factory.behind ?? null;
   const text = behind === null ? rev : behind === 0 ? t("update.revCurrent", { rev }) : t("update.revBehind", { rev, count: behind });
   return (
-    // One quiet line, starting where the sidebar labels start (after the row's 8px padding, 16px icon and 8px gap).
-    <p title={t("update.revTooltip")} className="truncate pl-8 text-xs text-text-2 max-lg:hidden">
+    <p title={t("update.revTooltip")} className="truncate">
       <span className="sr-only">{t("update.revLabel")} </span>
       <span data-testid="factory-rev" className="font-mono">{text}</span>
     </p>
@@ -217,17 +216,17 @@ function ModelCredentialRow({ action }: { action: SystemAction }) {
  * command, and Reconnect, the Calendar page's own button; how the sign-in goes shows on a line below (C-050).
  */
 function CalendarReconnectRow({ source }: { source: string }) {
-  const { button, note } = useReconnect(source, { button: { size: "sm", className: NEED_BUTTON } });
+  const { button, note, label } = useReconnect(source, { button: { size: "sm", className: NEED_BUTTON } });
   return (
-    <ItemRow layout="ask" variant="comfortable" data-check="calendar_reconnect" title={t("calendarPage.signInExpired")} why={t("calendar.reconnectWhy")} action={button}>
+    <ItemRow layout="ask" variant="comfortable" data-check="calendar_reconnect" title={t("calendarPage.signInExpired", { name: label })} why={t("calendar.reconnectWhy")} action={button}>
       {note}
     </ItemRow>
   );
 }
 
 /**
- * A pending contract migration's Needs-you row: one plain sentence, the ids and tables under Details, Delete old tables
- * (behind a confirm) and Keep them. The token is the pauses view's, as Resume now's.
+ * The one Needs-you row of every pending contract migration: one plain sentence, each one's id and tables under Details,
+ * Delete old tables (behind a confirm) and Keep them, which act on all of them. The token is the pauses view's, as Resume now's.
  */
 function ContractRow({ action }: { action: SystemAction }) {
   const client = useQueryClient();
@@ -235,7 +234,8 @@ function ContractRow({ action }: { action: SystemAction }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const c = action.contract;
+  const contracts = action.contracts ?? [];
+  const tables = contracts.reduce((n, c) => n + c.tables.length, 0);
   const send = async (call: typeof migrateContract | typeof migrateContractReject, body: { confirm: true } | Record<string, never>, done: MessageKey) => {
     if (token === null) return;
     setBusy(true);
@@ -258,28 +258,35 @@ function ContractRow({ action }: { action: SystemAction }) {
       variant="comfortable"
       data-check="contract_pending"
       title={action.text}
-      why={c && (
+      why={contracts.length > 0 && (
         <Disclosure data-contract-details summary={t("contract.details")}>
-          <div className="min-w-0 space-y-1 text-xs text-text-2 wrap-anywhere">
-            <p>{t("contract.id", { id: c.id })}</p>
-            <p>{t("contract.window", { days: c.window_days, end: c.window_end })}</p>
-            <ul>{c.tables.map((x) => <li key={x.table} className="font-mono">{t("contract.tableRow", { table: x.table, rows: x.rows })}</li>)}</ul>
-            <code className="font-mono">{c.command}</code>
+          <div data-raw className="min-w-0 space-y-3 text-xs text-text-2 wrap-anywhere">
+            {contracts.map((c) => (
+              <div key={c.id} className="space-y-1">
+                <p>{t("contract.id", { id: c.id })}</p>
+                <p>{t("contract.window", { days: c.window_days, end: c.window_end })}</p>
+                <ul>{c.tables.map((x) => <li key={x.table} className="font-mono">{t("contract.tableRow", { table: x.table, rows: x.rows })}</li>)}</ul>
+              </div>
+            ))}
+            <code className="font-mono">{action.command}</code>
           </div>
         </Disclosure>
       )}
-    >
-      {token !== null && (
-        <>
-          <ButtonRow>
-            <Button size="sm" disabled={busy} onClick={() => setConfirming(true)}>{t("contract.delete")}</Button>
-            <Button size="sm" disabled={busy} onClick={() => void send(migrateContractReject, {}, "contract.kept")}>{t("contract.keep")}</Button>
-          </ButtonRow>
-          {error && !confirming && <span role="alert" className="text-xs text-pretty break-words text-pill-bad-fg">{error}</span>}
-        </>
+      action={token !== null && (
+        // Keep them, the last one, is on the card's button edge; on a phone the two wrap and both end there.
+        <ButtonRow className="justify-end">
+          <Button size="sm" data-align-skip className={NEED_BUTTON} disabled={busy} onClick={() => setConfirming(true)}>{t("contract.delete")}</Button>
+          <Button size="sm" className={NEED_BUTTON} disabled={busy} onClick={() => void send(migrateContractReject, {}, "contract.kept")}>{t("contract.keep")}</Button>
+        </ButtonRow>
       )}
+      second={error && !confirming && <span role="alert" className="text-pill-bad-fg">{error}</span>}
+    >
       {confirming && (
-        <Dialog title={t("contract.title")} consequence={t("contract.consequence")} confirmLabel={t("contract.delete")} danger confirmDisabled={busy}
+        <Dialog title={t("contract.title")} danger confirmDisabled={busy} confirmLabel={t("contract.delete")}
+          consequence={t("contract.consequence", {
+            tables: t(tables === 1 ? "contract.tablesOne" : "contract.tables", { count: tables }),
+            migrations: t(contracts.length === 1 ? "contract.migrationsOne" : "contract.migrations", { count: contracts.length }),
+          })}
           error={error} onConfirm={() => void send(migrateContract, { confirm: true }, "contract.deleted")} onClose={() => setConfirming(false)} />
       )}
     </ItemRow>
@@ -287,7 +294,7 @@ function ContractRow({ action }: { action: SystemAction }) {
 }
 
 /** The owner pause's name (`factory stop`, Stop all agents): it has no end time, only when it began. */
-const OWNER_PAUSE = "owner";
+export const OWNER_PAUSE = "owner";
 
 /**
  * The owner pause's Needs-you row (design 09-dashboard-tasks): "Agents stopped by you at 16:03" in local time, and Resume
@@ -303,38 +310,16 @@ function OwnerPauseRow({ action, since, token }: { action: SystemAction; since: 
 const STOP_PATH = "/api/v1/agents/stop";
 
 /**
- * Stop all agents in the top bar (design 09-dashboard-shell): a secondary button (icon-only below `sm`, its name as `aria-label`) that opens a confirm dialog, which posts
- * the stop and then reloads the pauses and the overview, so Needs you shows the stop with Resume now. Hidden while the
- * agents are stopped (Resume now is the way back) and while the server has no pause routes.
+ * Stop all agents in the top bar (design 09-dashboard-shell): a secondary button (icon-only below `sm`, its name as
+ * `aria-label`) that opens StopAgentsDialog. Hidden while the agents are stopped (Resume now is the way back) and while
+ * the server has no pause routes.
  */
 export function StopAllAgents() {
-  const client = useQueryClient();
   const view = useApi<PausesView>(API.pauses).data;
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const wide = useWide();
   const token = view?.csrf_token ?? null;
   if (token === null || view?.pauses.some((p) => p.name === OWNER_PAUSE)) return null;
-  const close = () => {
-    setOpen(false);
-    setError(null);
-  };
-  const confirm = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const r = await postJson<{ error?: string }>(STOP_PATH, token, {});
-      if (!r.ok) return setError(r.value.error ?? t("api.http", { status: r.status }));
-      announceStatus(t("stop.stopped"));
-      await Promise.all([client.invalidateQueries({ queryKey: [API.pauses] }), client.invalidateQueries({ queryKey: [API.overview] })]);
-      close();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
   return (
     <>
       {wide ? (
@@ -344,11 +329,37 @@ export function StopAllAgents() {
           <OctagonX aria-hidden className="size-4" />
         </Button>
       )}
-      {open && (
-        <Dialog title={t("stop.title")} consequence={t("stop.consequence")} confirmLabel={t("stop.button")} confirmDisabled={busy} error={error}
-          onConfirm={() => void confirm()} onClose={close} />
-      )}
+      {open && <StopAgentsDialog token={token} onClose={() => setOpen(false)} />}
     </>
+  );
+}
+
+/**
+ * The one confirm of a stop, from the top bar's button and from ⌘K's Pause agents: it posts the stop, then reloads the
+ * pauses and the overview, so Needs you shows the stop with Resume now. A refusal shows in it.
+ */
+export function StopAgentsDialog({ token, onClose }: { token: string; onClose: () => void }) {
+  const client = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const confirm = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await postJson<{ error?: string }>(STOP_PATH, token, {});
+      if (!r.ok) return setError(r.value.error ?? t("api.http", { status: r.status }));
+      announceStatus(t("stop.stopped"));
+      await Promise.all([client.invalidateQueries({ queryKey: [API.pauses] }), client.invalidateQueries({ queryKey: [API.overview] })]);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog title={t("stop.title")} consequence={t("stop.consequence")} confirmLabel={t("stop.button")} confirmDisabled={busy} error={error}
+      onConfirm={() => void confirm()} onClose={onClose} />
   );
 }
 
@@ -466,7 +477,7 @@ function MigrateDialog({ token, onClose }: { token: string; onClose: () => void 
             <p className="text-pretty wrap-anywhere">{dry.pending.length > 0 ? t("supervisor.pending", { pending: dry.pending.join(", ") }) : t("supervisor.noPending")}</p>
             {!dry.ok && <p className="text-pill-bad-fg">{t("supervisor.dryRunFailed")}</p>}
             {dry.lines.length > 0 && (
-              <pre className="max-h-64 overflow-auto rounded-control bg-surface-2 p-2 font-mono text-xs whitespace-pre-wrap wrap-anywhere">{dry.lines.join("\n")}</pre>
+              <pre className={cn(CODE_BLOCK, "max-h-64 overflow-auto p-2 whitespace-pre-wrap wrap-anywhere")}>{dry.lines.join("\n")}</pre>
             )}
           </>
         )}

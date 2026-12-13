@@ -1,4 +1,6 @@
 import type { EgressChannel, EgressScanner, ScanResult } from "../../shared/egress-scanner.js";
+import { type Span, without } from "../../shared/redaction.js";
+import { KnownSecrets } from "./known-secrets.js";
 
 const PATTERNS: readonly { rule: string; re: RegExp }[] = [
   { rule: "github_token", re: /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}/ },
@@ -8,8 +10,6 @@ const PATTERNS: readonly { rule: string; re: RegExp }[] = [
   { rule: "private_key", re: /-----BEGIN [A-Z ]*PRIVATE KEY-----/ },
   { rule: "factory_canary", re: /sf-canary-[a-z0-9]{8,}/ },
 ];
-
-const MIN_KNOWN_LENGTH = 8;
 
 const ASSIGNMENT = /^(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*\s*=(.*)$/;
 /** After `NAME=`: nothing, an empty quoted string, and optionally a ` # comment` after whitespace. */
@@ -32,21 +32,37 @@ export function envExampleValueLines(text: string): number[] {
   return bad;
 }
 
-/** G5. Known secret values (exact match) + common secret patterns. Findings never include the matched text. */
+/**
+ * G5. Known secret values (also encoded, escaped or broken over lines: known-secrets.ts) + common secret patterns.
+ * Findings never include the matched text. `redact` removes them, and a piece of a
+ * known value that was cut, and answers the rest.
+ */
 export class PatternEgressScanner implements EgressScanner {
+  private known: { values: readonly string[]; secrets: KnownSecrets } | null = null;
+
   constructor(private readonly knownValues: () => Promise<readonly string[]>) {}
+
+  /** The finder of the values in force, built again only when they change. */
+  private async secrets(): Promise<KnownSecrets> {
+    const values = await this.knownValues();
+    if (this.known === null || values.length !== this.known.values.length || values.some((v, i) => v !== this.known!.values[i])) {
+      this.known = { values: [...values], secrets: new KnownSecrets(values) };
+    }
+    return this.known.secrets;
+  }
 
   async scan(channel: EgressChannel, content: string): Promise<ScanResult> {
     const findings: { rule: string; channel: EgressChannel }[] = [];
-    for (const value of await this.knownValues()) {
-      if (value.length >= MIN_KNOWN_LENGTH && content.includes(value)) {
-        findings.push({ rule: "known_secret", channel });
-        break;
-      }
-    }
+    if ((await this.secrets()).has(content)) findings.push({ rule: "known_secret", channel });
     for (const { rule, re } of PATTERNS) {
       if (re.test(content)) findings.push({ rule, channel });
     }
     return findings.length === 0 ? { clean: true } : { clean: false, findings };
+  }
+
+  async redact(content: string): Promise<string> {
+    // A private key is left to the caller, which removes it to its end: without its first line nobody would know the rest.
+    const patterns = PATTERNS.filter((p) => p.rule !== "private_key").flatMap(({ re }) => [...content.matchAll(new RegExp(re.source, "g"))].map((m): Span => [m.index, m.index + m[0].length]));
+    return without(content, [...(await this.secrets()).spans(content), ...patterns]);
   }
 }

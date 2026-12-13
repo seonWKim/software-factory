@@ -1,5 +1,5 @@
 // The store reads of the chat's digest that no page's answer holds (design 04-chat-agent): the last full test runs on
-// main (design 03-risk: a pass is the stored green base, a failure the red_main alert) and which items passed review.
+// main (design 03-main-checks: a pass is the stored green base, a failure the red_main alert) and which items passed review.
 // Reads only; src/core/overview-brief.ts words them.
 
 import type { MainRuns } from "../core/overview-brief.js";

@@ -4,6 +4,7 @@
 // fake provider and a SQLite store in memory, as in tests/chat-agent.test.ts; no live model call.
 
 import { describe, expect, it } from "vitest";
+import { localWithOffset } from "../src/shared/plain-words.js";
 import { CHAT, CHAT_SEND_MAX_BODY, CHAT_TURNS_LIMIT } from "../src/api/capabilities/chat.js";
 import { DECLARATIONS, REGISTRY } from "../src/api/index.js";
 import { API_VERSION, registryMaxBody, sendable } from "../src/api/registry.js";
@@ -225,6 +226,17 @@ describe("chat.starters", () => {
     ]);
     expect(rows.slice(2).map((r) => r.title)).toEqual(["Suggestion 3", "Suggestion 2", "Open 6", "Open 5"]);
     expect(new Set(rows.map((r) => r.id)).size).toBe(6);
+  });
+});
+
+describe("chat.starters system needs", () => {
+  it("lists a system need (the missing model credential) first in the needs group, at most 2 there, each item with its reason_code", async () => {
+    const h = await setup(null);
+    await h.store.pauseClaims(new Date(h.clock.now().getTime() + 3_600_000).toISOString() as never, "model_credential" as never);
+    const { value } = await h.get("/api/v1/chat/starters");
+    const rows = value.starters as { kind: string; id: string; title: string; state: string }[];
+    expect(rows[0]).toEqual({ kind: "system", id: "model_credential", title: "Add a model credential", state: "model_credential" });
+    expect(rows.filter((r) => r.kind === "system").length).toBeLessThanOrEqual(2);
   });
 });
 
@@ -702,7 +714,7 @@ describe("chat.send and the status digest (design 04-chat-agent)", () => {
     const { send } = await setup(llm);
     const r = await send({ text: "hows it going" });
     expect(r.value).toMatchObject({ outcome: "answered", reply: "All quiet.", timing: { model_calls: [{ start_ms: 0, ms: 0 }], reads: [{ name: "overview.brief" }] } });
-    expect(JSON.parse(digestOf(llm.seen[0]!)!)).toMatchObject({ id: "overview.brief", read_at: "2026-11-26T09:00:00.000Z", result: { needs_you: { tasks_page_count: 0 }, merged_today: { total: 0 } } });
+    expect(JSON.parse(digestOf(llm.seen[0]!)!)).toMatchObject({ id: "overview.brief", read_at: localWithOffset("2026-11-26T09:00:00.000Z"), result: { needs_you: { tasks_page_count: 0 }, merged_today: { total: 0 } } });
     expect((await send({ text: "What can you do?" })).value.timing.reads).toEqual([]);
     expect(digestOf(llm.seen[1]!)).toBeUndefined();
   });

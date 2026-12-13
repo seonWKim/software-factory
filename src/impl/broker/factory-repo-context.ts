@@ -51,7 +51,9 @@ function treeOf(stdout: string): Map<string, TreeEntry> {
 export function factoryRepoReader(opts: { repo: string; deny_paths: readonly string[]; base?: string; git?: FactoryGit }): ContextReader {
   const repo = normalize(opts.repo), git = opts.git ?? factoryGit, refs = factoryRefs(opts.base ?? "main");
   const denies = guardPolicy({ workdir: repo, deny_paths: opts.deny_paths, writable_paths: [], env_allowlist: {} }).deny_paths;
-  const denied = (rel: string): boolean => isEnv(rel) || denies.some((d) => isUnder(normalize(`${repo}/${rel}`), d));
+  // A denied name is denied in any case and Unicode form, as it is on the owner's disk.
+  const fold = (p: string): string => p.normalize("NFKC").toLowerCase();
+  const denied = (rel: string): boolean => isEnv(rel) || denies.some((d) => isUnder(fold(normalize(`${repo}/${rel}`)), fold(d)));
   let cached: { sha: string; tree: Map<string, TreeEntry> } | null = null;
 
   const commit = async (): Promise<string | null> => {

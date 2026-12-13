@@ -5,6 +5,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { PERMISSION_MODES } from "../src/shared/stores/permission-mode.js";
 import { describe, expect, it } from "vitest";
 import { CONTEXTS } from "../src/api/capabilities/contexts.js";
 import { DECLARATIONS } from "../src/api/index.js";
@@ -165,24 +166,12 @@ describe("the chat adds a context folder with call_write (design 04-chat-agent, 
     expect(CONTEXTS.find((c) => c.id === "contexts.list")!.reversible).toBeUndefined();
   });
 
-  it.each(["ask_irreversible", "full"] as const)("%s runs it: contexts.list shows the new folder, and one agent command row stores the mode", async (mode) => {
+  it.each(PERMISSION_MODES)("%s holds it: contexts.list is unchanged, and the turn answers the held write's id", async (mode) => {
     const { store, req, json } = await deps(true, addWiki());
     await store.setSettingOverride({ key: "permission_mode", project: "", value: JSON.stringify(mode), actor: "local:owner" as UserId });
-    const sent = await req("POST", "/api/v1/chat/send", { text: "add my wiki folder /home/o/wiki as a context" });
-    expect(sent.status).toBe(200);
-    expect(await json(sent)).toMatchObject({ reply: "Added." });
-    expect((await json(await req("GET", "/api/v1/contexts"))).contexts).toEqual([{ name: "wiki", path: "/home/o/wiki", enabled: true, on: true }]);
-    expect(await store.listHeldWrites(10)).toEqual([]);
-    expect((await store.listCliCommandsAfter(0, 100)).map((c) => [c.command, c.args, c.write_origin, c.permission_mode]))
-      .toEqual([["call write", expect.anything(), "agent", mode]]);
-  });
-
-  it("ask_all holds it: contexts.list is unchanged, and the turn answers the held write's id", async () => {
-    const { store, req, json } = await deps(true, addWiki());
-    await store.setSettingOverride({ key: "permission_mode", project: "", value: JSON.stringify("ask_all"), actor: "local:owner" as UserId });
     const sent = await json(await req("POST", "/api/v1/chat/send", { text: "add my wiki folder /home/o/wiki as a context" }));
     const held = await store.listHeldWrites(10);
-    expect(held.map((h) => [h.command, h.args[0], h.mode, h.status])).toEqual([["call write", "contexts.set", "ask_all", "pending"]]);
+    expect(held.map((h) => [h.command, h.args[0], h.mode, h.status])).toEqual([["call write", "contexts.set", mode, "pending"]]);
     expect(sent).toMatchObject({ held: [{ id: held[0]!.id, tool: "call_write" }] });
     expect((await json(await req("GET", "/api/v1/contexts"))).contexts).toEqual([{ name: "file-notes", path: "/home/o/notes", enabled: true, on: true }]);
   });

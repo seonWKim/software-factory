@@ -194,6 +194,8 @@ export interface ConnectContext {
 export interface ConnectHook {
   /** The word after `factory setup <kind>`; unique within the kind. */
   command: string;
+  /** The name the dashboard shows the owner for this plugin, in plain words. Absent: the plugin's own name. */
+  label?: string;
   connect(ctx: ConnectContext): Promise<void>;
   disconnect(ctx: ConnectContext): Promise<void>;
   /**

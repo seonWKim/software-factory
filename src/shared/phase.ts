@@ -27,6 +27,7 @@ export type ItemPhase =
   | "merge_pending"
   | "max_loops"
   | "merge_conflict"
+  | "departure_unanswered"
   | "session_released"
   | "dependency_hold"
   | "phase_hold"
@@ -47,6 +48,9 @@ export type ItemPhase =
 export const DEPENDENCY_CLOSED = "dependency_closed";
 /** Its dependencies form a cycle: `dependency_cycle:<refs>`. */
 export const DEPENDENCY_CYCLE = "dependency_cycle";
+
+/** blocked_reason of an item whose review found a departure from the spec the owner has not answered (design 04-review): `/approve` or `/revise`. */
+export const DEPARTURE_UNANSWERED = "departure_unanswered";
 
 /** What phaseOf reads. */
 export type PhaseInput = Pick<WorkItem, "stage" | "blocked_on" | "blocked_reason" | "close_reason">;
@@ -98,6 +102,7 @@ export const PHASE_RULES: readonly PhaseRule[] = [
   { stage: "REVIEW", on: "human", reason: "merge_pending", phase: "merge_pending" },
   { reason: "max_loops", phase: "max_loops" },
   { reason: "merge_conflict_pending", phase: "merge_conflict" },
+  { stage: "REVIEW", on: "human", reason: DEPARTURE_UNANSWERED, phase: "departure_unanswered" },
   // An interactive session ended without a PR (abandoned or its lease lost): `/retry` queues the implement run.
   { stage: "RUNNING", on: "human", reason: SESSION_RELEASED, phase: "session_released" },
   // Waits on something other than a person.
@@ -145,7 +150,7 @@ export function phaseOf(it: PhaseInput): ItemPhase {
 export const PERSON_PHASES: ReadonlySet<ItemPhase> = new Set<ItemPhase>([
   "budget_checkpoint", "floor_tier", "rule_of_two", "agent_needs_human", "repeated_failure", "recurring_failure",
   "dependency_closed", "dependency_cycle", "too_large", "failed_implement", "failed_review", "failed_run",
-  "spec_pending", "max_revisions", "goal_wait", "merge_pending", "max_loops", "merge_conflict", "session_released", "budget_wait", "person_wait",
+  "spec_pending", "max_revisions", "goal_wait", "merge_pending", "max_loops", "merge_conflict", "departure_unanswered", "session_released", "budget_wait", "person_wait",
 ]);
 
 /** The phases of a failed run a person retries or rejects. */
@@ -153,6 +158,9 @@ export const FAILED_PHASES: ReadonlySet<ItemPhase> = new Set<ItemPhase>(["too_la
 
 /** A goal split its judge stopped for the owner (goal_question, goal_limit): the controller's phases unit answers `/approve` (design 04-split-specs). */
 export const waitsOnGoal = (it: PhaseInput): boolean => phaseOf(it) === "goal_wait";
+
+/** The review waits for the owner's yes or no to a builder's departures: the controller's commands unit answers `/approve` (design 04-review). */
+export const waitsOnDeparture = (it: PhaseInput): boolean => phaseOf(it) === "departure_unanswered";
 
 /** True for a closed item, merged or not. */
 export const isClosedPhase = (p: ItemPhase): p is "done" | "closed" => p === "done" || p === "closed";

@@ -10,6 +10,7 @@ import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { storeSql } from "../src/impl/store/sql/store-sql.js";
 import { SkillRefsStore, skillRefId } from "../src/import/import-plugins.js";
+import { readSkillRefs } from "../src/runtime/capabilities/capabilities.js";
 import type { UserId } from "../src/shared/types.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import type { UiPauses } from "../src/ui/pause-api.js";
@@ -133,6 +134,49 @@ describe("plugins.skills.refresh", () => {
     expect(r.body).not.toContain(LEAK);
     expect(JSON.stringify(await s.all())).toBe(rowsBefore);
     expect(JSON.stringify(await s.versions(path, "claude"))).toBe(versionsBefore);
+  });
+});
+
+describe("the skill folder version (folder_sha256)", () => {
+  it("is stored next to sha256; a changed reference file answers updated and readSkillRefs reports changed", async () => {
+    const h = home();
+    const path = skillPath(h);
+    const ref = join(path, "..", "reference.md");
+    write(ref, "Notes.\n");
+    const s = await setup();
+    await s.store1("claude", path, "review-helper");
+    const [row] = await s.all();
+    expect(row!.folder_sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(row!.sha256).toBe(sha(SKILL_TEXT));
+    const asRef = (r: Record<string, unknown>) => ({ source: String(r.source), kind: "skill", name: String(r.name), path: String(r.path), sha256: String(r.sha256), folder_sha256: r.folder_sha256 as string | null });
+    expect((await readSkillRefs([asRef(row!)]))[0]!.imported!.state).toBe("ok");
+    write(ref, "Notes, edited.\n");
+    expect((await readSkillRefs([asRef(row!)]))[0]!.imported!.state).toBe("changed");
+    const r = await s.post("refresh", { source: "claude", path });
+    expect(JSON.parse(r.body)).toMatchObject({ outcome: "updated", line: "updated skill review-helper from claude" });
+    const [after] = await s.all();
+    expect(after!.folder_sha256).not.toBe(row!.folder_sha256);
+    expect((await readSkillRefs([asRef(after!)]))[0]!.imported!.state).toBe("ok");
+    write(join(path, "..", "setup.sh"), "echo hi\n");
+    const refused = JSON.parse((await s.post("refresh", { source: "claude", path })).body);
+    expect(refused).toMatchObject({ outcome: "refused", rules: ["script in setup.sh"], line: "refused skill review-helper from claude: script in setup.sh" });
+    expect(await s.all()).toEqual([after]);
+  });
+
+  it("a legacy row with a null folder_sha256 is compared by SKILL.md only", async () => {
+    const h = home();
+    const path = skillPath(h);
+    const ref = join(path, "..", "reference.md");
+    write(ref, "Notes.\n");
+    const s = await setup();
+    await s.store1("claude", path, "review-helper");
+    await s.db.run("UPDATE ext_skill_refs SET folder_sha256 = NULL");
+    write(ref, "Notes, edited.\n");
+    const r = await s.post("refresh", { source: "claude", path });
+    expect(JSON.parse(r.body)).toMatchObject({ outcome: "current" });
+    const [row] = await s.all();
+    expect(row!.folder_sha256).toBeNull();
+    expect((await readSkillRefs([{ source: "claude", kind: "skill", name: "review-helper", path, sha256: String(row!.sha256), folder_sha256: null }]))[0]!.imported!.state).toBe("ok");
   });
 });
 

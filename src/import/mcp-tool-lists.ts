@@ -1,4 +1,4 @@
-// The tools of an approved imported MCP server (design 11-plugin-import, phase 3). The Plugins read (the UI) writes
+// The tools of an approved imported MCP server (design 11-import-page, phase 3). The Plugins read (the UI) writes
 // one `requested` `ext_mcp_tool_lists` row per approved imported server whose current description has none; a worker
 // claims it (requested to running, a conditional update, so one worker starts the server), reads the approval again,
 // starts the server through the injected `start` (startPackMcpServer: an empty env, no credential, `initialize` and

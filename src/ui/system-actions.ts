@@ -12,6 +12,7 @@ import { promisify } from "node:util";
 import type { AlertPattern, FactoryStore } from "../interfaces/factory-store.js";
 import { MIGRATION_PENDING } from "../shared/updater.js";
 import { type Check, TOKEN_WARN_DAYS } from "../core/health-check.js";
+import type { ApiDeps } from "./api.js";
 import type { FactoryStatus } from "./factory-status.js";
 import { type AutoStopNote, type ChatCheckResult, alarmCommand, alarmDetail, alarmFullText, alarmUntil, chatCheckResult, lastAutoStop, openAlarms, redMainDetail } from "./alarms.js";
 import type { ResumablePause } from "../resume-cmd.js";
@@ -39,13 +40,12 @@ const CALENDAR_RECONNECT_TEXT = "The calendar sign-in expired. Reconnect to sync
 
 export type SystemActionCode = "migration_pending" | "contract_pending" | "token_expiring" | "model_credential" | "calendar_reconnect" | "claim_pause" | "worker_pause" | "alarm" | "base_push_conflict" | "revision_mismatch";
 
-/** A contract checkpoint's internals: the row's sentence names none of them, its Details lists them. */
+/** One pending contract migration's internals: the row's sentence names none of them, its Details lists them. */
 export interface ContractDetails {
   id: string;
   tables: { table: string; rows: number }[];
   window_end: string;
   window_days: number;
-  command: string;
 }
 
 export interface SystemAction {
@@ -74,8 +74,8 @@ export interface SystemAction {
   calendar?: string;
   /** On a claim pause: the pause's name, which its Needs-you row's Resume now posts. */
   pause?: ResumablePause;
-  /** On a contract checkpoint: the id, tables with row counts, window end and command, which its row shows under Details only. */
-  contract?: ContractDetails;
+  /** On the contract checkpoint: every pending migration it covers, which its row shows under Details only. */
+  contracts?: ContractDetails[];
 }
 
 /** Each claim pause's plain name: the text of its Needs-you row, never the stored name. */
@@ -172,6 +172,11 @@ export function parseRevision(raw: string | null): string | null {
 
 const short = (rev: string) => rev.slice(0, 7);
 
+/** The overview's inputs for systemActions, read from the API's deps; the overview and chat.starters both call it. */
+export async function systemActionsOf(d: ApiDeps, now: Date, status: FactoryStatus | null | undefined, rev: string | null): Promise<SystemAction[]> {
+  return systemActions({ store: d.store, factory: status, deps: d, now, dashboardRev: rev });
+}
+
 export interface SystemInput {
   store: FactoryStore;
   /** The supervisor's status; absent or null: none. */
@@ -193,9 +198,11 @@ export async function systemActions(x: SystemInput): Promise<SystemAction[]> {
   // The dashboard action first (the row's Migrate now button), the CLI command as the fallback.
   if (migration) add("migration_pending", migration, "Migrate now, or factory migrate");
 
-  for (const c of await pendingContractRows(x.deps)) {
-    add("contract_pending", CONTRACT_SENTENCE, c.contract.command);
-    out.at(-1)!.contract = c.contract;
+  // One row for all of them: its answer (migrate.contract, migrate.contract-reject) acts on every pending one.
+  const contracts = await pendingContractRows(x.deps);
+  if (contracts.length > 0) {
+    add("contract_pending", contractSentence(contracts.length), "/approve or /reject, or factory migrate --contract");
+    out.at(-1)!.contracts = contracts;
   }
 
   const days = x.deps.lastChecks?.tokenDays() ?? null;
@@ -290,19 +297,18 @@ async function contractCheckpoints(stateDir: string): Promise<ContractCheckpoint
   }
 }
 
-/** The contract row's one visible sentence: no id, table name, date or command (those are `contract`, under Details). */
-const CONTRACT_SENTENCE = "Delete old database tables. Tables with rows are archived first.";
+/** The contract row's one visible sentence for `n` migrations: no id, table name, date or command (those are under Details). */
+const contractSentence = (n: number) => `Delete old database tables${n === 1 ? "" : ` from ${n} migrations`}. Tables with rows are archived first.`;
 
 /**
- * One Needs-you row per pending contract migration (not run, its `after` migrations applied), derived from the database:
- * its tables with their row counts, the archive note, the end of the 14-day window and the proposal. /approve runs
- * migrate.contract (dry run, archive, drop); /reject keeps the tables and the checkpoint pending. A read error lists nothing.
+ * The pending contract migrations (not run, their `after` migrations applied, not rejected), derived from the database:
+ * each one's tables with their row counts and the end of its 14-day window. A read error lists nothing.
  */
-async function pendingContractRows(deps: SystemDeps): Promise<{ contract: ContractDetails }[]> {
+async function pendingContractRows(deps: SystemDeps): Promise<ContractDetails[]> {
   if (!deps.migrate) return [];
   try {
     return (await contractCheckpoints(deps.migrate.stateDir)).map((c) => ({
-      contract: { id: c.id, tables: c.tables.map((t) => ({ table: t.table, rows: t.rows })), window_end: c.window_end, window_days: CONTRACT_WINDOW_DAYS, command: "/approve or /reject, or factory migrate --contract" },
+      id: c.id, tables: c.tables.map((t) => ({ table: t.table, rows: t.rows })), window_end: c.window_end, window_days: CONTRACT_WINDOW_DAYS,
     }));
   } catch {
     return [];

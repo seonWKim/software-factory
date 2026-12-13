@@ -13,6 +13,7 @@ import type { ApiResult } from "../ui/api.js";
 import type { ServerDeps } from "../ui/server.js";
 import type { Withholder } from "../ui/withhold.js";
 import { FEATURE_MAP_PREFIX, isFeatureMapPath, readFeatureMap } from "./feature-map.js";
+import { withFullItemId } from "./item-id.js";
 import { type ObjectSchema, type Schema, fromQuery, object } from "./schema.js";
 
 /**
@@ -205,12 +206,14 @@ function withParams(raw: unknown, params: Record<string, string>): unknown {
   return typeof raw === "object" && raw !== null && !Array.isArray(raw) ? { ...raw, ...params } : raw;
 }
 
-/** Parses the input, runs the capability and renders its answer through the Withholder by its output schema. */
+/** Parses the input, makes a read's short item ID full (item-id.ts), runs the capability and renders its answer through the Withholder by its output schema. */
 async function serve(m: Match, d: ServerDeps, raw: unknown, w: Pick<Withholder, "plain">): Promise<ApiResult> {
   const { c } = m;
   const input = c.input.parse(withParams(raw, m.params));
   if (!input.ok) return { status: 400, value: { error: input.error } };
-  const result = await c.run({ d, now: d.clock.now() }, input.value);
+  const named = await withFullItemId(c, d, input.value);
+  if ("ambiguous" in named) return { status: 400, value: { error: named.ambiguous } };
+  const result = await c.run({ d, now: d.clock.now() }, named.input);
   const text = c.scanned ? async (v: string) => v : async (v: string) => (await w.plain(v)).text;
   if (isStreamed(result)) return { status: c.status ?? 200, value: null, stream: eventsOf(c, result, w, text) };
   if (isRefusal(result)) return { status: result.status, value: { error: await text(result.error) } };

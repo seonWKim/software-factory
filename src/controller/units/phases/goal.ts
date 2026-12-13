@@ -1,4 +1,4 @@
-// Goal splits (design 04-split-specs): the reasons a goal split records, the fix cap, and the pure readers of what
+// Goal splits (design 04-goal-splits): the reasons a goal split records, the fix cap, and the pure readers of what
 // the store recorded (goal lines, fix phases, judgeable phases). Kept out of phases.unit.ts, which may not grow past
 // the file budget; the unit's I/O and its readers that need core parsers stay there. Types come through the unit, so
 // this file adds no import of legacy code.

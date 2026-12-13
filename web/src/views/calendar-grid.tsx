@@ -3,7 +3,7 @@ import { type MouseEvent, type ReactNode, useContext, useRef, useState } from "r
 import type { CalendarDay, CalendarEvent } from "../api.js";
 import { Badge } from "../components/ui/badge.js";
 import { SUB_TITLE } from "../components/ui/card.js";
-import { useWide } from "../components/ui/parts.js";
+import { FILL_2, INSET_ROW, ROW_HOVER, ROW_OPEN, useWide } from "../components/ui/parts.js";
 import { CHIP_TITLE, ChipButton, Popover } from "../components/ui/popover.js";
 import { t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
@@ -47,7 +47,7 @@ function useDayClick(date: string): ((e: MouseEvent<HTMLElement>) => void) | und
 }
 
 /** The shading of a day the last syncs did not cover. */
-const SHADED = "bg-surface-2";
+const SHADED = FILL_2;
 
 const parse = (date: string) => {
   const [y, m, d] = date.split("-").map(Number) as [number, number, number];
@@ -92,7 +92,7 @@ const AGENT_TONE = "text-pill-info-fg";
  */
 function AgentChip({ event, showSource }: { event: CalendarEvent; showSource: boolean }) {
   return (
-    <EventButton event={event} showSource={showSource} className="items-start gap-2 px-1.5 py-1 text-xs hover:bg-surface-2 aria-expanded:bg-surface-2">
+    <EventButton event={event} showSource={showSource} className={cn(ROW_OPEN, "items-start gap-2 px-1.5 py-1 text-xs")}>
       <span className="shrink-0 text-text-2 tabular-nums">{event.time}</span>
       <span data-raw className={cn(CHIP_TITLE, "min-w-0 flex-1 font-medium text-text-1")}>{titleOf(event)}</span>
       {event.next === true && <Badge level="info">{t("calendarPage.nextRun")}</Badge>}
@@ -111,7 +111,7 @@ function EventChip({ event, showSource, wrap = false }: { event: CalendarEvent; 
   const source = showSource ? <span data-raw> · {event.source}</span> : null;
   if (event.all_day) {
     return (
-      <EventButton event={event} showSource={showSource} className={cn("items-center px-1.5 text-xs font-medium text-surface hover:brightness-95 aria-expanded:brightness-90", wrap && "py-1", colour)}>
+      <EventButton event={event} showSource={showSource} className={cn(INSET_ROW, "items-center px-1.5 text-xs font-medium text-surface hover:brightness-95 aria-expanded:brightness-90", wrap && "py-1", colour)}>
         <span className={cn("min-w-0", wrap ? CHIP_TITLE : "truncate")}>
           <span data-raw>{titleOf(event)}</span>
           {wrap && source}
@@ -120,7 +120,7 @@ function EventChip({ event, showSource, wrap = false }: { event: CalendarEvent; 
     );
   }
   return (
-    <EventButton event={event} showSource={showSource} className={cn("gap-1.5 px-1.5 text-xs hover:bg-surface-2 aria-expanded:bg-surface-2", wrap ? "items-start py-1" : "items-center")}>
+    <EventButton event={event} showSource={showSource} className={cn(ROW_OPEN, "gap-1.5 px-1.5 text-xs", wrap ? "items-start py-1" : "items-center")}>
       <span aria-hidden data-colour className={cn("size-1.5 shrink-0 rounded-pill", wrap && "mt-1", colour)} />
       {wrap ? (
         <span className="min-w-0 flex-1">
@@ -161,7 +161,7 @@ function FoldRow({ events, name, title, showSource, children, ...data }: { event
   const ref = useRef<HTMLButtonElement>(null);
   return (
     <li className="min-w-0">
-      <ChipButton ref={ref} open={open} {...data} aria-label={name} onClick={() => setOpen((o) => !o)} className="items-center gap-1.5 px-1.5 text-xs font-medium text-text-2 hover:bg-surface-2 hover:text-text-1 aria-expanded:bg-surface-2 aria-expanded:text-text-1">
+      <ChipButton ref={ref} open={open} {...data} aria-label={name} onClick={() => setOpen((o) => !o)} className={cn(ROW_OPEN, "items-center gap-1.5 px-1.5 text-xs font-medium text-text-2 hover:text-text-1 aria-expanded:text-text-1")}>
         {children}
       </ChipButton>
       {open && (
@@ -287,7 +287,7 @@ function CompactCell({ day, today, outside, selected, onSelect }: { day: Calenda
         aria-pressed={selected}
         aria-label={name}
         onClick={onSelect}
-        className={cn("h-11 flex-col items-center justify-start gap-0.5 pt-1", selected ? "bg-surface-2" : "hover:bg-surface-2")}
+        className={cn("h-11 flex-col items-center justify-start gap-0.5 pt-1", selected ? cn(INSET_ROW, "bg-selected") : ROW_HOVER)}
       >
         <DayNumber date={day.date} today={today} outside={outside} />
         <span aria-hidden className="flex h-1.5 gap-0.5">

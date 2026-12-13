@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
-import { WORK_PATH } from "./pages.js";
+import { BASE, WORK_PATH } from "./pages.js";
 
 // The app's keyboard shortcuts (design §9). One listener on the document. None fires while focus is in an input,
-// textarea, select or contenteditable element, nor with Ctrl, Alt or Shift held (⌘K is the one chord here; ⌘Z is the
+// textarea, select or contenteditable element (⌘B alone does), nor with Ctrl, Alt or Shift held (⌘K and ⌘B are the chords here; ⌘Z is the
 // Tasks page's own listener, through isUndo).
 
 /** The help list's groups, in the order it shows them. */
@@ -13,7 +13,7 @@ export type ShortcutGroup = (typeof SHORTCUT_GROUPS)[number];
 export interface Shortcut {
   keys: string;
   group: ShortcutGroup;
-  what: "keys.search" | "keys.help" | "keys.refresh" | "keys.goWork" | "keys.chatCommand" | "keys.chatThing" | "keys.chatSkill" | "keys.next" | "keys.prev" | "keys.open" | "keys.primary" | "keys.addTask" | "keys.editTask" | "keys.deleteTask" | "keys.undoDone";
+  what: "keys.search" | "keys.help" | "keys.refresh" | "keys.column" | "keys.goChat" | "keys.goTasks" | "keys.goCalendar" | "keys.goHealth" | "keys.goRules" | "keys.goPlugins" | "keys.goSettings" | "keys.goWork" | "keys.chatCommand" | "keys.chatThing" | "keys.chatSkill" | "keys.next" | "keys.prev" | "keys.open" | "keys.primary" | "keys.addTask" | "keys.editTask" | "keys.deleteTask" | "keys.undoDone";
 }
 
 // The chat group's signs are typed in the message box and read there (web/src/views/chat-picker.tsx).
@@ -21,6 +21,14 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { keys: "⌘K", group: "general", what: "keys.search" },
   { keys: "?", group: "general", what: "keys.help" },
   { keys: "r", group: "general", what: "keys.refresh" },
+  { keys: "⌘B", group: "general", what: "keys.column" },
+  { keys: "g c", group: "navigation", what: "keys.goChat" },
+  { keys: "g t", group: "navigation", what: "keys.goTasks" },
+  { keys: "g e", group: "navigation", what: "keys.goCalendar" },
+  { keys: "g h", group: "navigation", what: "keys.goHealth" },
+  { keys: "g r", group: "navigation", what: "keys.goRules" },
+  { keys: "g p", group: "navigation", what: "keys.goPlugins" },
+  { keys: "g s", group: "navigation", what: "keys.goSettings" },
   { keys: "g w", group: "navigation", what: "keys.goWork" },
   { keys: "g a", group: "navigation", what: "keys.goWork" },
   { keys: "/", group: "chat", what: "keys.chatCommand" },
@@ -36,11 +44,24 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { keys: "⌘Z", group: "tasks", what: "keys.undoDone" },
 ];
 
-/**
- * After `g`, the page a key goes to. `g i`, `g t` and `g u` (Inbox, Today, Upcoming) have no view until the task
- * views exist, so they are not listed and do nothing;.
- */
-export const GO_KEYS: Readonly<Record<string, string>> = { w: WORK_PATH, a: WORK_PATH };
+/** After `g`, the page a key goes to: each page of the rail (its tooltip shows the key, `goKey`) and the Work tab. */
+export const GO_KEYS: Readonly<Record<string, string>> = {
+  c: `${BASE}chat`,
+  t: `${BASE}tasks`,
+  e: `${BASE}calendar`,
+  h: `${BASE}health`,
+  r: `${BASE}rules`,
+  p: `${BASE}plugins`,
+  s: `${BASE}settings`,
+  w: WORK_PATH,
+  a: WORK_PATH,
+};
+
+/** The keys that open the page at `href`, as typed ("g c"); undefined when it has none. */
+export const goKey = (href: string): string | undefined => {
+  const key = Object.keys(GO_KEYS).find((k) => GO_KEYS[k] === href);
+  return key && `g ${key}`;
+};
 
 /** The Tasks page's quick-add field: `q` focuses it, so the key does nothing on a page without one. */
 export const QUICK_ADD_ATTR = "data-quick-add";
@@ -126,6 +147,27 @@ function pressPrimary(): boolean {
   return true;
 }
 
+/** True for ⌘ with `key` (no Ctrl, no Alt). */
+const isChord = (e: KeyboardEvent, key: string): boolean => e.metaKey && !e.ctrlKey && !e.altKey && e.key.toLowerCase() === key;
+
+/**
+ * ⌘B calls `toggle`, while the toggle of the page's side column is on the page (shell/side-column.tsx). In a field too,
+ * since the fields take plain text and the Chat page's message box nearly always has the focus.
+ */
+export function useColumnKey(toggle: () => void): void {
+  const latest = useRef(toggle);
+  latest.current = toggle;
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || !isChord(e, "b")) return;
+      e.preventDefault();
+      latest.current();
+    };
+    addEventListener("keydown", on);
+    return () => removeEventListener("keydown", on);
+  }, []);
+}
+
 /** Installs the shortcuts. `path` clears the row selection on a page change. */
 export function useShortcuts({ navigate, openSearch, openHelp, refresh, path }: { navigate: (to: string) => void; openSearch: () => void; openHelp: () => void; refresh: () => void; path: string }): void {
   const g = useRef(0);
@@ -138,7 +180,7 @@ export function useShortcuts({ navigate, openSearch, openHelp, refresh, path }: 
     const on = (e: KeyboardEvent) => {
       if (e.defaultPrevented || inField(e.target)) return;
       const h = handlers.current;
-      if (e.metaKey && !e.ctrlKey && !e.altKey && e.key.toLowerCase() === "k") {
+      if (isChord(e, "k")) {
         e.preventDefault();
         h.openSearch();
         return;

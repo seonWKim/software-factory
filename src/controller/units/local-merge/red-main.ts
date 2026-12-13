@@ -1,4 +1,4 @@
-// Red main after merges (design 03-risk): what the batched full suite's runs (full-suite.ts) found on the base tip,
+// Red main after merges (design 03-main-checks): what the batched full suite's runs (full-suite.ts) found on the base tip,
 // the last green base they store, and the revert of a bad automatic merge. Kept out of local-merge.unit.ts, which may not grow (file budget); its I/O
 // (the sandbox, the green bases table) is inline, as the unit's.
 

@@ -3,6 +3,7 @@ import { NoKeepAwake } from "../../src/impl/awake/no-keep-awake.js";
 import type { Timestamp, WorkerId } from "../../src/shared/types.js";
 import { Worker } from "../../src/worker/index.js";
 import { ALL, claim, claimer, queued, request, setup, unacked } from "../helpers/bus-claim.js";
+import { requestThenTick } from "../helpers/request-then-tick.js";
 import { FakeBroker } from "../helpers/fakes/broker.js";
 import { cleanScanner, config, prompts, silent } from "../helpers/fakes/config.js";
 import { FakeRunner, FakeSandbox, MemoryStorage } from "../helpers/fakes/runner.js";
@@ -14,8 +15,7 @@ describe("worker bus claim", () => {
   it("leases a requested run it meets, opens its attempt, and acks the request", async () => {
     const { store, clock } = await setup();
     const run = await queued(store, clock, 1);
-    await request(store, clock, run);
-    const got = await claim(claimer(store, clock, "w1"));
+    const got = await requestThenTick(store, clock, "w1", ALL);
     expect(got).toMatchObject({ id: run.id, status: "running", attempt: 1, lease: { owner: "w1" } });
     expect(await store.listRunAttempts(run.work_item_id)).toMatchObject([{ attempt: 1, worker_id: "w1", status: "running" }]);
     expect(await unacked(store)).toBe(0);
@@ -24,37 +24,30 @@ describe("worker bus claim", () => {
   it("a worker that does not offer the run's kind takes no request; one that does takes it", async () => {
     const { store, clock } = await setup();
     const run = await queued(store, clock, 1, "review");
-    await request(store, clock, run);
-    expect(await claim(claimer(store, clock, "w1"), ["triage"])).toBeNull();
+    expect(await requestThenTick(store, clock, "w1", ["triage"])).toBeNull();
     expect(await unacked(store)).toBe(1);
-    expect((await claim(claimer(store, clock, "w2"), ["review"]))?.id).toBe(run.id);
+    expect((await requestThenTick(store, clock, "w2", ["review"]))?.id).toBe(run.id);
   });
 
   it("leases nothing while a claim pause is active, then leases once it ends", async () => {
     const { store, clock } = await setup();
     const run = await queued(store, clock, 1);
-    await request(store, clock, run);
     await store.pauseClaims(new Date(clock.now().getTime() + 60_000).toISOString() as Timestamp);
-    const w = claimer(store, clock, "w1");
-    expect(await claim(w)).toBeNull();
+    expect(await requestThenTick(store, clock, "w1", ALL)).toBeNull();
     expect((await store.getRun(run.id))?.status).toBe("queued");
     clock.advance(61_000);
-    expect((await claim(w))?.id).toBe(run.id);
+    expect((await requestThenTick(store, clock, "w1", ALL))?.id).toBe(run.id);
   });
 
   it("leases nothing while the slot cap is full, but a merge check takes the one slot beyond it", async () => {
     const { store, clock } = await setup();
     const running = await queued(store, clock, 1);
-    await request(store, clock, running);
-    const w = claimer(store, clock, "w1");
-    expect((await claim(w, ALL, 1))?.id).toBe(running.id);
+    expect((await requestThenTick(store, clock, "w1", ALL, { workers: 1 }))?.id).toBe(running.id);
     const next = await queued(store, clock, 2);
-    await request(store, clock, next);
-    expect(await claim(w, ALL, 1)).toBeNull();
+    expect(await requestThenTick(store, clock, "w1", ALL, { workers: 1 })).toBeNull();
     expect((await store.getRun(next.id))?.status).toBe("queued");
     const check = await queued(store, clock, 3, "merge-check");
-    await request(store, clock, check);
-    expect((await claim(w, ALL, 1))?.id).toBe(check.id);
+    expect((await requestThenTick(store, clock, "w1", ALL, { workers: 1 }))?.id).toBe(check.id);
   });
 
   it("leases nothing from a request the run scheduler withdrew, and acks it", async () => {
@@ -87,12 +80,11 @@ describe("worker bus claim", () => {
   it("the worker tick claims a requested run through the bus", async () => {
     const { store, clock } = await setup();
     const run = await queued(store, clock, 1);
-    await request(store, clock, run);
     const worker = new Worker({
       id: "w1" as WorkerId, store, sandbox: new FakeSandbox(), runner: new FakeRunner({}), broker: new FakeBroker(), storage: new MemoryStorage(),
       clock, config: { ...config, workers: 4 }, prompts, log: silent, scanner: cleanScanner, toolEnv: {}, awake: new NoKeepAwake(),
     });
-    expect(await worker.tick()).toBe(true);
+    expect(await requestThenTick(store, clock, () => worker.tick())).toBe(true);
     expect(await unacked(store)).toBe(0);
     expect(await store.listRunAttempts(run.work_item_id)).toMatchObject([{ worker_id: "w1" }]);
   });

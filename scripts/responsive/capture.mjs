@@ -28,7 +28,6 @@ const FULL_HEIGHT = `(() => {
 })()`;
 /** Whether a dialog is open: the dashboard's modals are native <dialog> elements mounted open. */
 const DIALOG_OPEN = `Boolean(document.querySelector("dialog[open]"))`;
-const frames = `new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`;
 
 /**
  * Clicks the button marked `data-capture-open="<name>"` (waiting for the page to draw it) and waits for a dialog to be
@@ -41,7 +40,7 @@ async function openDialog(page, name) {
     clicked ||= await page.eval(click);
     if (clicked && (await page.eval(DIALOG_OPEN))) {
       await page.idle();
-      return page.eval(frames);
+      return page.frames();
     }
     await new Promise((r) => setTimeout(r, 100));
   }
@@ -70,17 +69,18 @@ async function main() {
     const { page } = browser;
     for await (const line of createInterface({ input: process.stdin })) {
       const { shoot } = JSON.parse(line);
+      page.where = `${shoot.path} ${shoot.width}x${shoot.height} ${shoot.theme}`;
       try {
         await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: shoot.theme }, STILL] });
         const metrics = (height) => page.send("Emulation.setDeviceMetricsOverride", { width: shoot.width, height, deviceScaleFactor: 1, mobile: false });
         await metrics(shoot.height);
         await page.goto(`${fixture.url}/app/${at(shoot.path)}`);
-        await page.eval(frames);
+        await page.frames();
         if (shoot.open) await openDialog(page, shoot.open);
         const full = Math.max(shoot.height, await page.eval(FULL_HEIGHT));
         if (full > shoot.height) {
           await metrics(full);
-          await page.eval(frames);
+          await page.frames();
         }
         const clip = { x: 0, y: 0, width: shoot.width, height: full, scale: 1 };
         const { data } = await page.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip });

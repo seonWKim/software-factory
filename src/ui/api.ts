@@ -20,8 +20,8 @@ import type { HostSleep, Run, RunAttempt, Stage, StateChange, Timestamp, WorkIte
 import { itemAlarms, openAlarms } from "./alarms.js";
 import { actorGrant, itemCommands, itemProposals, itemReplies, mergeReadiness, needsYouCommands, projectCaps, readSession, waitingSpec } from "./commands.js";
 import { type DataCtx, type DataResult, dataAutonomy, dataTable, dataTables } from "./data.js";
-import { applyFilters, facetCounts, parseBlockedOn, parseFilters } from "./filters.js";
-import { LIST_LIMIT, activeRuns, closedFacetRows, itemCounts, itemState, latestDecision, holderTitles, listRows, readClaimPauses, readPhases, waitingOn, whyOf, withTitle } from "./list.js";
+import { applyFilters, facetCounts, narrowRows, parseFilters, parseNarrowing } from "./filters.js";
+import { LIST_LIMIT, UNCHANGED_SCAN, activeRuns, closedFacetRows, itemCounts, itemState, latestDecision, holderTitles, listRows, readClaimPauses, readPhases, waitingOn, whyOf, withTitle } from "./list.js";
 import { runTokens } from "./deps.js";
 import { heldFailureOf, needCtx, needOf } from "./need.js";
 import { WITH_NEED, askReason, holdingNow } from "./priority.js";
@@ -36,7 +36,7 @@ import { readStanding } from "./standing-api.js";
 import { inProject, projectFilterRefusal } from "./tasks-api.js";
 import { itemPrefix, runParts, transcript } from "./transcript.js";
 import { aboutFields } from "./item-checks.js"; import { screenshotFields } from "./item-screenshots.js";
-import { type SystemDeps, parseRevision, systemActions } from "./system-actions.js";
+import { type SystemDeps, parseRevision, systemActionsOf } from "./system-actions.js";
 import { needsYouCount } from "./needs-you.js";
 import { latestWhyAnchor, threadRows } from "./thread.js";
 import type { Why } from "./why.js";
@@ -267,7 +267,7 @@ async function overview(c: ApiCtx, params: URLSearchParams) {
     pending: status.pending ?? [], ...("behind" in status ? { behind: status.behind ?? null } : {}), // absent: self-hosting
   };
   // System actions (design §9 Status page): store reads and in-process values only, no forge call.
-  const actions = await systemActions({ store: s, factory: status, deps: c.d, now: c.now, dashboardRev: parseRevision(params.get("rev")) });
+  const actions = await systemActionsOf(c.d, c.now, status, parseRevision(params.get("rev")));
   const system_actions = [];
   for (const a of actions) system_actions.push({ ...a, text: (await c.text(a.text))! });
   return {
@@ -305,12 +305,12 @@ export async function listItems(d: ApiDeps, params: URLSearchParams): Promise<Ap
 async function items(c: ApiCtx, params: URLSearchParams): Promise<ApiResult> {
   const parsed = parseFilters(params);
   if (!parsed.ok) return apiError(400, parsed.error);
-  const blocked = parseBlockedOn(params.get("blocked_on"));
-  if (!blocked.ok) return apiError(400, blocked.error);
+  const narrowing = parseNarrowing(params);
+  if (!narrowing.ok) return apiError(400, narrowing.error);
   const f = parsed.filters;
   const ctx = { store: c.d.store, w: c.w, now: c.now, lease_ms: c.d.lease_ms };
-  const rows = await listRows(ctx, f);
-  const filtered = applyFilters(rows, f).filter((r) => blocked.value === undefined || r.item.blocked_on === blocked.value);
+  const rows = await listRows(ctx, f, narrowing.unchanged_days === undefined ? LIST_LIMIT : UNCHANGED_SCAN);
+  const filtered = narrowRows(applyFilters(rows, f), narrowing, c.now);
   const shown = await inProject(c.d.store, params.get("project"), filtered);
   const checks = new Map<string, MergeCheck>();
   for (const m of await c.d.store.listMergeChecks(shown.filter((r) => phaseOf(r.item) === "merge_pending").map((r) => r.item.id))) checks.set(m.work_item_id, m);

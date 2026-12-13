@@ -1,4 +1,4 @@
-// The migration timestamp check (design 10-event-driven, 2026-12-12): which waiting entries bring a migration whose
+// The migration timestamp check (design 10-merge-queue, 2026-12-12): which waiting entries bring a migration whose
 // timestamp main or an entry ahead already uses, found from file names before any check runs. Pure: the paths come
 // from the caller. The naming test (tests/architecture/migration-naming.test.ts) stays the final check.
 

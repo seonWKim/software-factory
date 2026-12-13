@@ -1,0 +1,23 @@
+// English text, area: chats (the list of recent chats). A key's prefix (before its first dot) belongs to this file only.
+export const chats = {
+  "chats.title": "Recent chats",
+  "chats.today": "Today",
+  "chats.yesterday": "Yesterday",
+  "chats.earlier": "Earlier",
+  "chats.none": "No chats yet.",
+  "chats.newest": "The newest {shown} of {total} chats.",
+  "chats.answering": "Answering…",
+  "chats.unanswered": "Not answered",
+  "chats.untitled": "Chat with no text",
+  "chats.hidden": "Title hidden: it may hold a password or key",
+  "chats.hide": "Hide the recent chats",
+  "chats.show": "Show the recent chats",
+  "chats.remove": "Remove chat “{title}”",
+  "chats.removeTip": "Remove this chat",
+  "chats.removeAnswering": "It is answering. Remove it after the answer.",
+  "chats.removeTitle": "Remove “{title}”",
+  "chats.removeConsequence": "Its messages and pictures are deleted, and anything it still asks you to confirm is cancelled. This cannot be undone. Tasks it added stay.",
+  "chats.removeConfirm": "Remove",
+  "chats.removeFailed": "The chat was not removed. Check the connection, then try again.",
+  "chats.this": "this chat",
+} as const;

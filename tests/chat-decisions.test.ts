@@ -4,8 +4,9 @@
 // permission_mode. Through respond() with the store, a FakeSource and a scripted model; no live model call.
 
 import { describe, expect, it } from "vitest";
-import { withoutButtonClaims, decisionOf } from "../src/api/capabilities/chat.js";
-import { CHAT_SYSTEM } from "../src/core/chat-agent.js";
+import { decisionOf } from "../src/api/capabilities/chat.js";
+import { withoutButtonClaims } from "../src/core/chat-reply-words.js";
+import { CHAT_SYSTEM } from "../src/core/chat-system.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import type { UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
@@ -140,6 +141,15 @@ describe("chat.decision", () => {
   });
 });
 
+describe("chat.decision carries the build's state", () => {
+  const base = { thread: [], commands: [], spec: null, proposals: [], decision: { advice: null, main_action: null, failure: null } };
+  it("gives the item's stage and its merge readiness, null when the item has none", () => {
+    const why = { next_actor: "human" };
+    expect(decisionOf({ ...base, item: { id: "wi_t", title: "T", why, stage: "REVIEW", merge: { enabled: false, reason: "merge check running" }, has_changes: true } })).toMatchObject({ stage: "REVIEW", merge: { enabled: false, reason: "merge check running" }, has_changes: true });
+    expect(decisionOf({ ...base, item: { id: "wi_t", title: "T", why } })).toMatchObject({ stage: null, merge: null, has_changes: false });
+  });
+});
+
 describe("chat.command", () => {
   it("a button press sends the typed command's request: the item changes exactly as the item page's Approve changes it", async () => {
     const h = await setup();
@@ -233,7 +243,7 @@ async function cardTurn() {
   const running = (title: string) => add(title, { stage: "RUNNING" }, true);
   const ask = async (calls: readonly string[], reply: string, beforeReply: () => void = () => {}) => {
     const steps: LLMResponse[] = [
-      ...(calls.length === 0 ? [] : [{ text: "", tool_calls: calls.map((id, k) => ({ id: `c${k}`, name: "call_feature", arguments: JSON.stringify({ id, input: {} }) })), stop_reason: "end" as const, usage: { input_tokens: 1, output_tokens: 1, cost_usd: null } }]),
+      ...(calls.length === 0 ? [] : [{ text: "", tool_calls: calls.map((id, k) => ({ id: `c${k}`, name: "call_feature", arguments: JSON.stringify(id.includes(" ") ? { id: id.split(" ")[0], input: { id: id.split(" ")[1] } } : { id, input: {} }) })), stop_reason: "end" as const, usage: { input_tokens: 1, output_tokens: 1, cost_usd: null } }]),
       { text: reply, stop_reason: "end", usage: { input_tokens: 1, output_tokens: 1, cost_usd: null } },
     ];
     let at = 0;
@@ -287,6 +297,22 @@ describe("a chat reply's item cards, through chat.send over stored items", () =>
     const { items } = await h.ask([], naming([...merges, plan]));
     expect(items!.bulk!.rows.map((r) => r.id).sort()).toEqual(merges.map((m) => m.id).sort());
     expect(items!.cards.map((c) => c.id)).toEqual([plan.id]);
+  });
+
+  it("one item read by items.get that waits on the owner is a card, though the reply names nothing", async () => {
+    const h = await cardTurn();
+    const plan = await h.spec("A plan");
+    const { items } = await h.ask([`items.get ${plan.id}`], "It waits for your approval.");
+    expect(items!.cards.map((c) => c.id)).toEqual([plan.id]);
+    expect(items!.cards[0]!.commands.map((c) => c.name)).toEqual(expect.arrayContaining(["approve"]));
+  });
+
+  it("a reply with no card does not point to buttons", async () => {
+    const h = await cardTurn();
+    const run = await h.running("Busy");
+    const { items, reply } = await h.ask([`items.get ${run.id}`], "It is running. Use the buttons under this reply to answer.");
+    expect(items).toBeUndefined();
+    expect(reply).not.toMatch(/button/i);
   });
 
   it("at most 8 items get a card, cards and bulk rows together, whatever the reply names", async () => {

@@ -78,6 +78,51 @@ describe("schedules.today (the chat's \"what ran today\")", () => {
     clock.advance(24 * HOUR);
     expect((await today()).schedules[0]!.ran_today).toEqual([]);
   });
+
+  describe("a feedback run's output", () => {
+    const hex = (n: number) => `wi_${n.toString(16).padStart(8, "0")}aaaaaaaaaaaaaaaaaaaaaaaa`;
+    const short = (n: number) => n.toString(16).padStart(8, "0");
+    const didOf = async (output: string, scanner = new PatternEgressScanner(async () => [SECRET])) => {
+      const { clock, store, cli } = await setup();
+      await cli(ADD);
+      clock.advance(12 * HOUR);
+      await runDueSchedules(store, clock.now());
+      await store.recordScheduleRunResult("sch_fb", FIRST, { output, tokens: 1, cost_usd: 0 });
+      const v = (await readSchedulesToday({ store: store as never, clock, scanner })).value as { schedules: { ran_today: { did: string }[] }[] };
+      return v.schedules[0]!.ran_today[0]!.did;
+    };
+
+    it("names every filed task by short ID and title, with no JSON", async () => {
+      const filed = [1, 2, 3].map((n) => ({ id: hex(n), title: `Title ${n}`, created: n !== 2 }));
+      expect(await didOf(JSON.stringify({ filed, unfiled: [] }))).toBe(
+        `Filed 3 tasks: ${short(1)} "Title 1"; ${short(2)} "Title 2" (already filed); ${short(3)} "Title 3".`);
+      expect(await didOf(JSON.stringify({ filed: filed.slice(0, 1), unfiled: [] }))).toMatch(/^Filed 1 task: /);
+      expect(await didOf(JSON.stringify({ filed: [], unfiled: [] }))).toBe("Filed no tasks.");
+    });
+
+    it("names the first 20 and counts the rest", async () => {
+      const filed = Array.from({ length: 23 }, (_, i) => ({ id: hex(i + 1), title: `T${i + 1}`, created: true }));
+      const did = await didOf(JSON.stringify({ filed, unfiled: [] }));
+      expect(did).toContain(`${short(20)} "T20"`);
+      expect(did).not.toContain(short(21));
+      expect(did).toMatch(/^Filed 23 tasks: .*; and 3 more\.$/);
+    });
+
+    it("counts unfiled tasks by reason in words, in the order each first appears", async () => {
+      const unfiled = [{ title: "a", reason: "already_open" }, { title: "b", reason: "no_evidence" }, { title: "c", reason: "over_cap" }];
+      expect(await didOf(JSON.stringify({ filed: [], unfiled }))).toBe("Filed no tasks. Left out 3: 1 already open on another item, 1 no evidence, 1 over the cap.");
+    });
+
+    it("withholds the whole text when it holds a secret", async () => {
+      const filed = [{ id: hex(1), title: `x ${SECRET}`, created: true }];
+      expect(await didOf(JSON.stringify({ filed, unfiled: [] }))).toMatch(/^\[withheld/);
+    });
+
+    it("cuts an output that is not feedback JSON at 300 characters", async () => {
+      expect(await didOf("y".repeat(400))).toBe(`${"y".repeat(300)}…`);
+      expect(await didOf(JSON.stringify({ other: "z".repeat(400) }))).toHaveLength(301);
+    });
+  });
 });
 
 describe("schedule writes are the owner's only", () => {

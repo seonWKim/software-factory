@@ -1,4 +1,4 @@
-// The confirm card's answers (design 08-schedules-actions, phase 1 of local-task-tk_e51d0a15): automation.run, the one
+// The confirm card's answers (design 08-automation, phase 1 of local-task-tk_e51d0a15): automation.run, the one
 // capability in src/api/capabilities/automation.ts, on a held write (`automation run`) that stores an accepted
 // suggestion's recorded steps. Nothing runs before Confirm; Confirm checks every stored step (the browse guards, the
 // secret rule, a value for each input or select, the egress scanner) before any hand-off, queues the run as one pending

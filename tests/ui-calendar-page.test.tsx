@@ -11,6 +11,8 @@ import type { CalendarEvent, CalendarEvents, CalendarSync } from "../web/src/api
 // loaded by a specifier the node check skips (as tests/ui-tasks-page.test.tsx does).
 const PAGE_MODULE = "../web/src/views/calendar.js";
 const { CalendarPage } = (await import(/* @vite-ignore */ PAGE_MODULE)) as { CalendarPage: FunctionComponent };
+const PARTS_MODULE = "../web/src/components/ui/parts.js";
+const { ROW_HOVER, ROW_OPEN } = (await import(/* @vite-ignore */ PARTS_MODULE)) as Record<"ROW_HOVER" | "ROW_OPEN", string>;
 
 // The Calendar page over a faked read (its tests over the real server read and store are in
 // tests/calendar-events-api.test.ts) (design 09-dashboard-app, Calendar page): Week and Month views of the stored calendar events from
@@ -71,7 +73,7 @@ beforeEach(() => {
   syncPosts = [];
   schedulePosts = [];
   connects = [];
-  plugin = { name: "google-calendar", connected: true, default_client: true, synced_at: null, error: "invalid_grant", attempt: null };
+  plugin = { name: "google-calendar", label: "Google Calendar", connected: true, default_client: true, synced_at: null, error: "invalid_grant", attempt: null };
   syncAnswer = { status: 202, body: { state: "pending" } };
   // A fresh browser storage per test (Node's own experimental localStorage would otherwise shadow jsdom's).
   store = new Map();
@@ -169,6 +171,9 @@ describe("Calendar page", () => {
     expect(standup.hasAttribute("data-all-day")).toBe(false);
     expect(standup.querySelector("[data-colour]")!.className).toMatch(/\bbg-kind-/);
     expect(standup.textContent).toBe("09:30event standup");
+    // One corner for every chip, the all-day pill too; a timed one keeps its hover fill while its details are open.
+    expect(standup.className).toContain(ROW_OPEN);
+    expect(holiday.className.split(" ")).toContain("rounded-row");
     expect(within(holiday).queryByRole("button")).toBeNull();
     // Days before the synced window are shaded and carry no text; a synced day with no event shows no text line.
     const unsynced = document.querySelector<HTMLElement>('[data-day="2026-11-09"]')!;
@@ -310,6 +315,10 @@ describe("Calendar page", () => {
     expect(document.querySelector("[data-selected-day]")!.textContent).toContain("No events");
     fireEvent.click(friday);
     expect(friday.getAttribute("aria-pressed")).toBe("true");
+    const other = within(grid).getByRole("button", { name: "Thu, Nov 12, no events" });
+    expect(friday.className.split(" ")).toEqual(expect.arrayContaining(["bg-selected", "rounded-row"]));
+    expect(other.className.split(" ")).toEqual(expect.arrayContaining(ROW_HOVER.split(" ")));
+    expect(other.className).not.toContain("bg-selected");
     const day = document.querySelector<HTMLElement>('[data-selected-day="2026-11-20"]')!;
     expect(entries(day)).toEqual(["google-calendar:a", "google-calendar:b", "google-calendar:c", "google-calendar:d", "google-calendar:e"]);
   });
@@ -383,9 +392,9 @@ describe("Calendar page", () => {
     show();
     const notice = (await screen.findByText("The Google Calendar sign-in expired. Reconnect to sync again.", undefined, SLOW)).closest<HTMLElement>("[role=alert]")!;
     expect(notice.textContent).not.toContain("invalid_grant");
-    expect(notice.textContent).toMatch(/google-calendar: showing the stored events, last synced/);
+    expect(notice.textContent).toMatch(/Google Calendar: showing the stored events, last synced/);
     expect(entries()).toEqual(["google-calendar:holiday", "work:standup", "google-calendar:lunch"]);
-    const button = within(notice).getByRole("button", { name: "Reconnect google-calendar" });
+    const button = within(notice).getByRole("button", { name: "Reconnect Google Calendar" });
     expect(button.textContent).toBe("Reconnect");
     await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false), SLOW);
     const before = reads.length;
@@ -402,13 +411,27 @@ describe("Calendar page", () => {
     await waitFor(() => expect(document.querySelector("[data-calendar-stale]")).toBeNull(), SLOW);
   });
 
+  for (const [had, body] of [[true, { plugin: "google-calendar", write: true }], [false, { plugin: "google-calendar" }]] as const) {
+    it(`Reconnect asks for the access the calendar had: write_access ${had} sends ${JSON.stringify(body)}`, async () => {
+      vi.stubGlobal("open", vi.fn());
+      calendar = [{ source: "google-calendar", synced_at: "2026-11-12T08:00:00.000Z", failed: true, error: "invalid_grant" }];
+      plugin = { ...plugin, write_access: had };
+      show();
+      const notice = (await screen.findByText("The Google Calendar sign-in expired. Reconnect to sync again.", undefined, SLOW)).closest<HTMLElement>("[role=alert]")!;
+      const button = within(notice).getByRole("button", { name: "Reconnect Google Calendar" });
+      await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false), SLOW);
+      fireEvent.click(button);
+      await waitFor(() => expect(connects).toEqual([{ body, token: TOKEN }]), SLOW);
+    });
+  }
+
   it("any other sync error reads as why the last sync failed, with Reconnect too; a refused sign-in says why", async () => {
     calendar = [{ source: "google-calendar", synced_at: null, failed: true, error: "calendar provider unreachable" }];
     plugin = { ...plugin, error: "calendar provider unreachable", attempt: { state: "failed", events: null, error: "access_denied" } };
     show();
     const notice = (await screen.findByText("The last sync failed: calendar provider unreachable", undefined, SLOW)).closest<HTMLElement>("[role=alert]")!;
     expect(notice.textContent).toContain("never synced");
-    expect(within(notice).getByRole("button", { name: "Reconnect google-calendar" })).toBeTruthy();
+    expect(within(notice).getByRole("button", { name: "Reconnect Google Calendar" })).toBeTruthy();
     expect(await within(notice).findByText("Not connected: access_denied", undefined, SLOW)).toBeTruthy();
   });
 

@@ -1,4 +1,4 @@
-// Judge calibration (design 06-measurement, judge labels): how often the owner agrees with the skill-eval judge. Pure:
+// Judge calibration (design 06-skill-evals, judge labels): how often the owner agrees with the skill-eval judge. Pure:
 // the caller reads a skill's labels from the store (listSkillEvalLabels) and passes them in. Self-improve
 // (src/core/skill-improve.ts) drafts nothing for a skill that is not calibrated.
 

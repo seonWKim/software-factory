@@ -1,4 +1,4 @@
-// `npm run eval:chat`: starts scripts/chat-eval.ts (design 04-chat-agent) straight from the TypeScript sources, so the
+// `npm run eval:chat`: starts scripts/chat-eval.ts (design 04-chat-eval) straight from the TypeScript sources, so the
 // run needs no build. A module hook maps each relative `.js` import whose file is not there to its `.ts` source and
 // compiles that source with the installed TypeScript (types removed, nothing checked). The command line's flags
 // (`--replays`, `--json`, `--compare`, `--margin`) go to main. The exit code is the run's: 1 on a bad flag, below the

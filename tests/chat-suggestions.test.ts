@@ -10,7 +10,7 @@ import { REGISTRY } from "../src/api/index.js";
 import { registryWrite } from "../src/api/registry.js";
 import { HELD_CAPABILITIES } from "../src/controller/units/commands/held-writes.js";
 import { AGENT_WRITE_IN_CHAT, CHAT_SUGGESTION_ANSWER, CHAT_WRITES, OwnerAuth, permissionGate } from "../src/core/authorize.js";
-import { CHAT_SYSTEM } from "../src/core/chat-agent.js";
+import { CHAT_SYSTEM } from "../src/core/chat-system.js";
 import { type SuggestionAnswerInput, suggestionAnswerTool } from "../src/core/chat-agent-tools.js";
 import { type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
 import type { UserId } from "../src/shared/types.js";

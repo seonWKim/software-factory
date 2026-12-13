@@ -5,13 +5,14 @@ import { CutText } from "../components/ui/clamp.js";
 import { Dialog } from "../components/ui/dialog.js";
 import { DisclosureChevron } from "../components/ui/disclosure.js";
 import { BLOCK_LINK_CLASS, LINK_CLASS, ROW_LINK_CLASS } from "../components/ui/link-style.js";
-import { ErrorNote, LIST_BOX } from "../components/ui/parts.js";
+import { ErrorNote, HOVER_FILL, LIST_BOX } from "../components/ui/parts.js";
 import { en, type MessageKey } from "../i18n/en.js";
 import { localDateTime, relativeTime, whyText } from "../lib/format.js";
 import { t } from "../i18n/index.js";
 import { Link } from "../nav.js";
 import { itemPath } from "../pages.js";
-import { type NeedGroup, allowEntries, needGroup, needsYou } from "./common.js";
+import { changesNothing } from "../../../src/shared/item-decision.js";
+import { type NeedGroup, allowEntries, closePlanWords, needGroup, needsYou } from "./common.js";
 import { ItemDecision } from "./decision-card.js";
 import { useCommandSend } from "./command-send.js";
 import { NEED_BUTTON, NeedActions, NeedButton, PRIMARY_KEY, pathsOf, primaryOf, sendErrorTexts, useMergeReply } from "./item-commands.js";
@@ -39,11 +40,12 @@ const CODE_REASON = /^[a-z][a-z ]{0,20}: [a-z0-9_.-]{1,40}$/i;
 const known = (key: string): MessageKey | null => (key in en ? (key as MessageKey) : null);
 
 /**
- * What an item waits for, in one sentence: the need's reason (an agent's or a plan's question, a failed run's message),
+ * What an item waits for, in one sentence: that its plan changes nothing here; else the need's reason (an agent's or a plan's question, a failed run's message),
  * else what a recurring failure means, else the why's text. A plan with no question has none: its group and its Approve
  * button say it.
  */
 function askText(it: Item): string {
+  if (changesNothing(it.commands ?? [])) return Object.values(closePlanWords(it.commands ?? [])).join(" ");
   if (it.need?.reason) return it.need.reason;
   const meaning = it.cause ? known(`failure.${it.cause}.meaning`) : null;
   if (meaning) return t(meaning);
@@ -169,7 +171,7 @@ function WorkRow({ it, member = false }: { it: Item; member?: boolean }) {
       action={shown ? (
         <NeedButton command={shown} id={it.id} title={title} merge={it.merge} checking={it.merge_check?.state === "checking"} reply={merge} cmd={cmd} />
       ) : !member && (
-        <Link href={itemPath(it.id)} data-open aria-label={t("needs.actionFor", { action: t("needs.actOpen"), title })} className={buttonClass({ size: "sm", className: cn(NEED_BUTTON, "hover:bg-surface-2") })}>{t("needs.actOpen")}</Link>
+        <Link href={itemPath(it.id)} data-open aria-label={t("needs.actionFor", { action: t("needs.actOpen"), title })} className={buttonClass({ size: "sm", className: cn(NEED_BUTTON, HOVER_FILL) })}>{t("needs.actOpen")}</Link>
       )}
       menu={<RowActions it={it} cmd={cmd} inlineErrors={false} shown={shown} />}
       second={errors.length > 0 && (

@@ -143,6 +143,35 @@ describe("Rules page", () => {
     expect(card("P-0007").textContent).toContain("Judged: reject");
   });
 
+  const suggestion = (id: string, state: string) => ({
+    id, state, reason: null, error_code: "review_missed_bug", run_count: 3, file: "prompts/review.md", why: null, diff: null,
+    before: null, after: null, rules: null, needs_human_merge: false, decided_at: null, filed: false, created_at: AT,
+  });
+
+  it.each(["pending", "held"])("a %s suggestion shows one link to the Proposals page first in Waiting for you, with the count, and no empty state", async (state) => {
+    s.current = view({ entries: [] });
+    s.proposals = { csrf_token: null, proposals: [suggestion("ip_1", state), suggestion("ip_2", "promoted")] };
+    await show();
+    const waiting = await screen.findByRole("region", { name: "Waiting for you" }, SLOW);
+    const link = await within(waiting).findByRole("link", { name: "The factory suggests a change to how it reviews: 1 waiting" }, SLOW);
+    expect(link.getAttribute("href")).toBe("/app/proposals");
+    expect(waiting.querySelectorAll("[data-proposals-link]")).toHaveLength(1);
+    // Something waits, so the card does not also say that nothing does.
+    expect(screen.queryByText("Nothing waits for a verdict")).toBeNull();
+  });
+
+  it("with no pending or held suggestion, no link to the Proposals page shows", async () => {
+    s.proposals = {
+      csrf_token: null,
+      proposals: ["watching", "skipped", "withheld", "promoted", "rejected"].map((state) => suggestion(`ip_${state}`, state)),
+      // Its row shows once the proposals list is read, so the missing link is not only a late answer.
+      skills: [{ id: "sd_1", state: "proposed", reason: null, skill_ref: "skills/review", why: null, before: null, after: null, created_at: AT, verdicts: ["promote", "hold", "reject"] }],
+    };
+    await show();
+    await waitFor(() => expect(document.querySelector('[data-skill-draft="sd_1"]')).not.toBeNull(), SLOW);
+    expect(document.querySelector("[data-proposals-link]")).toBeNull();
+  });
+
   it("the waiting count and the section count exclude judged entries; one PageHeader names the page; How this works is under Details", async () => {
     s.current = view({ entries: [...judgedEntries(), ...view().entries] });
     await show();

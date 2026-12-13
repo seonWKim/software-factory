@@ -12,6 +12,7 @@ import { MemoryStorage } from "./helpers/fakes/runner.js";
 import { PROJECT, cleanScanner, config, prompts } from "./helpers/fakes/config.js";
 import { markGenerated } from "./helpers/gate-hooks-sandbox.js";
 import { pipeline } from "./helpers/harness.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // The gate hooks (design §4 Pre-push gates, issue #302): the worker gives the implement run's main and fix steps
 // the values its own gates use, logs one line per block, and its gates still decide.
@@ -205,7 +206,7 @@ describe("worker: the Stop check's limit", () => {
       prRef: (pr) => f.forge.prRef(pr), settings,
     });
     return async () => {
-      while (await w.tick()) await f.controller.tickRuns();
+      while (await requestThenTick(f.store, f.clock, () => w.tick())) await f.controller.tickRuns();
       await f.controller.tickRuns();
     };
   }
@@ -311,7 +312,7 @@ async function packPipeline(checks: PackCheckSpec[], o: { toolEnv?: Record<strin
     prRef: (pr) => f.forge.prRef(pr),
   }, { pack_checks });
   const step = async () => {
-    while (await pw.tick()) await f.controller.tickRuns();
+    while (await requestThenTick(f.store, f.clock, () => pw.tick())) await f.controller.tickRuns();
     await f.controller.tickRuns();
   };
   return { ...f, order, checkRuns, refuse, audit, step };

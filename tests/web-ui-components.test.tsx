@@ -12,8 +12,10 @@ import { OverflowMenu, Tooltip } from "../web/src/components/ui/menu.js";
 import { Badge, StatusBadge, TONE_CLASS } from "../web/src/components/ui/badge.js";
 import { STATES } from "../src/shared/states.js";
 import { ActionCard, ActionCardPlaceholder } from "../web/src/components/ui/action-card.js";
-import { Card, CardSection } from "../web/src/components/ui/card.js";
+import { Card, CardSection, NewCard } from "../web/src/components/ui/card.js";
+import { KeyValue } from "../web/src/components/ui/key-value.js";
 import { Chart } from "../web/src/components/ui/chart.js";
+import { FOCUS } from "../web/src/components/ui/control.js";
 import { Clamp, CutText } from "../web/src/components/ui/clamp.js";
 import { Disclosure } from "../web/src/components/ui/disclosure.js";
 import { ListRow, ROW_TITLE } from "../web/src/components/ui/list-row.js";
@@ -278,6 +280,26 @@ describe("OverflowMenu and Tooltip", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
+  it("OverflowMenu: the footer is text under the items, which the arrow keys pass over", () => {
+    render(<OverflowMenu label="More" items={[{ label: "Edit", onSelect: vi.fn() }, { label: "Delete", onSelect: vi.fn() }]} footer="abc1234" />);
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    const menu = screen.getByRole("menu");
+    expect(menu.lastElementChild!.textContent).toBe("abc1234");
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Edit", "Delete"]);
+    fireEvent.keyDown(menu, { key: "End" });
+    expect(document.activeElement!.textContent).toBe("Delete");
+  });
+
+  it("Tooltip beside its trigger is centred on it by default and from its top at start; a key sequence has one Kbd per key", () => {
+    const { rerender } = render(<Tooltip text="Tasks" shortcut="g t" placement="beside"><button>b</button></Tooltip>);
+    fireEvent.mouseEnter(screen.getByText("b").parentElement!);
+    const tip = () => screen.getByRole("tooltip");
+    expect(tip().className.split(" ")).toEqual(expect.arrayContaining(["left-full", "top-1/2", "-translate-y-1/2"]));
+    expect([...tip().querySelectorAll("kbd")].map((k) => k.textContent)).toEqual(["g", "t"]);
+    rerender(<Tooltip text="Tasks" placement="beside" align="start"><button>b</button></Tooltip>);
+    expect(tip().className.split(" ")).toEqual(expect.arrayContaining(["left-full", "top-0"]));
+  });
+
   it.each([["top", "bottom-full"], ["bottom", "top-full"]])("Tooltip shows on hover and focus at %s", (placement, cls) => {
     render(<Tooltip text="Hint" placement={placement}><button>b</button></Tooltip>);
     expect(screen.queryByRole("tooltip")).toBeNull();
@@ -352,6 +374,59 @@ describe("status and message pieces", () => {
     expect(screen.getByRole("heading", { level: 2, name: "work_items" })).toBeTruthy();
   });
 
+  it("Card's facts variant ends its title row with the badge, before any action, and lists the facts as label and value pairs", () => {
+    render(
+      <Card
+        title="Nightly check"
+        badge={<Badge level="ok">On</Badge>}
+        action={<button>More</button>}
+        facts={[
+          { key: "when", term: "Runs", value: "Every day" },
+          { key: "next", term: "Next", value: "9:00 PM" },
+          { key: "last", term: "Last", value: "Passed" },
+          { key: "does", term: "Does", value: "Runs the tests" },
+        ]}
+      />,
+    );
+    const card = screen.getByRole("region", { name: "Nightly check" });
+    const row = screen.getByRole("heading", { level: 2, name: "Nightly check" }).parentElement!;
+    expect(row.textContent).toBe("Nightly checkOnMore");
+    // At the top right, and never pushed to a second line by a long title.
+    expect(row.lastElementChild!.className.split(" ")).toEqual(expect.arrayContaining(["ml-auto", "shrink-0"]));
+    expect(row.className).not.toContain("flex-wrap");
+    const pairs = [...card.querySelectorAll("dl > div")].map((d) => [d.querySelector("dt")!.textContent, d.querySelector("dd")!.textContent]);
+    expect(pairs).toEqual([["Runs", "Every day"], ["Next", "9:00 PM"], ["Last", "Passed"], ["Does", "Runs the tests"]]);
+  });
+
+  it("Card shows facts above its body, and a badge without a title", () => {
+    const { container } = render(<Card badge={<Badge>Off</Badge>} facts={[{ key: "a", term: "Runs", value: "Never" }]}>Body</Card>);
+    expect(container.textContent).toBe("OffRunsNeverBody");
+  });
+
+  it("KeyValue with two columns cuts a long value on its line, whole in its tooltip; without columns a value still wraps", () => {
+    const items = [{ key: "a", term: "Does", value: "Runs every test in the repository", valueProps: { "data-new-value": true } }];
+    const { container, rerender } = render(<KeyValue columns={2} items={items} data-facts />);
+    const dd = container.querySelector("dl[data-facts] > div > dd[data-new-value]")!;
+    expect(dd.className).toContain("truncate");
+    expect(dd.getAttribute("title")).toBe("Runs every test in the repository");
+    rerender(<KeyValue items={items} />);
+    expect(container.querySelector("dl > dd")!.className).toContain("wrap-anywhere");
+    expect(container.querySelector("dl > div")).toBeNull();
+  });
+
+  it("NewCard is a dashed button named by its label, with a plus mark, the shared focus ring, no shadow and no card padding", () => {
+    const onClick = vi.fn();
+    render(<NewCard label="New schedule" onClick={onClick} />);
+    const tile = screen.getByRole("button", { name: "New schedule" });
+    const classes = tile.className.split(" ");
+    for (const c of ["border-dashed", "rounded-card", ...FOCUS.split(" ")]) expect(classes).toContain(c);
+    expect(tile.className).not.toMatch(/shadow|\bp-\d/);
+    expect(tile.getAttribute("type")).toBe("button");
+    expect(tile.querySelector("svg")!.getAttribute("aria-hidden")).toBe("true");
+    fireEvent.click(tile);
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
   it("CardSection is an h3 in the one sub-group type inside a Card, not a region", () => {
     render(<Card title="Spend"><CardSection title="Totals" count={2}>x</CardSection></Card>);
     expect(screen.getByRole("heading", { level: 3, name: "Totals" }).className).toContain("text-xs font-medium text-text-2");
@@ -382,6 +457,30 @@ describe("status and message pieces", () => {
     expect(screen.queryByRole("button")).toBeNull();
     expect(container.querySelector("svg")).toBeNull();
     expect(screen.getByText("Nothing")).toBeTruthy();
+  });
+
+  it("EmptyState draws its five parts in order: a 32px icon, the title, one sentence, the button and the chat line", () => {
+    const { container } = render(
+      <EmptyState icon={Inbox} title="No schedules yet" description="A schedule runs a task for you." action={<Button variant="primary">New schedule</Button>} chatExample="check the tests every night" />,
+    );
+    const parts = [...container.querySelector("[data-empty]")!.children];
+    expect(parts.map((el) => (el.tagName.toLowerCase() === "svg" ? "icon" : el.textContent))).toEqual([
+      "icon",
+      "No schedules yet",
+      "A schedule runs a task for you.",
+      "New schedule",
+      "or ask in chat: try 'check the tests every night'",
+    ]);
+    expect(parts[0]!.getAttribute("aria-hidden")).toBe("true");
+    expect(parts[0]!.getAttribute("class")!.split(" ")).toContain("size-8");
+    // The chat line is the quietest text: smaller than the sentence, in the third text colour.
+    expect(parts[4]!.className.split(" ")).toEqual(expect.arrayContaining(["text-xs", "text-text-3"]));
+  });
+
+  it("EmptyState with only a title is that title alone: no icon, button or chat line, and no empty box for a missing part", () => {
+    const { container } = render(<EmptyState title="Nothing" />);
+    const parts = [...container.querySelector("[data-empty]")!.children];
+    expect(parts.map((el) => el.outerHTML.replace(/ class="[^"]*"/, ""))).toEqual(["<p>Nothing</p>"]);
   });
 
   it("Toast is a fixed status box that closes itself after TOAST_MS, waits while hovered or focused, and closes on Dismiss", () => {

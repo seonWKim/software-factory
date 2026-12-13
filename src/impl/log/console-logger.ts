@@ -1,8 +1,9 @@
-import { appendFileSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
 import type { LogFields, Logger } from "../../shared/log.js";
 import type { Clock } from "../../interfaces/clock.js";
+import { appendRotating } from "./log-rotation.js";
 
 /** The state folder's log folder (design 04-chat-agent): one `<source>.log` per source, appended by every ConsoleLogger once logToFiles names it. */
 export const LOGS_DIR = "logs";
@@ -22,22 +23,34 @@ export function logToFiles(dir: string | null): void {
   filesDir = dir;
 }
 
-/**
- * The last `maxBytes` of `<dir>/<source>.log` as text, starting at a whole line, and whether older text was left out;
- * null when the file does not exist. A line longer than that is left out, never answered from its middle. Reads only the tail, so a long log costs no more than a short one.
- */
-export async function readLogTail(dir: string, source: LogSource, maxBytes: number): Promise<{ text: string; cut: boolean } | null> {
-  const fh = await open(join(dir, `${source}.log`), "r").catch(() => null);
+/** The last `maxBytes` of one file as text from a whole line; `whole` when nothing older was left out; null when it does not exist. */
+async function readFileTail(path: string, maxBytes: number): Promise<{ text: string; whole: boolean } | null> {
+  const fh = await open(path, "r").catch(() => null);
   if (fh === null) return null;
   try {
     const { size } = await fh.stat();
     const start = Math.max(0, size - maxBytes), buf = Buffer.alloc(size - start);
     await fh.read(buf, 0, buf.length, start);
     const text = buf.toString("utf8");
-    return start === 0 ? { text, cut: false } : { text: text.includes("\n") ? text.slice(text.indexOf("\n") + 1) : "", cut: true };
+    return start === 0 ? { text, whole: true } : { text: text.includes("\n") ? text.slice(text.indexOf("\n") + 1) : "", whole: false };
   } finally {
     await fh.close();
   }
+}
+
+/**
+ * The last `maxBytes` of `<dir>/<source>.log` as text, starting at a whole line, and whether older text was left out;
+ * null when no file exists. When the current file is shorter than `maxBytes`, the end of `<source>.log.1` (design 08-log-files) fills the rest, so the last lines still show right after a rotation.
+ * A line longer than that is left out, never answered from its middle. Reads only the tail, so a long log costs no more than a short one.
+ */
+export async function readLogTail(dir: string, source: LogSource, maxBytes: number): Promise<{ text: string; cut: boolean } | null> {
+  const path = join(dir, `${source}.log`);
+  const cur = await readFileTail(path, maxBytes);
+  if (cur !== null && !cur.whole) return { text: cur.text, cut: true };
+  const curBytes = cur === null ? 0 : Buffer.byteLength(cur.text);
+  const old = curBytes < maxBytes ? await readFileTail(`${path}.1`, maxBytes - curBytes) : null;
+  if (cur === null && old === null) return null;
+  return { text: (old?.text ?? "") + (cur?.text ?? ""), cut: old !== null && !old.whole };
 }
 
 /** One JSON line per event on stderr, and in the source's log file once logToFiles names a folder. */
@@ -62,7 +75,7 @@ export class ConsoleLogger implements Logger {
     process.stderr.write(line);
     if (filesDir === null) return;
     try {
-      appendFileSync(join(filesDir, `${logSourceOf(this.component)}.log`), line, { mode: 0o600 });
+      appendRotating(join(filesDir, `${logSourceOf(this.component)}.log`), line, this.clock.now().getTime());
     } catch {
       // A full disk or a removed folder never stops the process: stderr still has the line.
     }

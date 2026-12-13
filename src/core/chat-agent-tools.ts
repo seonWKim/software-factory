@@ -1,6 +1,6 @@
 // The chat's tools (design 04-chat-agent): the chat's own ToolBroker, serving read-only tools only, the four
 // feature-map read tools and call_feature, and the chat's four writes, add_task, plugins_import,
-// suggestion_answer and computer_goal, which chatTurn
+// suggestion_answer and computer_goal (chat-computer-goal.ts), which chatTurn
 // calls itself (never through the broker). Each feature-map tool wraps the feature map (src/api/feature-map.ts, design
 // 09-api-registry) through an injected reader, so the tools come from the registry's declarations and no list of
 // factory tools is kept here. call_feature answers live data from any GET capability through an injected caller, cut
@@ -18,8 +18,6 @@
 // through authorizeWrite as the owner's user ID, held in ask_all and ask_irreversible (an answer cannot be undone) and
 // run in full through an injected caller, which chat.send binds to the registry's callWrite of suggestions.answer as
 // the owner. A suggestion already answered keeps its first answer, and the result says so.
-// computer_goal holds one goal run per turn (design 05-computer-use): the write `computer run`, its words the goal and
-// its caps, held in every mode, full too; it never runs one. The owner's confirm of the held write runs it.
 // call_write runs any POST capability by id and input through authorizeWrite with its declared reversible (design
 // 04-chat-agent); CHAT_DENIED is refused in every mode. Run, chat.send's caller runs it as the owner; held, the confirm.
 // A tool call that names a command of the command table (`task_done`, `merge`) is an agent write in a chat turn: the
@@ -29,7 +27,7 @@ import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { ToolBroker, ToolCallContext, ToolDescriptor, ToolResult } from "../shared/tool-broker.js";
 import type { RunId, UserId, WorkItemId } from "../shared/types.js";
-import { CHAT_ADD_TASK, CHAT_CALL_WRITE, CHAT_COMPUTER_GOAL, CHAT_PLUGINS_IMPORT, CHAT_SUGGESTION_ANSWER, authorizeWrite, permissionGate } from "./authorize.js";
+import { CHAT_ADD_TASK, CHAT_CALL_WRITE, CHAT_PLUGINS_IMPORT, CHAT_SUGGESTION_ANSWER, authorizeWrite, permissionGate } from "./authorize.js";
 import { COMMAND_TABLE, type TableCommand } from "../shared/command-table.js";
 import { parseQuickAdd } from "./quick-add.js";
 import { ProjectRefused, taskBody } from "./tasks.js";
@@ -71,10 +69,10 @@ const stringInput = (field: string, description: string) => ({
   type: "object", properties: { [field]: { type: "string", description } }, required: [field], additionalProperties: false,
 });
 
-const badArgs = (field: string): ToolResult => ({ ok: false, error_code: "bad_args", message: `${field} must be a non-empty string` });
+export const badArgs = (field: string): ToolResult => ({ ok: false, error_code: "bad_args", message: `${field} must be a non-empty string` });
 const notFound = (id: string): ToolResult => ({ ok: false, error_code: "not_found", message: `No feature ${id}.` });
 /** The string `field` of `args`, or null when it is missing or empty. */
-const stringArg = (args: unknown, field: string): string | null => {
+export const stringArg = (args: unknown, field: string): string | null => {
   const v = isRecord(args) ? args[field] : undefined;
   return typeof v === "string" && v.trim() !== "" ? v : null;
 };
@@ -140,13 +138,14 @@ export function featureMapTools(read: FeatureMapReader): ChatTool[] {
 /** A caller's status as the tool's error code. */
 const callError = (status: number): string => (status === 404 ? "not_found" : status === 405 ? "not_get" : status === 400 ? "bad_input" : "refused");
 
-/** call_feature: one GET capability's live answer, by id and input, trimmed; any refusal is `ok: false` with its text. */
-export function callFeatureTool(callFeature: FeatureCaller): ChatTool {
+/** call_feature: one GET capability's live answer, by id and input, trimmed; any refusal is `ok: false` with its text. `now` is the chat's clock. */
+export function callFeatureTool(callFeature: FeatureCaller, now: () => Date): ChatTool {
   return {
     name: "call_feature",
     read_only: true,
     description: "Calls one GET feature by its id with its input, and answers its live data. "
       + `Each list in the answer keeps its first ${CALL_FEATURE_ROWS} rows, fewer when the answer is over ${CALL_FEATURE_MAX_CHARS} characters; \`trimmed\` names each cut list with the rows shown and its total. `
+      + "Its times are the owner's local time, as of `read_at`: repeat them as they are. "
       + "Only GET features run: any other answers an error.",
     input_schema: {
       type: "object",
@@ -170,7 +169,7 @@ export function callFeatureTool(callFeature: FeatureCaller): ChatTool {
         const error = isRecord(r.value) && typeof r.value.error === "string" ? r.value.error : `${id} answered ${r.status}`;
         return { ok: false, error_code: callError(r.status), message: error };
       }
-      const content = trimResult({ id }, r.value, fields);
+      const content = trimResult({ id }, r.value, now(), fields);
       if (content === null) return { ok: false, error_code: "too_large", message: `too_large: ${id}'s answer is over ${CALL_FEATURE_MAX_CHARS} characters with no list to cut; narrow its input.` };
       return { ok: true, content };
     },
@@ -178,7 +177,7 @@ export function callFeatureTool(callFeature: FeatureCaller): ChatTool {
 }
 
 /** The chat's tools: the four feature-map tools, then call_feature. */
-export const chatToolsOf = (read: FeatureMapReader, callFeature: FeatureCaller): ChatTool[] => [...featureMapTools(read), callFeatureTool(callFeature)];
+export const chatToolsOf = (read: FeatureMapReader, callFeature: FeatureCaller, now: () => Date): ChatTool[] => [...featureMapTools(read), callFeatureTool(callFeature, now)];
 
 /**
  * The chat's broker: serves only read-only tools, so a chat turn, which has no run, lease or passport, can call
@@ -222,6 +221,9 @@ export class ChatToolBroker implements ToolBroker {
 
 /** The store methods the chat's writes go through the permission gate with: its mode and rows. */
 export type ChatGateStore = Pick<FactoryStore, "listSettingOverrides" | "holdWrite" | "recordAgentWrite">;
+export type ChatGateDeps<S extends ChatGateStore = ChatGateStore> = { store: S; scanner: Pick<EgressScanner, "scan">; now?: () => Date }; // `now` (the chat's clock) applies the permission window: only chat writes pass it (08-permissions)
+/** The gate's deps of a write whose answer the model reads: the clock its times are made local by (trimResult). */
+export type ClockedGateDeps<S extends ChatGateStore = ChatGateStore> = ChatGateDeps<S> & { now: () => Date };
 /** The store methods add_task needs: the task write and the permission gate's. */
 export type ChatTaskStore = ChatGateStore & Pick<FactoryStore, "addTask">;
 const GATE_METHODS = ["listSettingOverrides", "holdWrite", "recordAgentWrite"] as const;
@@ -257,7 +259,7 @@ export const taskAddArgs = (words: string, body: string, image_ids: readonly str
  * (`image_ids`), tasks.create files it as a work item with them (`file`; design 04-chat-agent); held, the write keeps the IDs.
  * A second call in the turn, or the turn sent again, stores nothing new.
  */
-export function addTaskTool(d: { store: ChatTaskStore; scanner: Pick<EgressScanner, "scan"> }, turn_id: string, image_ids: readonly string[] = [], file?: WriteCaller["call"]): AddTaskTool {
+export function addTaskTool(d: ChatGateDeps<ChatTaskStore>, turn_id: string, image_ids: readonly string[] = [], file?: WriteCaller["call"]): AddTaskTool {
   const id = `tk_${turn_id}`;
   let added: AddedTask | null = null;
   return {
@@ -290,7 +292,7 @@ export function addTaskTool(d: { store: ChatTaskStore; scanner: Pick<EgressScann
         command: CHAT_ADD_TASK.command, args: taskAddArgs(words, body.body ?? "", ids), actor: CHAT_ACTOR, origin: "agent", in_chat_turn: true, chat_tool: CHAT_ADD_TASK.tool, key: id,
       });
       if (gate.outcome === "refused") return { ok: false, error_code: gate.reason, message: gate.reply };
-      if (gate.outcome === "held") return { ok: true, content: { outcome: "held", held_write: gate.id, mode: gate.mode, message: gate.reply, ...(parsed.task.title.trim() === "" ? {} : { summary: parsed.task.title }) } };
+      if (gate.outcome === "held") return { ok: true, content: { outcome: "held", held_write: gate.id, mode: gate.mode, message: gate.reply, ...(parsed.task.title.trim() === "" ? {} : { summary: parsed.task.title }), ...(body.body !== null && { body: body.body }) } };
       try {
         if (ids.length > 0) {
           if (!file) return { ok: false, error_code: "unavailable", message: "this chat cannot file images" };
@@ -369,7 +371,7 @@ const selectionWords = (sel: PluginSelectionInput): string[] => [
  * `confirm <id>` and stores nothing; run, it stores the found items through `plugins.store` and answers each result,
  * with the named items not found as not_found.
  */
-export function pluginsImportTool(d: { store: ChatGateStore; scanner: Pick<EgressScanner, "scan"> }, plugins: PluginImport, turn_id: string, start = 0): ChatWriteTool {
+export function pluginsImportTool(d: ChatGateDeps, plugins: PluginImport, turn_id: string, start = 0): ChatWriteTool {
   let calls = start;
   return {
     descriptor: {
@@ -439,7 +441,7 @@ export interface SuggestionAnswerer {
  * nothing; run, suggestions.answer through `s.answer`: the stored suggestion, `already_answered` when it kept its first
  * answer, or the capability's refusal (an unknown id: "No such suggestion.") as the error.
  */
-export function suggestionAnswerTool(d: { store: ChatGateStore; scanner: Pick<EgressScanner, "scan"> }, s: SuggestionAnswerer, turn_id: string, start = 0): ChatWriteTool {
+export function suggestionAnswerTool(d: ChatGateDeps, s: SuggestionAnswerer, turn_id: string, start = 0): ChatWriteTool {
   let calls = start;
   return {
     descriptor: {
@@ -504,7 +506,7 @@ export interface CallWriteTool extends ChatWriteTool {
 /** call_write for turn `turn_id`: the agent's `call write <id> <input JSON>`, keyed `cw_<turn_id>_<n>`, through
  * authorizeWrite. Refused, `refused` keeps the reply; held, it answers `confirm <id>`; run, the answer, cut as
  * call_feature's. An id that is no POST capability writes nothing. */
-export function callWriteTool(d: { store: ChatGateStore; scanner: Pick<EgressScanner, "scan"> }, w: WriteCaller, turn_id: string): CallWriteTool {
+export function callWriteTool(d: ClockedGateDeps, w: WriteCaller, turn_id: string): CallWriteTool {
   let calls = 0;
   const refusals: string[] = [];
   return {
@@ -533,62 +535,9 @@ export function callWriteTool(d: { store: ChatGateStore; scanner: Pick<EgressSca
       const r = await w.call(id, input);
       if (r.status !== 200) return { ok: false, error_code: callError(r.status), message: isRecord(r.value) && typeof r.value.error === "string" ? r.value.error : `${id} answered ${r.status}` };
       const ran = { outcome: "ran", id, mode: gate.mode };
-      return { ok: true, content: trimResult(ran, r.value) ?? { ...ran, result: "The result is too large to show." } };
+      return { ok: true, content: trimResult(ran, r.value, d.now()) ?? { ...ran, result: "The result is too large to show." } };
     },
     refused: () => [...refusals],
-  };
-}
-
-/** A goal run's default caps (design 05-computer-use), as src/computer/computer-run.ts GOAL_STEP_CAP and GOAL_TIME_CAP_MIN. */
-export const GOAL_DEFAULT_CAPS = { steps: 25, minutes: 10 } as const;
-
-/** A cap of computer_goal's input: absent, its default; else a whole number of at least 1, or null. */
-const capArg = (args: unknown, field: "steps" | "minutes"): number | null => {
-  const v = isRecord(args) ? args[field] : undefined;
-  if (v === undefined) return GOAL_DEFAULT_CAPS[field];
-  return typeof v === "number" && Number.isInteger(v) && v >= 1 ? v : null;
-};
-
-/**
- * computer_goal for the turn `turn_id`: authorizeWrite as the agent's `computer run` in a chat turn (chat_tool
- * computer_goal) keyed `cg_<turn_id>`, its words the goal, `--steps <n>` and `--minutes <n>` (defaults 25 and 10). The
- * gate holds it in every mode, so it answers the held write's `confirm <id>` and runs nothing; no input confirms it.
- * One goal per turn: a second call stores nothing and answers the goal already held.
- */
-export function computerGoalTool(d: { store: ChatGateStore; scanner: Pick<EgressScanner, "scan"> }, turn_id: string): ChatWriteTool {
-  let first: ToolResult | null = null;
-  return {
-    descriptor: {
-      name: CHAT_COMPUTER_GOAL.tool,
-      read_only: false,
-      description: "Holds one goal for a computer run on the owner's desktop (such as `load the Chrome extension from ~/ext`), with its step and time caps, "
-        + "for the owner's one Confirm: it never runs it. Once confirmed, the factory takes a screenshot, picks one action and repeats until done or a cap. One goal per turn.",
-      input_schema: {
-        type: "object",
-        properties: {
-          goal: { type: "string", description: "What the owner wants done on their desktop, in their words." },
-          steps: { type: "integer", description: `The step cap; absent: ${GOAL_DEFAULT_CAPS.steps}.` },
-          minutes: { type: "integer", description: `The time cap in minutes; absent: ${GOAL_DEFAULT_CAPS.minutes}.` },
-        },
-        required: ["goal"],
-        additionalProperties: false,
-      },
-    },
-    async call(args) {
-      if (first) return { ok: true, content: { outcome: "already_held", message: "One goal per turn: the goal of this turn is already held, and nothing more was stored." } };
-      const goal = stringArg(args, "goal");
-      if (goal === null) return badArgs("goal");
-      const steps = capArg(args, "steps"), minutes = capArg(args, "minutes");
-      if (steps === null || minutes === null) return { ok: false, error_code: "bad_args", message: "steps and minutes must be whole numbers of at least 1" };
-      const gate = await authorizeWrite(d, {
-        command: CHAT_COMPUTER_GOAL.command, args: [goal, "--steps", String(steps), "--minutes", String(minutes)], actor: CHAT_ACTOR, origin: "agent", in_chat_turn: true,
-        chat_tool: CHAT_COMPUTER_GOAL.tool, key: `cg_${turn_id}`,
-      });
-      if (gate.outcome === "refused") return { ok: false, error_code: gate.reason, message: gate.reply };
-      if (gate.outcome !== "held") throw new Error("computer run must be held in every mode");
-      first = { ok: true, content: { outcome: "held", held_write: gate.id, summary: goal, goal, steps, minutes, message: gate.reply } };
-      return first;
-    },
   };
 }
 

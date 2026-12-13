@@ -1,4 +1,4 @@
-// Companion annotations (design 04-triage.md, 2026-12-07): a comment line in the companion file itself says which
+// Companion annotations (design 04-companions.md, 2026-12-07): a comment line in the companion file itself says which
 // changes need that file. Triage reads them from the base checkout and adds the file to `allowed_paths`.
 //
 // The form, one line starting a comment (`//`, `/*`, `*`, `#` or `<!--`):

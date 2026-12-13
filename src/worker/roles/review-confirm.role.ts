@@ -1,4 +1,4 @@
-// The review's confirm step (design 04-agents): one fresh run per review finding, holding only the finding text and
+// The review's confirm step (design 04-review): one fresh run per review finding, holding only the finding text and
 // the diff, that says whether the finding holds. Read-only tools, no kept session; it runs inside a review run, on
 // the review's model class, so it is no review loop of its own.
 

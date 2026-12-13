@@ -4,6 +4,16 @@
 /* Dark mode follows the `dark` class on <html>, set from the theme choice (web/src/theme.ts). */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* The sidebar as icons only (web/src/App.tsx): always below 1024px, and above it when its owner collapsed it. */
+@custom-variant icon-side {
+  @media (width < 64rem) {
+    @slot;
+  }
+  &:where([data-collapsed], [data-collapsed] *) {
+    @slot;
+  }
+}
+
 /* See-through panels (design 09-dashboard-settings, Appearance): only with `data-see-through` on <html> (theme.ts)
    and where the browser can blur what is behind; elsewhere the variant's styles never apply. */
 @custom-variant see-through {

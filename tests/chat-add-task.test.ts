@@ -7,7 +7,9 @@ import { describe, expect, it } from "vitest";
 import { readFeatureMap } from "../src/api/feature-map.js";
 import { buildRegistry } from "../src/api/registry.js";
 import { AGENT_WRITE_IN_CHAT, CHAT_WRITES, authorizeWrite, permissionGate } from "../src/core/authorize.js";
-import { CHAT_SYSTEM, type ChatDeps, HELD_FOR_CONFIRM, chatTurn } from "../src/core/chat-agent.js";
+import { type ChatDeps, chatTurn } from "../src/core/chat-agent.js";
+import { HELD_FOR_CONFIRM } from "../src/core/chat-tool-call.js";
+import { CHAT_SYSTEM } from "../src/core/chat-system.js";
 import { ChatToolBroker, chatCallContext, featureMapTools } from "../src/core/chat-agent-tools.js";
 import { COMMAND_TABLE } from "../src/shared/command-table.js";
 import type { UserId } from "../src/shared/types.js";
@@ -82,10 +84,11 @@ describe("add a task: <words> in the chat", () => {
 
 describe("the chat's system prompt", () => {
   // core/ is forge-neutral (tests/boundaries.test.ts): the forge is GitHub when the GitHub plugin is on.
-  it("offers adding a task for work, never filing a GitHub (forge) or factory issue", () => {
-    expect(CHAT_SYSTEM).toMatch(/offer to add a task, never to file an issue, on the forge or in the factory/);
-    expect(CHAT_SYSTEM).toContain("add_task");
-    expect(CHAT_SYSTEM.replace(/never to file an issue, on the forge or in the factory/, "")).not.toMatch(/\bissue\b/i);
+  it("sends a code or doc change to build_change, keeps add_task for personal to-dos, and never files an issue", () => {
+    expect(CHAT_SYSTEM).not.toMatch(/offer to add a task/);
+    expect(CHAT_SYSTEM).toMatch(/change code or docs[^.]*calls build_change with a title and a body, never add_task and never an issue on the forge or in the factory/);
+    expect(CHAT_SYSTEM).toMatch(/Keep add_task for the owner's personal to-dos/);
+    expect(CHAT_SYSTEM.replace(/never an issue on the forge or in the factory/, "")).not.toMatch(/\bissue\b/i);
   });
 });
 

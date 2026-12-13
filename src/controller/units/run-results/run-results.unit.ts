@@ -22,6 +22,7 @@ import { AUTO, DELIVERY_FAILED, type Decision, SYSTEM, UNCHANGED_HEAD, MAX_FEEDB
 import type { Ctx } from "../context.js";
 import { controllerUnit } from "../context.js";
 import { deliveredMeanwhile, deliveryGaveUp, prDelivered, prPending, pushApplied, pushDelivered, pushPending, pushWait } from "./delivery.js";
+import { keptGrants } from "./auto-grant.js"; import { departureBlock, departuresComment } from "./departures.js";
 import { EMPTY_DIFF, emptyDiff, floorBlock, forgeAuthComment, needsHuman, preflightAccessComment, specRevision, unchangedHead } from "./notices.js";
 import { autoResolve, autoResolvedComment, resolveFailed } from "./resolve.js";
 import { failedBlock, failedCode, leakBlock, noAutoRetry, providerSetup, retryOrBlock, sessionReleased } from "./retry.js";
@@ -198,7 +199,7 @@ export class RunResultsUnit {
           }
           const parsed = parseTriage(answer, { check_commands: doneCheckCommands(this.c.k.cfg.repo) }); // done_checks required (design 04-triage); no caps: 1 or over 4 phases is refused, an oversize estimate with none waits at its size checkpoint below
           if (!parsed.ok) return this.retryOrBlock(it, run, "task", "invalid_output");
-          const spec = parsed.value;
+          const kept = keptGrants(await this.c.k.reader.listStateChanges(it.id), parsed.value.allowed_paths), spec = { ...parsed.value, allowed_paths: [...parsed.value.allowed_paths, ...kept] }; // earlier grants stay, and count for the floor (design 04-triage, 2026-12-13)
           const floor = floorTier(spec.allowed_paths, floors);
           const tier = effectiveTier(spec.tier, floor, it.tier);
           const fields = {
@@ -218,7 +219,7 @@ export class RunResultsUnit {
           const approved = async (note: readonly string[], how: { actor: Actor; reason: string; detail?: StateChangeDetail }, footer = footerAfter(it, { stage: "RUNNING" }), closes = false): Promise<Decision> => {
             const patch = closes ? { ...fields, stage: "CLOSED" as const, close_reason: CLOSES_ITEM_REASON, blocked_on: "none" as const, blocked_reason: null } : { ...fields, stage: "RUNNING" as const };
             const url = await this.c.unit("outbox").comment(it, `spec:${run.id}`,
-              renderSpec(spec, tier, { floor, previous: it.tier, added }, [...note, "", footer].join("\n"), { approved: true }), "spec_comment_url");
+              renderSpec(spec, tier, { floor, previous: it.tier, added, kept }, [...note, "", footer].join("\n"), { approved: true }), "spec_comment_url");
             return { patch: { ...patch, spec_comment_url: url }, ...how, ack_run: run.id, ...(closes ? {} : { enqueue: { kind: "implement" as const, idempotency_key: runKey({ ...it, ...fields }, "implement") } }) };
           };
           // A split spec always waits for a human: its /approve files issues on the source.
@@ -228,7 +229,7 @@ export class RunResultsUnit {
             const next = { ...it, ...fields };
             const patch = { ...fields, stage: "RUNNING" as const };
             const url = await this.c.unit("outbox").comment(it, `spec:${run.id}`,
-              renderSpec(spec, tier, { floor, previous: it.tier, added }, [
+              renderSpec(spec, tier, { floor, previous: it.tier, added, kept }, [
                 "The owner approved the split on the parent issue (`phases_auto_approve`), so this phase is implemented without its own `/approve`.",
                 "",
                 footerAfter(it, patch),
@@ -289,7 +290,7 @@ export class RunResultsUnit {
           }
           const patch = { ...fields, stage: "READY" as const, blocked_on: "human" as const, blocked_reason: "spec_pending" };
           const waits = noFiles ? `This plan cannot be approved: ${NO_FILES_REFUSAL}.\n\n` : oversize ? `${sizeCheckpointNote(spec, caps)}\n\n${held ? heldNote(missing, answers) : ""}` : held ? heldNote(missing, answers) : auto ? `Auto mode is on, but this spec waits for \`/approve\`: ${refusal}.\n\n` : "";
-          const url = await this.c.unit("outbox").comment(it, `spec:${run.id}`, renderSpec(spec, tier, { floor, previous: it.tier, added }, // no `/approve` in a no-file spec's footer
+          const url = await this.c.unit("outbox").comment(it, `spec:${run.id}`, renderSpec(spec, tier, { floor, previous: it.tier, added, kept }, // no `/approve` in a no-file spec's footer
             `${waits}${noFiles ? commandFooter(commandState({ ...it, ...patch }), ["approve"]) : footerAfter(it, patch)}`, { missing, answers }), "spec_comment_url");
           return {
             patch: { ...patch, spec_comment_url: url },
@@ -351,7 +352,8 @@ export class RunResultsUnit {
           }
           // Any spec finding: the implementer cannot fix it inside the spec, so the spec is revised (issue #222).
           if (spec.length > 0) return specRevision(this.c, it, run, specFeedback(parsed.value), { tier, token_cost: tokens }, "review");
-          if (parsed.value.verdict === "bug") return this.c.unit("checks-gate").reviewBug(it, run, { tier, token_cost: tokens });
+          // A departure the owner has not answered asks them first (design 04-review).
+          if (parsed.value.verdict === "bug") return (await departureBlock(this.c, it, run, parsed.value, { tier, token_cost: tokens })) ?? this.c.unit("checks-gate").reviewBug(it, run, { tier, token_cost: tokens });
           return this.c.unit("checks-gate").checkGate(it, run, { tier, token_cost: tokens }, run.id);
         }
         case "resolve": {
@@ -371,6 +373,7 @@ export class RunResultsUnit {
           return ack("run_ignored");
         case "interactive": {
           // `session finish` passed every gate and stored its branch through the broker (design §5, 2026-11-01): as an implement PR.
+          await departuresComment(this.c, it, run);
           const files = Array.isArray(data.files) && data.files.every((f) => typeof f === "string") ? { pr_files: data.files as string[] } : {};
           const detail = { run_id: run.id, ...(run.actor_id ? { actor_id: run.actor_id } : {}) };
           // A forge item's push and PR are outbound's (RFC 0015 M7), as an implement run's: the item waits for the PR.

@@ -1,4 +1,4 @@
-// Skill evals on the local API (design 06-measurement), each with the same fields as its CLI --json:
+// Skill evals on the local API (design 06-skill-evals), each with the same fields as its CLI --json:
 // - GET /api/v1/evals/<skill>/runs: the skill's stored runs, newest first (`factory eval results <skill> --json`,
 //   FactoryStore.listSkillEvalRuns), null where a figure was not recorded.
 // - GET /api/v1/evals/<skill>/grid: one row per skill version and model class from its newest run

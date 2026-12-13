@@ -1,5 +1,5 @@
-// A skill-eval run's figures over its replays (design 06-measurement, repeats): pass@1, pass^k and the 95% Wilson
-// interval, computed from the stored verdicts; and the paired compare of two runs (design 06-measurement, compare):
+// A skill-eval run's figures over its replays (design 06-skill-evals, repeats): pass@1, pass^k and the 95% Wilson
+// interval, computed from the stored verdicts; and the paired compare of two runs (design 06-skill-evals, compare):
 // each case's pass rate, the exact sign test and the paired 95% t interval. Pure functions: no store, no clock. A run
 // replays each case k times (`eval run --replays k`); a run stored before replay numbers has one replay per case, so
 // its k is 1.
