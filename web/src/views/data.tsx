@@ -3,10 +3,12 @@ import { type FormEvent, useState } from "react";
 import { API, type DataAskResult, type DataAutonomy, type DataCell, type DataPageBody, type DataTableInfo, type DataTables, postDataAsk, useManualApi } from "../api.js";
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
+import { FOCUS } from "../components/ui/control.js";
 import { DataTable } from "../components/ui/data-table.js";
 import { Disclosure } from "../components/ui/disclosure.js";
 import { Field } from "../components/ui/field.js";
 import { Input } from "../components/ui/input.js";
+import { Tooltip } from "../components/ui/menu.js";
 import { Notice, PageHeader, EmptyState } from "../components/ui/notice.js";
 import { ErrorNote, Loading } from "../components/ui/parts.js";
 import { LINK_CLASS } from "../components/ui/link-style.js";
@@ -18,8 +20,8 @@ import { Link } from "../nav.js";
 import { itemPath } from "../pages.js";
 import { Card, SUB_TITLE } from "../components/ui/card.js";
 
-// The Data page (design §9, issue #239): one Autonomy line (design §6), the Ask box, then "Browse tables" on the left,
-// closed at first: every store table with its row count, owner and one-line description. On the right is one page of
+// The Data page (design §9, issue #239): how many merges needed no help (design §6), the Ask box, then "Browse tables"
+// on the left, closed at first: every store table with its row count, owner and one-line description. On the right is one page of
 // the chosen table's rows, newest first, under the table's description and column meanings. The tables are read-only.
 // It reads only when a table, page or filter is chosen and when the top bar's Refresh is pressed: no polling. Values
 // arrive already withheld or hidden by the API; long values are cut here, not in the API, so "Show all" needs no
@@ -86,26 +88,25 @@ export function DataPage() {
   );
 }
 
-/** One line above the tables: merged factory items with no person's push, from /api/v1/data/autonomy. */
+/** Above the tables: how many of the factory's merges had no person's push, from /api/v1/data/autonomy; the raw ratio is in the value's tooltip. */
 function AutonomyLine() {
   const q = useManualApi<DataAutonomy>(API.dataAutonomy);
   if (q.isError) return <ErrorNote error={q.error} />;
   if (!q.data) return <Loading rows={1} label="loading.dataAutonomy" onRetry={() => void q.refetch()} />;
   const a = q.data;
+  const counts = { count: a.merged - a.with_push, merged: a.merged };
   return (
-    <p className="text-sm" data-testid="data-autonomy">
-      <span className="font-medium">{t("data.autonomy")}</span>{" "}
-      {a.autonomy === null ? (
-        <span className="text-text-3">{t("data.notEnough")}</span>
-      ) : (
-        <span className="tabular-nums">
-          {a.autonomy.toFixed(2)}{" "}
-          <span className="text-text-3">
-            {t("data.autonomyDetail", { count: a.merged - a.with_push, merged: a.merged })}
-          </span>
-        </span>
-      )}
-    </p>
+    <div className="text-sm" data-testid="data-autonomy">
+      <p>
+        <span className="font-medium">{t("data.autonomy")}</span>:{" "}
+        {a.autonomy === null ? <span className="text-text-3">{t("data.notEnough")}</span> : (
+          <Tooltip text={t("data.autonomyRatio", { ratio: a.autonomy.toFixed(2) })}>
+            <span tabIndex={0} className={cn("rounded-control tabular-nums", FOCUS)}>{t("data.autonomyValue", { ...counts, percent: Math.round(a.autonomy * 100) })}</span>
+          </Tooltip>
+        )}
+      </p>
+      {a.autonomy !== null && <p className="text-text-3">{t("data.autonomyDetail", counts)}</p>}
+    </div>
   );
 }
 
