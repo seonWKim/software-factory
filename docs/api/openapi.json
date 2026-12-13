@@ -3714,6 +3714,96 @@
         }
       }
     },
+    "/api/v1/chats/recent": {
+      "get": {
+        "operationId": "chats.recent",
+        "summary": "The owner's chats, newest first by the owner's last message, at most limit (default 20, at most 100): each with its session_id (chat.transcript reads it, chat.send continues it), its preview (the first question, without its context line, on one line and cut as chat.turns cuts it) and last_at. total counts every chat, not only the rows given. A chat whose first message has no words, the Factory thread and an automated check's chat (a session_id that starts with check_) are not listed; a notice added to a chat does not move it.",
+        "tags": [
+          "chats"
+        ],
+        "x-permission": "owner",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "chats": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "session_id": {
+                            "type": "string"
+                          },
+                          "preview": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "last_at": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "session_id",
+                          "preview",
+                          "last_at"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "chats",
+                    "total"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/computer/agent-active": {
       "post": {
         "operationId": "computer.agent-active",
