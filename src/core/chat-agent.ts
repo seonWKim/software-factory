@@ -50,12 +50,13 @@ import { imageText } from "./attachments.js";
 import { type ChatImage } from "../shared/stores/attachments.js";
 import { FACTORY_THREAD } from "../shared/stores/chat.js";
 import {
-  type ChatWriteTool, type PluginImport, type RuleRememberer, type SuggestionAnswerer, type WriteCaller, addTaskTool, callWriteTool, canAddTask, canGate, chatCallContext, computerGoalTool, pluginsImportTool, rememberRuleTool,
+  type ChatWriteTool, type PluginImport, type SuggestionAnswerer, type WriteCaller, addTaskTool, callWriteTool, canAddTask, canGate, chatCallContext, computerGoalTool, pluginsImportTool,
   suggestionAnswerTool,
 } from "./chat-agent-tools.js";
 import { type AppearanceSetter, appearanceSetTool } from "./chat-appearance.js";
 import { digestMessages, namingMergedTotal } from "./chat-digest.js";
 import { windowHistory } from "./chat-history.js";
+import { type RuleRememberer, rememberRuleTool } from "./chat-memory.js";
 import { redactDeep, redactMessage, redactText } from "./secret-guard.js";
 import { utcDay } from "./spend.js";
 import { CHAT_PLUGINS_IMPORT, CHAT_REMEMBER, CHAT_SUGGESTION_ANSWER } from "./authorize.js";

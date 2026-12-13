@@ -2,6 +2,9 @@
 // the system prompt of each model call of a turn. It is built from what rules.list and the store's recentDecisions answer;
 // this file opens no file, so the private files under the agents home stay behind the ledger plugin.
 import { isRecord } from "../shared/is-record.js";
+import type { UserId } from "../shared/types.js";
+import { CHAT_REMEMBER, authorizeWrite } from "./authorize.js";
+import type { ChatGateDeps, ChatWriteTool } from "./chat-agent-tools.js";
 
 /** The block's size cap in estimated tokens, characters divided by four (as chat-history.ts). */
 export const CHAT_MEMORY_MAX_TOKENS = 1500;
@@ -45,4 +48,52 @@ export function buildChatMemory(rules: readonly MemoryRule[], decisions: readonl
 export async function readChatMemory(listRules: () => Promise<{ status: number; value: unknown }>, decisions: (n: number) => Promise<MemoryDecision[]>): Promise<string> {
   const [listed, last] = await Promise.all([listRules(), decisions(CHAT_MEMORY_DECISIONS)]);
   return buildChatMemory(listed.status === 200 ? rulesOfList(listed.value) : [], last);
+}
+
+/** remember_rule's caller, injected by chat.send: the owner (the gate's actor) and a call of rules.remember as them, 200 with `{ session }`, else a status with `{ error }`. */
+export interface RuleRememberer {
+  owner: UserId;
+  remember(input: { pushback: string; turn_id: string }): Promise<{ status: number; value: unknown }>;
+}
+
+/**
+ * remember_rule for the turn `turn_id` ("remember this"): authorizeWrite as the agent's `rules remember` in a chat turn
+ * (chat_tool remember_rule), keyed `rm_<turn_id>_<n>` for its nth call (counted after `start`), its words the owner's
+ * words and the turn's ID. A candidate can be undone on the Rules page, so rules.remember counts as reversible: held in
+ * ask_all, run in ask_irreversible and full. Held, it changes nothing until `confirm <id>`; run, rules.remember files one
+ * rule candidate, which waits for the owner's verdict on the Rules page and is no promoted rule.
+ */
+export function rememberRuleTool(d: ChatGateDeps, r: RuleRememberer, turn_id: string, start = 0): ChatWriteTool {
+  let calls = start;
+  return {
+    descriptor: {
+      name: CHAT_REMEMBER.tool,
+      read_only: false,
+      description: "Files the owner's words as a rule candidate (\"remember this\"), as the owner, under the permission mode: it may be held for the owner's confirm. "
+        + "The candidate waits for the owner's verdict on the Rules page; it is no rule yet.",
+      input_schema: {
+        type: "object",
+        properties: { words: { type: "string", description: "What the owner asked to remember, in the owner's words." } },
+        required: ["words"],
+        additionalProperties: false,
+      },
+    },
+    async call(args) {
+      const words = isRecord(args) && typeof args.words === "string" && args.words.trim() !== "" ? args.words : null;
+      if (words === null) return { ok: false, error_code: "bad_args", message: "words must be a non-empty string" };
+      calls += 1;
+      const gate = await authorizeWrite(d, {
+        command: CHAT_REMEMBER.command, args: [words, turn_id], actor: r.owner, origin: "agent", in_chat_turn: true,
+        chat_tool: CHAT_REMEMBER.tool, capability: "rules.remember", reversible: true, key: `rm_${turn_id}_${calls}`,
+      });
+      if (gate.outcome === "refused") return { ok: false, error_code: gate.reason, message: gate.reply };
+      if (gate.outcome === "held") return { ok: true, content: { outcome: "held", held_write: gate.id, mode: gate.mode, message: gate.reply } };
+      const res = await r.remember({ pushback: words, turn_id });
+      if (res.status !== 200) {
+        const error = isRecord(res.value) && typeof res.value.error === "string" ? res.value.error : `rules.remember answered ${res.status}`;
+        return { ok: false, error_code: (res.status === 400 ? "bad_input" : "refused"), message: error };
+      }
+      return { ok: true, content: { outcome: "remembered", mode: gate.mode, message: "Filed as a rule candidate: it waits for the owner's verdict on the Rules page." } };
+    },
+  };
 }
