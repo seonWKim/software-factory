@@ -36,7 +36,7 @@ import { readStanding } from "./standing-api.js";
 import { inProject, projectFilterRefusal } from "./tasks-api.js";
 import { itemPrefix, runParts, transcript } from "./transcript.js";
 import { aboutFields } from "./item-checks.js"; import { screenshotFields } from "./item-screenshots.js";
-import { type SystemDeps, parseRevision, systemActions } from "./system-actions.js";
+import { type SystemDeps, parseRevision, systemActionsOf } from "./system-actions.js";
 import { needsYouCount } from "./needs-you.js";
 import { latestWhyAnchor, threadRows } from "./thread.js";
 import type { Why } from "./why.js";
@@ -267,7 +267,7 @@ async function overview(c: ApiCtx, params: URLSearchParams) {
     pending: status.pending ?? [], ...("behind" in status ? { behind: status.behind ?? null } : {}), // absent: self-hosting
   };
   // System actions (design §9 Status page): store reads and in-process values only, no forge call.
-  const actions = await systemActions({ store: s, factory: status, deps: c.d, now: c.now, dashboardRev: parseRevision(params.get("rev")) });
+  const actions = await systemActionsOf(c.d, c.now, status, parseRevision(params.get("rev")));
   const system_actions = [];
   for (const a of actions) system_actions.push({ ...a, text: (await c.text(a.text))! });
   return {

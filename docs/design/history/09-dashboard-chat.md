@@ -1,6 +1,7 @@
 # History: 09-dashboard-chat
 
 Replaced decisions of [09-dashboard-chat.md](../09-dashboard-chat.md), newest first.
+- **No titles with nothing in "Needs you", and `chat.starters` two per source** (until 2026-12-14, nightly UI review #1081; the "Told apart by words and place" and "See all" lines of 09-dashboard-chat.md). Before: the second group took "Also worth a look" only when a card sat under "Needs you", so with a total but no owner card the other cards sat untitled under "Needs you"; `chat.starters` returned items and suggestions only, never system needs; a queued item always read "Waiting its turn"; "See all" was body size.
 - **The chat card showed no state of the build it started** (until 2026-12-13, phase 2 of 3 of local-task-tk_7815aa12; decision at the top of 09-dashboard-chat-decision.md). Before: `chat.decision` returned the question, evidence, commands and proposals only; the card had no stage, no changed files or diff, and its Merge and Revise buttons carried the plain command names.
 
 - **A held card showed only its title, and was gone after a reload** (until 2026-12-13, owner report; decision in 09-dashboard-chat.md). `held` had `summary` and no body, and "held buttons" were among what a reload did not restore, so a build that waited could not be answered from the reopened chat.

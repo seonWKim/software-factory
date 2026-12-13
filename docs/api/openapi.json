@@ -3570,7 +3570,7 @@
     "/api/v1/chat/starters": {
       "get": {
         "operationId": "chat.starters",
-        "summary": "What the empty chat offers to start from, at most 6 rows in this order: up to 2 items that need the owner (as items.list ranks them), up to 2 new suggestions (newest first) and up to 2 other open items (the last changed first). Each row gives its kind (item or suggestion), id, title and state (an item's item_phase, or new). A source with nothing to offer adds no row; only the store is read.",
+        "summary": "What the empty chat offers to start from, at most 6 rows in this order: up to 2 that need the owner (system needs first: the missing model credential, an open alarm, a pause, as the overview counts them, then items that need the owner as items.list ranks them), up to 2 new suggestions (newest first) and up to 2 other open items (the last changed first). Each row gives its kind (item, suggestion or system), id (a system row: its action code), title and state (an item's item_phase, a system row's code, or new); an item row also gives reason_code (why it waits, or null). A source with nothing to offer adds no row; only the store is read.",
         "tags": [
           "chat"
         ],
@@ -3593,7 +3593,8 @@
                             "type": "string",
                             "enum": [
                               "item",
-                              "suggestion"
+                              "suggestion",
+                              "system"
                             ]
                           },
                           "id": {
@@ -3604,6 +3605,16 @@
                           },
                           "state": {
                             "type": "string"
+                          },
+                          "reason_code": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [

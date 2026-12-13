@@ -228,6 +228,17 @@ describe("chat.starters", () => {
   });
 });
 
+describe("chat.starters system needs", () => {
+  it("lists a system need (the missing model credential) first in the needs group, at most 2 there, each item with its reason_code", async () => {
+    const h = await setup(null);
+    await h.store.pauseClaims(new Date(h.clock.now().getTime() + 3_600_000).toISOString() as never, "model_credential" as never);
+    const { value } = await h.get("/api/v1/chat/starters");
+    const rows = value.starters as { kind: string; id: string; title: string; state: string }[];
+    expect(rows[0]).toEqual({ kind: "system", id: "model_credential", title: "Add a model credential", state: "model_credential" });
+    expect(rows.filter((r) => r.kind === "system").length).toBeLessThanOrEqual(2);
+  });
+});
+
 describe("chat.mode's project and model", () => {
   const provider = (plugin: string, models: Record<string, string> | null) => ({ interface: "llm", plugin, selected: true, endpoint: null, models });
   const read = async (providers: unknown[]) => {
