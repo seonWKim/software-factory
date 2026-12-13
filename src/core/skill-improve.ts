@@ -1,4 +1,4 @@
-// Skill improvement (design 07-self-improvement): the improve run reads each seeded skill's measured eval runs and,
+// Skill improvement (design 07-skill-drafts): the improve run reads each seeded skill's measured eval runs and,
 // for a skill below skill_improve_target whose score dropped or stalled, drafts one new SKILL.md with one plain model
 // call that sees only the failed check names of `dev` cases, only when the owner's labels calibrate the skill's judge
 // (judgeCalibrated: labels, and agreement at 80% or more; else skipped `uncalibrated`, before a day slot is taken). The draft is measured in scratch (the suite's dev cases
@@ -14,7 +14,7 @@
 
 import { cyrb53 } from "../shared/hash.js";
 import { judgeCalibrated } from "./skill-eval-calibration.js";
-import { errorText, type Logger } from "./log.js";
+import { errorText, type Logger } from "../shared/log.js";
 import { MODEL_CLASSES, type ModelClass } from "../shared/model-choice.js";
 import type { SkillImproveConfig } from "./skill-improve-config.js";
 import type { UserId } from "../shared/types.js";

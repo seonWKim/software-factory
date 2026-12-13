@@ -3,11 +3,29 @@
 // transcript (src/api/legacy.ts viaApi); the rest call the handler their hand-wired route calls, through a dynamic import.
 // A `:name` segment is a required input field. An attachment's largest body is the server's own (MAX_ATTACH_BODY), checked
 // before the guards.
-import { type Declared, declare } from "../registry.js";
+import type { BriefInput } from "../../core/overview-brief.js";
+import type { PlanTexts } from "../../core/queue-outlook.js";
+import { type Declared, declare, refuse } from "../registry.js";
 import { type Answer, hasCommands, viaApi, wiredGet, wiredPost } from "../legacy.js";
-import { bytes, integer, jsonObject, object, optional, string } from "../schema.js";
+import { array, bytes, integer, jsonObject, nullable, number, object, optional, string } from "../schema.js";
 
 const OUT = jsonObject();
+
+const PLAN = object({ id: string(), title: nullable(string()), done_criteria: array(string()), allowed_paths: array(string()), updated_at: string() });
+const MERGED = object({
+  says: string(), hours: number(), since: string(), total: integer(),
+  items: array(object({ id: string(), title: nullable(string()), merge_sha: string(), closed_at: string(), merged: string() })),
+});
+const PLANS = object({
+  as_of: string(), says: string(), total: integer(), changes_total: integer(),
+  groups: array(object({ group: string(), total: integer(), changes: array(object({ n: integer(), id: string(), changes: string() })) })), cut: nullable(string()),
+  waiting: object({ says: string(), owner: object({ total: integer(), items: array(object({ id: string(), title: string(), owner_does: string() })) }) }),
+});
+/** The most open items whose plans items.plans reads. */
+const PLANS_SCAN = 1_000;
+/** The default window of items.merged and its longest, in hours. */
+const MERGED_HOURS = 2;
+const MERGED_HOURS_MAX = 24 * 366;
 
 export const ITEMS_DETAIL: readonly Declared[] = [
   declare({
@@ -17,8 +35,55 @@ export const ITEMS_DETAIL: readonly Declared[] = [
     run: (c, i) => viaApi(c, "/api/v1/items/:id", i),
   }),
   declare({
+    id: "items.plan", area: "items", permission: "read", method: "GET", path: "/api/v1/items/:id/plan",
+    description: "One item's plan alone: id, title, the stored done-when lines (done_criteria), allowed_paths and updated_at; 404 for an unknown item.",
+    input: object({ id: string() }), output: PLAN,
+    run: async (c, i) => {
+      const w = await c.d.store.getWorkItem(i.id as never);
+      if (w === null) return refuse(404, "Not found.");
+      return { id: w.id, title: w.title, done_criteria: w.done_criteria ?? [], allowed_paths: w.allowed_paths, updated_at: String(w.updated_at) };
+    },
+  }),
+  declare({
+    id: "items.plans", area: "items", permission: "read", method: "GET", path: "/api/v1/items/plans",
+    description: "What the factory will look like once everything queued is merged: each open item's change in one plain sentence from its plan (never its title), in the queue's order (n) and grouped by what it is about; a plan built in phases is one change. "
+      + "says counts them, each group's total counts all of its changes, cut says how many are left out (null: none), and waiting says how many items wait for what, with the ones that wait for the owner by name.",
+    input: object({}), output: PLANS,
+    run: async (c) => {
+      const [{ listItems }, { queueOutlook }, { latestSpec }, { Withholder }] = await Promise.all([
+        import("../../ui/api.js"), import("../../core/queue-outlook.js"), import("../../shared/commands.js"), import("../../ui/withhold.js"),
+      ]);
+      const store = c.d.store;
+      const [list, stored] = await Promise.all([listItems(c.d, new URLSearchParams()), store.listWorkItemsWhere({ exclude_closed: true, limit: PLANS_SCAN })]);
+      const { as_of, items } = list.value as Pick<BriefInput, "as_of" | "items">;
+      const runs = await store.listRunsOfItems(stored.filter((w) => w.stage !== "NEW").map((w) => w.id));
+      // Scanned whole here, since the outlook cuts them.
+      const w = new Withholder(c.d.scanner);
+      const plain = async (v: string | null) => (v === null ? null : (await w.plain(v)).text);
+      const plans = new Map(await Promise.all(stored.map(async (it): Promise<[string, PlanTexts]> => [
+        it.id, { in_short: await plain(latestSpec(runs.filter((r) => r.work_item_id === it.id))?.in_short ?? null), request: await plain(it.issue_text ?? it.problem) },
+      ])));
+      return queueOutlook({ as_of, items, plans });
+    },
+  }),
+  declare({
+    id: "items.merged", area: "items", permission: "read", method: "GET", path: "/api/v1/items/merged",
+    description: "The items merged in the last `hours` (default 2, a fraction for minutes), by merge time, newest first. says is the answer in one sentence: the total and the window's start (since) in local words; total counts every merge of the window. Each item: id, title, merge_sha, when it merged (closed_at, and merged in local words).",
+    input: object({ hours: optional(number()) }), output: MERGED,
+    run: async (c, i) => {
+      const { mergedSays, mergesSince } = await import("../../core/merges-since.js"), { whenText } = await import("../../shared/plain-words.js");
+      const now = c.d.clock.now(), hours = i.hours !== undefined && i.hours > 0 ? Math.min(i.hours, MERGED_HOURS_MAX) : MERGED_HOURS;
+      const since = new Date(now.getTime() - hours * 3_600_000);
+      const merges = await mergesSince(c.d.store, since);
+      return {
+        says: mergedSays(merges.length, hours, since, now), hours, since: whenText(since.toISOString(), now), total: merges.length,
+        items: merges.map((m) => ({ id: m.work_item_id, title: m.title, merge_sha: m.merge_sha, closed_at: String(m.merged_at), merged: whenText(m.merged_at, now) })),
+      };
+    },
+  }),
+  declare({
     id: "items.graph", area: "items", permission: "read", method: "GET", path: "/api/v1/items/graph",
-    description: "The items and the runs of a window (24h or 7d) as the dependency graph's nodes and edges; 400 for a window it does not take.",
+    description: "The items and the runs of a window (1h, 6h, 24h or 7d) as the dependency graph's nodes and edges; 400 for a window it does not take.",
     input: object({ window: optional(string()) }), output: OUT,
     run: (c, i) => viaApi(c, "/api/v1/items/graph", i),
   }),
@@ -49,8 +114,9 @@ export const ITEMS_DETAIL: readonly Declared[] = [
   }),
   declare({
     id: "items.attach", area: "items", permission: "owner", method: "POST", path: "/api/v1/attachments",
-    description: "Attach a link (kind link, url, label) or an image (kind image, data as base64, name, size) to an item (id), as `factory attach`. 400 for a bad body, 403, 404 for an unknown item, 409 with the one refusal `factory attach` gives, 503 with no commands actor.",
-    input: object({ id: string(), kind: string(), url: optional(string()), label: optional(string()), data: optional(bytes()), name: optional(string()), size: optional(integer()) }), output: OUT,
+    description: "Attach a link (kind link, url, label) or an image (kind image, data as base64, name, size) to an item (id), as `factory attach`. 400 for a bad body, 403, 404 for an unknown item, 409 with the one refusal `factory attach` gives, 503 with no commands actor. "
+      + "chat_image_ids (stored chat images, at most 5; kind then left out) copies those images onto the item as new attachments, only while it is New (409 otherwise); the chat keeps its own.",
+    input: object({ id: string(), kind: optional(string()), chat_image_ids: optional(array(string())), url: optional(string()), label: optional(string()), data: optional(bytes()), name: optional(string()), size: optional(integer()) }), output: OUT,
     run: wiredPost(hasCommands, async (d, i: Answer) => {
       const { writeAttachment } = await import("../../ui/attachments-api.js"), { attach } = await import("../../shared/attachments.js");
       return writeAttachment(d, i, attach);

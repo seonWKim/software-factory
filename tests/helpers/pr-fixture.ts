@@ -1,4 +1,4 @@
-import type { Logger } from "../../src/core/log.js";
+import type { Logger } from "../../src/shared/log.js";
 import type { SourceRef, WorkerId } from "../../src/shared/types.js";
 import type { ExternalIdentity } from "../../src/shared/auth-provider.js";
 import type { ForgeEvent } from "../../src/shared/forge.js";

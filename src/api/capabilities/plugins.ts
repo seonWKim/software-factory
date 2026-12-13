@@ -1,4 +1,4 @@
-// The Plugins page's capabilities and the model credential's (design 09-dashboard-settings, 11-plugin-import,
+// The Plugins page's capabilities and the model credential's (design 09-dashboard-plugins, 11-plugin-import,
 // docs/plugins): the plugins and skills discovered, the import of the user's own Claude Code and Codex configs, and the
 // model credential's secret names and save. The handlers stay in src/ui/plugins-api.ts, plugins-import-api.ts and
 // model-credential.ts; each run calls its handler through a dynamic import, so scripts/gen-api.mjs never loads it.
@@ -20,6 +20,12 @@ const SOURCE = oneOf(["claude", "codex"] as const);
 const RESULT = object({
   kind: KIND, source: SOURCE, name: string(),
   outcome: oneOf(["stored", "updated", "already_added", "refused", "not_found"] as const), rules: array(string()), line: string(),
+});
+
+/** A skill ref's key and what refresh and remove answer: the outcome, the skill's name and source, the scan rules (refused only) and a plain line. */
+const SKILL_REF = object({ source: string(), path: string() });
+const SKILL_REF_RESULT = object({
+  outcome: oneOf(["current", "updated", "refused", "removed", "absent"] as const), name: string(), source: string(), rules: array(string()), line: string(),
 });
 
 export const PLUGINS: readonly Declared[] = [
@@ -49,6 +55,41 @@ export const PLUGINS: readonly Declared[] = [
       const pauses = c.d.pauses; // write-routes.ts serves the registry's writes only with pauses wired
       if (pauses === undefined) return refuse(404, "Not found.");
       return answered((await import("../../ui/plugins-import-api.js")).writePluginsImport(c.d, pauses, i));
+    },
+  }),
+  declare({
+    id: "plugins.skills.text", area: "plugins", permission: "read", method: "GET", path: "/api/v1/plugins/skills/text",
+    description: "The text of one skill settings.capabilities lists (name), for the owner to send with a chat message: its SKILL.md without the front matter. "
+      + "400 for a text over 16,000 characters, 404 for a name no skill has (a command or a tool is not a skill), 409 for an imported skill whose file changed since its import.",
+    input: object({ name: string() }), output: object({ name: string(), text: string() }),
+    run: async (c, i) => {
+      const s = c.d.settings;
+      if (s === undefined) return refuse(404, "Not found.");
+      const r = await (await import("../../ui/capabilities-api.js")).readSkillText(c.d.store, s, i.name);
+      return "error" in r ? refuse(r.status, r.error) : r;
+    },
+  }),
+  declare({
+    id: "plugins.skills.refresh", area: "plugins", permission: "owner", method: "POST", path: "/api/v1/plugins/skills/refresh",
+    description: "Refresh one imported skill, keyed by its source and SKILL.md path, as `factory plugins skills refresh <path>`: the file's SHA-256 is the row's, answers current and writes nothing; "
+      + "changed, the import path runs (egress scan first, a finding refuses and changes nothing; then the row is updated and the next version kept). A missing SKILL.md is refused and the row stays. "
+      + "403 when no factory user acts; 404 for an unknown source and path (a command is not a skill).",
+    input: SKILL_REF, output: SKILL_REF_RESULT,
+    run: async (c, i) => {
+      const pauses = c.d.pauses;
+      if (pauses === undefined) return refuse(404, "Not found.");
+      return answered((await import("../../ui/plugins-import-api.js")).writeSkillRefresh(c.d, pauses, i));
+    },
+  }),
+  declare({
+    id: "plugins.skills.remove", area: "plugins", permission: "owner", method: "POST", path: "/api/v1/plugins/skills/remove",
+    description: "Remove one imported skill's ref row, keyed by its source and SKILL.md path, as `factory plugins skills remove <path>`: the file and the stored versions stay. "
+      + "Answers removed, or absent (ok) when no row; writes nothing then. 403 when no factory user acts; 404 when the row is a command.",
+    input: SKILL_REF, output: SKILL_REF_RESULT,
+    run: async (c, i) => {
+      const pauses = c.d.pauses;
+      if (pauses === undefined) return refuse(404, "Not found.");
+      return answered((await import("../../ui/plugins-import-api.js")).writeSkillRemove(c.d, pauses, i));
     },
   }),
   declare({

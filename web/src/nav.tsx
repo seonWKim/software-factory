@@ -9,12 +9,13 @@ const NavContext = createContext<(to: string) => void>(() => undefined);
 export function useLocationPath(): [string, (to: string, replace?: boolean) => void] {
   const [path, setPath] = useState(() => location.pathname);
   useEffect(() => {
-    const onPop = () => setPath(location.pathname);
+    // With its query, so Back between two tabs or projects of one page shows the other one.
+    const onPop = () => setPath(location.pathname + location.search);
     addEventListener("popstate", onPop);
     return () => removeEventListener("popstate", onPop);
   }, []);
   const navigate = (to: string, replace = false) => {
-    if (to === location.pathname) return;
+    if (to === location.pathname + location.search) return;
     if (replace) history.replaceState(null, "", to);
     else history.pushState(null, "", to);
     setPath(to);

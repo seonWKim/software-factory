@@ -5,7 +5,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { type ChatDeps, CHAT_SYSTEM, chatTurn } from "../src/core/chat-agent.js";
+import { type ChatDeps, chatTurn } from "../src/core/chat-agent.js";
+import { CHAT_SYSTEM } from "../src/core/chat-system.js";
 import { ChatToolBroker } from "../src/core/chat-agent-tools.js";
 import { CONTEXT_READ_MAX_CHARS, CONTEXT_SEARCH_MAX_HITS, type ContextReader, contextTools } from "../src/core/contexts.js"; import { type ContextEntry } from "../src/shared/config-types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -56,6 +57,7 @@ function fakeReader(files: Record<string, string>, links: Record<string, string>
   });
 }
 
+const SCANNER = new PatternEgressScanner(async () => []);
 const NOTES: ContextEntry = { name: "notes", path: "/ctx/notes", enabled: true };
 const WIKI: ContextEntry = { name: "wiki", path: "/ctx/wiki", enabled: true };
 const FILES = {
@@ -75,25 +77,25 @@ const tool = (tools: ReturnType<typeof contextTools>, name: string) => tools.fin
 
 describe("the context tools are offered only for enabled contexts", () => {
   it("none is enabled: no context tool", () => {
-    expect(contextTools([], fakeReader(FILES))).toEqual([]);
+    expect(contextTools([], fakeReader(FILES), SCANNER)).toEqual([]);
   });
 
   it("some are: context_search and context_read, both read-only, and the chat broker serves them", () => {
-    const tools = contextTools([NOTES], fakeReader(FILES));
+    const tools = contextTools([NOTES], fakeReader(FILES), SCANNER);
     expect(tools.map((t) => t.name)).toEqual(["context_search", "context_read"]);
     for (const t of tools) expect(t.read_only).toBe(true);
     expect(new ChatToolBroker(tools).allTools().map((t) => t.name)).toEqual(["context_search", "context_read"]);
   });
 
   it("context_read answers only an enabled context it was given", async () => {
-    const r = await tool(contextTools([NOTES], fakeReader(FILES)), "context_read").call({ context: "wiki", path: "home.md" });
+    const r = await tool(contextTools([NOTES], fakeReader(FILES), SCANNER), "context_read").call({ context: "wiki", path: "home.md" });
     expect(r).toMatchObject({ ok: false, error_code: "not_found" });
   });
 });
 
 describe("context_search", () => {
   it("matches file names and text in every enabled context, skipping .git, node_modules and hidden folders", async () => {
-    const r = await tool(contextTools([NOTES, WIKI], fakeReader(FILES, LINKS)), "context_search").call({ query: "launch" });
+    const r = await tool(contextTools([NOTES, WIKI], fakeReader(FILES, LINKS), SCANNER), "context_search").call({ query: "launch" });
     expect(r.ok).toBe(true);
     const hits = (r as { content: { hits: { context: string; path: string; line?: number; text?: string }[] } }).content.hits;
     expect(hits).toContainEqual({ context: "notes", path: "launch-name.md" });
@@ -106,29 +108,78 @@ describe("context_search", () => {
   });
 
   it("only the named context when one is given", async () => {
-    const r = await tool(contextTools([NOTES, WIKI], fakeReader(FILES)), "context_search").call({ query: "launch", context: "wiki" });
+    const r = await tool(contextTools([NOTES, WIKI], fakeReader(FILES), SCANNER), "context_search").call({ query: "launch", context: "wiki" });
     expect((r as { content: { hits: { context: string }[] } }).content.hits.map((h) => h.context)).toEqual(["wiki"]);
   });
 
   it("returns at most 20 hits and says there are more", async () => {
     const many = Object.fromEntries(Array.from({ length: CONTEXT_SEARCH_MAX_HITS + 10 }, (_, i) => [`/ctx/notes/n${String(i).padStart(2, "0")}.md`, "needle"]));
-    const r = await tool(contextTools([NOTES], fakeReader(many)), "context_search").call({ query: "needle" });
+    const r = await tool(contextTools([NOTES], fakeReader(many), SCANNER), "context_search").call({ query: "needle" });
     expect(CONTEXT_SEARCH_MAX_HITS).toBe(20);
     expect(r).toMatchObject({ ok: true, content: { more: true } });
     expect((r as { content: { hits: unknown[] } }).content.hits.length).toBeLessThanOrEqual(20);
   });
 });
 
+describe("context_search by words", () => {
+  const DOCS: ContextEntry = { name: "docs", path: "/ctx/docs", enabled: true };
+  const FIXTURE = {
+    "/ctx/docs/design/09-dashboard-chat.md": "# Chat\n\nThe sidebar lists each session and its history.\n",
+    "/ctx/docs/design/aaa-other.md": "Nothing about it, except the word sidebar.",
+    "/ctx/docs/design/notes.md": "# Plan\nthe chat session history sidebar is here",
+    "/ctx/docs/design/.env": "chat session history sidebar",
+    "/ctx/docs/design/zzz.md": "# chat session history sidebar\nbody",
+  };
+  const search = async (query: string, files: Record<string, string> = FIXTURE) => {
+    const r = await tool(contextTools([DOCS], fakeReader(files), SCANNER), "context_search").call({ query });
+    return (r as { content: { hits: { path: string; line?: number; text?: string }[]; more?: boolean } }).content;
+  };
+
+  it("finds the file that holds most of the words, though the whole query is nowhere", async () => {
+    const { hits } = await search("chat session history sidebar");
+    expect(hits.map((h) => h.path)).toContain("design/09-dashboard-chat.md");
+  });
+
+  it("ranks the exact phrase first, a heading above body text, then all words, then most of them", async () => {
+    const { hits } = await search("chat session history sidebar");
+    expect(hits.map((h) => h.path).slice(0, 2)).toEqual(["design/zzz.md", "design/notes.md"]);
+    expect(hits[0]).toMatchObject({ line: 1, text: "# chat session history sidebar" });
+    const one = await search("sidebar history session", { "/ctx/docs/design/aaa-other.md": "sidebar\nhistory", "/ctx/docs/design/09-dashboard-chat.md": "# Chat\nsidebar, session and history on one line" });
+    expect(one.hits[0]!.path).toBe("design/09-dashboard-chat.md");
+    expect(one.hits[0]).toMatchObject({ line: 2 });
+  });
+
+  it("a match in the path ranks above one in body text of the same tier", async () => {
+    const { hits } = await search("sidebar", { "/ctx/docs/a.md": "the sidebar", "/ctx/docs/sidebar-notes.md": "x" });
+    expect(hits.map((h) => h.path)).toEqual(["sidebar-notes.md", "a.md"]);
+  });
+
+  it("one word of four is no match; a denied path is never searched or named", async () => {
+    const { hits } = await search("chat session history sidebar");
+    expect(hits.map((h) => h.path)).not.toContain("design/.env");
+    expect((await search("history rockets", { "/ctx/docs/a.md": "history only" })).hits).toEqual([]);
+  });
+
+  it("keeps the best 20 of the files that matched, and says there are more", async () => {
+    const many = Object.fromEntries(Array.from({ length: CONTEXT_SEARCH_MAX_HITS + 5 }, (_, i) => [`/ctx/docs/f${String(i).padStart(2, "0")}.md`, "alpha beta gamma"]));
+    many["/ctx/docs/zz-last.md"] = "alpha beta gamma delta";
+    const out = await search("alpha beta gamma delta", many);
+    expect(out.hits).toHaveLength(CONTEXT_SEARCH_MAX_HITS);
+    expect(out.hits[0]!.path).toBe("zz-last.md");
+    expect(out.more).toBe(true);
+  });
+});
+
 describe("context_read", () => {
-  const read = (args: unknown) => tool(contextTools([NOTES], fakeReader(FILES, LINKS)), "context_read").call(args);
+  const read = (args: unknown) => tool(contextTools([NOTES], fakeReader(FILES, LINKS), SCANNER), "context_read").call(args);
 
   it("reads a file inside its context and names the context and path", async () => {
     expect(await read({ context: "notes", path: "plan.md" })).toEqual({ ok: true, content: { context: "notes", path: "plan.md", text: FILES["/ctx/notes/plan.md"] } });
   });
 
   it("refuses a path that resolves outside its context, by .. or by a symlink", async () => {
-    expect(await read({ context: "notes", path: "../../secret/key.txt" })).toMatchObject({ ok: false, error_code: "outside_context" });
-    expect(await read({ context: "notes", path: "escape/key.txt" })).toMatchObject({ ok: false, error_code: "outside_context" });
+    expect(await read({ context: "notes", path: "../../secret/key.txt" })).toMatchObject({ ok: false, error_code: "not_found" });
+    expect(await read({ context: "notes", path: "escape/key.txt" })).toMatchObject({ ok: false, error_code: "not_found" });
   });
 
   it("returns at most 16,000 characters", async () => {
@@ -158,7 +209,7 @@ async function turnDeps(llm: LLMProvider, files: Record<string, string>): Promis
   const store = new SqlFactoryStore(new SqliteDriver(":memory:"), clock);
   await store.migrate();
   const scanner = new PatternEgressScanner(async () => []);
-  return { store, scanner, d: { store, llm, broker: new ChatToolBroker(contextTools([NOTES], fakeReader(files))), clock, scanner, newTurnId: () => "ct_0" } };
+  return { store, scanner, d: { store, llm, broker: new ChatToolBroker(contextTools([NOTES], fakeReader(files), SCANNER)), clock, scanner, newTurnId: () => "ct_0" } };
 }
 
 describe("a chat turn that uses a context file", () => {
@@ -166,11 +217,16 @@ describe("a chat turn that uses a context file", () => {
     expect(CHAT_SYSTEM).toContain("name the context and the file's path");
   });
 
+  it("the system prompt names the factory repo context at origin/main and logs.tail", () => {
+    expect(CHAT_SYSTEM).toMatch(/factory context is the factory's own repository at origin\/main, read-only/);
+    expect(CHAT_SYSTEM).toContain("logs.tail");
+  });
+
   it("a reply that does not name the file gets a line naming the context and the path", async () => {
     const llm = scripted([{ text: "", tool_calls: [call("context_read", { context: "notes", path: "plan.md" })] }, { text: "You launch on Friday." }]);
     const { d, store } = await turnDeps(llm, FILES);
     try {
-      expect(await chatTurn(d, "s1", "When do I launch?")).toEqual({ ok: true, reply: "You launch on Friday.\n\nSource: notes: plan.md." });
+      expect(await chatTurn(d, "s1", "When do I launch?")).toEqual({ ok: true, cost_usd: null, reply: "You launch on Friday.\n\nSource: notes: plan.md." });
     } finally {
       await store.close();
     }
@@ -180,21 +236,21 @@ describe("a chat turn that uses a context file", () => {
     const llm = scripted([{ text: "", tool_calls: [call("context_read", { context: "notes", path: "plan.md" })] }, { text: "Friday (notes, plan.md)." }]);
     const { d, store } = await turnDeps(llm, FILES);
     try {
-      expect(await chatTurn(d, "s1", "When?")).toEqual({ ok: true, reply: "Friday (notes, plan.md)." });
+      expect(await chatTurn(d, "s1", "When?")).toEqual({ ok: true, cost_usd: null, reply: "Friday (notes, plan.md)." });
     } finally {
       await store.close();
     }
   });
 
-  it("context text passes the tool_result egress scan: a secret in a file is withheld and the model never sees it", async () => {
-    const llm = scripted([{ text: "", tool_calls: [call("context_read", { context: "notes", path: "keys.md" })] }, { text: "never" }]);
-    const { d, store, scanner } = await turnDeps(llm, { "/ctx/notes/keys.md": `token ${SECRET}` });
+  it("a secret in a file is removed before the model sees the rest, and the result still passes the tool_result scan", async () => {
+    const llm = scripted([{ text: "", tool_calls: [call("context_read", { context: "notes", path: "keys.md" })] }, { text: "One token (notes, keys.md)." }]);
+    const { d, store, scanner } = await turnDeps(llm, { "/ctx/notes/keys.md": `the token is ${SECRET}\nrotate it monthly` });
     const scan = vi.spyOn(scanner, "scan");
     try {
-      expect(await chatTurn(d, "s1", "Show my keys.")).toEqual({ ok: false, reason: "withheld" });
-      expect(scan.mock.calls.some(([channel, content]) => channel === "tool_result" && content.includes(SECRET))).toBe(true);
-      expect(llm.seen).toHaveLength(1);
-      expect(await store.listChatMessages("s1")).toEqual([]);
+      expect(await chatTurn(d, "s1", "Show my keys.")).toMatchObject({ ok: true });
+      expect(scan.mock.calls.some(([channel, content]) => channel === "tool_result" && content.includes("rotate it monthly"))).toBe(true);
+      expect(JSON.stringify(llm.seen)).toContain("rotate it monthly");
+      expect(JSON.stringify([llm.seen, await store.listChatMessages("s1")])).not.toContain(SECRET);
     } finally {
       await store.close();
     }
@@ -204,7 +260,7 @@ describe("a chat turn that uses a context file", () => {
 describe("nothing writes into a context folder", () => {
   it("the tools only list, read and resolve paths through the reader", async () => {
     const reader = fakeReader(FILES, LINKS);
-    const tools = contextTools([NOTES], reader);
+    const tools = contextTools([NOTES], reader, SCANNER);
     await tool(tools, "context_search").call({ query: "launch" });
     await tool(tools, "context_read").call({ context: "notes", path: "plan.md" });
     expect(reader.calls.every((c) => /^(list|read) /.test(c))).toBe(true);

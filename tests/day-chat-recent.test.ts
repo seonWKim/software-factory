@@ -22,7 +22,7 @@ describe("call_feature with day.recent", () => {
     ]);
     const d = { store, clock } as unknown as ServerDeps;
     const w = new Withholder(new PatternEgressScanner(async () => []));
-    const tool = callFeatureTool((id, input) => callCapability(REGISTRY, d, id, input, w));
+    const tool = callFeatureTool((id, input) => callCapability(REGISTRY, d, id, input, w), () => d.clock.now());
 
     const all = await tool.call({ id: "day.recent", input: {} });
     expect(all.ok).toBe(true);

@@ -27,6 +27,7 @@ kebab-case (KeepAwake is `keep-awake.md`).
 | Clock | `system` | [clock.md](plugins/clock.md) |
 | Updater | `git-worktree`, `none` | [updater.md](plugins/updater.md) |
 | KeepAwake | `caffeinate`, `none` | [keep-awake.md](plugins/keep-awake.md) |
+| HostMetrics | `darwin`, `none` | [host-metrics.md](plugins/host-metrics.md) |
 | GitHubCredentials | `token`, `app` | [github-credentials.md](plugins/github-credentials.md) |
 | NetworkProbe | `http` | [network-probe.md](plugins/network-probe.md) |
 | EventBus | `sql` | [event-bus.md](plugins/event-bus.md) |

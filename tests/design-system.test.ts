@@ -39,10 +39,111 @@ describe("design tokens", () => {
   it("index.css imports the tokens and maps the Tailwind names", () => {
     const css = readFileSync(join(WEB_SRC, "index.css"), "utf8");
     expect(css).toContain('@import "./tokens.css"');
-    for (const name of ["--color-border:", "--color-surface:", "--color-text-2:", "--color-accent:", "--color-failed:", "--color-on-solid:", "--radius-card:"]) {
+    for (const name of ["--color-border:", "--color-surface:", "--color-text-2:", "--color-accent:", "--color-failed:", "--color-on-solid:", "--color-selected:", "--radius-card:", "--radius-row:"]) {
       expect(css).toContain(name);
     }
     expect(css).toContain("prefers-reduced-motion: reduce");
+  });
+
+  it("the radius scale: control 8px, row and box 10px, card 16px, pill", () => {
+    const tokens = readFileSync(join(WEB_SRC, "tokens.css"), "utf8");
+    const radii = Object.fromEntries([...tokens.matchAll(/--r-([\w-]+): ([^;]+);/g)].map((m) => [m[1], m[2]]));
+    expect(radii).toEqual({ control: "0.5rem", row: "0.625rem", box: "0.625rem", card: "1rem", pill: "9999px" });
+  });
+
+  it("Card and ModalPanel are told by their border and draw no shadow", () => {
+    const ui = (name: string) => readFileSync(join(WEB_SRC, "components", "ui", name), "utf8");
+    expect(ui("card.tsx")).not.toMatch(/"[^"]*\bshadow-/);
+    expect(ui("card.tsx")).toMatch(/rounded-card border border-border bg-surface/);
+    expect(ui("dialog.tsx")).not.toMatch(/"[^"]*\bshadow-/);
+    expect(ui("dialog.tsx")).toMatch(/"border border-border-strong bg-surface/);
+  });
+
+  it("a list box, a row's hover and a menu item take the row radius", () => {
+    const ui = (name: string) => readFileSync(join(WEB_SRC, "components", "ui", name), "utf8");
+    expect(ui("parts.tsx")).toMatch(/LIST_BOX = "rounded-row /);
+    expect(ui("parts.tsx")).toMatch(/export const ROW_HOVER = "rounded-row hover:bg-surface-2"/);
+    expect(ui("menu.tsx")).toMatch(/MENU_ITEM = "[^"]*\brounded-row\b/);
+  });
+
+  it("the moved page lists take LIST_BOX and the row radius, and their rows hover with ROW_HOVER", () => {
+    const views = ["tasks/row", "tasks/dialogs", "rules-shared", "rules-improve", "rules-pushbacks", "standing", "suggestions",
+      "proposals", "task-work", "host-sleeps", "plugins", "evals", "failures", "pages", "item-row"];
+    for (const v of views) {
+      const src = readFileSync(join(WEB_SRC, "views", `${v}.tsx`), "utf8");
+      if (v !== "pages") expect(src, v).not.toMatch(/rounded-(control|box) border border-border/);
+      expect(src, v).not.toMatch(/(?<!hover:|enabled:)bg-surface-2/);
+    }
+    const read = (v: string) => readFileSync(join(WEB_SRC, "views", `${v}.tsx`), "utf8");
+    for (const v of views.filter((x) => !["failures", "pages", "item-row"].includes(x))) expect(read(v), v).toContain("LIST_BOX");
+    expect(read("item-row")).toContain("ROW_HOVER");
+    expect(read("failures")).toContain('className={MESSAGE_FRAME} data-testid="failure-group"');
+    expect(read("pages")).toMatch(/data-testid="worker-process" className=\{cn\(MESSAGE_FRAME, "[^"]*"\)\}/);
+  });
+
+  describe("the view rule: a view takes its radius and neutral fill from components/ui", () => {
+    // Every form counts, hover: and aria-expanded: too. rounded-pill is a shape, not a radius, so it stays in views.
+    const BANNED = /\b(?:rounded-(?:control|box|card|row)|bg-surface-2)\b/g;
+
+    it("matches every banned class in any form, and no pill", () => {
+      for (const c of ["rounded-control", "rounded-box", "rounded-card!", "rounded-row", "bg-surface-2", "hover:bg-surface-2", "aria-expanded:bg-surface-2"]) expect(c.match(BANNED), c).not.toBeNull();
+      for (const c of ["rounded-pill", "rounded-pill!", "bg-surface", "bg-selected"]) expect(c.match(BANNED), c).toBeNull();
+    });
+
+    it("no view writes one", () => {
+      const dir = join(WEB_SRC, "views");
+      const found = files(dir).flatMap((f) => {
+        const classes = readFileSync(f, "utf8").match(BANNED);
+        return classes === null ? [] : [{ view: f.slice(dir.length + 1), classes }];
+      });
+      expect(found).toEqual([]);
+    });
+
+    // failures and the worker rows of pages are in the list test above.
+    it("the last views with classes of their own take the shared class in its place", () => {
+      const read = (v: string) => readFileSync(join(WEB_SRC, "views", `${v}.tsx`), "utf8");
+      expect(read("chat-picker")).toMatch(/className=\{cn\("absolute inset-x-0 bottom-full [^"]*", FLOAT_BOX\)\}/);
+      expect(read("chat-picker")).toMatch(/className=\{cn\("mb-2 flex flex-wrap [^"]*", FLOAT_BOX\)\}/);
+      expect(read("chat-picker")).toMatch(/className=\{cn\("flex h-8 [^"]*", INSET_ROW, on && "bg-selected"/);
+      expect(read("chat-recent")).toMatch(/"group\/chat relative [^"]*",\s+FOCUS_SHAPE,\s+current \? CURRENT : HOVER_FILL,/);
+      expect(read("pages")).toMatch(/data-spec className=\{cn\("[^"]*", BOX_FRAME\)\}/);
+      expect(read("rules-shared")).toMatch(/export const fileLines = cn\(FILE_BOX, "p-2 font-mono text-xs break-words whitespace-pre-wrap"\);/);
+      expect(read("task-work")).toContain("className: cn(NEED_BUTTON, HOVER_FILL)");
+    });
+
+    it("the four classes they brought hold the shape and fill alone", () => {
+      const parts = readFileSync(join(WEB_SRC, "components", "ui", "parts.tsx"), "utf8");
+      const of = (name: string) => new RegExp(`export const ${name} = "([^"]*)"`).exec(parts)?.[1];
+      expect(Object.fromEntries(["FLOAT_BOX", "BOX_FRAME", "FILE_BOX", "HOVER_FILL"].map((n) => [n, of(n)]))).toEqual({
+        FLOAT_BOX: "rounded-box bg-surface",
+        BOX_FRAME: "rounded-control border border-border",
+        FILE_BOX: "rounded-control bg-surface",
+        HOVER_FILL: "hover:bg-surface-2",
+      });
+    });
+  });
+
+  it("every code block takes CODE_BLOCK", () => {
+    for (const f of ["views/alarm-dialogs", "views/item-checks", "views/system-banner", "views/item-changes", "views/data", "components/ui/key-value", "components/ui/markdown"]) {
+      expect(readFileSync(join(WEB_SRC, `${f}.tsx`), "utf8"), f).toMatch(/<pre [^\n]*className=\{cn\(CODE_BLOCK, /);
+    }
+  });
+
+  it("the current row and a pressed Button share the selected fill with accent text; a checked segment does not", () => {
+    const ui = (name: string) => readFileSync(join(WEB_SRC, "components", "ui", name), "utf8");
+    for (const name of ["CURRENT_TR", "CURRENT_LI"]) {
+      const classes = new RegExp(`const ${name} = "([^"]*)"`).exec(ui("parts.tsx"))![1]!;
+      expect(classes, name).toMatch(/^bg-selected text-accent /);
+      expect(classes, name).toContain("shadow-[inset_2px_0_0_var(--color-nav-active)]");
+    }
+    expect(ui("button.tsx")).toContain('"aria-pressed:bg-selected aria-pressed:text-accent aria-checked:bg-surface-2"');
+    // Without it the variant's enabled:hover fill wins and accent text sits on surface-2 (4.3:1 in Nord dark).
+    expect(ui("button.tsx")).toContain('"aria-pressed:enabled:hover:bg-selected"');
+  });
+
+  it("the Button laid over a changed file's path stays clear when pressed, so the picked row shows its path", () => {
+    const over = /aria-pressed=\{picked === f\.path\}[\s\S]*?className="([^"]*)"/.exec(readFileSync(join(WEB_SRC, "views", "item-changes.tsx"), "utf8"))![1]!;
+    expect(over.split(" ")).toEqual(expect.arrayContaining(["absolute", "aria-pressed:bg-transparent!", "enabled:hover:bg-transparent!"]));
   });
 
   it("index.css maps every type step to text-<step> and both shadows to shadow-sm and shadow-lg", () => {
@@ -110,6 +211,14 @@ describe("design tokens", () => {
       .filter((f) => f.endsWith(".tsx"))
       .flatMap((f) => [...readFileSync(f, "utf8").matchAll(/<(h2|h3)\b[^>]*>/g)].filter((m) => !m[0].includes(m[1] === "h2" ? "CARD_TITLE" : "SUB_TITLE")).map((m) => `${f}: ${m[0]}`));
     expect(bad).toEqual([]);
+  });
+
+  it("motion uses the tokens, names its properties and is off without motion", () => {
+    const bad = (src: string) => src.match(/(?<![\w-])(?:duration-\d+|duration-\[|transition-all|ease-in(?:-out)?)(?![\w-])|(?<!motion-safe:enabled:)active:scale-/g) ?? [];
+    const found = files(WEB_SRC).filter((f) => /\.tsx?$/.test(f)).flatMap((f) => bad(readFileSync(f, "utf8")).map((c) => `${f}: ${c}`));
+    expect(found).toEqual([]);
+    // Self-check: each kind is caught, so a raw duration or a press that jumps under reduced motion cannot come back.
+    expect(bad("motion-safe:duration-150 transition-all ease-in active:scale-95")).toHaveLength(4);
   });
 
   it("no file under web/src except tokens.css holds a hex colour", () => {
@@ -292,9 +401,25 @@ describe("contrast", () => {
       for (const [bg, fg] of badgeTones()) pairs.push([fg, bg]);
       // Text on a filled accent or failed background (a primary button, a destructive confirm).
       for (const bg of ["accent", "failed"]) pairs.push(["on-solid", bg]);
+      // The selected row and a pressed Button: accent text, and the muted text (a time, a count) a row keeps.
+      for (const fg of ["accent", "text", "text-2", "text-3"]) pairs.push([fg, "selected"]);
       for (const [fg, bg] of pairs) expect(ratio(t(fg), t(bg)), `${label} ${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
     });
   }
+
+  it("every theme sets its own selected colour in both modes: its accent mixed 5 to 12% over its surface", () => {
+    type Mode = { colors: Record<string, string> };
+    const json = JSON.parse(readFileSync(join(ROOT, "design-system", "tokens.json"), "utf8")) as { colors: Record<"light" | "dark", Record<string, string>>; themes: Record<string, Record<"light" | "dark", Mode>> };
+    const own = (["light", "dark"] as const).flatMap((m) => [json.colors[m], ...Object.values(json.themes).map((th) => th[m].colors)]).map((c) => c.selected);
+    expect(own).toHaveLength(12);
+    for (const hex of own) expect(hex).toMatch(/^#[0-9A-F]{6}$/);
+    for (const { label, t } of cases) {
+      const [accent, surface, selected] = [rgb(t("accent")), rgb(t("surface")), rgb(t("selected"))];
+      // One share for all three channels, within a step of rounding.
+      const shares = [5, 6, 7, 8, 9, 10, 11, 12].filter((p) => selected.every((x, i) => Math.abs(x - (accent[i]! * p + surface[i]! * (100 - p)) / 100) <= 1 / 255));
+      expect(shares, label).not.toEqual([]);
+    }
+  });
 
   for (const { label, t } of cases) {
     it(`the current-page bar (nav-active) meets 3:1 on the sidebar in ${label}`, () => {

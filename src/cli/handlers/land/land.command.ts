@@ -27,10 +27,10 @@ export default defineCommand({
     }
     // The land.branch capability, called in process over the dashboard's deps (headless first): the same request as
     // POST /api/v1/land, as the CLI identity. Imported here: the dashboard modules are legacy to the CLI component.
-    const [{ buildUiParts }, { REGISTRY }, { registryWrite }, { Withholder }] = await Promise.all([
-      import("../../../compose.js"), import("../../../api/index.js"), import("../../../api/registry.js"), import("../../../ui/withhold.js"),
+    const [{ REGISTRY }, { registryWrite }, { Withholder }] = await Promise.all([
+      import("../../../api/index.js"), import("../../../api/registry.js"), import("../../../ui/withhold.js"),
     ]);
-    const parts = await buildUiParts(await ctx.load(), { identity: await ctx.identity() });
+    const parts = await ctx.wiring.buildUiParts(await ctx.load(), { identity: await ctx.identity() });
     try {
       const d = parts as unknown as import("../../../ui/server.js").ServerDeps;
       const r = await registryWrite(REGISTRY, d, "/api/v1/land", parsed, new Withholder(parts.scanner));

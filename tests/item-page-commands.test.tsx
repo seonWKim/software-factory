@@ -11,7 +11,7 @@ installDialogStub();
 
 describe("item page: refusals and the viewer's grants (issues #528, #453)", () => {
   const cmd = (name: string) => ({ name, usage: `/${name}`, description: name, allowed: true, reason: null });
-  const STORED = "`/approve` was not applied: the spec is not waiting for approval (the item is triaging).";
+  const STORED = "`/approve` was not applied: the plan is not waiting for approval (the item is triaging).";
   const NOT_OWNER = "only the owner may send this command (`not_owner`)";
 
   /** Serves wi_g with `detail`'s commands and replies. */
@@ -36,7 +36,7 @@ describe("item page: refusals and the viewer's grants (issues #528, #453)", () =
     mount("/app/items/wi_g");
     const row = await found('[data-outcome-of="approve"]');
     const shown = await waitFor(() => within(row).getByRole("alert"));
-    expect(shown.textContent).toBe("/approve was not applied: the spec is not waiting for approval (the item is triaging).");
+    expect(shown.textContent).toBe("/approve was not applied: the plan is not waiting for approval (the item is triaging).");
     expect(replies[0]!.refusal).toBe(STORED);
   });
 
@@ -44,13 +44,8 @@ describe("item page: refusals and the viewer's grants (issues #528, #453)", () =
     serve({ commands: ["approve", "reject", "revise"].map((n) => ({ ...cmd(n), allowed: false, reason: NOT_OWNER })) });
     mount("/app/items/wi_g");
     await found('button[data-action="approve"]');
-    for (const name of ["Approve", "Revise"]) expect((screen.getByRole("button", { name }) as HTMLButtonElement).disabled, name).toBe(true);
-    // Reject is in the "…" menu, disabled with its reason in its label.
-    fireEvent.click(screen.getByRole("button", { name: "More commands" }));
-    const reject = screen.getByRole("menuitem", { name: /^Reject/ }) as HTMLButtonElement;
-    expect(reject.disabled).toBe(true);
-    expect(reject.textContent).toContain("only the owner may send this command (not_owner)");
-    for (const name of ["approve", "revise"]) {
+    for (const name of ["Approve", "Revise", "Reject"]) expect((screen.getByRole("button", { name }) as HTMLButtonElement).disabled, name).toBe(true);
+    for (const name of ["approve", "revise", "reject"]) {
       expect(document.querySelector(`[data-outcome-of="${name}"]`)!.textContent).toContain("only the owner may send this command (not_owner)");
     }
     expect(document.querySelector("[data-decide]")!.textContent).not.toContain("`");

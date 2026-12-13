@@ -20,6 +20,8 @@ import type { Withholder } from "./withhold.js";
 
 /** Most rows any list or section reads from the store. */
 export const LIST_LIMIT = 200;
+/** The most rows items.list reads for `unchanged_days`: the store gives the newest change first, so a short read would lose the oldest. */
+export const UNCHANGED_SCAN = 1_000;
 
 /** What listRows reads: the store, the withholder for titles, the page's "now" and the lease for "stuck". */
 export interface ListCtx {
@@ -45,6 +47,8 @@ export interface ListRow extends FilterRow {
   conflicts: ConflictCounts;
   /** Why the item waits (why.ts), with the open alarms that affect it named; its text is not withheld yet. */
   why: Why;
+  /** The error code of the recurring failure that holds the item (heldFailureOf, through the Withholder); null for any other item. */
+  cause: string | null;
   /** The open alarms that affect the item (alarms.ts). */
   alarms: Alert[];
   /** The owner's dashboard command the controller has not carried out yet (pendingOf), else null. */
@@ -55,8 +59,8 @@ export interface ListRow extends FilterRow {
 const showsClosed = (f: Filters) => f.closed || filterShowsFinished(f.state) || f.stage === "CLOSED";
 
 /** Every listed item, ranked (closed items too when the filters may show them). */
-export async function listRows(c: ListCtx, f: Filters): Promise<ListRow[]> {
-  const items = await c.store.listWorkItemsWhere({ exclude_closed: !showsClosed(f), exclude_system: true, limit: LIST_LIMIT });
+export async function listRows(c: ListCtx, f: Filters, limit = LIST_LIMIT): Promise<ListRow[]> {
+  const items = await c.store.listWorkItemsWhere({ exclude_closed: !showsClosed(f), exclude_system: true, limit });
   const { active, position } = await activeRuns(c.store);
   const pauses = await readClaimPauses(c.store);
   const open = await openAlarms(c.store, c.now);
@@ -66,7 +70,7 @@ export async function listRows(c: ListCtx, f: Filters): Promise<ListRow[]> {
   const titles = await holderTitles(c.store, [...decisions.values()]);
   const merges = await mergePositions(c.store, items.filter((it) => phaseOf(it) === "merge_pending"), items.filter(mergeQueued).length);
 
-  const inputs: (PriorityInput & { item: WorkItem; conflicts: ConflictCounts; why: Why; decision: ClaimDecision | null; alarms: Alert[] })[] = [];
+  const inputs: (PriorityInput & { item: WorkItem; conflicts: ConflictCounts; why: Why; decision: ClaimDecision | null; alarms: Alert[]; cause: string | null })[] = [];
   const phases = items.filter((it) => it.parent_id !== null);
   const dependents = await dependentCounts(c.store, items);
   for (const it of items) {
@@ -77,13 +81,15 @@ export async function listRows(c: ListCtx, f: Filters): Promise<ListRow[]> {
     const runs = await c.store.listRuns(it.id);
     const alarms = alarmsFor(open, it, runs);
     const pending = pendingOf(it, run, changes, merges);
+    const failure = await heldFailureOf(needCtx(c.store, c.w), it, runs);
     inputs.push({
       item: it,
       ...priorityInput(it, run, runs, decision, waiting, changes, pending, it.stage === "CLOSED" ? 0 : (dependents.get(it.source.id) ?? 0)),
       conflicts: conflictCounts(runs, changes),
       decision,
       alarms,
-      why: pendingWhy(pending, alarms) ?? whyOf(it, run, position.get(run?.id ?? "") ?? null, withTitle(decision, titles), pauses, waiting, c.now, alarms, await heldFailureOf(needCtx(c.store, c.w), it, runs)),
+      cause: failure?.code ?? null,
+      why: pendingWhy(pending, alarms) ?? whyOf(it, run, position.get(run?.id ?? "") ?? null, withTitle(decision, titles), pauses, waiting, c.now, alarms, failure),
     });
   }
 
@@ -106,6 +112,7 @@ export async function listRows(c: ListCtx, f: Filters): Promise<ListRow[]> {
       decision: r.input.decision && r.input.decision.run_id === active.get(it.id)?.id ? r.input.decision : null,
       conflicts: r.input.conflicts,
       why: r.input.why,
+      cause: r.input.cause,
       alarms: r.input.alarms,
       pending: r.input.pending ?? null,
     });

@@ -12,6 +12,7 @@ import { requestCalendarSync, runSyncRequests, syncCalendars } from "../../dist/
 import { ALERT_DEDUPE_MS } from "../../dist/shared/alerts.js";
 import { SkillRefsStore, skillRefId } from "../../dist/import/import-plugins.js";
 import { skillVersion } from "../../dist/runtime/capabilities/capabilities.js";
+import { chatEvalFailedAlert } from "../../dist/core/alarms.js";
 import { saveProject } from "../../dist/core/project-labels.js";
 import { writeSchedule } from "../../dist/core/schedule.js";
 import { STANDING_TIER } from "../../dist/core/standing.js";
@@ -20,6 +21,7 @@ import { SystemClock } from "../../dist/impl/clock/system-clock.js";
 import { PatternEgressScanner } from "../../dist/impl/egress/pattern-egress-scanner.js";
 import { SqlFactoryStore } from "../../dist/impl/store/sql/sql-factory-store.js";
 import { SqliteDriver } from "../../dist/impl/store/sqlite/sqlite-driver.js";
+import { appendChatMessages } from "../../dist/impl/store/sql/chat.js";
 import { storeSql } from "../../dist/impl/store/sql/store-sql.js";
 import { FsSharedStorage } from "../../dist/impl/storage/fs-shared-storage.js";
 import { checkAgentsHome, tacitLedgerAt } from "../../dist/impl/tacit/agents-home-tacit-ledger.js";
@@ -63,6 +65,11 @@ const LONG_BODY = [
   "- a short point",
 ].join("\n");
 
+const LONG_QUESTION =
+  "Can this resolve also change tests/helpers/harness.ts? The change is one line: it adds FakeSessionPassports to the import and passes " +
+  "`passports: new FakeSessionPassports()` in the session deps. The worker's own tests build their sessions through that helper, so without it " +
+  "every one of them stops at the missing dependency before it reaches the code this item changes.";
+
 /** A local source with a long ID, as `factory task create` files it. */
 const local = (id) => ({ type: "local", id, link: `local:${id}` });
 
@@ -79,6 +86,7 @@ export async function startFixture(extend = () => ({})) {
   await store.migrate();
   const storage = new FsSharedStorage(join(dir, "storage"));
   const seeded = await seed(store, storage, dir);
+  await store.claimOwner(OWNER);
 
   const csrfToken = newCsrfToken();
   const ui = await startUi(
@@ -113,6 +121,9 @@ export async function startFixture(extend = () => ({})) {
       storage,
       commands: { actor: OWNER, source: "config", token: csrfToken, allowed: async () => ({ allow: true }), localMerge: true },
       tacit: rulesOn(seedRulesHome(join(dir, "agents"))),
+      // The owner-checked write routes: an alarm's Dismiss, a pause's Resume now and the Rules page's verdicts show only
+      // with them, to the store's owner (claimOwner).
+      pauses: { principal: async () => OWNER, authorize: async () => ({ allow: true }), csrfToken, log: new Proxy({}, { get: () => () => {} }) },
       ...(await extend({ store, csrfToken, owner: OWNER })),
     },
     0,
@@ -132,9 +143,9 @@ async function make(store, id, title, extra = {}) {
   return (await store.createWorkItem({ source: local(id), title, requester_id: OWNER, project: PROJECT.key, problem: LONG_BODY, resources: [], ...extra }, system)).item;
 }
 
-async function patch(store, item, p, reason = "responsive_fixture") {
+async function patch(store, item, p, reason = "responsive_fixture", ack_run = undefined) {
   const cur = await store.getWorkItem(item.id);
-  const r = await store.transition({ id: item.id, expected_version: cur.version, patch: p, actor: system, reason });
+  const r = await store.transition({ id: item.id, expected_version: cur.version, patch: p, actor: system, reason, ack_run });
   if (!r.ok) throw new Error(`fixture transition ${reason} failed: ${r.reason}`);
 }
 
@@ -168,6 +179,38 @@ async function runOnce(store, item, kind, key, outcome, worker = "host-with-a-lo
   if (run === null) throw new Error(`fixture could not claim the ${kind} run ${key}`);
   if (outcome) await store.completeRun(run.id, run.lease.token, outcome);
   return run;
+}
+
+/** A plan waiting for approval: an In short taller than a phone's first screen and two choices the plan made, so item-primary-top sees that Approve stays in view. */
+async function seedPlan(store) {
+  const item = await make(store, `local-${"0a1b2c3d".repeat(6)}-plan`, `Plan: ${LONG_TITLE}`);
+  const spec = {
+    in_short: `AS-IS: ${LONG_TITLE}.\nTO-BE:\n${Array.from({ length: 12 }, (_, n) => `- Step ${n + 1}: ${LONG_TITLE}`).join("\n")}`,
+    problem: "The page is hard to read.", desired_output: "The page reads top to bottom.", done_criteria: ["npm test passes"], done_checks: [{ line: "npm test passes", command: "npm test" }], scope: "One page.", files_to_change: ["web/src/views/pages.tsx"], estimated_lines: 40, estimated_files: 1, allowed_paths: ["web/src/"],
+    tier: 2, tier_reason: "A page change.",
+    decisions: [
+      { text: "Where does the list go?", options: ["Below the plan", "In a side panel"], default: "Below the plan", reason: "The plan is read first.", owner_only: false },
+      { text: "How many rows at first?", options: ["Five", "Ten"], default: "Five", reason: "It fits one screen.", owner_only: false },
+    ],
+  };
+  const run = await runOnce(store, item, "triage", "plan:t", { status: "succeeded", summary: "spec written", data: { spec } });
+  await store.recordItemMessage({ work_item_id: item.id, marker: "<!-- factory:spec plan -->", body: `## Spec ready for approval\n\n${LONG_BODY}` });
+  await patch(store, item, { stage: "READY", blocked_on: "human", blocked_reason: "spec_pending", tier: 2 }, undefined, run.id);
+  return item;
+}
+
+/** A plan waiting at the gate that changes no file here: Reject is its main button, and no Approve shows. */
+async function seedNothingPlan(store) {
+  const item = await make(store, `local-${"0b1c2d3e".repeat(6)}-nothing`, "Check that the owner can reject a plan");
+  const spec = {
+    in_short: "AS-IS: the page already does this.\nTO-BE: nothing changes in this repository.",
+    problem: "It is done already.", desired_output: "None.", done_criteria: ["A person agrees"], done_checks: [{ line: "A person agrees", manual: true, reason: "nothing to run" }], scope: "None.", files_to_change: [], estimated_files: 0, estimated_lines: 0, allowed_paths: ["docs/**"],
+    tier: 1, tier_reason: "No change.", decisions: [],
+  };
+  const run = await runOnce(store, item, "triage", "nothing:t", { status: "succeeded", summary: "spec written", data: { spec } });
+  await store.recordItemMessage({ work_item_id: item.id, marker: "<!-- factory:spec nothing -->", body: "## Factory spec\n\nThis plan changes no file." });
+  await patch(store, item, { stage: "READY", blocked_on: "human", blocked_reason: "spec_pending", tier: 1 }, undefined, run.id);
+  return item;
 }
 
 /** The fixture's rows; returns the app paths to check that need an ID (an item, a parent, a transcript). */
@@ -222,6 +265,9 @@ async function seed(store, storage, dir) {
   // Mergeable, so its Merge is on and the row reads why the last one came back.
   await store.recordMergeCheck({ work_item_id: back.id, mergeable: true, conflicts: [], head_sha: "a".repeat(40), base_sha: "b".repeat(40) });
 
+  const plan = await seedPlan(store);
+  const nothing = await seedNothingPlan(store);
+
   // A phase tree: a parent with three phases, one waiting on the one before it.
   const parent = await make(store, `local-${"f00dfeed".repeat(5)}-split-parent`, `Split: ${LONG_TITLE}`);
   for (let p = 1; p <= 3; p++) {
@@ -248,6 +294,27 @@ async function seed(store, storage, dir) {
     await runOnce(store, it, "implement", `run:${n}`, null, `host-${n}-${"b".repeat(30)}:1:${n}`);
   }
 
+  // Three items one recurring failure holds: one cause row in Needs you (its explanation is the longest in the catalog of
+  // failures), closed on the Tasks page and open on the check's "tasks-cause" page.
+  for (const title of ["JDK mismatch fails where Node mismatch is solved", "Phase 1/2: Queue the desktop on the backend", `Held: ${LONG_TITLE}`]) {
+    const held = await make(store, `local-held-${createHash("sha256").update(title).digest("hex").slice(0, 32)}`, title);
+    await patch(store, held, { stage: "RUNNING" });
+    await runOnce(store, held, "implement", `held:${held.id}`, { status: "failed", error_code: "stop_check_timed_out", detail: "the gate Stop check `npm test` ran past its 2400000 ms limit", infra: true });
+    await patch(store, held, { blocked_on: "human", blocked_reason: "recurring_failure" });
+  }
+
+  // Two items whose agent asked a question, as the rows of Answer or fix with Open and a "⋯" menu: a one-line question,
+  // and one longer than two lines at every width (the owner's row of 2026-12-12, cut inside a word).
+  for (const [title, question] of [
+    ["UI routes stop reaching into the SQL adapter", "Allow these test files, so the implementer can run again and update them with the merge?"],
+    ["Sessions and chat carry a passport", LONG_QUESTION],
+  ]) {
+    const asked = await make(store, `local-asked-${createHash("sha256").update(title).digest("hex").slice(0, 32)}`, title);
+    await patch(store, asked, { stage: "RUNNING" });
+    await runOnce(store, asked, "implement", `asked:${asked.id}`, { status: "succeeded", summary: "", data: { needs_human: { reason: "a file outside the allowed paths", question } } });
+    await patch(store, asked, { blocked_on: "human", blocked_reason: "agent_needs_human" });
+  }
+
   // Host sleeps (Health's Runs tab): one that held the failed run, on two workers, and an idle one.
   const woke = (min) => new Date(Date.now() - min * 60_000).toISOString();
   for (const slot of [0, 1]) await store.recordHostSleep({ worker_id: `host-with-a-long-name.example.internal:4242:${slot}`, woke_at: woke(90), gap_ms: 15 * 60_000, run_id: slot === 0 ? failed.id : null });
@@ -263,8 +330,13 @@ async function seed(store, storage, dir) {
   // Alerts and a claim pause, for the Floor and Health banners.
   await store.recordAlert({ pattern: "repeated_error", pattern_key: "repeated_error:responsive", error_code: "checks_failed", count: 7, detail: `npm test exited 1 in ${LONG_WORD}` }, ALERT_DEDUPE_MS);
   await store.recordAlert({ pattern: "zero_tokens", pattern_key: "zero_tokens:responsive", error_code: "agent_error", count: 3, detail: null }, ALERT_DEDUPE_MS);
+  // A failed daily chat check: the alarm row with a link in its reason line, Details and Dismiss.
+  const chatCheck = chatEvalFailedAlert(new Date().toISOString().slice(0, 10), { error: "no answer from CHAT_MODEL (docs/setup.md, run: npm run setup)" });
+  await store.recordAlert(chatCheck.alert, chatCheck.dedupe_ms);
   await store.pauseClaims(new Date(Date.now() + 3_600_000).toISOString(), "model_stall");
 
+  const chat = await seedChats(store.db);
+  await seedHeld(store, chat);
   await seedStanding(store);
   const skill = await seedSkill(store, dir);
   await seedSchedules(store);
@@ -273,7 +345,7 @@ async function seed(store, storage, dir) {
   await store.setSettingOverride({ key: "model_by", project: "", value: JSON.stringify({ ...MODEL_BY, review: "strong" }), actor: OWNER });
   await store.setSettingOverride({ key: "max_diff_files", project: PROJECT.key, value: "40", actor: OWNER });
 
-  return { item: busy.id, parent: parent.id, run: failed.id, skill };
+  return { item: busy.id, plan: plan.id, nothing: nothing.id, parent: parent.id, run: failed.id, skill, chat };
 }
 
 const SKILL_NAME = "fixture-review";
@@ -440,9 +512,13 @@ function rulesOn(home) {
   };
 }
 
+/** The connected calendar whose sign-in expired. */
+const EXPIRED_CALENDAR = "google-calendar";
+
 /**
- * The Settings page's Calendar section, as compose.ts wires it for the UI: two plugins with long names, one connected
- * whose last sync failed with a long error, one never connected. Its connect flow is never run by the check. Before
+ * The Settings page's Calendar section, as compose.ts wires it for the UI: one plugin with a long name, connected, whose
+ * last sync failed with a long error, one never connected, and one connected whose sign-in expired (the Needs you row
+ * with Reconnect; its error is RECONNECT_ERROR as the calendar stores it). Its connect flow is never run by the check. Before
  * that failure the connected one synced the events of calendarEvents for this week and month (a scheduled sync and an
  * on-demand one), so the Calendar page draws them with the stale notice, and its first event chip opens the detail
  * popover (capture.mjs `open: "calendar-event"`).
@@ -465,16 +541,56 @@ async function seedCalendar(store, clock) {
   await runSyncRequests(db, [{ name: connected, source: ok }], before);
   const failing = { events: async () => { throw new Error(`token refresh failed: invalid_grant for ${LONG_WORD} ${"while reading the calendar list ".repeat(4)}`); } };
   await syncCalendars(db, [{ name: connected, source: failing }], now.getTime());
+  const expired = { events: async () => { throw new Error("invalid_grant"); } };
+  await syncCalendars(db, [{ name: EXPIRED_CALENDAR, source: expired }], now.getTime());
   return new UiCalendar({
     plugins: [
       { name: connected, secrets: ["CALENDAR_CLIENT_ID", "CALENDAR_CLIENT_SECRET"] },
       { name: "second-calendar", secrets: ["SECOND_CALENDAR_TOKEN"] },
+      { name: EXPIRED_CALENDAR, secrets: ["EXPIRED_CALENDAR_TOKEN"] },
     ],
-    listed: async () => [connected],
+    listed: async () => [connected, EXPIRED_CALENDAR],
     run: async () => {
       throw new Error("the responsive check never connects a calendar");
     },
   });
+}
+
+/**
+ * The owner's chats for the Chat page's list, over today, yesterday and earlier: short, long, Korean and unbroken first
+ * questions, and more of them than a window holds. Answers the newest one's session.
+ */
+async function seedChats(db) {
+  const now = new Date();
+  const at = (days, minutes) => new Date(new Date(now.getFullYear(), now.getMonth(), now.getDate() - days).getTime() + minutes * 60_000).toISOString();
+  const chats = [
+    [0, 9, "What needs me today?"], [0, 6, "When everything queued is merged, what will the factory look like, and which of it changes how I work?"], [0, 1, "지난주에 끝낸 일들을 정리해서 주간 회고로 만들어 줘"],
+    [1, 1290, "Is main green? If not, which test fails?"], [1, 610, `Why does ${LONG_WORD.replaceAll("_", "")} fail?`], [1, 545, "How's it going?"],
+    ...Array.from({ length: 14 }, (_, i) => [2 + i, 600, ["Plan my week around the two interviews", "Summarize the review notes", "Spend", "Which schedules ran, and what did they do?"][i % 4]]),
+  ];
+  for (const [i, [days, minutes, question]] of chats.entries()) {
+    const answer = "Two tasks need you: the calendar sync review and the failed typecheck.\n\n1. **Calendar sync** passed review and waits for your merge.\n2. **Typecheck** failed twice on the same file; the plan needs one more path.\n\nNothing else is blocked.";
+    await appendChatMessages(db, `cs_responsive_${i}`, [{ seq: 0, role: "user", content: question }, { seq: 1, role: "assistant", content: answer }], at(days, minutes), {});
+  }
+  return "cs_responsive_0";
+}
+
+/** One more turn of the opened chat, which held a change with a long body, one with a short body and a task with none: their cards, drawn from the store. */
+async function seedHeld(store, session_id) {
+  const turn_id = "ct_00000001";
+  const hold = (key, command, args) => store.holdWrite({ key: `${key}${turn_id}`, command, args, actor: OWNER, mode: "ask_all" });
+  const call = (n, name) => ({ id: `c_${n}`, name, arguments: "{}" });
+  const calls = [call(1, "build_change"), call(2, "build_change"), call(3, "add_task")];
+  await store.startChatTurn(turn_id, session_id);
+  await hold("local-chat-", "chat build", ["Say Node 22.18 and the dashboard's address in the README", `README.md asks for Node 18, but package.json needs 22.18 or later. Change step 1 of Start to "Install Node 22.18 or later".\n\nStep 3 says to open the dashboard but not where: add its address, http://127.0.0.1:4310/app.\n\nLeave the rest as it is. The owner could not start the factory on a new Mac with these steps; the error was ${LONG_WORD}.`]);
+  await hold("local-chat-b_", "chat build", ["Rename Save to Store", "Rename the Save button in Settings to Store."]);
+  await hold("tk_", "task add", ["call the bank tomorrow 09:00"]);
+  await store.appendChatMessages(session_id, [
+    { seq: 0, role: "user", content: "Do the first two, and remind me to call the bank" }, { seq: 1, role: "assistant", content: "", tool_calls: calls },
+    ...calls.map((c, i) => ({ seq: 2 + i, role: "tool", content: JSON.stringify({ outcome: "held" }), tool_call_id: c.id })),
+    { seq: 5, role: "assistant", content: "If you agree, the README and the button change and the call is on your list." },
+  ], {});
+  await store.finishChatTurn(turn_id, "answered", null);
 }
 
 /**

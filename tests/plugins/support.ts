@@ -6,6 +6,7 @@ import { afterEach, vi } from "vitest";
 import { type Loaded } from "../../src/load-config.js";
 import { Plugins } from "../../src/plugin-set.js";
 import { CaffeinateKeepAwake } from "../../src/impl/awake/caffeinate-keep-awake.js";
+import { DarwinHostMetrics } from "../../src/impl/host-metrics/darwin-host-metrics.js";
 import { GitHubToolBroker } from "../../src/impl/github/github-tool-broker.js";
 import { ListAllCapabilitySearch } from "../../src/impl/capability/list-all-capability-search.js";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
@@ -55,6 +56,7 @@ export const EXPECTED: { [K in PluginKind]: Record<string, Ctor> } = {
   clock: { system: SystemClock },
   updater: { "git-worktree": GitWorktreeUpdater },
   awake: { caffeinate: CaffeinateKeepAwake },
+  host_metrics: { darwin: DarwinHostMetrics },
   github_auth: { token: TokenCredentials },
   // Optional with no default plugin (issue #172); github-issues among the sources implies github (issue #273).
   forge: { github: GitHubForge },

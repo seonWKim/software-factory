@@ -6,6 +6,8 @@ import { PageHeader, PageToolbar } from "../components/ui/notice.js";
 import type { MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
 import { useUrlParam } from "../lib/url-param.js";
+import { BASE } from "../pages.js";
+import { SecondColumn, useSecondColumn } from "../shell/sidebar.js";
 import { AdvancedTab, SettingsSearch } from "./settings/advanced.js";
 import { ActivitySection } from "./settings-activity.js";
 import { ContextsSection } from "./settings-contexts.js";
@@ -44,7 +46,7 @@ const TABS: readonly { id: SettingsTab; label: MessageKey }[] = [
 
 /**
  * The selected tab: the `tab` query parameter; when it names no tab, Advanced for the item page's `#page-commands` link
- * (Commands from the page lives there), else General.
+ * (Buttons on item pages lives there), else General.
  */
 function useTabParam(): [SettingsTab, (tab: SettingsTab) => void] {
   const [tab, choose] = useUrlParam("tab", (v) => TABS.some((x) => x.id === v));
@@ -56,18 +58,25 @@ export function SettingsPage() {
   const [tab, setTab] = useTabParam();
   // The Advanced tab's search, in the toolbar's second row while that tab is open.
   const [query, setQuery] = useState("");
-  if (settings.isError) return <><PageHeader title={t("page.settings")} width="read" /><ErrorNote error={settings.error} /></>;
-  if (!settings.data) return <><PageHeader title={t("page.settings")} width="read" /><Loading rows={8} label="loading.settings" onRetry={() => void settings.refetch()} /></>;
+  const tabs = TABS.map((x) => ({ id: x.id, label: t(x.label) }));
+  // The tabs stand in the second column while it is open, else above the page.
+  const column = useSecondColumn();
+  const tabBar = (column === null || column.collapsed) && <Tabs label={t("settings.tabs")} options={tabs} value={tab} onChange={setTab} />;
   const v = settings.data;
   return (
     <>
+      {column && <SecondColumn column={column} page={t("page.settings")} tabs={tabs} value={tab} onChange={setTab} hrefOf={(id) => `${BASE}settings?tab=${id}`} />}
       <PageHeader title={t("page.settings")} width="read" />
-      <PageToolbar tabs={<Tabs label={t("settings.tabs")} options={TABS.map((x) => ({ id: x.id, label: t(x.label) }))} value={tab} onChange={setTab} />}>
-        {tab === "advanced" && <SettingsSearch value={query} onChange={setQuery} />}
-      </PageToolbar>
-      {tab === "general" && <GeneralTab view={v} />}
-      {tab === "integrations" && <><IntegrationsTab view={v} /><ContextsSection token={v.csrf_token} /><ActivitySection token={v.csrf_token} /></>}
-      {tab === "advanced" && <AdvancedTab view={v} query={query} />}
+      {settings.isError ? <ErrorNote error={settings.error} /> : !v ? <Loading rows={8} label="loading.settings" onRetry={() => void settings.refetch()} /> : (
+        <>
+          {(tabBar || tab === "advanced") && (
+            <PageToolbar tabs={tabBar}>{tab === "advanced" && <SettingsSearch value={query} onChange={setQuery} />}</PageToolbar>
+          )}
+          {tab === "general" && <GeneralTab view={v} />}
+          {tab === "integrations" && <><IntegrationsTab view={v} /><ContextsSection token={v.csrf_token} /><ActivitySection token={v.csrf_token} /></>}
+          {tab === "advanced" && <AdvancedTab view={v} query={query} />}
+        </>
+      )}
     </>
   );
 }

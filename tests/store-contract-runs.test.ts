@@ -1504,4 +1504,29 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
       });
     });
   });
+
+  describe("pending automation runs: typed values and the screenshot (design 08-schedules-actions)", () => {
+    const STEP = [{ action: "input" as const, role: "textbox", name: "Title", url: "https://a.example.com/" }];
+
+    it("hands the claimed run its typed values and removes them from the row at finish", async () => {
+      const { store } = await make();
+      const run = (await store.enqueuePendingRun({ held_id: "hw_v", steps: STEP, values: [{ step: 1, value: "hello" }] })).run;
+      expect(await store.claimPendingRun("browser")).toMatchObject({ id: run.id, values: [{ step: 1, value: "hello" }] });
+      expect(await store.finishPendingRun({ id: run.id, status: "done", reason: "" })).toBe(true);
+      const [row] = await store.db.all("SELECT typed_values FROM controller_automation_pending_runs WHERE id = ?", [run.id]);
+      expect(row).toEqual({ typed_values: null });
+    });
+
+    it("stores one screenshot while the source holds the claim, and refuses a second, another source or an unclaimed run", async () => {
+      const { store } = await make();
+      const run = (await store.enqueuePendingRun({ held_id: "hw_s", steps: STEP })).run;
+      expect(await store.recordPendingRunScreenshot(run.id, "browser", "data:image/jpeg;base64,AA")).toBe(false);
+      await store.claimPendingRun("browser");
+      expect(await store.recordPendingRunScreenshot(run.id, "other", "data:image/jpeg;base64,AA")).toBe(false);
+      expect(await store.recordPendingRunScreenshot(run.id, "browser", "data:image/jpeg;base64,AA")).toBe(true);
+      expect(await store.recordPendingRunScreenshot(run.id, "browser", "data:image/jpeg;base64,BB")).toBe(false);
+      const [row] = await store.db.all("SELECT screenshot FROM controller_automation_pending_runs WHERE id = ?", [run.id]);
+      expect(row).toEqual({ screenshot: "data:image/jpeg;base64,AA" });
+    });
+  });
 });

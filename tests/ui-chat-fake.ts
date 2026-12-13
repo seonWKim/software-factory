@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type FunctionComponent, createElement } from "react";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 
@@ -26,11 +26,14 @@ export const REPLY = "This is a build task.\n\n```diff\n- old line\n+ new line\n
 export const fake: {
   sends: { token: string | null; body: { session_id?: string; text: string; images?: { name: string; data: string }[] } }[];
   turns: Record<string, unknown>[];
+  recent: { chats: { session_id: string; preview: string | null; last_at: string }[]; total: number };
   sendStatus: number;
   sendBody: Record<string, unknown>;
   fetched: string[];
   mode: string;
-} = { sends: [], turns: [], sendStatus: 200, sendBody: {}, fetched: [], mode: "ask_irreversible" };
+  starters: { kind: "item" | "suggestion"; id: string; title: string; state: string }[];
+  setup: { project?: string; model?: string };
+} = { sends: [], turns: [], recent: { chats: [], total: 0 }, sendStatus: 200, sendBody: {}, fetched: [], mode: "ask_irreversible", starters: [], setup: {} };
 
 export const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 export const item = { id: ITEM, title: "Add a chat panel", state_label: "Running", stage: "implement" };
@@ -39,6 +42,9 @@ beforeEach(() => {
   fake.sends = [];
   fake.fetched = [];
   fake.mode = "ask_irreversible";
+  fake.starters = [];
+  fake.recent = { chats: [], total: 0 };
+  fake.setup = {};
   fake.sendStatus = 200;
   fake.sendBody = { turn_id: "ct_1", session_id: "cs_1", outcome: "answered", reply: REPLY };
   fake.turns = [
@@ -58,7 +64,9 @@ beforeEach(() => {
       fake.sends.push({ token: new Headers(init.headers).get("x-csrf-token"), body: body as (typeof fake.sends)[number]["body"] });
       return json(fake.sendStatus, fake.sendBody);
     }
-    if (u.pathname === "/api/v1/chat/mode") return json(200, { mode: fake.mode });
+    if (u.pathname === "/api/v1/chat/mode") return json(200, { mode: fake.mode, ...fake.setup });
+    if (u.pathname === "/api/v1/chat/starters") return json(200, { starters: fake.starters });
+    if (u.pathname === "/api/v1/chats/recent") return json(200, fake.recent);
     if (u.pathname === "/api/v1/chat/turns") return json(200, { turns: fake.turns });
     if (u.pathname === "/api/v1/chat/transcript") {
       return json(200, { messages: [
@@ -97,3 +105,5 @@ export const png = (name: string, size?: number) => new File([size === undefined
 export const b64 = btoa(String.fromCharCode(...PNG));
 export const form = async () => (await field()).closest("form")!;
 export const picker = async () => (await form()).querySelector<HTMLInputElement>("[data-file-picker]")!;
+/** The conversation itself: the list of recent chats beside it names a chat by the same words. */
+export const said = () => within(screen.getByRole("list", { name: "Conversation" }));

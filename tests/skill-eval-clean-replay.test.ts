@@ -1,4 +1,4 @@
-// Clean skill-eval replays (design 06-measurement): each replay runs in a new sandbox cleaned of every CLAUDE.md,
+// Clean skill-eval replays (design 06-skill-evals): each replay runs in a new sandbox cleaned of every CLAUDE.md,
 // AGENTS.md, `.claude/` and other skill folder, with the skill under test in `.claude/skills/<name>/` and the case's
 // seed folder; it gets the tools its skill's `tools:` front matter names and the MCP servers its case names; under the
 // noop sandbox a replay with tools is refused before any sandbox is made; and its transcript, answer, usage, cost and

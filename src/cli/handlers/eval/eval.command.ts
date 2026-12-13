@@ -1,4 +1,4 @@
-// `factory eval run|results|compare|suite|case|import` (design 06-measurement, skill evals). Suites and cases are
+// `factory eval run|results|compare|suite|case|import` (design 06-skill-evals, skill evals). Suites and cases are
 // written through the authoring rules (src/runtime/skill-evals/authoring.ts), `import` through its importCases (the
 // configured SkillEvalSource, src/runtime/skill-evals/import.ts); `case try` is the call's trySkillEvalCase; `case split`
 // (design 07-self-improvement) is a store call on a stored case and `case from-run` the authoring's caseFromRun. The

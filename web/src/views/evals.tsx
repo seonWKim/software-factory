@@ -17,7 +17,7 @@ import { Input } from "../components/ui/input.js";
 import { KeyValue, ValueBlock } from "../components/ui/key-value.js";
 import { ROW_TITLE, ListRow } from "../components/ui/list-row.js";
 import { EmptyState, Notice, PageHeader } from "../components/ui/notice.js";
-import { ErrorNote, Loading } from "../components/ui/parts.js";
+import { ErrorNote, Loading, LIST_BOX } from "../components/ui/parts.js";
 import { Select } from "../components/ui/select.js";
 import { STAT_NOTE, StatTile } from "../components/ui/stat-tile.js";
 import { Textarea } from "../components/ui/textarea.js";
@@ -120,7 +120,7 @@ function Versions({ versions, calibration }: { versions: ReturnType<typeof useSk
         ) : versions.data.versions.length === 0 ? (
           <EmptyState title={t("evals.versionsEmpty")} />
         ) : (
-          <ul aria-label={t("evals.versionsLabel")} className="divide-y divide-border rounded-box border border-border">
+          <ul aria-label={t("evals.versionsLabel")} className={`divide-y divide-border ${LIST_BOX}`}>
             {versions.data.versions.map((v) => <VersionRow key={v.folder_hash} v={v} />)}
           </ul>
         )}
@@ -486,7 +486,7 @@ function JudgeChecks({ calibration }: { calibration: ReturnType<typeof useEvalCa
         ) : data.run === null || data.checks.length === 0 ? (
           <EmptyState title={t("evals.judgeEmpty")} />
         ) : (
-          <ul aria-label={t("evals.judgeChecksLabel")} className="divide-y divide-border rounded-box border border-border">
+          <ul aria-label={t("evals.judgeChecksLabel")} className={`divide-y divide-border ${LIST_BOX}`}>
             {data.checks.map((c) => (
               <JudgeCheckRow key={JSON.stringify([c.case_id, c.replay, c.check])} c={{ ...c, run: data.run! }} n={cases.indexOf(c.case_id) + 1} replays={replays} token={token} />
             ))}

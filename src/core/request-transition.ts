@@ -1,4 +1,4 @@
-// The checks of Approve and Merge that read only the store (design 04-gate-commands, 2026-11-15): the approve gate
+// The checks of Approve and Merge that read only the store (design 04-app-requests, 2026-11-15): the approve gate
 // (the spec gate, the revision limit, the floor block, the Rule of Two, a split, a dependency hold, the decision
 // answers), the note scan and `+paths`, and the merge gate. The controller's comment command path and the dashboard's
 // request path both call them, so both refuse with the same words. `requestTransition` is the request path: the
@@ -21,7 +21,7 @@ import { SPLIT_FILING } from "../shared/split-rule.js";
 import { SPEC_DECISIONS, specChanged } from "./standing.js"; import { specDecisionDetail, specKind } from "../shared/standing-rules.js";
 import { CLOSES_ITEM_REASON, type SpecDecision, type TriagePhase, optionChange } from "../shared/outputs.js";
 import { closingAnswer, closingNote } from "../shared/spec-comment.js";
-import { type Actor, RECURRING_FAILURE, type Run, type RunInput, type RunKind, type SpecKind, type StateChange, type StateChangeDetail, type Tier, type Timestamp, type WipRef, type WorkItem, type WorkItemPatch } from "../shared/types.js"; import { awaitingSpec, splitFilingFailed } from "../shared/phase.js"; import { APP_REQUEST, FLOOR_TIER, MERGE_QUEUED, MERGE_REQUESTED, RULE_OF_TWO, awaitingMerge, mergeQueued, splitFiling, splitOpen, waitsOnGoal } from "../shared/phase.js";
+import { type Actor, RECURRING_FAILURE, type Run, type RunInput, type RunKind, type SpecKind, type StateChange, type StateChangeDetail, type Tier, type Timestamp, type WipRef, type WorkItem, type WorkItemPatch } from "../shared/types.js"; import { awaitingSpec, splitFilingFailed } from "../shared/phase.js"; import { APP_REQUEST, FLOOR_TIER, MERGE_QUEUED, MERGE_REQUESTED, RULE_OF_TWO, awaitingMerge, mergeQueued, splitFiling, splitOpen, waitsOnDeparture, waitsOnGoal } from "../shared/phase.js";
 
 /** A transition as a check decides it: the store's input without the item and its version. */
 type Transition = Omit<TransitionInput, "id" | "expected_version">;
@@ -66,8 +66,13 @@ const RULE_OF_TWO_WAITS = "the item waits for a person to approve its run (Rule 
 /** An app request reads no `+paths`, so it widens nothing. */
 const NOT_WIDENED: Widened = { patch: {}, detail: {} };
 
-/** Whether the item's newest change, at its current version, is an approval: a further Approve is a repeat of it. */
+/**
+ * Whether the item's newest change, at its current version, is an approval that settled it: a further Approve is a
+ * repeat of it. Never while the item waits for a person: the approval (auto mode's, or an agent session's) is then the
+ * change that held its run (Rule of Two), and a person's Approve answers that hold.
+ */
 function approvedAlready(changes: readonly StateChange[], it: WorkItem): boolean {
+  if (it.blocked_on === "human") return false;
   const last = changes.at(-1);
   return last?.version === it.version && APPROVALS.includes(last.reason);
 }
@@ -479,7 +484,7 @@ export async function requestTransition<A extends GateAnswer>(d: RequestDeps<A>,
   const finish = async (it: WorkItem, refusal: string | null): Promise<RequestOutcome> => {
     const text = refusal === null ? null : refusalText(name, refusal);
     await d.store.markAppCommandRequest(r.seq, text);
-    return text === null ? { outcome: "already_done", item: it, label: null } : { outcome: "refused", item: it, label: null, refusal: text };
+    return text === null ? { outcome: "already_done", item: it, label: merge ? null : ROW_LABELS.approved } : { outcome: "refused", item: it, label: null, refusal: text };
   };
   const grant = await d.allowed(merge ? "approve_merge" : "approve_spec");
   if (!grant.allow) return finish(item, refusalReply(grant.reason));
@@ -502,8 +507,8 @@ export async function requestTransition<A extends GateAnswer>(d: RequestDeps<A>,
     const it = await d.store.getWorkItem(item.id);
     if (!it) return finish(item, "the work item was not found");
     if (approvedAlready(await d.store.listStateChanges(it.id), it)) return finish(it, null);
-    // A coordination hold, and a goal split waiting for the owner (its answer is the controller's phases unit, design 04-split-specs).
-    if (approvesHold(it) || waitsOnGoal(it)) return { outcome: "queued", item: it, label: null };
+    // The controller's to answer: a coordination hold, a goal split waiting for the owner (design 04-split-specs), a review's departures (04-review).
+    if (approvesHold(it) || waitsOnGoal(it) || waitsOnDeparture(it)) return { outcome: "queued", item: it, label: null };
     const a = await approveCheck(d.store, it, { actor, note: input.note, paths: [], comment_id: `app-${r.seq}`, tag, widen: () => NOT_WIDENED, answers: d.answers });
     if (a === null) return finish(it, null);
     if ("refuse" in a) return finish(it, a.refuse);

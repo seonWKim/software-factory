@@ -75,7 +75,7 @@ describe("command table", () => {
   it("/revise has a PR meaning at a merge wait and a failed review run, only with a PR; the footer names it first", () => {
     const revise = commandSpec("revise");
     for (const phase of COMMAND_PHASES) {
-      const on = phase === "merge_pending" || phase === "failed_review";
+      const on = phase === "merge_pending" || phase === "failed_review" || phase === "departure_unanswered";
       expect({ phase, on: appliesOnPr(revise, s(phase, true)) }).toEqual({ phase, on });
       expect(appliesOnPr(revise, s(phase, false))).toBe(false);
       // Only /revise has a PR meaning.
@@ -87,13 +87,13 @@ describe("command table", () => {
     expect(f.indexOf("Commands you can reply with now:")).toBe(3);
     expect(commandFooter(s("merge_pending", false))).not.toContain("On the change");
     expect(commandFooter(s("reviewing", true))).not.toContain("/revise");
-    expect(helpReply(s("failed_review", true))).toContain("`/revise <feedback>` **(now, on the PR)**: Get a new spec written with your feedback. While implementing: queue your feedback for one more implement run on the item's branch when the run ends, before review. On the PR:");
+    expect(helpReply(s("failed_review", true))).toContain("`/revise <feedback>` **(now, on the PR)**: Get a new plan written with your feedback. While implementing: queue your feedback for one more implement run on the item's branch when the run ends, before review. On the PR:");
     expect(commandsFor(s("implementing")).find((c) => c.name === "revise")!.description).toMatch(/^While implementing: queue your feedback/);
     // On a New or in-triage item it adds context, queued for one re-triage (design 02-attachments).
     expect(commandsFor(s("triaging")).find((c) => c.name === "revise")!.description).toMatch(/^On a New or in-triage item: add context/);
     expect(commandTableMarkdown()).toMatch(/\| `\/revise <feedback>` \|[^\n]*On a New or in-triage item: add context[^\n]*\| triaging, spec waiting for approval/);
     expect(helpReply(s("failed_review", true))).toContain("(blocked by a failed review run)");
-    expect(commandTableMarkdown()).toContain("; on its PR: waiting for a human merge, blocked by a failed review run |");
+    expect(commandTableMarkdown()).toContain("; on its PR: waiting for a human merge, blocked by a failed review run, waiting for the owner's yes to a departure from the spec |");
   });
 
   it("/revise and /retry apply at both failed-implement phases; /revise not at a failed triage, review or update run", () => {
@@ -173,8 +173,8 @@ describe("command table", () => {
     for (const phase of COMMAND_PHASES) {
       const s = { phase, has_pr: false, local: true as const };
       expect({ phase, on: applies(revise, s) }).toEqual({ phase, on: phase === "merge_pending" || revise.phases.includes(phase) });
-      // Implementing and triaging have their own meaning (the queued /revise, added context), checked in the command table tests.
-      if (phase !== "merge_pending" && phase !== "implementing" && phase !== "triaging" && applies(revise, s)) expect(commandsFor(s).find((c) => c.name === "revise")!.description).toBe(revise.description);
+      // Implementing, triaging and a departure have their own meaning (the queued /revise, added context, the no), checked in the command table tests.
+      if (phase !== "merge_pending" && phase !== "departure_unanswered" && phase !== "implementing" && phase !== "triaging" && applies(revise, s)) expect(commandsFor(s).find((c) => c.name === "revise")!.description).toBe(revise.description);
     }
     expect(applies(revise, commandState(item("local", null, "run_failed:review:invalid_output")))).toBe(false);
     // The item API offers it with the local description, under the same grant as approve.
@@ -183,7 +183,7 @@ describe("command table", () => {
     expect(rows.find((r) => r.name === "revise")).toEqual({ name: "revise", usage: "/revise <feedback>", description: shown.description, allowed: false, reason: "no role" });
     expect((await itemCommands(it, [], { allow: true }, async (v) => v)).find((r) => r.name === "revise")?.allowed).toBe(true);
     expect(commandTableMarkdown()).toContain(`. ${revise.local_description}. ${revise.triaging_description} |`);
-    expect(commandTableMarkdown()).toContain("; on a local item with no PR: waiting for a human merge; on its PR: ");
+    expect(commandTableMarkdown()).toContain("; on a local item with no PR: waiting for a human merge, waiting for the owner's yes to a departure from the spec; on its PR: ");
   });
 
   it("/hold <id> applies only to a local item with no PR whose implement run asked for a human; its help text is the hold reply option", () => {
@@ -250,6 +250,13 @@ describe("command table", () => {
     expect(helpReply(s("session_released"))).toContain("`/retry` **(now)**");
     const row = commandTableMarkdown().split("\n").find((l) => l.startsWith("| `/retry` |"))!;
     expect(row).toContain("released: its session ended without a PR");
+  });
+
+  it("at a departure, /approve and /revise say what they do there, and neither says it merges or writes a new plan", () => {
+    const of = (name: string) => commandsFor({ phase: "departure_unanswered", has_pr: false, local: true }).find((c) => c.name === name)?.description;
+    expect(of("approve")).toMatch(/Accept the departures.*with no merge/);
+    expect(of("revise")).toMatch(/Refuse the departures.*implementer/);
+    expect(commandsFor({ phase: "merge_pending", has_pr: false, local: true }).map((c) => c.name)).not.toContain("approve");
   });
 
   it("SET_UP.md has the command table from code", () => {

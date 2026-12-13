@@ -60,12 +60,19 @@ export class NotificationsUnit {
     const writes: ControllerWrite[] = [];
     for (const notice of notices) {
       // Held by quiet hours: no intent; the summary that covers it gets one.
-      if (notice.held_until === null) for (const n of to) writes.push({ kind: "intent", action: intent(notice, l.items, n) });
+      if (notice.held_until === null) {
+        for (const n of to) writes.push({ kind: "intent", action: intent(notice, l.items, n) });
+        // A new wait on the owner also lands in the Factory chat (design 09-notifications): local, so always on.
+        if ((WAIT_KINDS as readonly string[]).includes(notice.kind)) writes.push({ kind: "intent", action: intent(notice, l.items, CHAT) });
+      }
       writes.push({ kind: "notice", notice });
     }
     return { writes };
   }
 }
+
+/** The chat's own channel: a `notify` intent of type `chat`, delivered by the chat target (src/outbound/targets/chat-notify.ts). */
+const CHAT: Notifier = { channel: "chat", type: "chat" };
 
 /** Where a `notify` intent for `to` goes: the channel's adapter type and the neutral notify ref. */
 export const notifyTarget = (to: Notifier): NewAction["target"] => ({ type: to.type, id: NOTIFY_REF, link: "" });

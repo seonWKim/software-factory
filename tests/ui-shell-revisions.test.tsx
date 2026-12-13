@@ -28,13 +28,13 @@ describe("system actions, revisions and the tab title (issue #311)", () => {
   it("the tab title leads with the Needs you count, and has no prefix at 0", async () => {
     mount();
     await waitBadge();
-    await vi.waitFor(() => expect(document.title).toBe("(4) Tasks · Gongbang"));
+    await vi.waitFor(() => expect(document.title).toBe("(4) Chat · Gongbang"));
     cleanup();
     const before = overview.needs_you;
     overview.needs_you = 0;
     try {
       mount();
-      await vi.waitFor(() => expect(document.title).toBe("Tasks · Gongbang"));
+      await vi.waitFor(() => expect(document.title).toBe("Chat · Gongbang"));
     } finally {
       overview.needs_you = before;
     }
@@ -180,29 +180,35 @@ describe("factory update note and header revision", () => {
     });
   });
 
-  it("the sidebar footer shows the running short revision and its state; only the revision without behind; nothing without a factory", async () => {
+  it("the More menu's last line shows the running short revision and its state; only the revision without behind; nothing without a factory", async () => {
+    const openMore = () => fireEvent.click(screen.getByRole("button", { name: "More" }));
     await withFactory(UPDATED, async () => {
       mount();
+      openMore();
       await vi.waitFor(() => expect(screen.getByTestId("factory-rev").textContent).toBe("3dc0029 · up to date"));
-      // In the sidebar footer under "? Shortcuts", out of the top bar (issue #79).
-      expect(screen.getByTestId("factory-rev").closest("aside")).toBeTruthy();
-      expect(screen.getByTestId("factory-rev").closest("header")).toBeNull();
+      // Text under the items, not an item: the arrow keys pass over it.
+      const line = screen.getByTestId("factory-rev").closest("li")!;
+      expect([line.getAttribute("role"), line.parentElement!.getAttribute("role"), line.nextElementSibling]).toEqual(["presentation", "menu", null]);
     });
     cleanup();
     await withFactory({ ...UPDATED, behind: 3 }, async () => {
       mount();
+      openMore();
       await vi.waitFor(() => expect(screen.getByTestId("factory-rev").textContent).toBe("3dc0029 · 3 behind"));
     });
     cleanup();
     const { behind: _, ...selfHosting } = UPDATED;
     await withFactory(selfHosting, async () => {
       mount();
+      openMore();
       await vi.waitFor(() => expect(screen.getByTestId("factory-rev").textContent).toBe("3dc0029"));
     });
     cleanup();
     await withFactory(null, async () => {
       mount();
       await waitBadge();
+      openMore();
+      expect(screen.getByRole("menu")).toBeTruthy();
       expect(screen.queryByTestId("factory-rev")).toBeNull();
       expect(screen.queryByTestId("update-note")).toBeNull();
     });

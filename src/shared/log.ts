@@ -7,7 +7,15 @@ export interface Logger {
   error(msg: string, fields?: LogFields): void;
 }
 
-/** One JSON line per event on stderr. Here, in the kernel, so any adapter may log without importing src/impl/log/. */
+/** Where every ConsoleLogger of this process also sends its lines (src/impl/log/console-logger.ts logToFiles sets it); null: stderr only. */
+let lineSink: ((line: string, component: string, nowMs: number) => void) | null = null;
+
+/** From now on every ConsoleLogger of this process also hands its lines to `sink`; null stops it. */
+export function sendLogLinesTo(sink: ((line: string, component: string, nowMs: number) => void) | null): void {
+  lineSink = sink;
+}
+
+/** One JSON line per event on stderr, and to the line sink once one is set. Here, in the kernel, so any adapter may log without importing src/impl/log/. */
 export class ConsoleLogger implements Logger {
   constructor(
     /** The Clock plugin (structurally: shared/ imports only shared/). */
@@ -26,9 +34,14 @@ export class ConsoleLogger implements Logger {
   }
 
   private write(level: string, msg: string, fields?: LogFields): void {
-    process.stderr.write(
-      `${JSON.stringify({ at: this.clock.now().toISOString(), level, component: this.component, msg, ...fields })}\n`,
-    );
+    const line = `${JSON.stringify({ at: this.clock.now().toISOString(), level, component: this.component, msg, ...fields })}\n`;
+    process.stderr.write(line);
+    if (lineSink === null) return;
+    try {
+      lineSink(line, this.component, this.clock.now().getTime());
+    } catch {
+      // A full disk or a removed folder never stops the process: stderr still has the line.
+    }
   }
 }
 

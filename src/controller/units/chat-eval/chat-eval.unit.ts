@@ -1,4 +1,4 @@
-// The chat's daily eval run (design 04-chat-agent). Each poll, when `chat_eval.schedule` is "daily", the unit claims
+// The chat's daily eval run (design 04-chat-eval). Each poll, when `chat_eval.schedule` is "daily", the unit claims
 // the current UTC day through the run compose built (src/core/chat-eval.ts: a conditional store cursor advance, so
 // replicas on one store run the day once) and starts the run against the code this controller runs, main. The run
 // is not awaited: its model calls never hold up the controller's other steps. The result is logged with the pass

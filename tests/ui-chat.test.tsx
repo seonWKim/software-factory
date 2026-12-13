@@ -4,10 +4,29 @@
 import { readFileSync } from "node:fs";
 import { QueryClient } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { createElement } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { type FunctionComponent, createElement } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { en } from "../web/src/i18n/en.js";
-import { App, ChatPage, RunnersTab, SLOW, AT, ITEM, REPLY, TOKEN, fake, json, item, wrap, page, field, sendButton, ask, png, b64, picker } from "./ui-chat-fake.js";
+import { App, ChatPage, RunnersTab, SLOW, AT, ITEM, REPLY, TOKEN, fake, json, item, wrap, page, field, sendButton, ask, said, png, b64, picker } from "./ui-chat-fake.js";
+
+const PARTS_MODULE = "../web/src/components/ui/parts.js";
+const { BUBBLE, BUBBLE_OWNER, MESSAGE_FRAME } = (await import(/* @vite-ignore */ PARTS_MODULE)) as Record<"BUBBLE" | "BUBBLE_OWNER" | "MESSAGE_FRAME", string>;
+const THREAD_MODULE = "../web/src/views/thread.js";
+const { Thread } = (await import(/* @vite-ignore */ THREAD_MODULE)) as { Thread: FunctionComponent<{ entries: readonly Record<string, unknown>[]; now: number }> };
+
+describe("Chat and decision boxes", () => {
+  it.each(["chat-page", "thread", "transcript", "chat-images", "chat-decision", "chat-held", "command-box", "chat-suggestions-card", "decision-card"])("%s takes its radius and fill from parts.tsx, never by hand", (view) => {
+    const src = readFileSync(`web/src/views/${view}.tsx`, "utf8");
+    expect(src.match(/rounded-(?:control|box|card|row)\b|\bbg-surface-2\b/g)).toBeNull();
+  });
+
+  it("an item's thread draws the owner's message as a bubble and the factory's in the plain frame", () => {
+    const entry = (seq: number, role: string) => ({ seq, anchor: `m${seq}`, role, author: role, channel: "dashboard", kind: "message", at: AT, body: `From ${role}` });
+    render(createElement(Thread, { entries: [entry(1, "owner"), entry(2, "factory")], now: Date.parse(AT) }));
+    expect(document.querySelector('li[data-role="owner"]')!.className).toContain(BUBBLE_OWNER);
+    expect(document.querySelector('li[data-role="factory"]')!.className).toContain(MESSAGE_FRAME);
+  });
+});
 
 describe("Chat is a page of its own", () => {
   it("the sidebar's Tasks block has a Chat entry that opens the Chat page", async () => {
@@ -43,7 +62,7 @@ describe("Chat is a page of its own", () => {
     await waitFor(() => expect(screen.queryByText("This is a build task.")).toBeNull());
     fireEvent.click(within(screen.getByRole("navigation", { name: "Tasks" })).getByRole("link", { name: "Chat" }));
     expect(await screen.findByText("This is a build task.")).toBeTruthy();
-    expect(screen.getByText("What is this?")).toBeTruthy();
+    expect(said().getByText("What is this?")).toBeTruthy();
   });
 });
 
@@ -173,11 +192,11 @@ describe("Stop and the elapsed line", () => {
     const answer = (await screen.findByText("Full answer.", {}, SLOW)).closest("li")!;
     expect(screen.queryByRole("alert")).toBeNull();
     expect(answer.previousElementSibling?.textContent).toContain("Half an answer");
-    expect(screen.getAllByText("Hi")).toHaveLength(1);
+    expect(said().getAllByText("Hi")).toHaveLength(1);
     expect(within(answer).getByRole("button", { name: "Regenerate" })).toBeTruthy();
   });
 
-  it("shows the streamed text in the pending message, dots only until the first text, and one chat.turns read on open", async () => {
+  it("shows the streamed text in the pending message, dots only until the first text, and no chat.turns read", async () => {
     const { push } = streamed([], false);
     await startSend();
     const stopBtn = await screen.findByRole("button", { name: "Stop" });
@@ -189,8 +208,8 @@ describe("Stop and the elapsed line", () => {
     push(" there");
     await screen.findByText("Hello there", {}, SLOW);
     expect(line.textContent).toBe("Writing the answer…");
-    // The empty page read the newest turn once; the send and its stream read no more, and no transcript.
-    expect(fake.fetched.filter((f) => f.includes("/api/v1/chat/turns"))).toHaveLength(1);
+    // The page reads the list of chats, so neither the empty page nor the send reads the turns or a transcript.
+    expect(fake.fetched.filter((f) => f.includes("/api/v1/chat/turns"))).toEqual([]);
     expect(fake.fetched.filter((f) => f.includes("/api/v1/chat/transcript"))).toEqual([]);
   });
 
@@ -236,24 +255,21 @@ describe("Stop and the elapsed line", () => {
   });
 });
 
-describe("the empty page", () => {
-  it("greets and offers example questions; a click puts the question in the composer and sends nothing", async () => {
+describe("a reply's facts", () => {
+  const facts = async (over: Record<string, unknown>) => {
+    Object.assign(fake.sendBody, over);
     page();
-    expect(screen.getByText("What do you want to know?")).toBeTruthy();
-    const examples = screen.getByRole("list", { name: "Example questions" });
-    const chips = within(examples).getAllByRole("button");
-    expect(chips.map((b) => b.textContent)).toEqual(["What needs me today?", "What is the factory working on?", "What failed recently, and why?", "How much has the factory spent this week?", "Add a task: call the dentist on Monday"]);
-    // The mode line shows only once the stored mode has loaded, and follows the mode.
-    expect(await screen.findByText(String(en["chat.greetingMode.ask_irreversible"]))).toBeTruthy();
-    fireEvent.click(within(examples).getByRole("button", { name: "What needs me today?" }));
-    const box = await field();
-    expect(box.value).toBe("What needs me today?");
-    expect(document.activeElement).toBe(box);
-    expect(fake.sends).toHaveLength(0);
-    // Once something is asked, the greeting and the examples go.
-    await ask("Hello");
+    await ask("Hi");
     await screen.findByText("This is a build task.", {}, SLOW);
-    expect(screen.queryByRole("list", { name: "Example questions" })).toBeNull();
+    return document.querySelector("[data-reply-facts]")?.textContent ?? null;
+  };
+  it.each([
+    [{ cost_usd: 0.0382, duration_ms: 6120 }, "$0.04 · 6s"],
+    [{ cost_usd: 0.0011, duration_ms: 83_400 }, "<$0.01 · 1m 23s"],
+    [{ cost_usd: null, duration_ms: 420 }, "<1s"],
+    [{ cost_usd: 0, duration_ms: 2000 }, "2s"],
+  ])("%j reads %s", async (over, text) => {
+    expect(await facts(over)).toBe(text);
   });
 });
 
@@ -286,7 +302,7 @@ describe("sending a message", () => {
     await screen.findByText("This is a build task.", {}, SLOW);
     const mine = document.querySelector('li[data-from="you"]') as HTMLElement;
     expect(mine.className).toContain("items-end");
-    expect(within(mine).getByText("Show me").className).toContain("rounded-card");
+    expect(within(mine).getByText("Show me").className).toContain(BUBBLE);
     const reply = document.querySelector('li[data-from="chat"]') as HTMLElement;
     expect(reply.querySelector("[data-markdown]")).not.toBeNull();
     const pre = reply.querySelector("pre") as HTMLElement;
@@ -320,7 +336,7 @@ describe("sending a message", () => {
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await screen.findByText("Now it works.", {}, SLOW);
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getAllByText("Hi")).toHaveLength(1);
+    expect(said().getAllByText("Hi")).toHaveLength(1);
     expect(fake.sends.map((x) => x.body.text)).toEqual(["Hi", "Hi"]);
   });
 
@@ -357,23 +373,27 @@ describe("sending a message", () => {
   });
 });
 
-describe("Jump to latest", () => {
-  /** The page inside a `data-scroll-root` of 1000px content in a 500px window; a send answers only once `answer()` is called. */
+describe.each([["beside the recent chats, its own box scrolls", 1280], ["below 1024px, the app's column scrolls", 820]])("Jump to latest: %s", (_name, width) => {
+  beforeEach(() => void (window.innerWidth = width));
+  afterEach(() => void (window.innerWidth = 1024));
+  /** The page with 1000px content in a 500px scrolling box; a send answers only once `answer()` is called. */
   const withRoot = () => {
-    const root = document.createElement("div");
-    root.setAttribute("data-scroll-root", "");
-    document.body.appendChild(root);
-    let top = 0;
-    Object.defineProperty(root, "scrollHeight", { configurable: true, get: () => 1000 });
-    Object.defineProperty(root, "clientHeight", { configurable: true, get: () => 500 });
-    Object.defineProperty(root, "scrollTop", { configurable: true, get: () => top, set: (v: number) => { top = v; } });
+    const app = document.createElement("div");
+    app.setAttribute("data-scroll-root", "");
+    document.body.appendChild(app);
     let answer = () => {};
     const gate = new Promise<void>((r) => { answer = r; });
     const real = fetch;
     vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
       new URL(url, "http://127.0.0.1").pathname === "/api/v1/chat/send" ? gate.then(() => real(url, init)) : real(url, init));
     history.replaceState(null, "", "/app/chat");
-    render(wrap(createElement(ChatPage)), { container: root });
+    render(wrap(createElement(ChatPage)), { container: app });
+    const root = document.querySelector<HTMLElement>("[data-chat-scroll]") ?? app;
+    expect(root === app).toBe(width < 1024);
+    let top = 0;
+    Object.defineProperty(root, "scrollHeight", { configurable: true, get: () => 1000 });
+    Object.defineProperty(root, "clientHeight", { configurable: true, get: () => 500 });
+    Object.defineProperty(root, "scrollTop", { configurable: true, get: () => top, set: (v: number) => { top = v; } });
     return { root, answer, scrollTo: (v: number) => { top = v; fireEvent.scroll(root); } };
   };
   const jump = () => screen.queryByRole("button", { name: "Jump to latest" });
@@ -389,7 +409,7 @@ describe("Jump to latest", () => {
     fireEvent.click(jump()!);
     expect(root.scrollTop).toBe(1000);
     expect(jump()).toBeNull();
-    root.remove();
+    document.querySelector("[data-scroll-root]")!.remove();
   });
 
   it("hides when you scroll back to within 80px of the end, and never shows when you stayed at the end", async () => {
@@ -400,7 +420,7 @@ describe("Jump to latest", () => {
     await waitFor(() => expect(jump()).not.toBeNull(), SLOW);
     scrollTo(480);
     expect(jump()).toBeNull();
-    root.remove();
+    document.querySelector("[data-scroll-root]")!.remove();
   });
 
   it("is not shown when the reply lands at the end of the column", async () => {
@@ -409,7 +429,7 @@ describe("Jump to latest", () => {
     answer();
     await screen.findByText("This is a build task.", {}, SLOW);
     expect(jump()).toBeNull();
-    root.remove();
+    document.querySelector("[data-scroll-root]")!.remove();
   });
 });
 
@@ -540,7 +560,7 @@ describe("Regenerate on the newest reply", () => {
     fireEvent.click(regen()[0] as HTMLButtonElement);
     await screen.findByText("This is a build task.", {}, SLOW);
     expect(screen.queryByText(/^Stopped\./)).toBeNull();
-    expect(screen.getAllByText("Hi")).toHaveLength(1);
+    expect(said().getAllByText("Hi")).toHaveLength(1);
     expect(fake.sends.map((x) => x.body.text)).toEqual(["Hi"]);
   });
 
@@ -588,7 +608,7 @@ describe("Edit on your newest message", () => {
     expect(screen.queryByText("Secnd?")).toBeNull();
     expect(screen.queryByText("Second answer.")).toBeNull();
     expect(screen.getAllByText("Second?")).toHaveLength(1);
-    expect(screen.getByText("First?")).toBeTruthy();
+    expect(said().getByText("First?")).toBeTruthy();
     expect((await field()).value).toBe("");
     expect(edits()).toHaveLength(1);
   });
@@ -613,11 +633,11 @@ describe("Continue your last chat", () => {
   beforeEach(() => {
     transcripts = [];
     limits = [];
-    fake.turns = [{ turn_id: "ct_ok", session_id: "cs_ok", status: "answered", reason: null, preview: "What is this?", created_at: AT, finished_at: AT }];
+    fake.recent = { chats: [{ session_id: "cs_ok", preview: "What is this?", last_at: AT }], total: 1 };
     const base = fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>;
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
       const u = new URL(url, "http://127.0.0.1");
-      if (u.pathname === "/api/v1/chat/turns") limits.push(u.searchParams.get("limit") ?? "");
+      if (u.pathname === "/api/v1/chats/recent" && u.searchParams.get("limit") === "1") limits.push("1");
       if (u.pathname === "/api/v1/chat/transcript") {
         transcripts.push(u.searchParams.get("session_id") ?? "");
         return json(200, { messages: [
@@ -630,12 +650,13 @@ describe("Continue your last chat", () => {
     }));
   });
 
-  it("shows the ghost button above the examples, reads one turn and no transcript until it is clicked", async () => {
+  it("shows the ghost button below the starter cards, reads one chat and no transcript until it is clicked", async () => {
+    fake.starters = [{ kind: "item", id: ITEM, title: "Add a chat panel", state: "needs_approval" }];
     page();
     const button = await screen.findByRole("button", { name: "Continue your last chat" }, SLOW);
     expect(button.className).not.toContain("border-border-strong");
-    const examples = screen.getByRole("list", { name: "Example questions" });
-    expect(button.compareDocumentPosition(examples) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const cards = await screen.findByRole("list", { name: "Needs you" }, SLOW);
+    expect(button.compareDocumentPosition(cards) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
     expect(limits).toEqual(["1"]);
     expect(transcripts).toEqual([]);
     expect(screen.queryByRole("heading", { name: "Recent" })).toBeNull();
@@ -645,7 +666,8 @@ describe("Continue your last chat", () => {
     page();
     fireEvent.click(await screen.findByRole("button", { name: "Continue your last chat" }, SLOW));
     expect(await screen.findByText("A build task.", {}, SLOW)).toBeTruthy();
-    expect(screen.getByText("What is this?")).toBeTruthy();
+    // Once as the chat's title in the list, once as the message.
+    expect(screen.getAllByText("What is this?")).toHaveLength(2);
     expect(screen.queryByText(/About item/)).toBeNull();
     expect(screen.queryByText("ignored")).toBeNull();
     expect(document.querySelector("img")).toBeNull();
@@ -656,14 +678,32 @@ describe("Continue your last chat", () => {
     expect(fake.sends[0]?.body.session_id).toBe("cs_ok");
   });
 
-  it("shows no button without a stored session or when the newest session has no messages", async () => {
-    fake.turns = [];
+  it("draws the card a stored reply held, with its body and its buttons, and an answered one without them", async () => {
+    const base = fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>;
+    const card = { tool: "build_change", body: "Add port 4310 under Start." };
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => new URL(url, "http://127.0.0.1").pathname !== "/api/v1/chat/transcript" ? base(url, init) : json(200, {
+      messages: [{ seq: 0, role: "user", content: "Do it" }, { seq: 3, role: "assistant", content: "First." }, { seq: 4, role: "user", content: "And" }, { seq: 7, role: "assistant", content: "Second." }],
+      held: [{ ...card, seq: 3, id: "hw_1", summary: "Old change", state: "cancelled" }, { ...card, seq: 7, id: "hw_2", summary: "Name the port" }],
+    })));
+    page();
+    fireEvent.click(await screen.findByRole("button", { name: "Continue your last chat" }, SLOW));
+    await screen.findByText("Second.", {}, SLOW);
+    const [old, waiting] = [...document.querySelectorAll("[data-chat-held]")] as [HTMLElement, HTMLElement];
+    expect(old.textContent).toContain("Cancelled. Nothing ran.");
+    expect(within(old).queryByRole("button", { name: "Build" })).toBeNull();
+    expect(waiting.textContent).toContain("Name the port");
+    expect(within(waiting).getByText("Add port 4310 under Start.")).toBeTruthy();
+    expect(within(waiting).getByRole("button", { name: "Build" })).toBeTruthy();
+  });
+
+  it("shows no button without a stored session or when the newest chat has no title", async () => {
+    fake.recent = { chats: [], total: 0 };
     page();
     await field();
     await waitFor(() => expect(limits).toEqual(["1"]));
     expect(screen.queryByRole("button", { name: "Continue your last chat" })).toBeNull();
     cleanup();
-    fake.turns = [{ turn_id: "ct_x", session_id: "cs_x", status: "failed", reason: "error", preview: null, created_at: AT, finished_at: AT }];
+    fake.recent = { chats: [{ session_id: "cs_x", preview: null, last_at: AT }], total: 1 };
     page();
     await field();
     await waitFor(() => expect(limits).toEqual(["1", "1"]));
@@ -689,7 +729,7 @@ describe("the typed client only", () => {
       expect(source).toContain('from "../api/generated.js"');
     }
     for (const name of ["chatSendStream", "chatTurns", "chatTranscript"]) expect(sources.join("\n")).toContain(name);
-    expect(sources[0]).toMatch(/chatTurns\(\{ limit: 1 \}\)/);
+    expect(sources[0]).toMatch(/chatsRecent\(\{ limit: 1 \}\)/);
   });
 
   it("the Chat page sends through chatSendStream and writes no fetch, no phase poll", () => {

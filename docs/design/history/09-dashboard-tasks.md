@@ -29,3 +29,6 @@
 - **Tasks entries marked "coming"** (2026-11-11, replaced 2026-11-12 by the Tasks page, issue #607). Before: the sidebar's Tasks group held Inbox, Today, Upcoming and Projects as disabled entries marked "coming", never links.
 
 - **The Tasks row ID was the only link** (decision changed 2026-11-19, the Tasks row line at the top). Before: the accent mono work item ID linked to the item and the title was plain text.
+
+- **Each pending contract migration had its own Needs you row** (until 2026-12-13, issue #1082; from the 2026-12-12 decision, issue #1068). Before: every row read "Delete old database tables. Tables with rows are archived first." and counted, its buttons sat under the text, and its confirm dialog said "The old tables are dropped" with no count, while the buttons acted on every pending contract.
+- **The contract checkpoint row named the migration** (decision changed 2026-12-12, issue #1068). Before: the row's text held the migration id, every table with its row count, the window end and slash commands, and it had no button.

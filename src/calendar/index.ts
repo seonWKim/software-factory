@@ -6,7 +6,7 @@ export {
   type CalendarFeed, type FeedEvent, type NamedFeed, type SyncOutcome, type SyncRequest,
 } from "./calendar-sync.js";
 export {
-  calendarSql, readCalendar, readSyncStates, type SourceSync, type SyncedRange,
+  RECONNECT_ERROR, calendarSql, readCalendar, readSyncStates, type SourceSync, type SyncedRange,
 } from "./calendar-read.js";
 export type { EventDetails, EventPerson } from "./event-details.js";
 export {
