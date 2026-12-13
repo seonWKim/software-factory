@@ -904,7 +904,7 @@ export interface FactoryStore extends HostSampleStore, LearnedSettingsStore, Com
    * stored is a no-op that reports the existing command with `created: false`.
    */
   appendCliCommand(input: NewCliCommand): Promise<{ created: boolean; command: CliCommand }>;
-  /** The Rule of Two approval counts (design 10-event-outbound): `approve` rows appended since now − `within_ms`, the owner's (`human_command`) and an agent session's (`agent`); a run agent's gate write and a row with no write origin are not counted. Read-only. */ countApprovalsByOrigin(within_ms: number): Promise<{ since: Timestamp; owner: number; agent: number }>;
+  /** The Rule of Two approval counts (design 10-event-outbound): `approve` rows appended since now − `within_ms`, the owner's (`human_command`) and an agent session's (`agent`); a run agent's gate write and a row with no write origin are not counted. Read-only. */ countApprovalsByOrigin(within_ms: number): Promise<{ since: Timestamp; owner: number; agent: number }>; /** The owner's newest command rows (write origin `human_command`, origin not `agent`), newest first, at most `limit` (the chat's memory block, design 04-chat-agent): command, item and note, null when absent. Read-only. */ recentDecisions(limit: number): Promise<{ command: string; item: string | null; note: string | null; created_at: Timestamp }[]>;
   /** Commands with seq > `after_seq`, in seq order, at most `limit`. Read-only. */ listCliCommandsAfter(after_seq: number, limit: number): Promise<CliCommand[]>;
   /**
    * Commands appended with `mirror` and not marked mirrored yet, in seq order, at most `limit` (the CLI's commands

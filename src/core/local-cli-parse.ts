@@ -18,7 +18,7 @@ export type ItemCommand = (typeof ITEM_COMMANDS)[number] | typeof MERGE_COMMAND 
 export type CliAction =
   /** `project`: the `--project` slug, left out for the work item only; `depends_on`: the `--depends-on` id (design 05-dependencies). */
   | { action: "create"; title: string; bodyFile: string; project?: string; depends_on?: string }
-  | { action: "add"; task: TaskFields }
+  | { action: "add"; task: TaskFields; unread?: string[] }
   | { action: "done"; id: string }
   | { action: "reopen"; id: string }
   | { action: "edit"; id: string; edit: TaskEdit }
@@ -85,7 +85,7 @@ export function parseLocalCliArgs(word: string, args: readonly string[]): CliAct
     }
     if (sub === "add") {
       const parsed = parseQuickAdd(rest.join(" "));
-      return parsed.ok ? { action: "add", task: parsed.task } : bad(`task add: ${parsed.reason}`);
+      return parsed.ok ? { action: "add", task: parsed.task, unread: parsed.unread } : bad(`task add: ${parsed.reason}`);
     }
     if (sub === "edit") {
       const [id, ...words] = rest;

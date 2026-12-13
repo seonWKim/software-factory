@@ -91,6 +91,7 @@ const NOT_IN_CHAT: readonly { id: string; reason: string }[] = [
   E("rules.dismiss-pushback", GAP),
   E("rules.edit", GAP),
   E("rules.entry", "the rules page's entry view; rules.list is the chat's"),
+  E("rules.remember", "filed by the chat's remember_rule tool, held for the owner"),
   E("rules.skill-verdict", GAP),
   E("rules.verdict", GAP),
   E("schedules.delete", GAP),

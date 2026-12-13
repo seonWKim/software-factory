@@ -144,6 +144,13 @@ export const HELD_CAPABILITIES: Readonly<Record<string, HeldCapability>> = {
       return refusalOf("suggestions.answer", await post({ id, answer, ...(reason !== undefined && { reason }) }));
     },
   },
+  "rules remember": {
+    capability: "rules.remember",
+    run: async (post, h) => {
+      const [pushback = "", turn_id = ""] = h.args;
+      return refusalOf("rules.remember", await post({ pushback, turn_id }));
+    },
+  },
   "computer run": { capability: "computer.goal", run: async (post, h) => refusalOf("computer.goal", await post({ held_id: h.id })) },
   "appearance set": {
     capability: "appearance.write",

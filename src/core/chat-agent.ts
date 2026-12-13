@@ -60,7 +60,8 @@ import { CHAT_SYSTEM } from "./chat-system.js";
 import { type HeldInTurn, runTool, toolPhase } from "./chat-tool-call.js";
 import { redactDeep, redactMessage, redactText } from "./secret-guard.js";
 import { utcDay } from "./spend.js";
-import { CHAT_PLUGINS_IMPORT, CHAT_SUGGESTION_ANSWER } from "./authorize.js";
+import { CHAT_PLUGINS_IMPORT, CHAT_REMEMBER, CHAT_SUGGESTION_ANSWER } from "./authorize.js";
+import { type RuleRememberer, rememberRuleTool } from "./chat-memory.js";
 import { buildChangeTool, buildNowTool, openBuild, reviseBuildTool } from "./chat-build.js";
 
 /** The most model calls one turn makes; a turn still asking for tools after them stores nothing. */
@@ -87,6 +88,10 @@ export interface ChatDeps {
   suggestions?: SuggestionAnswerer;
   /** The appearance setter (chat.send binds appearance.write as the owner); with a store that backs the gate, the turn offers appearance_set. */
   appearance?: AppearanceSetter;
+  /** The rule rememberer (chat.send binds rules.remember as the owner); with a store that backs the gate, the turn offers remember_rule. */
+  remember?: RuleRememberer;
+  /** The memory block (chat.send binds it when the turn's memory flag is on, chat-memory.ts): added to the system prompt of each model call. Absent: no block, nothing read. */
+  memory?: () => Promise<string>;
   /** The stored project key (chat.send binds the settings' resolveProject); with a store that backs the gate and a work item write, the turn offers build_change. */
   project?: () => Promise<string | null>;
   /** The POST capabilities (chat.send binds the registry's as the owner); with a store that backs the gate, the turn offers call_write. */
@@ -238,9 +243,13 @@ async function runSteps(
   const look = d.appearance && canGate(d.store) ? appearanceSetTool(gate(d.store), d.appearance, turn_id) : null;
   const call = d.writes && canGate(d.store) ? callWriteTool(gate(d.store), d.writes, turn_id) : null;
   const build = d.writes && canGate(d.store) ? buildNowTool(gate(d.store), d.writes, turn_id) : null;
+  const remembered = d.remember && canGate(d.store) ? rememberRuleTool(gate(d.store), d.remember, turn_id, made(CHAT_REMEMBER.tool)) : null;
   const change = d.project && canGate(d.store) && "createWorkItem" in d.store ? buildChangeTool(gate(d.store as ChatGateStore & Pick<FactoryStore, "createWorkItem">), turn_id, d.project, d.writes?.owner ?? CHAT_ACTOR) : null;
   const open = canGate(d.store) && d.writes ? await openBuild(d.store, session_id, before) : null, revise = open !== null && d.writes && canGate(d.store) ? reviseBuildTool(gate(d.store), d.writes, turn_id, open) : null;
-  const writes = [add, plugins, answer, goal, look, call, build, change, revise].filter((w): w is ChatWriteTool => w !== null);
+  const writes = [add, plugins, answer, goal, look, call, build, remembered, change, revise].filter((w): w is ChatWriteTool => w !== null);
+  // The memory block, read once per turn; a block the scanner flags is left out.
+  const block = d.memory ? await d.memory() : "";
+  const system = block !== "" && (await clean(d.scanner, "tool_result", block)) ? `${CHAT_SYSTEM}\n\n${block}` : CHAT_SYSTEM;
   const tools = [...offered, ...writes.map((w) => w.descriptor)].map((t) => ({ name: t.name, description: t.description, parameters: t.input_schema }));
   const ctx = chatCallContext(session_id);
   // The phase on the turn's row (chat.turns): a fixed word, written only while the row runs; chat.send clears it at the end.
@@ -274,7 +283,7 @@ async function runSteps(
     const messages = windowed.messages;
     let r: LLMResponse;
     try {
-      r = await d.llm.complete({ model_class: CHAT_MODEL_CLASS, system: CHAT_SYSTEM, messages, tools, max_tokens: CHAT_MAX_TOKENS, effort: "low", data_env: "test", ...(onText && { onText }), ...(signal && { signal }) });
+      r = await d.llm.complete({ model_class: CHAT_MODEL_CLASS, system, messages, tools, max_tokens: CHAT_MAX_TOKENS, effort: "low", data_env: "test", ...(onText && { onText }), ...(signal && { signal }) });
     } catch (err) {
       // An aborted call throws: the abort is the turn's result, not its error. It reported no usage, so the
       // turn's cost is unknown (null), as for any call that reports none.

@@ -87,7 +87,7 @@ const restored = ({ messages, held = [] }: ChatTranscriptOutput): Said[] =>
  * `onSend` runs when a send starts and `onSwitch` when another conversation opens, with whether what is in the composer
  * stays in it; the page keeps the rest of its own state.
  */
-export function useChatConversation({ token, itemId, onSend, onSwitch }: { token: string | undefined; itemId: string | null; onSend: () => void; onSwitch: (keepComposer: boolean) => void }) {
+export function useChatConversation({ token, itemId, memory = true, onSend, onSwitch }: { token: string | undefined; itemId: string | null; /** The composer's memory chip: false sends no memory block (chat.send memory). */ memory?: boolean; onSend: () => void; onSwitch: (keepComposer: boolean) => void }) {
   const client = useQueryClient();
   // Its query function hands back what is cached, so a refresh (r) keeps the conversation.
   const { data: chat = EMPTY } = useQuery({ queryKey: KEY, queryFn: () => opened(client), initialData: EMPTY, staleTime: Infinity, gcTime: Infinity });
@@ -224,6 +224,7 @@ export function useChatConversation({ token, itemId, onSend, onSwitch }: { token
           text: message === "" ? message : `${context}${message}`,
           ...(images.length > 0 && { images: images.map(({ name, data }) => ({ name, data })) }),
           ...(replace && { replace_last_turn: true }),
+          ...(!memory && { memory: false }),
         },
         // The text so far goes into the pending entry of the cache; after Stop or a settled send nothing more lands.
         (piece) => {
