@@ -325,11 +325,14 @@ export const CHAT: readonly Declared[] = [
   }),
   declare({
     id: "chat.transcript", area: "chat",
-    description: "One chat session's stored messages in order (?session_id=<id>); an unknown session answers none. A user message sent with images names them in images (id, name, media_type, size_bytes; the bytes through chat.image). "
+    description: "One chat session's stored messages in order (?session_id=<id>); an unknown session answers none. An assistant message whose turn showed item cards has them in items, rebuilt from the turn's stored item ids as chat.send builds them. A user message sent with images names them in images (id, name, media_type, size_bytes; the bytes through chat.image). "
       + "held, when a reply held writes: each as chat.send's held, with the seq of its reply and its state, how it was answered (confirmed or cancelled; absent while it waits).",
     permission: "owner", method: "GET", path: "/api/v1/chat/transcript",
     input: object({ session_id: string() }), output: object({ messages: array(jsonObject()), held: optional(array(object({ ...HELD, seq: integer(), state: optional(oneOf(["confirmed", "cancelled"] as const)) }))) }),
-    run: async (c, i) => (await import("../../core/chat-held.js")).transcriptOf(c.d.store, c.d.scanner, i.session_id),
+    run: async (c, i) => {
+      const out = await (await import("../../core/chat-held.js")).transcriptOf(c.d.store, c.d.scanner, i.session_id);
+      return { ...out, messages: await withItems(c, i.session_id, out.messages) };
+    },
   }),
   declare({
     id: "chat.image", area: "chat", description: "One image a chat message was sent with (?id=<id> from chat.transcript): its name, type and bytes as base64. An unknown id is a 404.",
@@ -547,6 +550,23 @@ export async function itemCards(read: readonly ReadItem[], detail: (id: string) 
     }),
     ...(bulk.length > 0 && { bulk: { command: "merge", rows: bulk.map((d) => ({ id: d.item.id, title: d.item.title, why: { ...d.item.why } })) } }),
   };
+}
+
+const TURNS_READ = 500;
+
+/**
+ * A reopened chat's item cards: each answered turn's stored item ids, rebuilt as chat.send builds them (from the items' current state), under the turn's own
+ * reply, the last one without tool calls stored within the turn. A turn with no ids, or a card that cannot be built, leaves its reply as it is.
+ */
+async function withItems<M extends { role?: unknown; created_at?: unknown; tool_calls?: unknown }>(c: Ctx, session_id: string, messages: readonly M[]): Promise<M[]> {
+  const turns = (await c.d.store.listChatTurns(TURNS_READ)).filter((t) => t.session_id === session_id && t.status === "answered" && t.item_ids?.length && t.finished_at !== null);
+  const cards = new Map<M, unknown>();
+  await Promise.all(turns.map(async (t) => {
+    const reply = messages.findLast((m) => m.role === "assistant" && !(m.tool_calls as unknown[] | undefined)?.length && String(m.created_at) >= t.created_at && String(m.created_at) <= t.finished_at!);
+    const items = reply && await itemCards(t.item_ids!.map((id) => ({ id, title: null, merge: true, needs: true })), (id) => itemDetail(c, id)).catch(() => undefined);
+    if (reply && items) cards.set(reply, items);
+  }));
+  return messages.map((m) => (cards.has(m) ? { ...m, items: cards.get(m) } : m));
 }
 
 /** A sentence that tells the owner to type a command ("Type `/approve` to start it."): a verb of sending, then the command. Never crosses a line. */
