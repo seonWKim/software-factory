@@ -30,3 +30,19 @@ export interface ChatSessionReads {
   /** How many there are, whatever a list's limit. */
   countChatSessions(): Promise<number>;
 }
+
+/** What a removal did: nothing on `already_removed`, `running` (a turn of the chat is being answered) and `unknown` (nothing is stored under the id). */
+export type ChatRemoval = "removed" | "already_removed" | "running" | "unknown";
+
+/** A turn that has said running for this long lost its process (a restart ended it), so it no longer blocks a removal. */
+export const CHAT_TURN_LOST_MS = 60 * 60_000;
+
+/**
+ * Removing a chat (design 04-chat-agent): its messages, images, stopped turns' messages and unconfirmed held writes go
+ * in one transaction; its turns' rows and its spend stay. After it no append and no turn start of that session writes.
+ */
+export interface ChatSessionRemoval {
+  removeChatSession(session_id: string): Promise<ChatRemoval>;
+  /** Whether the owner removed this chat. Read-only. */
+  isChatRemoved(session_id: string): Promise<boolean>;
+}

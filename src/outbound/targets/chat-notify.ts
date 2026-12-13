@@ -31,7 +31,8 @@ export function chatNotifyTarget(chat: ChatPoster | null | undefined): DeliveryT
     if (!chat || rows.length === 0) return;
     const session = (await chat.listChatSessions(1))[0]?.session_id;
     if (session === undefined) throw new Error("no chat session yet; the notice waits for the first chat");
-    await chat.appendChatMessages(session, [{ seq: 0, role: "assistant", content: rows.map(chatLine).join("\n") }], {});
+    const line = { seq: 0, role: "assistant" as const, content: rows.map(chatLine).join("\n") };
+    if (!(await chat.appendChatMessages(session, [line], {}))) throw new Error("the chat was removed meanwhile; the notice goes to the next one");
   };
   return {
     name: "chat-notify",
