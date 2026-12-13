@@ -10,7 +10,7 @@ import { Field } from "../components/ui/field.js";
 import { Input } from "../components/ui/input.js";
 import { LINK_CLASS } from "../components/ui/link-style.js";
 import { EmptyState } from "../components/ui/notice.js";
-import { ErrorNote, Loading } from "../components/ui/parts.js";
+import { ErrorNote, Loading, TRACK } from "../components/ui/parts.js";
 import { SegmentedControl } from "../components/ui/segmented-control.js";
 import { Select } from "../components/ui/select.js";
 import { STAT_LABEL, STAT_NOTE, STAT_TILE, STAT_VALUE, StatTile } from "../components/ui/stat-tile.js";
@@ -137,7 +137,7 @@ function ItemList({ label, items, figure, empty }: { label: string; items: Effic
 /** A share (0–1) as a plain-element bar on token colours, as in Spend; the text beside it carries the number. */
 function ShareBar({ share }: { share: number }) {
   return (
-    <span aria-hidden className="mt-1 block h-2 w-full overflow-hidden rounded-control bg-surface-2">
+    <span aria-hidden className={`mt-1 block h-2 w-full overflow-hidden ${TRACK}`}>
       <span className="block h-full bg-accent" style={{ width: `${Math.min(1, share) * 100}%` }} />
     </span>
   );

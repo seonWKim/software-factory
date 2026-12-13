@@ -74,6 +74,37 @@ export function Table({ head, children, label, numeric }: { head: readonly strin
 /** A row's hover: the hover fill in the row radius. For a row that is pressed or opens something, in any list. */
 export const ROW_HOVER = "rounded-row hover:bg-surface-2";
 
+/** ROW_HOVER for a row that opens something beside it: the fill stays while that is open. */
+export const ROW_OPEN = "rounded-row hover:bg-surface-2 aria-expanded:bg-surface-2";
+
+// Shapes a page draws inside its blocks. As below, each holds the shape and fill alone; size, padding and a border that
+// follows a state stay in the view. A view writes none of these classes itself (tests/design-system.test.ts).
+
+/** Code, command output or a diff in a block of its own. */
+export const CODE_BLOCK = "rounded-control bg-surface-2 font-mono text-xs";
+
+/** A box of details opened inside a row. */
+export const DETAIL_BOX = "rounded-control bg-surface-2";
+
+/** The empty part of a bar that shows a share. */
+export const TRACK = "rounded-control bg-surface-2";
+
+/** A value of a list, as a small chip. */
+export const TAG = "rounded-control bg-surface-2";
+
+/** A colour in a chart's legend. */
+export const SWATCH = "size-3 rounded-control";
+
+/** A run's bar in a timeline, and the link laid over it. */
+export const TIMELINE_BAR = "rounded-control";
+export const TIMELINE_LINK = "rounded-control";
+
+/** An item's box in the dependency graph; its fill follows the stage. */
+export const GRAPH_NODE = "rounded-control border border-border-strong";
+
+/** A screenshot in the page. */
+export const IMAGE_FRAME = "rounded-control border border-border";
+
 // The boxes of Chat and of a decision (RFC 0027 §4 U3): a block takes the card radius, an item or a pane inside one the
 // row radius. Each holds the shape alone; padding, width and a border that follows a state stay in the view.
 

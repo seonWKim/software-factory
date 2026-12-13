@@ -11,6 +11,8 @@ import type { CalendarEvent, CalendarEvents, CalendarSync } from "../web/src/api
 // loaded by a specifier the node check skips (as tests/ui-tasks-page.test.tsx does).
 const PAGE_MODULE = "../web/src/views/calendar.js";
 const { CalendarPage } = (await import(/* @vite-ignore */ PAGE_MODULE)) as { CalendarPage: FunctionComponent };
+const PARTS_MODULE = "../web/src/components/ui/parts.js";
+const { ROW_HOVER, ROW_OPEN } = (await import(/* @vite-ignore */ PARTS_MODULE)) as Record<"ROW_HOVER" | "ROW_OPEN", string>;
 
 // The Calendar page over a faked read (its tests over the real server read and store are in
 // tests/calendar-events-api.test.ts) (design 09-dashboard-app, Calendar page): Week and Month views of the stored calendar events from
@@ -169,6 +171,9 @@ describe("Calendar page", () => {
     expect(standup.hasAttribute("data-all-day")).toBe(false);
     expect(standup.querySelector("[data-colour]")!.className).toMatch(/\bbg-kind-/);
     expect(standup.textContent).toBe("09:30event standup");
+    // One corner for every chip, the all-day pill too; a timed one keeps its hover fill while its details are open.
+    expect(standup.className).toContain(ROW_OPEN);
+    expect(holiday.className.split(" ")).toContain("rounded-row");
     expect(within(holiday).queryByRole("button")).toBeNull();
     // Days before the synced window are shaded and carry no text; a synced day with no event shows no text line.
     const unsynced = document.querySelector<HTMLElement>('[data-day="2026-11-09"]')!;
@@ -310,6 +315,10 @@ describe("Calendar page", () => {
     expect(document.querySelector("[data-selected-day]")!.textContent).toContain("No events");
     fireEvent.click(friday);
     expect(friday.getAttribute("aria-pressed")).toBe("true");
+    const other = within(grid).getByRole("button", { name: "Thu, Nov 12, no events" });
+    expect(friday.className.split(" ")).toEqual(expect.arrayContaining(["bg-selected", "rounded-row"]));
+    expect(other.className.split(" ")).toEqual(expect.arrayContaining(ROW_HOVER.split(" ")));
+    expect(other.className).not.toContain("bg-selected");
     const day = document.querySelector<HTMLElement>('[data-selected-day="2026-11-20"]')!;
     expect(entries(day)).toEqual(["google-calendar:a", "google-calendar:b", "google-calendar:c", "google-calendar:d", "google-calendar:e"]);
   });

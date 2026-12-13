@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "../../lib/cn.js";
+import { CODE_BLOCK } from "./parts.js";
 
 // A label → value list (dl) and a scrollable code block. Colours come from the text and surface tokens.
 
@@ -37,5 +38,5 @@ function KeyValueRow({ item, first, stacked }: { item: KeyValueItem; first: bool
 
 /** A code value (pretty JSON, a command): monospace, wraps, scrolls past a fixed height. */
 export function ValueBlock({ children }: { children: ReactNode }) {
-  return <pre className="max-h-48 overflow-auto rounded-control bg-surface-2 p-2 font-mono text-xs break-all whitespace-pre-wrap">{children}</pre>;
+  return <pre className={cn(CODE_BLOCK, "max-h-48 overflow-auto p-2 break-all whitespace-pre-wrap")}>{children}</pre>;
 }

@@ -16,7 +16,7 @@ import { cn } from "../lib/cn.js";
 import { Link } from "../nav.js";
 import { BASE } from "../pages.js";
 import { type MenuItem, OverflowMenu } from "../components/ui/menu.js";
-import { useWide } from "../components/ui/parts.js";
+import { CODE_BLOCK, useWide } from "../components/ui/parts.js";
 import { useReconnect } from "./calendar-connect.js";
 import { When, useNow } from "./common.js";
 import { NEED_BUTTON } from "./item-commands.js";
@@ -474,7 +474,7 @@ function MigrateDialog({ token, onClose }: { token: string; onClose: () => void 
             <p className="text-pretty wrap-anywhere">{dry.pending.length > 0 ? t("supervisor.pending", { pending: dry.pending.join(", ") }) : t("supervisor.noPending")}</p>
             {!dry.ok && <p className="text-pill-bad-fg">{t("supervisor.dryRunFailed")}</p>}
             {dry.lines.length > 0 && (
-              <pre className="max-h-64 overflow-auto rounded-control bg-surface-2 p-2 font-mono text-xs whitespace-pre-wrap wrap-anywhere">{dry.lines.join("\n")}</pre>
+              <pre className={cn(CODE_BLOCK, "max-h-64 overflow-auto p-2 whitespace-pre-wrap wrap-anywhere")}>{dry.lines.join("\n")}</pre>
             )}
           </>
         )}
