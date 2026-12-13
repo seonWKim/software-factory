@@ -18,13 +18,4 @@
 
 **"What will the factory look like once everything queued is merged" is sent with `items.plans`, which says each change in one plain sentence** (decision changed 2026-12-13, wi_29abca91; replaces 30-character summaries the model had to ask for, see History). `queueOutlook` (`src/core/queue-outlook.ts`) takes every open item in the queue's order: the TO-BE of its plan's In short, else of its request, else the request's first sentence marked "Asked for"; never the title. A phased plan is one change. Changes are grouped by subject (a word table), then `waiting` says how many items wait for what and names the owner's. A run in progress counts as running whatever the item's phase, and each open item falls in one bucket. It fits a tool result: sentences get shorter, then the last changes go and `cut` counts them. Tests: `tests/queue-outlook.test.ts`.
 
-**One short digest, `overview.brief`, answers the status questions (how it reaches the model: top of this file); `call_feature` takes `fields` and cuts an over-cap answer to fit instead of refusing it** (decision changed 2026-12-12, wi_d4868998; current; replaces "one still over the cap answers `too_large`", see History). With 28 items waiting, `items.list` was over the cap, so "What needs me today?" failed; and items blocked on the owner are not the page's Needs you.
-
-- **The digest.** `overview.brief` (`src/core/overview-brief.ts`, pure): its parts are the decision at the top of this file.
-- **The same Needs you as the dashboard.** It takes the rows and the count of the Tasks page (`items.list` with no filter, the overview's system actions), held asks apart.
-- **Cut to fit.** `trimResult` (`src/core/trim-result.ts`) keeps `CALL_FEATURE_ROWS` (20) rows of each top-level list and only the keys in `fields`; over `CALL_FEATURE_MAX_CHARS` (16,000) the largest lists lose their last rows until it fits, each named in `trimmed`. Only an answer with no list to cut is `too_large`.
-- **The eval** answers it from `CHAT_EVAL_FIXTURE_LARGE` (72 items, 25 blocked on the owner).
-
-**`system.load` names what the heavy processes are, by kind and checkout folder** (decision changed 2026-12-13, wi_0e12bbe4; current; in full: History). `psReader` (`src/shared/host-load.ts`) gives each process one kind: `test run`, `run`, `factory` or `other`. A row holds the name, CPU, kind and checkout folder name, never arguments or environment; `loadWords` says the heaviest. Tests: `tests/host-load.test.ts`.
-
 - Replaced decisions are in [history/04-chat-agent.md](history/04-chat-agent.md), the history of the chat turn these decisions were split from on 2026-12-14.
