@@ -1,5 +1,6 @@
 ## History
 
+- **A reply that read one item with `items.get` had no card** (until 2026-12-13, wi_e4e93a88). `rowsRead` noted only `overview.brief` and `items.list` items, so the reply could name a button no card carried.
 - **A list of chats was made from `chat.turns`** (until 2026-12-13, wi_596843be). It lists turns, so a chat with many turns filled the list, it had no total, and automated checks' chats stood among the owner's. Replaced by `chats.recent`; `chat.turns` is unchanged and still serves the Runners tab's Chat Card and Continue your last chat.
 - **Two decisions moved here for the byte cap; not changed, both still hold** (2026-12-13, wi_596843be). "**The daily chat check waits for a model credential, and its Needs-you row keeps the plain sentence, links Health and holds the raw error under Details** (decision changed 2026-11-29, wi_93e440cd, issue #915; current; replaces "each poll the unit claims the UTC day" of the schedule decision and "points to `npm run eval:chat`" of the alert decision below, see History).
 

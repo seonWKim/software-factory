@@ -18,7 +18,7 @@
 
 **The cards are the items the turn read that need the owner, up to 8, and the turn keeps their ids** (decision changed 2026-12-12, wi_43a60af6; current; replaces "an item gets a card when the reply names it", see History).
 
-- **Which items.** `rowsRead` (`src/api/capabilities/chat.ts`) notes each item `overview.brief` (Needs you) and `items.list` (`blocked_on` human) returned, once, with whether it needs the owner. `itemCards` takes the first 8 that do, in read order; a card's words are from the item's detail (`decisionOf`). `CHAT_SYSTEM` counts carded items in one sentence and names only an item with no card.
+- **Which items (changed 2026-12-13, wi_e4e93a88: `items.get` too; see History).** `rowsRead` (`src/api/capabilities/chat.ts`) notes each item `overview.brief` (Needs you), `items.list` (`blocked_on` human) and `items.get` returned, once, with whether it needs the owner. `itemCards` takes the first 8 that do, in read order; a card's words are from the item's detail (`decisionOf`). `CHAT_SYSTEM` counts carded items in one sentence and names only an item with no card. A reply with no card and no held write drops each sentence naming a button (`withoutButtonClaims`).
 - **Groups.** Two or more the owner may merge (`merge.enabled`) are `items.bulk`; each other is one of `items.cards`.
 - **Kept.** An answered turn stores its card and bulk ids (`controller_chat_turns.item_ids`, JSON, null when none, no backfill); `chat.turns` answers them. A refused or failed turn stores none.
 - **Merge is a command here.** The item API gives it apart (`merge`), so `decisionOf` puts it first in `commands`, in `chat.decision` too.
