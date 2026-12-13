@@ -5,7 +5,7 @@ import { CutText } from "../components/ui/clamp.js";
 import { Dialog } from "../components/ui/dialog.js";
 import { DisclosureChevron } from "../components/ui/disclosure.js";
 import { BLOCK_LINK_CLASS, LINK_CLASS, ROW_LINK_CLASS } from "../components/ui/link-style.js";
-import { ErrorNote, LIST_BOX } from "../components/ui/parts.js";
+import { ErrorNote, HOVER_FILL, LIST_BOX } from "../components/ui/parts.js";
 import { en, type MessageKey } from "../i18n/en.js";
 import { localDateTime, relativeTime, whyText } from "../lib/format.js";
 import { t } from "../i18n/index.js";
@@ -171,7 +171,7 @@ function WorkRow({ it, member = false }: { it: Item; member?: boolean }) {
       action={shown ? (
         <NeedButton command={shown} id={it.id} title={title} merge={it.merge} checking={it.merge_check?.state === "checking"} reply={merge} cmd={cmd} />
       ) : !member && (
-        <Link href={itemPath(it.id)} data-open aria-label={t("needs.actionFor", { action: t("needs.actOpen"), title })} className={buttonClass({ size: "sm", className: cn(NEED_BUTTON, "hover:bg-surface-2") })}>{t("needs.actOpen")}</Link>
+        <Link href={itemPath(it.id)} data-open aria-label={t("needs.actionFor", { action: t("needs.actOpen"), title })} className={buttonClass({ size: "sm", className: cn(NEED_BUTTON, HOVER_FILL) })}>{t("needs.actOpen")}</Link>
       )}
       menu={<RowActions it={it} cmd={cmd} inlineErrors={false} shown={shown} />}
       second={errors.length > 0 && (

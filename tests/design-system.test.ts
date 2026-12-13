@@ -77,29 +77,49 @@ describe("design tokens", () => {
     const read = (v: string) => readFileSync(join(WEB_SRC, "views", `${v}.tsx`), "utf8");
     for (const v of views.filter((x) => !["failures", "pages", "item-row"].includes(x))) expect(read(v), v).toContain("LIST_BOX");
     expect(read("item-row")).toContain("ROW_HOVER");
-    expect(read("failures")).toMatch(/rounded-row border border-border/);
-    expect(read("pages")).toMatch(/data-testid="worker-process" className="rounded-row border/);
+    expect(read("failures")).toContain('className={MESSAGE_FRAME} data-testid="failure-group"');
+    expect(read("pages")).toMatch(/data-testid="worker-process" className=\{cn\(MESSAGE_FRAME, "[^"]*"\)\}/);
   });
 
   describe("the view rule: a view takes its radius and neutral fill from components/ui", () => {
     // Every form counts, hover: and aria-expanded: too. rounded-pill is a shape, not a radius, so it stays in views.
     const BANNED = /\b(?:rounded-(?:control|box|card|row)|bg-surface-2)\b/g;
-    /** Views that still write these classes: move one onto components/ui, then delete its line. */
-    const EXEMPT = ["chat-picker.tsx", "chat-recent.tsx", "failures.tsx", "pages.tsx", "rules-shared.tsx", "task-work.tsx"];
 
     it("matches every banned class in any form, and no pill", () => {
       for (const c of ["rounded-control", "rounded-box", "rounded-card!", "rounded-row", "bg-surface-2", "hover:bg-surface-2", "aria-expanded:bg-surface-2"]) expect(c.match(BANNED), c).not.toBeNull();
       for (const c of ["rounded-pill", "rounded-pill!", "bg-surface", "bg-selected"]) expect(c.match(BANNED), c).toBeNull();
     });
 
-    it("no view writes one, but the exempt", () => {
+    it("no view writes one", () => {
       const dir = join(WEB_SRC, "views");
       const found = files(dir).flatMap((f) => {
         const classes = readFileSync(f, "utf8").match(BANNED);
         return classes === null ? [] : [{ view: f.slice(dir.length + 1), classes }];
       });
-      expect(found.filter((f) => !EXEMPT.includes(f.view))).toEqual([]);
-      expect(found.map((f) => f.view).sort()).toEqual(EXEMPT);
+      expect(found).toEqual([]);
+    });
+
+    // failures and the worker rows of pages are in the list test above.
+    it("the last views with classes of their own take the shared class in its place", () => {
+      const read = (v: string) => readFileSync(join(WEB_SRC, "views", `${v}.tsx`), "utf8");
+      expect(read("chat-picker")).toMatch(/className=\{cn\("absolute inset-x-0 bottom-full [^"]*", FLOAT_BOX\)\}/);
+      expect(read("chat-picker")).toMatch(/className=\{cn\("mb-2 flex flex-wrap [^"]*", FLOAT_BOX\)\}/);
+      expect(read("chat-picker")).toMatch(/className=\{cn\("flex h-8 [^"]*", INSET_ROW, on && "bg-selected"/);
+      expect(read("chat-recent")).toMatch(/"group\/chat relative [^"]*",\s+FOCUS_SHAPE,\s+HOVER_FILL,/);
+      expect(read("pages")).toMatch(/data-spec className=\{cn\("[^"]*", BOX_FRAME\)\}/);
+      expect(read("rules-shared")).toMatch(/export const fileLines = cn\(FILE_BOX, "p-2 font-mono text-xs break-words whitespace-pre-wrap"\);/);
+      expect(read("task-work")).toContain("className: cn(NEED_BUTTON, HOVER_FILL)");
+    });
+
+    it("the four classes they brought hold the shape and fill alone", () => {
+      const parts = readFileSync(join(WEB_SRC, "components", "ui", "parts.tsx"), "utf8");
+      const of = (name: string) => new RegExp(`export const ${name} = "([^"]*)"`).exec(parts)?.[1];
+      expect(Object.fromEntries(["FLOAT_BOX", "BOX_FRAME", "FILE_BOX", "HOVER_FILL"].map((n) => [n, of(n)]))).toEqual({
+        FLOAT_BOX: "rounded-box bg-surface",
+        BOX_FRAME: "rounded-control border border-border",
+        FILE_BOX: "rounded-control bg-surface",
+        HOVER_FILL: "hover:bg-surface-2",
+      });
     });
   });
 

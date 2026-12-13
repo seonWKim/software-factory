@@ -1,8 +1,9 @@
 import type { AppliedRule, RuleVerdict } from "../api.js";
 import { READ_WIDTH } from "../components/ui/card.js";
-import { LIST_BOX } from "../components/ui/parts.js";
+import { FILE_BOX, LIST_BOX } from "../components/ui/parts.js";
 import type { MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
+import { cn } from "../lib/cn.js";
 
 // What the Rules page's section files share (design 09-dashboard-rules.md): the text styles, the state and verdict
 // tables, the group list and the two helpers that more than one section reads. Each is defined here once.
@@ -52,7 +53,7 @@ export const CONSEQUENCE: Record<RuleVerdict, MessageKey> = {
 export const line = "text-sm text-pretty break-words break-keep whitespace-pre-wrap";
 export const quote = `${line} border-l-2 border-border-strong pl-2`;
 /** Lines of a file, kept as written. */
-export const fileLines = "rounded-control bg-surface p-2 font-mono text-xs break-words whitespace-pre-wrap";
+export const fileLines = cn(FILE_BOX, "p-2 font-mono text-xs break-words whitespace-pre-wrap");
 
 /** An applied rule's name, else its default, else "not given". */
 export const ruleName = (r: AppliedRule): string => r.name || r.default || t("rules.notGiven");

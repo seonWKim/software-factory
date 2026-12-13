@@ -7,7 +7,7 @@ import { Button } from "../components/ui/button.js";
 import { type Column, DataTable } from "../components/ui/data-table.js";
 import { LINK_CLASS } from "../components/ui/link-style.js";
 import { SegmentedControl } from "../components/ui/segmented-control.js";
-import { ErrorNote, Loading } from "../components/ui/parts.js";
+import { ErrorNote, Loading, MESSAGE_FRAME } from "../components/ui/parts.js";
 import { t } from "../i18n/index.js";
 import { Link } from "../nav.js";
 import { BASE, itemPath } from "../pages.js";
@@ -73,7 +73,7 @@ export function FailureGroupView({ group, now, titles }: { group: FailureGroup; 
     { key: "when", header: t("col.when"), className: "tabular-nums whitespace-nowrap", render: (r) => <When at={r.finished_at} now={now} /> },
   ];
   return (
-    <li className="rounded-row border border-border" data-testid="failure-group">
+    <li className={MESSAGE_FRAME} data-testid="failure-group">
       {/* The toggle is the title alone, on one line (a button is 28 or 32px tall); the counts and copy sit under it. */}
       <Button variant="ghost" aria-expanded={open} onClick={() => setOpen(!open)} className="w-full text-left">
         <span data-raw={copy.title === group.code ? "" : undefined} title={copy.title} className="min-w-0 truncate font-semibold">{copy.title}</span>
