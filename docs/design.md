@@ -60,6 +60,7 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 - [conflict](design/05-merge-conflict.md): `/resolve`.
 - [CI](design/05-ci-gate.md): gate.
 - [sources](design/05-sources.md): intake, CLI.
+- [local](design/05-local-items.md): items.
 - [Slack](design/05-slack-intake.md): intake.
 - [GitHub](design/05-github-sync.md): sync.
 - [streams](design/05-stream-intake.md): intake.

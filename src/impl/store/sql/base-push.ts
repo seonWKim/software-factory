@@ -1,4 +1,4 @@
-// The base push reads (design 05-sources, Local items; RFC 0015 M8): outbound's `push_base` actions, their tries
+// The base push reads (design 05-local-items, Local items; RFC 0015 M8): outbound's `push_base` actions, their tries
 // their batch's, kept out of sql-factory-store.ts so that file stays within its line budget. Read-only.
 
 import type { WorkItemId } from "../../../shared/types.js";
