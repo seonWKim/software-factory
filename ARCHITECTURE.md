@@ -203,13 +203,14 @@ graph TB
 The controller units, the plugins and the topics below are generated from the discovered descriptors (`npm run gen:architecture`; `tests/architecture/architecture-doc.test.ts` fails while a block is stale). Edit the text around them, not inside the markers.
 
 <!-- generated:units -->
-38 controller units, one `src/controller/units/<unit>/<unit>.unit.ts` each.
+39 controller units, one `src/controller/units/<unit>/<unit>.unit.ts` each.
 
 | Unit | Event kinds | Bus messages | Steps (tick) |
 |---|---|---|---|
 | `alarms` | none | none | `alarms` (poll) |
 | `app-requests` | none | none | none |
 | `auth` | none | none | none |
+| `auto-window` | none | none | `auto window` (poll) |
 | `calendar` | none | none | `calendar` (poll) |
 | `chat-eval` | none | none | `chat eval` (poll) |
 | `checks-gate` | none | none | `checks` (poll) |

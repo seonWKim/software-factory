@@ -25,7 +25,7 @@ export const SETTABLE_KEYS = [
   "alarm_repeat_count", "alarm_window_minutes", "alarm_restart_count",
   "host_swap_limit_pct", "host_swap_samples", "host_process_limit_gb", "host_process_growth_gb_per_day", "host_samples_retention_days",
   "standing_approvals.threshold",
-  "mode", "auto_merge_max_tier", "permission_mode",
+  "mode", "auto_merge_max_tier", "permission_mode", "permission_window",
   "message_style", "notice_kinds", "quiet_hours", "review_time", "summary_morning_time", "summary_evening_time", "suggestions_max_per_run", "suggestions_window_days", "notify_channels", "integrations", "calendar", "contexts", "contexts_enabled", "activity.steps_hosts", "activity.steps_scope", "appearance",
   "stall_ms", "probe_interval_ms", "auth_pause_ms", "max_coordination_cost", "hotspot_weight", "mechanical_weight", "intake_label", "spend.daily_budget_usd", "spend.weekly_budget_usd", "spend.coordinator_daily_usd", "tool_grants", "conflict_hotspot_threshold",
   "worker_kinds", "agent_stop_check_ms", "coordinator",
@@ -53,6 +53,9 @@ export const THEMES = ["gongbang", "nord", "rose-pine", "gruvbox", "high-contras
 /** The owner's stored appearance: light or dark, the palette, and see-through panels (stored only for now). */
 export interface Appearance { mode: (typeof APPEARANCE_MODES)[number]; theme: (typeof THEMES)[number]; see_through: boolean }
 
+/** A timed permission window (design 08-permissions, `permission_window`): its ID (keys its one report), the mode in force inside it, and its end (ISO UTC). */
+export interface PermissionWindow { id: string; mode: PermissionMode; ends_at: string }
+
 /** The highest `auto_merge_max_tier` the setting takes: tier 4 and up never merge automatically. */
 export const AUTO_MERGE_TIER_MAX = 3;
 
@@ -78,7 +81,7 @@ export interface SettableValues {
   alarm_restart_count: number;
   host_swap_limit_pct: number; host_swap_samples: number; host_process_limit_gb: number; host_process_growth_gb_per_day: number; host_samples_retention_days: number; // the host memory alarms (design 05-alarms)
   "standing_approvals.threshold": number; "spend.daily_budget_usd": number | null; "spend.weekly_budget_usd": number | null; "spend.coordinator_daily_usd": number; // dollars; null: no budget (the coordinator's daily limit is never null, design 06-spend)
-  mode: Mode; permission_mode: PermissionMode;
+  mode: Mode; permission_mode: PermissionMode; permission_window: PermissionWindow | null;
   auto_merge_max_tier: number;
   message_style: string;
   notice_kinds: NoticeKind[]; quiet_hours: string; review_time: string; summary_morning_time: string; summary_evening_time: string; suggestions_max_per_run: number; suggestions_window_days: number; notify_channels: string[];

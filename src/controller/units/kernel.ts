@@ -67,7 +67,7 @@ const READS = [
   "getMergeCheck", "getAppCommandRequest", "listItemMessages", "listSettingChanges", "getWorkItemByMergeSha", "findWorkItemIds",
   "listVerdicts", "listStandingRules", "latestSignalTimes", "listSignalRefs", "listStateChangesSince", "listVerdictsSince", "listRunsFinishedSince",
   "listNoticesFor", "listHeldNotices", "listDueReminders", "listMergeEvaluations", "getRoutine", "getRoutineSuggestion", "listRoutineSuggestions", "listScheduleRuns",
-  "listAlerts", "planRunRequests", "listHostSamples", "listWorkerProcesses",
+  "listAlerts", "planRunRequests", "listHostSamples", "listWorkerProcesses", "listSettingOverrides",
 ] as const;
 
 /**
@@ -170,6 +170,8 @@ export type ControllerWrite =
   | { kind: "signal"; signal: Parameters<Store["recordSignal"]>[0] }
   /** An owner notice, skipped when its (work item, wait key) is stored (design 09-notifications). */
   | { kind: "notice"; notice: Parameters<Store["recordNotice"]>[0] }
+  /** An ended permission window's one report in the Factory thread, then the window cleared (design 08-permissions). */
+  | { kind: "window_report"; window_id: string; text: string }
   /** A task's reminder: its sent-marker's conditional write and its desktop notice, in one transaction (design 02-tasks). */
   | { kind: "task_reminder"; id: string; at: Parameters<Store["remindTask"]>[1]; notice: Parameters<Store["remindTask"]>[2] }
   /** What a schedule occurrence's run used, onto its run row (a routine run's model calls, for its token cap). */
@@ -374,6 +376,7 @@ export class Kernel {
       else if (w.kind === "run_request_withdrawn") await store.withdrawRunRequest(w.request);
       else if (w.kind === "signal") await store.recordSignal(w.signal);
       else if (w.kind === "notice") await store.recordNotice(w.notice);
+      else if (w.kind === "window_report") await this.windowReport(w.window_id, w.text);
       else if (w.kind === "task_reminder") await store.remindTask(w.id, w.at, w.notice);
       else if (w.kind === "routine_findings" || w.kind === "suggestion_answer") await this.routineWrite(w);
       else if (w.kind === "schedule_result") await store.recordScheduleRunResult(w.schedule_id, w.occurrence_at, w.result);
@@ -382,6 +385,16 @@ export class Kernel {
       else if (w.kind === "coordinator_limit_answer") await this.limitAnswer(w);
       else await this.commit({ writes: w.then(await this.expireLeases(w)) });
     }
+  }
+
+  /** The ended window's report, once (its ID in the thread line, so a redelivery posts nothing more), then the window cleared if it is still that one. */
+  private async windowReport(window_id: string, text: string): Promise<void> {
+    const { FACTORY_THREAD, postToThread, threadLine } = await import("../../core/chat-agent.js");
+    const { windowOfJson } = await import("../settings/permission-window.setting.js");
+    const store = this.d.store, mark = `[window ${window_id}]`;
+    if (!(await store.listChatMessages(FACTORY_THREAD)).some((m) => m.content.includes(mark))) await postToThread(store, [threadLine.report(`${mark} ${text}`)]);
+    const now = (await store.listSettingOverrides()).find((r) => r.key === "permission_window" && r.project === "");
+    if (windowOfJson(now?.value)?.id === window_id) await store.resetSettingOverride({ key: "permission_window", project: "", actor: "controller" });
   }
 
   /** The routine writes with more than one store call: each call keyed or conditional, so a second commit adds nothing. */
