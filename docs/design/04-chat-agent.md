@@ -42,8 +42,6 @@
 - **The prompt.** `CHAT_SYSTEM`: a read that follows the message is answered at once with no tool; else the model calls it first.
 - **`timing`** (`src/core/chat-timing.ts`, optional, not stored): each model call, each read and the first streamed text, in ms from the turn's start, on failed turns too. Tests: `tests/chat-digest.test.ts`, `tests/chat-agent.test.ts`, `tests/api-chat.test.ts`.
 
-**"What will the factory look like once everything queued is merged" is sent with `items.plans`, which says each change in one plain sentence** (decision changed 2026-12-13, wi_29abca91; replaces 30-character summaries the model had to ask for, see History). `queueOutlook` (`src/core/queue-outlook.ts`) takes every open item in the queue's order: the TO-BE of its plan's In short, else of its request, else the request's first sentence marked "Asked for"; never the title. A phased plan is one change. Changes are grouped by subject (a word table), then `waiting` says how many items wait for what and names the owner's. A run in progress counts as running whatever the item's phase, and each open item falls in one bucket. It fits a tool result: sentences get shorter, then the last changes go and `cut` counts them. Tests: `tests/queue-outlook.test.ts`.
-
 **The chat reads the factory repo (context `factory`, 08-contexts) and the logs (`logs.tail`); `CHAT_SYSTEM` names both** (decision added 2026-12-12, wi_5a15722e; current; replaces "logs on the console only" and a prompt naming context folders only, see History).
 
 - **Log files.** Each `ConsoleLogger` line also goes to `<state>/logs/<source>.log`. In full: History.
