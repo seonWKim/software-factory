@@ -26,7 +26,7 @@ const ok = (tokens: number, cost: number | null): RunOutcome => ({
 
 const evaluation = (id: WorkItemId, tier: Tier | null, merged: number, over: Partial<MergeEvaluation> = {}): MergeEvaluation => ({
   work_item_id: id, project: "p", merge_sha: `sha-${id}`, tier, merged_by: "system:merge", merged_at: iso(merged), token_cost: 0, title: null,
-  reverted: 0, fixed_forward: 0, verdicts: noVerdicts(), explicit: noVerdicts(), critical: 0, ...over,
+  reverted: 0, fixed_forward: 0, verdicts: noVerdicts(), explicit: noVerdicts(), critical: 0, audited: false, ...over,
 });
 
 /** A store fake: items, runs and merge evaluations in memory, with only the read methods efficiency uses. Writes throw. */
@@ -281,7 +281,7 @@ describe("GET /api/v1/efficiency", () => {
     const { body } = await get(deps(f.store));
     expect(body.merges.map((r: any) => r.tier)).toEqual([1, 2, 3, 4, 5, null]);
     expect(body.merges[1]).toEqual({
-      tier: 2, merged: 1, reverted_or_fixed: 1, not_accept: 1, sample: 50, sample_bad: 1, sample_critical: 0, rule: "met", qualifies: true,
+      tier: 2, merged: 1, reverted_or_fixed: 1, not_accept: 1, audited: 0, answered: 0, rejected: 0, sample: 50, sample_bad: 1, sample_critical: 0, rule: "met", qualifies: true,
     });
     expect(body.merges[3]).toMatchObject({ tier: 4, merged: 1, rule: "never", qualifies: false });
     expect(body.merges[5]).toMatchObject({ tier: null, merged: 1, not_accept: 1, sample_critical: 1, rule: "too_few", qualifies: false });

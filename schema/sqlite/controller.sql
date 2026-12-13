@@ -58,6 +58,12 @@ CREATE TABLE controller_attachments (
     created_at    TEXT NOT NULL
   , chat_session_id TEXT, chat_seq INTEGER);
 
+CREATE TABLE controller_audit_samples (
+      merge_sha     TEXT PRIMARY KEY,
+      work_item_id  TEXT NOT NULL,
+      sampled_at    TEXT NOT NULL
+    );
+
 CREATE TABLE controller_automation_pending_runs (
     id           TEXT PRIMARY KEY,
     held_id      TEXT NOT NULL UNIQUE,
