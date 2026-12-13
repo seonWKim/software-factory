@@ -371,7 +371,6 @@ function BulkRow({ row, sent, onSent }: { row: NonNullable<ReplyItems["bulk"]>["
   return (
     <li data-bulk-row={row.id} className="min-w-0 space-y-1 py-3 first:pt-0">
       <ItemTitle id={row.id} title={row.title} />
-      {isSent(sent) ? null : <Markdown text={whyText(row.why as unknown as Why)} />}
       <Said result={sent} />
     </li>
   );
@@ -383,6 +382,7 @@ function BulkCard({ bulk, token, sent, onSent }: { bulk: NonNullable<ReplyItems[
   const left = bulk.rows.filter((r) => !isSent(sent[r.id])).map((r) => r.id);
   return (
     <section data-chat-bulk-card aria-label={t("chat.bulkCard")} className={cn(CHAT_BLOCK, "min-w-0 space-y-3 p-4")}>
+      {left.length > 0 && bulk.rows[0] ? <Markdown text={whyText(bulk.rows[0].why as unknown as Why)} /> : null}
       <ul className="divide-y divide-border">
         {bulk.rows.map((r) => (
           <BulkRow key={r.id} row={r} sent={sent[r.id]} onSent={onSent} />
