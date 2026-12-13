@@ -160,6 +160,7 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 
 ## 10. Events
 - [events](design/10-event-driven.md): tables, steps.
+- [queue](design/10-merge-queue.md): merges.
 - [bus](design/10-event-bus.md): sql, dead letters.
 - [outbound](design/10-event-outbound.md): delivery.
 
