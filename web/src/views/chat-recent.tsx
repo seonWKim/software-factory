@@ -65,7 +65,9 @@ function ChatRow({ row, time, current, onOpen, onRemove }: { row: Row; time: str
     <ListRow
       aria-current={current ? "true" : undefined}
       className={cn(
-        "group/chat relative items-center! gap-1! rounded-control px-2! py-1! hover:bg-surface-2 [&>[data-row-menu]]:mt-0",
+        // The title is a 24px line (a link's smallest target), not ListRow's 20px: the bin is pulled up 4px, not 6px, to
+        // be level with it, which also keeps the bin inside the row's 4px padding.
+        "group/chat relative gap-1! rounded-control px-2! py-1! hover:bg-surface-2 [&>[data-row-menu]]:-mt-1",
         current && "bg-sidebar-active before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-nav-active",
       )}
       title={
@@ -73,6 +75,7 @@ function ChatRow({ row, time, current, onOpen, onRemove }: { row: Row; time: str
           href={`${BASE}chat${row.session === undefined ? "" : `?session=${encodeURIComponent(row.session)}`}`}
           title={row.title}
           onClick={click}
+          data-row-title
           data-raw
           // The link's box covers the row, so all of it opens the chat.
           className={cn(ROW_TITLE, FOCUS, "min-h-6 leading-6 after:absolute after:inset-0", current && "font-medium")}
@@ -90,9 +93,9 @@ function ChatRow({ row, time, current, onOpen, onRemove }: { row: Row; time: str
           disabled={answering}
           onClick={(e) => onRemove(e.currentTarget.closest("li")!)}
           // Above the link that covers the row. Quiet until the row is hovered or has the keyboard focus; a touch screen
-          // has neither, so there it always shows, and its press area is 44px.
+          // has neither, so there it always shows, and its press area is 44px, inside the row: none of it over the row above.
           className={cn(
-            "relative z-10 text-text-2 pointer-coarse:before:absolute pointer-coarse:before:-inset-1.5",
+            "relative z-10 text-text-2 pointer-coarse:before:absolute pointer-coarse:before:-inset-x-1.5 pointer-coarse:before:top-0 pointer-coarse:before:-bottom-3",
             "[@media(hover:hover)]:opacity-0 group-hover/chat:opacity-100 group-has-[:focus-visible]/chat:opacity-100",
           )}
         >
