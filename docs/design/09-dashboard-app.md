@@ -26,3 +26,4 @@ This file is an index. Each dashboard page keeps its decisions in its own topic 
 - [09-dashboard-evals.md](09-dashboard-evals.md): the evals page of a skill: Trend, Grid, Compare.
 - [09-dashboard-item.md](09-dashboard-item.md): the item page.
 - [09-dashboard-item-commands.md](09-dashboard-item-commands.md): item commands, dialogs, Merge button.
+- [09-dashboard-decision-card.md](09-dashboard-decision-card.md): the DecisionCard, its spec panel and approve confirm.

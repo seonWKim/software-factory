@@ -141,6 +141,7 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 - [evals](design/09-dashboard-evals.md): page.
 - [item](design/09-dashboard-item.md): page.
 - [commands](design/09-dashboard-item-commands.md): of an item.
+- [item](design/09-dashboard-decision-card.md): DecisionCard.
 - [About](design/09-dashboard-item-about.md): item.
 - [Runs](design/09-dashboard-item-runs.md): item.
 - [Thread](design/09-dashboard-item-thread.md): item.
