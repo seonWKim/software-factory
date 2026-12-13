@@ -5,11 +5,13 @@ import { API, type Overview, POLL_MS, WEB_REV, getJson } from "./api.js";
 import { Brand } from "./components/ui/brand.js";
 import { Button } from "./components/ui/button.js";
 import { Tooltip } from "./components/ui/menu.js";
+import { LG_PX, useWide } from "./components/ui/parts.js";
 import { t } from "./i18n/index.js";
 import { useShortcuts } from "./keys.js";
 import { NavProvider, useLocationPath } from "./nav.js";
 import { BASE, evalsRoute, pagesIn, redirectFor, routeFor } from "./pages.js";
 import { HelpDialog, SearchDialog } from "./search.js";
+import { SideToggle, useSideColumn } from "./shell/side-column.js";
 import { ShortcutsLink, SideLinks, pageLabel } from "./shell/sidebar.js";
 import { ModeChip } from "./shell/mode-chip.js";
 import { MoreMenu } from "./shell/more-menu.js";
@@ -64,7 +66,10 @@ export function App() {
     go(to, replace);
   };
   const [dialog, setDialog] = useState<"search" | "help" | null>(null);
-  useShortcuts({ navigate, openSearch: () => setDialog("search"), openHelp: () => setDialog("help"), refresh: () => void client.invalidateQueries(), path });
+  // Below 1024px the sidebar is always icons, so there is nothing to collapse.
+  const wide = useWide(LG_PX);
+  const sidebar = useSideColumn("sf.shell.sidebar");
+  useShortcuts({ navigate, toggleSidebar: () => wide && sidebar.toggle(), openSearch: () => setDialog("search"), openHelp: () => setDialog("help"), refresh: () => void client.invalidateQueries(), path });
   const route = routeFor(path);
   // An old page path (/app/queue) swaps itself for its new one in the address bar, keeping its query.
   const moved = redirectFor(path, location.search);
@@ -92,10 +97,26 @@ export function App() {
       <div className="flex h-dvh bg-bg font-sans text-text-1">
         {/* Scrolls by itself when it is taller than the window. */}
         <aside
+          id="sidebar"
           aria-label={t("nav.sidebar")}
-          className="flex w-44 shrink-0 flex-col overflow-y-auto border-r border-border bg-(--sidebar) p-3 max-lg:w-14"
+          data-collapsed={sidebar.collapsed || undefined}
+          className="flex w-44 shrink-0 flex-col overflow-y-auto border-r border-border bg-(--sidebar) p-3 icon-side:w-14"
         >
-          <Brand />
+          <div className="mb-4 flex items-center justify-between icon-side:flex-col icon-side:gap-3">
+            <Brand />
+            {wide && (
+              <SideToggle
+                side="left"
+                column={sidebar}
+                name={t("nav.sidebar")}
+                title={t(sidebar.collapsed ? "nav.expand" : "nav.collapse")}
+                controls="sidebar"
+                shortcut="Meta+B"
+                // As tall as the row of the mark, so the mark stays level with the top bar.
+                className="-my-1"
+              />
+            )}
+          </div>
           <SideLinks label={t("nav.tasks")} pages={pagesIn("tasks")} current={current} badges={{ tasks: needs }} />
           <div className="mt-3 border-t border-border pt-3">
             <SideLinks label={t("nav.system")} pages={pagesIn("system")} current={current} />

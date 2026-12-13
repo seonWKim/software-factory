@@ -12,6 +12,7 @@ import { ErrorNote, LG_PX, Loading, useWide } from "../components/ui/parts.js";
 import { Textarea } from "../components/ui/textarea.js";
 import { TypingDots } from "../components/ui/typing-dots.js";
 import { t } from "../i18n/index.js";
+import { useSideColumn } from "../shell/side-column.js";
 import { cn } from "../lib/cn.js";
 import { useUrlParam } from "../lib/url-param.js";
 import { AddModelCredential } from "./model-credential-dialog.js";
@@ -101,6 +102,7 @@ export function ChatPage() {
   // From 1024px up the conversation scrolls in its own box beside the recent chats; below, the app's content column
   // scrolls (App.tsx `data-scroll-root`). Follow new messages only while it is read to its end.
   const wide = useWide(LG_PX);
+  const chats = useSideColumn("sf.chat.recent");
   const box = useRef<HTMLDivElement>(null);
   const scroller = () => box.current ?? document.querySelector("[data-scroll-root]");
   useEffect(() => {
@@ -270,6 +272,7 @@ export function ChatPage() {
         readyToType();
       }}
       onRemove={removeChat}
+      {...(wide && { column: chats })}
     />
   );
   const column = (
@@ -277,15 +280,17 @@ export function ChatPage() {
       {/* No visible title (owner, 2026-11-28): the sidebar already says Chat. The h1 stays for screen readers. */}
       <h1 className="sr-only">{t("page.chat")}</h1>
       {/* The page's own action row at the top right, in the place of a header's actions, with no title beside it. */}
-      {/* The mode Badge sits at the start of the row, above the conversation (decision 2). Below 1024px the row also holds what the column of recent chats does above it. */}
+      {/* The mode Badge sits at the start of the row, above the conversation (decision 2). Below 1024px the row also holds what the column of recent chats does above it; with that column collapsed, its New chat. */}
       <div data-chat-actions className="flex min-h-11 min-w-0 flex-wrap items-center justify-between gap-2 pb-3">
         <ModeBadge />
-        {!wide && (
+        {(!wide || chats.collapsed) && (
           <ButtonRow className="ml-auto">
-            <Button ref={listButton} variant="secondary" aria-haspopup="dialog" title={t("chats.title")} onClick={() => setListOpen(true)}>
-              <History aria-hidden className="size-4" />
-              <span className="max-sm:sr-only">{t("chats.title")}</span>
-            </Button>
+            {!wide && (
+              <Button ref={listButton} variant="secondary" aria-haspopup="dialog" title={t("chats.title")} onClick={() => setListOpen(true)}>
+                <History aria-hidden className="size-4" />
+                <span className="max-sm:sr-only">{t("chats.title")}</span>
+              </Button>
+            )}
             <Button variant="secondary" title={t("chat.newChat")} onClick={startNew}>
               <SquarePen aria-hidden className="size-4" />
               <span className="max-sm:sr-only">{t("chat.newChat")}</span>
@@ -443,8 +448,9 @@ export function ChatPage() {
       <div data-page-fill className="relative flex-1">
         {/* The whole content area, over <main>'s padding: each column scrolls by itself, so both stay in view. */}
         <div className="absolute -inset-4 flex">
-          <div ref={box} data-chat-scroll className="flex min-w-0 flex-1 flex-col overflow-y-auto p-4">{column}</div>
-          <nav aria-label={t("chats.title")} className="flex w-72 shrink-0 flex-col border-l border-border p-4 pb-0">{recent}</nav>
+          <div ref={box} data-chat-scroll className={cn("flex min-w-0 flex-1 flex-col overflow-y-auto p-4", chats.collapsed && "px-14")}>{column}</div>
+          {/* Collapsed, only its toggle is left, over the conversation's side padding, which makes room for it. */}
+          <nav aria-label={t("chats.title")} className={cn("flex flex-col p-4 pb-0", chats.collapsed ? "absolute top-0 right-0" : "w-72 shrink-0 border-l border-border")}>{recent}</nav>
         </div>
       </div>
     );

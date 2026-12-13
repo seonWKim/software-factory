@@ -10,6 +10,8 @@ export const chats = {
   "chats.unanswered": "Not answered",
   "chats.untitled": "Chat with no text",
   "chats.hidden": "Title hidden: it may hold a password or key",
+  "chats.hide": "Hide the recent chats",
+  "chats.show": "Show the recent chats",
   "chats.remove": "Remove chat “{title}”",
   "chats.removeTip": "Remove this chat",
   "chats.removeAnswering": "It is answering. Remove it after the answer.",

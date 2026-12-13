@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { SquarePen, Trash2 } from "lucide-react";
-import { type MouseEvent, useEffect, useRef, useState } from "react";
+import { type MouseEvent, useEffect, useId, useRef, useState } from "react";
 import { withoutContext } from "../../../src/shared/chat-context.js";
 import { chatsRecent } from "../api/generated.js";
 import { Button } from "../components/ui/button.js";
@@ -15,6 +15,7 @@ import { cn } from "../lib/cn.js";
 import { localClock, localDateTime, localShortDate } from "../lib/format.js";
 import { Link } from "../nav.js";
 import { BASE } from "../pages.js";
+import { type SideColumn, SideToggle } from "../shell/side-column.js";
 import { type Conversation, RECENT } from "./chat-conversation.js";
 
 // The list of recent chats (design 09-dashboard-chat): chats.recent's rows by day, New chat above them. The Chat page
@@ -108,7 +109,7 @@ function ChatRow({ row, time, current, onOpen, onRemove }: { row: Row; time: str
  * did not come) is listed from here, so it can always be opened again. Remove asks first, since it cannot be undone;
  * then the focus goes to the next chat's row, else the one before it, else New chat.
  */
-export function RecentChats({ open, kept, onNew, onOpen, onOpenKept, onRemove }: {
+export function RecentChats({ open, kept, onNew, onOpen, onOpenKept, onRemove, column }: {
   open: Conversation;
   kept: readonly Conversation[];
   onNew: () => void;
@@ -116,7 +117,10 @@ export function RecentChats({ open, kept, onNew, onOpen, onOpenKept, onRemove }:
   onOpenKept: (key: number) => void;
   /** Removes a chat for good; answers why not, or null once it is gone. */
   onRemove: (chat: { session?: string | undefined; key?: number | undefined }) => Promise<string | null>;
+  /** Set where the list is a column that can be collapsed; collapsed, only its toggle shows. */
+  column?: SideColumn;
 }) {
+  const id = useId();
   const [asking, setAsking] = useState<{ row: Row; li: HTMLLIElement } | null>(null);
   const [sending, setSending] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
@@ -157,11 +161,16 @@ export function RecentChats({ open, kept, onNew, onOpen, onOpenKept, onRemove }:
   ].sort((a, b) => b.at.localeCompare(a.at));
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <Button ref={newButton} variant="secondary" className="w-full shrink-0" onClick={onNew}>
-        <SquarePen aria-hidden className="size-4" />
-        {t("chat.newChat")}
-      </Button>
-      <div ref={list} data-chat-list className="-mx-1 min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-1 pb-4">
+      <div className="flex shrink-0 gap-2">
+        {!column?.collapsed && (
+          <Button ref={newButton} variant="secondary" className="min-w-0 flex-1" onClick={onNew}>
+            <SquarePen aria-hidden className="size-4" />
+            {t("chat.newChat")}
+          </Button>
+        )}
+        {column && <SideToggle side="right" column={column} name={t("chats.title")} title={t(column.collapsed ? "chats.show" : "chats.hide")} controls={id} />}
+      </div>
+      <div ref={list} id={id} hidden={column?.collapsed} data-chat-list className="-mx-1 min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-1 pb-4">
         {q.isError && <ErrorNote error={q.error} onRetry={() => void q.refetch()} />}
         {q.isPending && <Loading label="loading.chats" rows={6} onRetry={() => void q.refetch()} />}
         {q.data && rows.length === 0 && <EmptyState title={t("chats.none")} />}
