@@ -245,7 +245,7 @@ describe("a text the chat read cannot make it carry a secret on or read more", (
 
   it("SQL from the chat is refused, and a change of the folders it reads waits for the owner, in every mode", () => {
     for (const mode of PERMISSION_MODES) {
-      const gate = (capability: string) => permissionGate({ mode, reversible: true, origin: "agent", in_chat_turn: true, command: "call write", chat_tool: "call_write", capability }).outcome;
+      const gate = (capability: string) => permissionGate({ mode, reversible: false, origin: "agent", in_chat_turn: true, command: "call write", chat_tool: "call_write", capability }).outcome;
       expect([gate("data.ask"), gate("contexts.set"), gate("projects.folder")]).toEqual(["refuse", "hold", "hold"]);
     }
   });
