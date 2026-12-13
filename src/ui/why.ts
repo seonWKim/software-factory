@@ -39,7 +39,7 @@ export type ReasonCode =
   | "recurring_none" | "recurring_stalled" | "recurring_rate_limited" | "recurring_infra" | "recurring_own"
   | "failed_triage" | "failed_implement" | "failed_review" | "failed_update" | "failed_step"
   | "repeated_triage" | "repeated_implement" | "repeated_step"
-  | "agent_needs_human" | "floor_tier" | "rule_of_two" | "session_released" | "changes_requested" | "empty_diff"
+  | "agent_needs_human" | "floor_tier" | "rule_of_two" | "departure_unanswered" | "session_released" | "changes_requested" | "empty_diff"
   | "delivery_failed" | "checks_failed" | "checks_failed_update" | "eval_regression"
   | "person_idle" | "person_code" | "person"
   | "deadlock" | "deadlock_unknown" | "running"
@@ -211,7 +211,7 @@ function failedRun(i: WhyInput["item"]): Why {
 
 /** The stored hold reasons of a person's wait with a sentence of their own (`why.reason.<code>`). */
 const PERSON_REASONS: ReadonlySet<string> = new Set<ReasonCode>([
-  "agent_needs_human", "floor_tier", "rule_of_two", "session_released", "changes_requested", "empty_diff", "delivery_failed",
+  "agent_needs_human", "floor_tier", "rule_of_two", "departure_unanswered", "session_released", "changes_requested", "empty_diff", "delivery_failed",
   "checks_failed", "checks_failed_update", "eval_regression",
 ]);
 

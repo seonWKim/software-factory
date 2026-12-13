@@ -22,7 +22,7 @@ import { AUTO, DELIVERY_FAILED, type Decision, SYSTEM, UNCHANGED_HEAD, MAX_FEEDB
 import type { Ctx } from "../context.js";
 import { controllerUnit } from "../context.js";
 import { deliveredMeanwhile, deliveryGaveUp, prDelivered, prPending, pushApplied, pushDelivered, pushPending, pushWait } from "./delivery.js";
-import { keptGrants } from "./auto-grant.js";
+import { keptGrants } from "./auto-grant.js"; import { departureBlock, departuresComment } from "./departures.js";
 import { EMPTY_DIFF, emptyDiff, floorBlock, forgeAuthComment, needsHuman, preflightAccessComment, specRevision, unchangedHead } from "./notices.js";
 import { autoResolve, autoResolvedComment, resolveFailed } from "./resolve.js";
 import { failedBlock, failedCode, leakBlock, noAutoRetry, providerSetup, retryOrBlock, sessionReleased } from "./retry.js";
@@ -352,7 +352,8 @@ export class RunResultsUnit {
           }
           // Any spec finding: the implementer cannot fix it inside the spec, so the spec is revised (issue #222).
           if (spec.length > 0) return specRevision(this.c, it, run, specFeedback(parsed.value), { tier, token_cost: tokens }, "review");
-          if (parsed.value.verdict === "bug") return this.c.unit("checks-gate").reviewBug(it, run, { tier, token_cost: tokens });
+          // A departure the owner has not answered asks them first (design 04-review).
+          if (parsed.value.verdict === "bug") return (await departureBlock(this.c, it, run, parsed.value, { tier, token_cost: tokens })) ?? this.c.unit("checks-gate").reviewBug(it, run, { tier, token_cost: tokens });
           return this.c.unit("checks-gate").checkGate(it, run, { tier, token_cost: tokens }, run.id);
         }
         case "resolve": {
@@ -372,6 +373,7 @@ export class RunResultsUnit {
           return ack("run_ignored");
         case "interactive": {
           // `session finish` passed every gate and stored its branch through the broker (design §5, 2026-11-01): as an implement PR.
+          await departuresComment(this.c, it, run);
           const files = Array.isArray(data.files) && data.files.every((f) => typeof f === "string") ? { pr_files: data.files as string[] } : {};
           const detail = { run_id: run.id, ...(run.actor_id ? { actor_id: run.actor_id } : {}) };
           // A forge item's push and PR are outbound's (RFC 0015 M7), as an implement run's: the item waits for the PR.

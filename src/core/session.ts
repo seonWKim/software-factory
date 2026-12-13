@@ -7,7 +7,7 @@ import { parseTriage } from "../shared/outputs.js";
 import { IMPLEMENT_KINDS, INTERACTIVE, SESSION_ABANDONED, SESSION_RELEASED, branchFor, effectiveTier, floorTier } from "../shared/policy.js";
 import { NumstatError, diffGates, scopeGate } from "../shared/pre-push.js";
 import { type LearnedSettingsSource, settingValues } from "../shared/settings-values.js";
-import { itemSizeCaps } from "../shared/size-caps.js";
+import { itemSizeCaps } from "../shared/size-caps.js"; import { departureLines, sessionDepartures } from "../shared/commands.js";
 import type { Run, RunId, SourceRef, SourceType, WorkItem, WorkItemId, WorkItemPatch } from "../shared/types.js";
 import { type LocalRoute, TRUSTED_GIT_ENV, baseRefspec, hasTool, prTitle, routeFor, runPushIntents } from "./worker-deps.js";
 import type { AuthProvider, ExternalIdentity } from "../shared/auth-provider.js";
@@ -269,8 +269,8 @@ export class Sessions {
     ] };
   }
 
-  /** A note (egress-scanned), `--tokens` and/or `--transcript` on the open session. A finding stores nothing. */
-  async note(o: { id?: WorkItemId; text?: string; tokens?: number; transcript?: string }): Promise<SessionResult> {
+  /** A note (egress-scanned; with `--departure` it waits for the owner's yes), `--tokens` and/or `--transcript` on the open session. A finding stores nothing. */
+  async note(o: { id?: WorkItemId; text?: string; departure?: true; tokens?: number; transcript?: string }): Promise<SessionResult> {
     if (o.text === undefined && o.tokens === undefined && o.transcript === undefined) return refused("refused: give a note text, --tokens or --transcript");
     const open = await openSession(this.d, o.id);
     if ("refuse" in open) return refused(open.refuse);
@@ -281,6 +281,7 @@ export class Sessions {
       const scan = await this.d.scanner.scan("comment", text);
       if (!scan.clean) return refused(`refused: the note was blocked by the leak scanner (${scan.findings.map((x) => x.rule).join(", ")}); nothing was stored`);
       update.note = text;
+      if (o.departure) update.departure = true;
     }
     if (o.tokens !== undefined && !isTokenCount(o.tokens)) return refused("refused: --tokens takes a whole number of 0 or more");
     if (o.tokens !== undefined) update.tokens = o.tokens;
@@ -411,7 +412,7 @@ export class Sessions {
     await this.d.sandbox.destroy(handle).catch(() => undefined); // everything in it is on its branch now
     this.d.log.info("session finished", { work_item_id: item.id, run_id: file.run_id, pr_pending: pr_intent !== null });
     const sent = pr_intent === null ? `committed the local branch ${file.branch} (no push, no PR)` : `queued the push of ${file.branch} and its PR (outbound delivers them)`;
-    return { ok: true, lines: [...lines, `${sent}; the item goes to review next`] };
+    return { ok: true, lines: [...lines, `${sent}; the item goes to review next`, ...(done.run ? departureLines(sessionDepartures(done.run).map((d) => d.text)) : [])] };
   }
 
   /** The run fails `abandoned`; the controller releases the item (abandonSession). */
