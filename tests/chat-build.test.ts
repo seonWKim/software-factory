@@ -136,3 +136,49 @@ describe("the chat's build write", () => {
     expect(await store.listWorkItems(10)).toEqual([]);
   });
 });
+
+describe("a follow-up to an open build is a revision of it", () => {
+  const calls: [string, unknown][] = [];
+  const writes = { owner: OWNER, declared: (id: string) => (id === "items.command" ? { reversible: true } : null), call: async (id: string, input: Record<string, unknown>) => (calls.push([id, input]), { status: 200, value: {} }) };
+
+  /** Session s1 built an item in turn ct_1; the turn is stored as answered with `ids`. */
+  async function built(mode: Mode, ids: "item" | "none") {
+    calls.length = 0;
+    const { store, deps } = await setup("full");
+    const withWrites = (llm: LLMProvider, turn: string): ChatDeps => ({ ...deps(llm), writes, newTurnId: () => turn });
+    await store.startChatTurn("ct_1", "s1");
+    await chatTurn(withWrites(builder("Started."), "ct_1"), "s1", ASK);
+    const item = (await store.getWorkItemBySource("local", "local-chat-ct_1"))!;
+    await store.finishChatTurn("ct_1", "answered", null, undefined, ids === "item" ? [item.id] : undefined);
+    await store.setSettingOverride({ key: "permission_mode", project: "", value: JSON.stringify(mode), actor: OWNER });
+    return { store, item, withWrites };
+  }
+  const revise = (reply: string) => scripted("revise_build", { feedback: "Also fix the typo", item_id: "wi_other" }, reply);
+
+  it("holds items.command revise on the build's own item in every mode, whatever ID the model gives", async () => {
+    for (const mode of PERMISSION_MODES) {
+      const { store, item, withWrites } = await built(mode, "item");
+      const llm = revise("It waits for your click.");
+      const r = await chatTurn(withWrites(llm, "ct_2"), "s1", "also fix the typo");
+      expect(llm.seen[0]!.tools!.map((t) => t.name), mode).toContain("revise_build");
+      const pending = (await store.listHeldWrites(10)).filter((h) => h.status === "pending");
+      expect(pending.map((h) => h.args), mode).toEqual([["items.command", JSON.stringify({ id: item.id, command: "revise", note: "Also fix the typo" })]]);
+      expect(calls, mode).toEqual([]);
+      expect(r.ok && r.reply, mode).toContain(`Revision of ${item.id} is waiting for your click.`);
+      expect(r.ok && r.reply, mode).not.toMatch(/under way/);
+    }
+  });
+
+  it("offers no revise_build and holds nothing when the session has no open build", async () => {
+    const { store, withWrites } = await built("ask_all", "none");
+    const before = (await store.listHeldWrites(10)).length;
+    const llm = scripted("revise_build", { feedback: "x" }, "No.");
+    await chatTurn(withWrites(llm, "ct_2"), "s1", "also fix the typo");
+    expect(llm.seen[0]!.tools!.map((t) => t.name)).not.toContain("revise_build");
+    expect((await store.listHeldWrites(10)).length).toBe(before);
+    const fresh = await setup("ask_all");
+    const other = revise("No.");
+    await chatTurn({ ...fresh.deps(other), writes }, "s9", "hello");
+    expect(other.seen[0]!.tools!.map((t) => t.name)).not.toContain("revise_build");
+  });
+});
