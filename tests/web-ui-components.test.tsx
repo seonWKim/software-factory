@@ -278,6 +278,26 @@ describe("OverflowMenu and Tooltip", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
+  it("OverflowMenu: the footer is text under the items, which the arrow keys pass over", () => {
+    render(<OverflowMenu label="More" items={[{ label: "Edit", onSelect: vi.fn() }, { label: "Delete", onSelect: vi.fn() }]} footer="abc1234" />);
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    const menu = screen.getByRole("menu");
+    expect(menu.lastElementChild!.textContent).toBe("abc1234");
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Edit", "Delete"]);
+    fireEvent.keyDown(menu, { key: "End" });
+    expect(document.activeElement!.textContent).toBe("Delete");
+  });
+
+  it("Tooltip beside its trigger is centred on it by default and from its top at start; a key sequence has one Kbd per key", () => {
+    const { rerender } = render(<Tooltip text="Tasks" shortcut="g t" placement="beside"><button>b</button></Tooltip>);
+    fireEvent.mouseEnter(screen.getByText("b").parentElement!);
+    const tip = () => screen.getByRole("tooltip");
+    expect(tip().className.split(" ")).toEqual(expect.arrayContaining(["left-full", "top-1/2", "-translate-y-1/2"]));
+    expect([...tip().querySelectorAll("kbd")].map((k) => k.textContent)).toEqual(["g", "t"]);
+    rerender(<Tooltip text="Tasks" placement="beside" align="start"><button>b</button></Tooltip>);
+    expect(tip().className.split(" ")).toEqual(expect.arrayContaining(["left-full", "top-0"]));
+  });
+
   it.each([["top", "bottom-full"], ["bottom", "top-full"]])("Tooltip shows on hover and focus at %s", (placement, cls) => {
     render(<Tooltip text="Hint" placement={placement}><button>b</button></Tooltip>);
     expect(screen.queryByRole("tooltip")).toBeNull();

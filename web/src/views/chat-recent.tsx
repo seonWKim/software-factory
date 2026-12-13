@@ -9,7 +9,7 @@ import { FOCUS, FOCUS_SHAPE } from "../components/ui/control.js";
 import { Dialog } from "../components/ui/dialog.js";
 import { ListRow, ROW_TITLE } from "../components/ui/list-row.js";
 import { EmptyState } from "../components/ui/notice.js";
-import { ErrorNote, HOVER_FILL, Loading } from "../components/ui/parts.js";
+import { CURRENT, ErrorNote, HOVER_FILL, Loading } from "../components/ui/parts.js";
 import { t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
 import { localClock, localDateTime, localShortDate } from "../lib/format.js";
@@ -69,8 +69,7 @@ function ChatRow({ row, time, current, onOpen, onRemove }: { row: Row; time: str
         // be level with it, which also keeps the bin inside the row's 4px padding.
         "group/chat relative gap-1! px-2! py-1! [&>[data-row-menu]]:-mt-1",
         FOCUS_SHAPE,
-        HOVER_FILL,
-        current && "bg-sidebar-active before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-nav-active",
+        current ? CURRENT : HOVER_FILL,
       )}
       title={
         <Link

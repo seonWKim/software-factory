@@ -391,7 +391,7 @@ export class Kernel {
 
   /** The ended window's report, once (its ID in the thread line, so a redelivery posts nothing more), then the window cleared if it is still that one. */
   private async windowReport(window_id: string, text: string): Promise<void> {
-    const { FACTORY_THREAD, postToThread, threadLine } = await import("../../core/chat-agent.js");
+    const [{ FACTORY_THREAD }, { postToThread, threadLine }] = await Promise.all([import("../../shared/stores/chat.js"), import("../../core/factory-thread.js")]);
     const { windowOfJson } = await import("../settings/permission-window.setting.js");
     const store = this.d.store, mark = `[window ${window_id}]`;
     if (!(await store.listChatMessages(FACTORY_THREAD)).some((m) => m.content.includes(mark))) await postToThread(store, [threadLine.report(`${mark} ${text}`)]);

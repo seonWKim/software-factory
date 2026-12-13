@@ -5,7 +5,8 @@
 import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { HeldWrite, NewHeldWrite } from "../shared/stores/held-writes.js";
 import type { Timestamp, UserId } from "../shared/types.js";
-import type { ChatDeps, HeldInTurn } from "./chat-agent.js";
+import type { ChatDeps } from "./chat-agent.js";
+import type { HeldInTurn } from "./chat-tool-call.js";
 import type { ChatTool } from "./chat-agent-tools.js";
 import { contextTools } from "./contexts.js";
 

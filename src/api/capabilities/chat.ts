@@ -272,7 +272,7 @@ export const CHAT: readonly Declared[] = [
     }),
     output: TURN_OUTPUT,
     run: async (c, i) => {
-      const { FACTORY_THREAD, COORDINATOR_ADDRESS } = await import("../../core/chat-agent.js");
+      const [{ FACTORY_THREAD }, { COORDINATOR_ADDRESS }] = await Promise.all([import("../../shared/stores/chat.js"), import("../../core/factory-thread.js")]);
       if (i.target === "coordinator" || (i.session_id === FACTORY_THREAD && COORDINATOR_ADDRESS.test(i.text))) return sendToCoordinator(c, i.text);
       if (i.session_id === FACTORY_THREAD) return refuse(400, "The Factory thread is the coordinator's: start the message with \"Coordinator,\" or choose the Coordinator target.");
       if (i.session_id !== undefined && (await c.d.store.isChatRemoved(i.session_id))) return refuse(409, "This chat was removed. Start a new chat.");
@@ -485,7 +485,7 @@ export const CHAT: readonly Declared[] = [
 ];
 /** chat.send to the coordinator (design 05-coordinator): the owner's line is stored in the Factory thread; the controller's coordinator answers it there. */
 async function sendToCoordinator(c: Ctx, text: string) {
-  const [{ randomUUID }, { FACTORY_THREAD, postToThread }] = await Promise.all([import("node:crypto"), import("../../core/chat-agent.js")]);
+  const [{ randomUUID }, { FACTORY_THREAD }, { postToThread }] = await Promise.all([import("node:crypto"), import("../../shared/stores/chat.js"), import("../../core/factory-thread.js")]);
   if (text.trim() === "") return refuse(400, "Nothing was sent: the message has no text.");
   if (!(await c.d.scanner.scan("ui", text)).clean) return refuse(400, "The message was withheld: it looks like it holds a secret.");
   await postToThread(c.d.store, [{ role: "user", content: text }]);
