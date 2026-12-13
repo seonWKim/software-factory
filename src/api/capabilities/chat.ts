@@ -1,37 +1,26 @@
 // The chat capabilities (design 04-chat-agent, 09-api-registry): chat.send runs one chat turn (src/core/chat-agent.ts)
 // with the Ask model (settings.ask.llm, as schedules.draft uses) and the chat's read-only broker: the feature map and
 // call_feature, bound to callCapability over the same registry, so the chat reads every GET capability's live data;
-// and its plugins_import bound to chatPluginImport (src/import/import-plugins.ts), the CLI's selection, which posts to
-// plugins.import through the same registry's write (registryWrite) as the page's factory user; and its
-// suggestion_answer bound to suggestions.answer through the same registry's callWrite as the owner's user ID (the
-// page's acting user; with none, the turn does not offer it), and its appearance_set bound to appearance.write the same way;
-// and its call_write bound to the same registry's POST capabilities, each with its reversible declaration, run through
-// callWrite as the owner's user ID (none: not offered);
-// chat.transcript reads a session's stored messages; chat.turns lists recent turns, each with its session's preview. Only chat.send writes: one
-// controller_chat_turns row per turn, running at its start (its phase set by chatTurn while it runs, cleared at its
-// end), then answered, refused or failed. With no Ask model
-// chat.send refuses (503) and stores nothing. chat.send takes up to 5 images with the text (design 04-chat-agent),
-// and replace_last_turn (the page's Edit) drops the session's newest owner turn with the answered one,
-// checked by core/attachments.ts chatImages and stored with the turn's user message; chat.transcript names each
-// message's images and chat.image answers one image's bytes. Code outside src/api/ is imported inside each run, so
-// scripts/gen-api.mjs never loads it.
-// A Needs-you decision in the chat (design 04-chat-commands, 09-dashboard-chat): chat.decision reads the decision of
-// the item the chat is opened on (?item=) from the item detail (src/ui/api.ts), chat.command sends a button press, a
-// reply (sentence) or a proposal's Confirm all and Cancel through itemCommandSend (src/ui/commands.ts), the item
-// commands route's own path after its guards, and chat.mode reads the stored permission_mode (one owner setting).
-// chat.send with stream: true answers, after the same refusals as plain JSON, newline-delimited events (design
-// 04-chat-agent): the reply's text as the model writes it, scanned by the registry with a held-back tail, then one
-// done event with the answer chat.send gives without it. A scan finding ends the text and the done event answers
-// refused (withheld). A client that disconnects before the done event aborts the streamed run's signal, which chatTurn
-// gets: the turn stops (no further model call), its row ends failed, reason stopped, and no message is stored; its
-// spend row is kept. A plain JSON send gets no signal and runs to its end.
-// The context folders (design 08-contexts): chat.send adds context_search and context_read to its broker at each send,
-// over the effective contexts that are on (contexts.ts effectiveContexts: the owner's runtime `contexts` list, else the
-// file's, each switched by contexts_enabled), so a change needs no restart; with none on it offers neither.
+// its plugins_import (chatPluginImport, src/import/import-plugins.ts), suggestion_answer, appearance_set and call_write are
+// bound to the same registry's writes (registryWrite, callWrite) as the owner's user ID (none: not offered);
+// chat.transcript reads a session's stored messages (with each one's images and item cards); chat.turns lists recent turns,
+// each with its session's preview. Only chat.send writes: one controller_chat_turns row per turn, running at its start, then
+// answered, refused or failed. With no Ask model chat.send refuses (503) and stores nothing. chat.send takes up to 5 images
+// with the text (design 04-chat-agent), checked by core/attachments.ts chatImages; replace_last_turn (the page's Edit) drops
+// the session's newest owner turn with the answered one; chat.image answers one image's bytes. Code outside src/api/ is
+// imported inside each run, so scripts/gen-api.mjs never loads it.
+// A Needs-you decision in the chat (design 04-chat-commands, 09-dashboard-chat): chat.decision reads the decision of the item
+// the chat is opened on (?item=) from the item detail (src/ui/api.ts), chat.command sends a button press, a reply or a
+// proposal's Confirm all and Cancel through itemCommandSend (src/ui/commands.ts), and chat.mode reads the stored permission_mode.
+// chat.send with stream: true answers, after the same refusals as plain JSON, newline-delimited events (design 04-chat-agent):
+// the reply's text as the model writes it, scanned by the registry with a held-back tail, then one done event with the answer
+// chat.send gives without it. A scan finding ends the text and the done event answers refused (withheld). A client that
+// disconnects before the done event aborts the run's signal: the turn stops, its row ends failed (stopped), no message is stored.
+// The context folders (design 08-contexts): chat.send adds context_search and context_read to its broker at each send, over
+// the effective contexts that are on (contexts.ts effectiveContexts), so a change needs no restart; with none on it offers neither.
 // chat.starters reads what the empty chat offers: what needs the owner, new suggestions and recent open items.
-// chat.continue (design 04-chat-agent) resumes a turn that stopped on too_many_steps or model_cut_off from the
-// trajectory its row stores, under the same turn id, through the same turn runner (turnRunner) as chat.send: its
-// refusals (404, 409, 503) call no model and change no row; resumeChatTurn's conditional update claims the row.
+// chat.continue (design 04-chat-agent) resumes a turn that stopped on too_many_steps or model_cut_off from its stored trajectory,
+// under the same turn id and turn runner (turnRunner) as chat.send: its refusals (404, 409, 503) call no model and change no row.
 
 import type { ChatDeps, ChatTurnResult } from "../../core/chat-agent.js";
 import type { AppearanceInput } from "../../core/chat-appearance.js";
@@ -328,11 +317,11 @@ export const CHAT: readonly Declared[] = [
   }),
   declare({
     id: "chat.transcript", area: "chat",
-    description: "One chat session's stored messages in order (?session_id=<id>); an unknown session answers none. A user message sent with images names them in images (id, name, media_type, size_bytes; the bytes through chat.image). "
+    description: "One chat session's stored messages in order (?session_id=<id>); an unknown session answers none. An assistant message whose turn showed item cards has them in items, rebuilt from the turn's stored item ids as chat.send builds them. A user message sent with images names them in images (id, name, media_type, size_bytes; the bytes through chat.image). "
       + "held, when a reply held writes: each as chat.send's held, with the seq of its reply and its state, how it was answered (confirmed or cancelled; absent while it waits).",
     permission: "owner", method: "GET", path: "/api/v1/chat/transcript",
     input: object({ session_id: string() }), output: object({ messages: array(jsonObject()), held: optional(array(object({ ...HELD, seq: integer(), state: optional(oneOf(["confirmed", "cancelled"] as const)) }))) }),
-    run: async (c, i) => (await import("../../core/chat-held.js")).transcriptOf(c.d.store, c.d.scanner, i.session_id),
+    run: async (c, i) => { const out = await (await import("../../core/chat-held.js")).transcriptOf(c.d.store, c.d.scanner, i.session_id); return { ...out, messages: await withItems(c, i.session_id, out.messages) }; },
   }),
   declare({
     id: "chat.image", area: "chat", description: "One image a chat message was sent with (?id=<id> from chat.transcript): its name, type and bytes as base64. An unknown id is a 404.",
@@ -550,6 +539,19 @@ export async function itemCards(read: readonly ReadItem[], detail: (id: string) 
     }),
     ...(bulk.length > 0 && { bulk: { command: "merge", rows: bulk.map((d) => ({ id: d.item.id, title: d.item.title, why: { ...d.item.why } })) } }),
   };
+}
+
+const TURNS_READ = 500;
+/** A reopened chat's item cards: each answered turn's stored item ids, rebuilt as chat.send builds them, under that turn's last reply without tool calls. */
+async function withItems<M extends { role?: unknown; created_at?: unknown; tool_calls?: unknown }>(c: Ctx, session_id: string, messages: readonly M[]): Promise<M[]> {
+  const turns = (await c.d.store.listChatTurns(TURNS_READ)).filter((t) => t.session_id === session_id && t.status === "answered" && t.item_ids?.length && t.finished_at !== null);
+  const cards = new Map<M, unknown>();
+  await Promise.all(turns.map(async (t) => {
+    const reply = messages.findLast((m) => m.role === "assistant" && !(m.tool_calls as unknown[] | undefined)?.length && String(m.created_at) >= t.created_at && String(m.created_at) <= t.finished_at!);
+    const items = reply && await itemCards(t.item_ids!.map((id) => ({ id, title: null, merge: true, needs: true })), (id) => itemDetail(c, id)).catch(() => undefined);
+    if (items) cards.set(reply, items);
+  }));
+  return messages.map((m) => (cards.has(m) ? { ...m, items: cards.get(m) } : m));
 }
 
 /** A command refusal in the thread (marker `factory:refused:`): it answers a command, so it is no evidence for a wait. */

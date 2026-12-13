@@ -32,6 +32,12 @@ These are rules for new and changed pages. Existing pages move onto them in foll
 - Text that its row's link shows in full is cut at two lines after a whole word (`CutText`), with no Show more. Text with nowhere else to be read is a `Clamp`.
 - **C-050** (2026-11-15). An action's error shows on its own line below the row's content, full width, or in the shared `Notice` or toast; never in the actions column. The title keeps its space and truncates only at the row's real width; the status badge and the actions never overlap, at every `check:responsive` size. The Tasks page's Factory work row follows it (`SendErrors` on a `basis-full` line); so do the Needs you rows, a merge's refusal included (2026-11-22).
 
+## Cards of one thing each
+
+- A short list whose things the owner knows by name and compares by the same few fields (schedules, plugins) is a grid of Cards in the facts variant, not a table: the name as the title, the state as a `badge` at the top right, up to four `facts` as 2×2, the same facts in the same order on every card. Long or sortable lists stay a `DataTable`.
+- A cut fact is whole where the card opens, not only in its tooltip.
+- When the owner can add one, the grid ends with a `NewCard`.
+
 ## Actions
 
 - One primary `Button` per page or box: the next step. Other actions are `secondary`; a link-like or tertiary action is `ghost`.
@@ -76,7 +82,7 @@ Owner decision (2026-11-26): "Visibility is also important for this autonomous t
 ## Loading, empty and error states
 
 - Loading: `Loading` in the place the content will be. The page keeps its header.
-- Empty: `EmptyState` says what the page is for and what makes something appear here, with the next step as an action when there is one. Inside a card, an empty list is an `EmptyState` with its title alone.
+- Empty: `EmptyState` says what the page is for and what makes something appear here, with the next step as an action when there is one. A page with nothing in it yet shows all five parts, in this order: a 32px line icon, a one-line title, one sentence, one primary button and the chat line ("or ask in chat: try '…'", `chatExample`), whose example is words that work when the owner types them. Inside a card, an empty list is an `EmptyState` with its title alone.
 - Error: `ErrorNote` says what failed in plain words and how to retry. It never shows a stack trace or a raw status code alone.
 - A refused action shows its reason beside the button that was pressed; in a list row, on its own line below the row (C-050).
 
