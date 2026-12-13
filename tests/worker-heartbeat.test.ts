@@ -6,6 +6,7 @@ import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { ManualTicks } from "../src/shared/ticks/plugins/manual/manual-tick-generator.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { issue, newStore, system } from "./helpers/store.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { config, prompts, recordingLog, triageSpec, waitFor } from "./helpers/fakes/config.js";
@@ -39,7 +40,7 @@ async function runWithGap(gap: number) {
     clock, config, prompts, log, scanner: new PatternEgressScanner(async () => []), toolEnv: {}, awake: new NoKeepAwake(),
   });
 
-  expect(await worker.tick()).toBe(true);
+  expect(await requestThenTick(store, clock, () => worker.tick())).toBe(true);
   const [run] = await store.listRuns(item.id);
   expect(run).toMatchObject({ status: "succeeded", attempt: 1 });
   return { run: run!, late: log.lines.filter((l) => l.msg === LATE) };
@@ -77,7 +78,7 @@ describe("worker waits on its ticks plugin", () => {
       id: "w1" as WorkerId, store, sandbox: new FakeSandbox(), runner, broker: new FakeBroker(), storage: new MemoryStorage(),
       clock, config, prompts, log: recordingLog(), scanner: new PatternEgressScanner(async () => []), toolEnv: {}, awake: new NoKeepAwake(),
     }, { ticks });
-    const done = worker.tick();
+    const done = requestThenTick(store, clock, () => worker.tick());
     await waitFor(() => heartbeat() !== undefined && release !== null, "the run's agent step and heartbeat schedule");
 
     // The clock never moves: only the tick's time renews the lease, and its lateness is the host sleep.
