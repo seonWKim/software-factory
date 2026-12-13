@@ -12,7 +12,7 @@ import { OverflowMenu, Tooltip } from "../web/src/components/ui/menu.js";
 import { Badge, StatusBadge, TONE_CLASS } from "../web/src/components/ui/badge.js";
 import { STATES } from "../src/shared/states.js";
 import { ActionCard, ActionCardPlaceholder } from "../web/src/components/ui/action-card.js";
-import { Card, CardSection, NewCard } from "../web/src/components/ui/card.js";
+import { CARD_GRID, Card, CardSection, NewCard } from "../web/src/components/ui/card.js";
 import { KeyValue } from "../web/src/components/ui/key-value.js";
 import { Chart } from "../web/src/components/ui/chart.js";
 import { FOCUS } from "../web/src/components/ui/control.js";
@@ -425,6 +425,44 @@ describe("status and message pieces", () => {
     expect(tile.querySelector("svg")!.getAttribute("aria-hidden")).toBe("true");
     fireEvent.click(tile);
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("NewCard is a compact row of 64px that stretches with its row, not a tile of its own height", () => {
+    render(<NewCard label="New schedule" onClick={() => {}} />);
+    const classes = screen.getByRole("button", { name: "New schedule" }).className.split(" ");
+    expect(classes).toContain("min-h-16");
+    expect(classes).not.toContain("min-h-24");
+  });
+
+  it("CARD_GRID is one column of cards at their own height, two from lg", () => {
+    const classes = CARD_GRID.split(" ");
+    expect(classes).toEqual(expect.arrayContaining(["grid", "lg:grid-cols-2"]));
+    // Equal rows in one column left an empty band under a short card.
+    expect(classes).not.toContain("auto-rows-fr");
+  });
+
+  it("a selectable Card's title is its button: pressed and marked current while selected, named by its label, cut on one line with the whole title in its tooltip", () => {
+    const onSelect = vi.fn();
+    const card = (selected: boolean) => <Card title="Nightly check" description="Reads the code." badge={<Badge>On</Badge>} action={<button>More</button>} select={{ selected, onSelect, label: "Show Nightly check" }} />;
+    const { rerender } = render(card(false));
+    const title = () => within(screen.getByRole("heading", { level: 2 })).getByRole("button", { name: "Show Nightly check" });
+    const section = () => screen.getByRole("region", { name: "Nightly check" });
+    expect([title().getAttribute("aria-pressed"), section().getAttribute("aria-current")]).toEqual(["false", null]);
+    expect(title().title).toBe("Nightly check");
+    expect(title().className.split(" ")).toEqual(expect.arrayContaining(FOCUS.split(" ")));
+    const before = section().className.split(" ");
+    fireEvent.click(title());
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    rerender(card(true));
+    expect([title().getAttribute("aria-pressed"), section().getAttribute("aria-current")]).toEqual(["true", "true"]);
+    // Only colour and an outline drawn over the border change, so nothing on the page moves.
+    expect(section().className.split(" ").filter((c) => !before.includes(c)).sort()).toEqual(["bg-selected", "border-accent", "ring-1", "ring-accent"]);
+  });
+
+  it("a Card with a description and an href links its title and reads title, badge, action, then the description, above the facts", () => {
+    const { container } = render(<Card compact title="ui-check" href="/app/evals/x" description="Checks a page." badge={<Badge>New</Badge>} action={<button>Evals</button>} facts={[{ key: "a", term: "Roles", value: "review" }]}>Path</Card>);
+    expect(within(screen.getByRole("heading", { level: 2 })).getByRole("link", { name: "ui-check" }).getAttribute("href")).toBe("/app/evals/x");
+    expect(container.textContent).toBe("ui-checkNewEvalsChecks a page.RolesreviewPath");
   });
 
   it("CardSection is an h3 in the one sub-group type inside a Card, not a region", () => {
