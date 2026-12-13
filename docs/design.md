@@ -49,6 +49,7 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 - [edges](design/05-depends-on.md): `Depends on:`.
 - [cycles](design/05-coordinator.md): coordinator.
 - [retries](design/05-restarts.md): stalls.
+- [runs](design/05-run-failures.md): how they fail.
 - [asks](design/05-restart-asks.md): for paths.
 - [pauses](design/05-restart-pauses.md): claims.
 - [alarms](design/05-alarms.md): repeat errors.
