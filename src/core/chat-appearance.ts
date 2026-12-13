@@ -5,11 +5,10 @@
 // callWrite of appearance.write as the owner (core/ cannot import the registry). The held write's words are
 // `--mode <m>`, `--theme <t>` and `--see-through <true|false>`, each only when given; appearanceOfWords reads them back.
 
-import type { EgressScanner } from "../shared/egress-scanner.js";
 import { APPEARANCE_MODES, type Appearance, THEMES } from "../shared/settings-keys.js";
 import type { UserId } from "../shared/types.js";
 import { CHAT_APPEARANCE, authorizeWrite } from "./authorize.js";
-import type { ChatGateStore, ChatWriteTool } from "./chat-agent-tools.js";
+import type { ChatGateDeps, ChatWriteTool } from "./chat-agent-tools.js";
 import { isRecord } from "../shared/is-record.js";
 
 /** appearance_set's input, as appearance.write takes it: any of the three fields. */
@@ -59,7 +58,7 @@ function inputOf(args: unknown): AppearanceInput | string {
 }
 
 /** appearance_set for the turn `turn_id`, keyed `ap_<turn_id>_<n>` for its nth call. */
-export function appearanceSetTool(d: { store: ChatGateStore; scanner: Pick<EgressScanner, "scan"> }, s: AppearanceSetter, turn_id: string): ChatWriteTool {
+export function appearanceSetTool(d: ChatGateDeps, s: AppearanceSetter, turn_id: string): ChatWriteTool {
   let calls = 0;
   return {
     descriptor: {

@@ -556,7 +556,7 @@ export interface FactoryStore extends HostSampleStore, LearnedSettingsStore, Com
    * `session start` (design §5, 2026-11-01), one transaction under the claim lock. Refused with nothing written while
    * the item has a running interactive or implement-type run or another owner's reservation (`reserved`), or a running implement-type or interactive run of
    * another item overlaps its allowed_paths (after `patch`). Else: the transition (detail `taken_over`), the item's queued triage and implement-type runs
-   * cancelled (the latter with TAKEOVER_OUTCOME), one `interactive` run inserted running (attempt 1, lease token 1), the item's reservation ended.
+   * cancelled (the latter with TAKEOVER_OUTCOME), one `interactive` run inserted running (attempt 1, lease token 1), the item's reservation ended. A queued implement-type run whose hold was approved (`approved_by` set) is refused only by other items' open sessions, and the new run's claim decision is `approved` by the starting actor.
    */
   startSession(input: StartSessionInput): Promise<StartSessionResult>;
   /** Writes `update` on the interactive run while it is `running` with this `token`; lease_lost otherwise. */

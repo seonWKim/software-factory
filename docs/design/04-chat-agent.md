@@ -1,5 +1,7 @@
 # 4. Agents: the chat turn
 
+**"Build it now" is a held card (added 2026-12-13; current).** `build_now`, not reversible: `items.command` `retry` on a queued item, `tasks.build` on a task. A timed window ("Keep going for an hour", 08-permissions) widens only this chat's writes, never a run agent's: the owner sees the chat. Tests: `chat-build-now`, `chat-build-window`.
+
 **A status answer is right because the code says it: every number in the digest comes with a sentence that explains it, and a question on a setting or on today's schedules is sent with that read** (decision changed 2026-12-13, replaces wi_21686919, wi_c3e3331c and wi_5740a88d; current; replaces "open items by stage and by block" and "a setting question gets no read", see History). The chat got 3 of 10 everyday questions right: it added numbers itself, missed items, quoted design documents.
 
 - **The digest's parts.** `needs_you` (`now`, `later` with its time, `alarms`; `tasks_page_count` is the page's number), `merging.passed_review` (newest review passed, no build since, a conflict too), `main`, `load`, `running`, `open` (each item once), `problems`, `next` (the queue in order, then what waits and for what, by title), `merged_today`. Each `says` is true as written. Owner's words and local times (`src/shared/plain-words.ts`), no store words.

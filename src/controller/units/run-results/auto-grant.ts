@@ -9,6 +9,7 @@
 // Activity row (design 08-schedules-actions), written in the transition's transaction.
 
 import { parseAnnotationLine } from "../../../shared/companion-annotations.js";
+import { isCovered } from "../../../shared/policy.js";
 import { activityOf, transcriptRef } from "../../background-jobs.js";
 import type { Ctx } from "../context.js";
 import { type Decision, SYSTEM, footerAfter, keptWip, retry } from "../support.js";
@@ -83,13 +84,21 @@ function withinBudget(earlier: readonly Change[], asked: readonly string[], isTe
 }
 
 /** The paths a stored grant widened (`added_paths`, a JSON list); none when it is missing or malformed. */
-function addedPaths(g: Pick<Change, "detail">): string[] {
+export function addedPaths(g: Pick<Change, "detail">): string[] {
   try {
     const v: unknown = JSON.parse(String(g.detail?.added_paths ?? "[]"));
     return Array.isArray(v) ? v.filter((p): p is string => typeof p === "string") : [];
   } catch {
     return [];
   }
+}
+
+/**
+ * The paths granted on an item (every stored change with `added_paths`, whoever made it) that a new spec's `allowed`
+ * does not cover, in grant order, each once: a re-triage keeps them (design 04-triage, 2026-12-13).
+ */
+export function keptGrants(changes: readonly Pick<Change, "detail">[], allowed: readonly string[]): string[] {
+  return [...new Set(changes.flatMap(addedPaths))].filter((p) => !isCovered(p, allowed));
 }
 
 /** Whether `path` on the base branch carries a companion annotation; false when the sandbox cannot read it. */

@@ -156,7 +156,8 @@ async function main() {
   }
   const started = Date.now();
   const fixture = await startFixture();
-  const browser = await launch(chrome);
+  // No mouse, as on GitHub's runners: a control that waits for hover is shown there, and is measured here too.
+  const browser = await launch(chrome, { mouse: false });
   const { page } = browser;
   const enc = encodeURIComponent;
   const pages = [
@@ -208,6 +209,7 @@ async function main() {
   try {
     for (const p of pages) {
       for (const theme of THEMES) {
+        page.where = `${p.name} ${VIEWPORTS[0].width}x${VIEWPORTS[0].height} ${theme}`;
         await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }, STILL] });
         await page.send("Emulation.setDeviceMetricsOverride", { ...VIEWPORTS[0], deviceScaleFactor: 1, mobile: false });
         await page.goto(`${fixture.url}/app/${p.path}`);
@@ -220,18 +222,19 @@ async function main() {
         const dark = await page.eval(`document.documentElement.classList.contains("dark")`);
         if (dark !== (theme === "dark")) throw new Error(`${p.name}: the page did not follow prefers-color-scheme: ${theme}`);
         for (const vp of VIEWPORTS) {
+          const where = `${p.name} ${vp.width}x${vp.height} ${theme}`;
+          page.where = where;
           await page.send("Emulation.setDeviceMetricsOverride", { ...vp, deviceScaleFactor: 1, mobile: false });
-          await page.eval(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`);
+          await page.frames();
           // An open menu or popover measures its side when it opens: close and open it again at this size.
           if (p.name.startsWith("menu-") || p.name.startsWith("popover-")) {
             await page.eval(`document.querySelector('[aria-haspopup="menu"][aria-expanded="true"], [aria-haspopup="dialog"][aria-expanded="true"]')?.click()`);
             await page.eval(prepare[p.name]);
-            await page.eval(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`);
+            await page.frames();
           }
           await page.eval(`document.querySelectorAll("[data-responsive-fail]").forEach((e) => e.removeAttribute("data-responsive-fail"))`);
           const { failures: found, sizes } = await page.eval(`(${checkLayout.toString()})(${JSON.stringify(LIMITS)})`);
           checks++;
-          const where = `${p.name || "floor"} ${vp.width}x${vp.height} ${theme}`;
           for (const [tag, size] of Object.entries(sizes)) {
             if (size === null) continue;
             const key = `${tag} ${vp.width}x${vp.height} ${theme}`;

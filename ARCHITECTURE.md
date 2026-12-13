@@ -210,6 +210,7 @@ The controller units, the plugins and the topics below are generated from the di
 | `alarms` | none | none | `alarms` (poll) |
 | `app-requests` | none | none | none |
 | `auth` | none | none | none |
+| `auto-window` | none | none | `auto window` (poll) |
 | `calendar` | none | none | `calendar` (poll) |
 | `chat-eval` | none | none | `chat eval` (poll) |
 | `checks-gate` | none | none | `checks` (poll) |
