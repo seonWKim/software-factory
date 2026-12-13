@@ -155,7 +155,6 @@ const TURN_OUTPUT = object({
 });
 
 const NO_MODEL = "Chat is off: no model is configured (plugins.llm).";
-
 type Ctx = Parameters<Declared["run"]>[0];
 type TurnOpts = { digest?: string; onText?: (piece: string) => void; signal?: AbortSignal };
 
@@ -480,7 +479,6 @@ export const CHAT: readonly Declared[] = [
     },
   }),
 ];
-
 /** chat.send to the coordinator (design 05-coordinator): the owner's line is stored in the Factory thread; the controller's coordinator answers it there. */
 async function sendToCoordinator(c: Ctx, text: string) {
   const [{ randomUUID }, { FACTORY_THREAD, postToThread }] = await Promise.all([import("node:crypto"), import("../../core/chat-agent.js")]);

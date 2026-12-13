@@ -10,7 +10,7 @@ import { Clamp } from "../components/ui/clamp.js";
 import { ROW_LINK_CLASS } from "../components/ui/link-style.js";
 import { Markdown } from "../components/ui/markdown.js";
 import { Notice } from "../components/ui/notice.js";
-import { CHAT_BLOCK, CHAT_ITEM } from "../components/ui/parts.js";
+import { CHAT_BLOCK, CHAT_ITEM, INSET_ROW, FILL_2 } from "../components/ui/parts.js";
 import { Textarea } from "../components/ui/textarea.js";
 import { cn } from "../lib/cn.js";
 import { type MessageKey } from "../i18n/en.js";
@@ -228,7 +228,7 @@ function BuildChanges({ item }: { item: string }) {
   return (
     <div data-build-changes className="min-w-0 space-y-2">
       {files.length === 0 ? <p className="text-xs text-text-2">{t("chat.build.none")}</p> : (
-        <ul aria-label={t("chat.build.files")} className="divide-y divide-border rounded-control border border-border">
+        <ul aria-label={t("chat.build.files")} className={`divide-y divide-border border border-border ${INSET_ROW}`}>
           {files.map((f) => (
             <li key={f.path} data-file={f.path} className="flex min-w-0 items-center justify-between gap-2 px-2 py-1 text-sm">
               <Button variant="ghost" aria-pressed={picked === f.path} className="min-w-0 break-all font-mono" onClick={() => pick(picked === f.path ? null : f.path)}>{f.path}</Button>
@@ -244,7 +244,7 @@ function BuildChanges({ item }: { item: string }) {
         diff.isError ? <Notice tone="bad">{t("chat.build.failed")}</Notice> : !file ? <p className="text-xs text-text-2">{t("chat.build.loading")}</p> : (
           <div className="space-y-1">
             <p className="text-xs text-text-2 break-all">{t("chat.build.diff", { path: picked })}</p>
-            <pre data-diff className="max-h-80 overflow-auto rounded-control border border-border bg-surface-2 p-2 font-mono text-xs whitespace-pre">{file.diff}</pre>
+            <pre data-diff className={`max-h-80 overflow-auto border border-border p-2 font-mono text-xs whitespace-pre ${INSET_ROW} ${FILL_2}`}>{file.diff}</pre>
             {file.truncated ? <p className="text-xs text-text-2">{t("item.truncated")}</p> : null}
           </div>
         )
