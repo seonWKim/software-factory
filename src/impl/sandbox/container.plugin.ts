@@ -1,8 +1,7 @@
 import { homedir, userInfo } from "node:os";
 import { dirname } from "node:path";
-import { definePlugin } from "../../plugin-api.js";
-import { claudeDirs } from "../claude/claude-shared.js";
-import { ConsoleLogger } from "../log/console-logger.js";
+import { claudeDirs, definePlugin } from "../../plugin-api.js";
+import { ConsoleLogger } from "../../shared/log.js";
 import { ContainerSandbox } from "./container-sandbox.js";
 
 export default definePlugin({

@@ -18,7 +18,7 @@ import { sha256Hex } from "../../shared/hash.js";
 import type { ExecOptions, ExecResult, FolderEnd, SandboxHandle, SandboxSpec } from "../../shared/sandbox.js";
 import { errorText, type Logger } from "../../shared/log.js";
 import { isUnder, normalize } from "../../shared/tools/paths.js";
-import { GATE_HOOKS_DIR } from "../runner/gate-hooks.js";
+import { GATE_HOOKS_DIR } from "../../plugin-api.js";
 import { NoOpSandbox, type ProcessRunner } from "./noop-sandbox.js";
 
 /** The engine's CLI (owner decision 1, 2026-12-05). */

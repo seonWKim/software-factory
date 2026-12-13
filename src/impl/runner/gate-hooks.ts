@@ -25,8 +25,9 @@ import type { EgressScanner } from "../../shared/egress-scanner.js";
 import type { Sandbox } from "../../shared/sandbox.js";
 import { type JsonLineHost, startJsonLineHost } from "./json-line-host.js";
 
-/** The folder under the harness config dir that holds one sub-folder per run with hooks. */
-export const GATE_HOOKS_DIR = "gate-hooks";
+/** The folder under the harness config dir that holds one sub-folder per run with hooks: defined in the plugin API. */
+import { GATE_HOOKS_DIR } from "../../plugin-api.js";
+export { GATE_HOOKS_DIR };
 export const HOOK_SCRIPT = "hook.mjs";
 export const HOOK_SPEC = "spec.json";
 const HOOK_BLOCKS = "blocks.jsonl";

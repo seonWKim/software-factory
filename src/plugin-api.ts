@@ -5,6 +5,7 @@
 // await), so a descriptor that imported src/plugins.ts back would wait on itself. Descriptors import this
 // module only.
 
+import { join } from "node:path";
 import type { Loaded } from "./load-config.js";
 import type { Logger } from "./shared/log.js";
 import type { ActivitySource } from "./activity/activity-source.js";
@@ -95,6 +96,18 @@ export interface BaseContext {
   /** Values that are not secrets of ours but must never leave (the G6 canary). */
   extraScanValues: readonly string[];
 }
+
+/**
+ * The claude CLI's config dir and the per-run home dirs, under the state dir. Here, in the kernel, so the runner,
+ * the claude-cli provider and the container sandbox share one definition (re-exported by src/impl/claude/claude-shared.ts).
+ */
+export const claudeDirs = (c: BaseContext) => ({
+  claudeConfigDir: join(c.loaded.stateDir, "agents", "claude-config"),
+  homesDir: join(c.loaded.stateDir, "agents", "homes"),
+});
+
+/** The folder under the harness config dir that holds one sub-folder per run with gate hooks (re-exported by src/impl/runner/gate-hooks.ts). */
+export const GATE_HOOKS_DIR = "gate-hooks";
 
 /** The typed context each interface's factories get: only the dependencies that interface needs. */
 export interface Contexts {
