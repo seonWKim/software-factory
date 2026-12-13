@@ -1,6 +1,6 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { type ChatContinueOutput, chatContinue, chatSendStream, chatTranscript, chatTurns, itemsList } from "../api/generated.js";
+import { type ChatContinueOutput, chatContinue, chatSendStream, chatTranscript, chatsRecent, itemsList } from "../api/generated.js";
 import { t } from "../i18n/index.js";
 import { useUrlParam } from "../lib/url-param.js";
 import { BASE } from "../pages.js";
@@ -64,7 +64,7 @@ function change(c: QueryClient, key: number | undefined, f: (x: Conversation) =>
   else c.setQueryData<Conversation[]>(KEPT, keptOf(c).map((x) => (x.key === key ? f(x) : x)));
 }
 
-// The newest session, read once while the page is empty (design 09-dashboard-chat decision 1).
+// The newest chat of the list (a check's hidden chat is never offered), read once while the page is empty (design 09-dashboard-chat decision 1).
 const LAST = ["chat", "last"] as const;
 
 /** The chat's reply entry for an answered turn (chat.send or chat.continue), under your message `id`. */
@@ -92,10 +92,10 @@ export function useChatConversation({ token, itemId, onSend, onSwitch }: { token
   const { data: chat = EMPTY } = useQuery({ queryKey: KEY, queryFn: () => opened(client), initialData: EMPTY, staleTime: Infinity, gcTime: Infinity });
   const { data: kept = [] } = useQuery({ queryKey: KEPT, queryFn: () => keptOf(client), initialData: [], staleTime: Infinity, gcTime: Infinity });
   const update = (f: (c: Conversation) => Conversation) => change(client, opened(client).key, f);
-  // The newest session, read once when the page opens empty; none is read while the conversation holds messages.
+  // The newest chat of the list (a check's hidden chat is never offered), read once when the page opens empty; none is read while the conversation holds messages.
   const last = useQuery({
     queryKey: LAST,
-    queryFn: async () => (await chatTurns({ limit: 1 })).turns[0] ?? null,
+    queryFn: async () => (await chatsRecent({ limit: 1 })).chats[0] ?? null,
     enabled: chat.said.length === 0 && chat.reading === undefined,
     staleTime: Infinity,
     gcTime: 0,

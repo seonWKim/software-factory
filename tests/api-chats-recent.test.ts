@@ -84,11 +84,21 @@ describe("chats.recent", () => {
     await turn("cs_new", "New chat");
     const before = await recent();
     clock.advance(86_400_000);
-    await store.startChatTurn("ct_1", "cs_old");
-    const row = { args: { title: "A plan", work_item_id: "wi_1" } } as unknown as ActionRow;
-    await chatNotifyTarget(store).deliverBatch!([row] as never);
+    await store.appendChatMessages("cs_old", [{ seq: 0, role: "assistant", content: "Needs you: A plan" }], {});
     expect((await store.listChatMessages("cs_old")).at(-1)?.content).toContain("Needs you: A plan");
     expect(await recent()).toEqual(before);
+  });
+
+  it("a Needs-you notice goes to the owner's newest chat, never to a newer hidden check chat", async () => {
+    const { store, turn } = await setup();
+    await turn("cs_mine", "Mine");
+    await turn(`${CHECK_SESSION_PREFIX}1`, "How's it going?");
+    await store.startChatTurn("ct_1", "cs_mine");
+    await store.startChatTurn("ct_2", `${CHECK_SESSION_PREFIX}1`);
+    const row = { args: { title: "A plan", work_item_id: "wi_1" } } as unknown as ActionRow;
+    await chatNotifyTarget(store).deliverBatch!([row] as never);
+    expect((await store.listChatMessages("cs_mine")).at(-1)?.content).toContain("Needs you: A plan");
+    expect(JSON.stringify(await store.listChatMessages(`${CHECK_SESSION_PREFIX}1`))).not.toContain("Needs you");
   });
 
   it("scans a title whole before it is cut, so no part of a secret at the cut shows", async () => {

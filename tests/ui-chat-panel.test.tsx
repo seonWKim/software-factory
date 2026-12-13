@@ -93,7 +93,7 @@ describe("Copy in the chat panel", () => {
   });
 });
 
-// New chat, at the top of the list of recent chats (tests/ui-chat-recent.test.tsx); the empty page reads chat.turns once (limit 1) and no chat.transcript.
+// New chat, at the top of the list of recent chats (tests/ui-chat-recent.test.tsx); the empty page reads no chat.turns and no chat.transcript.
 describe("New chat", () => {
   let sends: { session_id?: string; text: string }[];
   let calls: string[];
@@ -124,14 +124,14 @@ describe("New chat", () => {
     await waitFor(() => expect(sends).toHaveLength(1), SLOW);
   };
 
-  it("shows the recent chats with no search field and no row menu, and reads chat.turns once with limit 1 and no chat.transcript", async () => {
+  it("shows the recent chats with no search field and no row menu, and reads no chat.turns and no chat.transcript", async () => {
     mount();
     expect(await screen.findByText("What should we do?", {}, SLOW)).toBeTruthy();
     const list = screen.getByRole("navigation", { name: "Recent chats" });
     expect(await within(list).findByRole("link", { name: "An older chat" }, SLOW)).toBeTruthy();
     expect(screen.queryByRole("searchbox")).toBeNull();
     expect(list.querySelector("[data-row-menu]")).toBeNull();
-    expect(calls.filter((c) => /\/chat\/(turns|transcript)/.test(c))).toEqual(["/api/v1/chat/turns?limit=1"]);
+    expect(calls.filter((c) => /\/chat\/(turns|transcript)/.test(c))).toEqual([]);
   });
 
   it("New chat clears the messages, the typed text and the session", async () => {
@@ -166,10 +166,9 @@ describe("New chat", () => {
     expect(readFileSync("src/api/capabilities/chat.ts", "utf8")).toContain("withoutContext(");
   });
 
-  it("leaves the Chat Card's key and limit alone; the page reads chat.turns with limit 1 only", () => {
+  it("leaves the Chat Card's key and limit alone; the page reads no chat.turns", () => {
     const page = readFileSync("web/src/views/chat-conversation.ts", "utf8");
-    expect(page.match(/chatTurns\(/g)).toHaveLength(1);
-    expect(page).toContain("chatTurns({ limit: 1 })");
+    expect(page).not.toContain("chatTurns");
     expect(page).not.toMatch(/"phase"/);
     expect(readFileSync("web/src/views/chat-card.tsx", "utf8")).toContain('queryKey: ["chat", "turns"], queryFn: () => chatTurns({ limit: CHAT_CARD_TURNS })');
   });

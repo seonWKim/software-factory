@@ -177,7 +177,7 @@ describe("Stop and the elapsed line", () => {
     expect(within(answer).getByRole("button", { name: "Regenerate" })).toBeTruthy();
   });
 
-  it("shows the streamed text in the pending message, dots only until the first text, and one chat.turns read on open", async () => {
+  it("shows the streamed text in the pending message, dots only until the first text, and no chat.turns read", async () => {
     const { push } = streamed([], false);
     await startSend();
     const stopBtn = await screen.findByRole("button", { name: "Stop" });
@@ -189,8 +189,8 @@ describe("Stop and the elapsed line", () => {
     push(" there");
     await screen.findByText("Hello there", {}, SLOW);
     expect(line.textContent).toBe("Writing the answer…");
-    // The empty page read the newest turn once; the send and its stream read no more, and no transcript.
-    expect(fake.fetched.filter((f) => f.includes("/api/v1/chat/turns"))).toHaveLength(1);
+    // The page reads the list of chats, so neither the empty page nor the send reads the turns or a transcript.
+    expect(fake.fetched.filter((f) => f.includes("/api/v1/chat/turns"))).toEqual([]);
     expect(fake.fetched.filter((f) => f.includes("/api/v1/chat/transcript"))).toEqual([]);
   });
 
@@ -614,11 +614,11 @@ describe("Continue your last chat", () => {
   beforeEach(() => {
     transcripts = [];
     limits = [];
-    fake.turns = [{ turn_id: "ct_ok", session_id: "cs_ok", status: "answered", reason: null, preview: "What is this?", created_at: AT, finished_at: AT }];
+    fake.recent = { chats: [{ session_id: "cs_ok", preview: "What is this?", last_at: AT }], total: 1 };
     const base = fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>;
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
       const u = new URL(url, "http://127.0.0.1");
-      if (u.pathname === "/api/v1/chat/turns") limits.push(u.searchParams.get("limit") ?? "");
+      if (u.pathname === "/api/v1/chats/recent" && u.searchParams.get("limit") === "1") limits.push("1");
       if (u.pathname === "/api/v1/chat/transcript") {
         transcripts.push(u.searchParams.get("session_id") ?? "");
         return json(200, { messages: [
@@ -631,7 +631,7 @@ describe("Continue your last chat", () => {
     }));
   });
 
-  it("shows the ghost button below the starter cards, reads one turn and no transcript until it is clicked", async () => {
+  it("shows the ghost button below the starter cards, reads one chat and no transcript until it is clicked", async () => {
     fake.starters = [{ kind: "item", id: ITEM, title: "Add a chat panel", state: "needs_approval" }];
     page();
     const button = await screen.findByRole("button", { name: "Continue your last chat" }, SLOW);
@@ -647,7 +647,8 @@ describe("Continue your last chat", () => {
     page();
     fireEvent.click(await screen.findByRole("button", { name: "Continue your last chat" }, SLOW));
     expect(await screen.findByText("A build task.", {}, SLOW)).toBeTruthy();
-    expect(screen.getByText("What is this?")).toBeTruthy();
+    // Once as the chat's title in the list, once as the message.
+    expect(screen.getAllByText("What is this?")).toHaveLength(2);
     expect(screen.queryByText(/About item/)).toBeNull();
     expect(screen.queryByText("ignored")).toBeNull();
     expect(document.querySelector("img")).toBeNull();
@@ -658,14 +659,14 @@ describe("Continue your last chat", () => {
     expect(fake.sends[0]?.body.session_id).toBe("cs_ok");
   });
 
-  it("shows no button without a stored session or when the newest session has no messages", async () => {
-    fake.turns = [];
+  it("shows no button without a stored session or when the newest chat has no title", async () => {
+    fake.recent = { chats: [], total: 0 };
     page();
     await field();
     await waitFor(() => expect(limits).toEqual(["1"]));
     expect(screen.queryByRole("button", { name: "Continue your last chat" })).toBeNull();
     cleanup();
-    fake.turns = [{ turn_id: "ct_x", session_id: "cs_x", status: "failed", reason: "error", preview: null, created_at: AT, finished_at: AT }];
+    fake.recent = { chats: [{ session_id: "cs_x", preview: null, last_at: AT }], total: 1 };
     page();
     await field();
     await waitFor(() => expect(limits).toEqual(["1", "1"]));
@@ -691,7 +692,7 @@ describe("the typed client only", () => {
       expect(source).toContain('from "../api/generated.js"');
     }
     for (const name of ["chatSendStream", "chatTurns", "chatTranscript"]) expect(sources.join("\n")).toContain(name);
-    expect(sources[0]).toMatch(/chatTurns\(\{ limit: 1 \}\)/);
+    expect(sources[0]).toMatch(/chatsRecent\(\{ limit: 1 \}\)/);
   });
 
   it("the Chat page sends through chatSendStream and writes no fetch, no phase poll", () => {

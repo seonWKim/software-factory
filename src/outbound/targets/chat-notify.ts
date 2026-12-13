@@ -1,6 +1,6 @@
 // The owner's Needs-you notices in the Factory chat (design 09-notifications): the `chat` notify target. Outbound hands
 // it the notices of one 60 s batch, already egress-scanned (G5); they go out as one assistant message, one line each,
-// appended to the owner's newest chat session (the one Continue your last chat opens) after whatever it holds by then, so
+// appended to the newest chat in the owner's list (the one Continue your last chat opens, never a check's hidden chat) after whatever it holds by then, so
 // a turn running there keeps its place. With no chat yet it throws, so outbound retries until the first one. The chat is local: no external call, always on, never in `notify_channels`.
 
 import type { ActionRow } from "../intents.js";
@@ -11,7 +11,7 @@ export const CHAT_NOTIFY_TYPE = "chat";
 
 /** What the target needs of the chat's store. */
 export interface ChatPoster {
-  listChatTurns(limit: number): Promise<readonly { session_id: string }[]>;
+  listChatSessions(limit: number): Promise<readonly { session_id: string }[]>;
   appendChatMessages(session_id: string, messages: readonly { seq: number; role: "assistant"; content: string }[], next: object): Promise<boolean>;
 }
 
@@ -29,7 +29,7 @@ export function chatLine(row: ActionRow): string {
 export function chatNotifyTarget(chat: ChatPoster | null | undefined): DeliveryTarget {
   const post = async (rows: readonly ActionRow[]) => {
     if (!chat || rows.length === 0) return;
-    const session = (await chat.listChatTurns(1))[0]?.session_id;
+    const session = (await chat.listChatSessions(1))[0]?.session_id;
     if (session === undefined) throw new Error("no chat session yet; the notice waits for the first chat");
     await chat.appendChatMessages(session, [{ seq: 0, role: "assistant", content: rows.map(chatLine).join("\n") }], {});
   };
