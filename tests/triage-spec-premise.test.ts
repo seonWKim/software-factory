@@ -128,7 +128,7 @@ describe("a spec that changes no file in this repo", () => {
   });
 
   it("a page says the refusal in plain words: no command, no field name", () => {
-    expect(plainRefusal(refusalText("/approve", NO_FILES_REFUSAL))).toBe("This plan changes nothing here, so there is nothing to build. Close it, or ask for a different plan.");
+    expect(plainRefusal(refusalText("/approve", NO_FILES_REFUSAL))).toBe("This plan changes nothing here, so there is nothing to build. Reject it to close it, or revise it to get a different plan.");
   });
 
   it("the dashboard's approve is refused while the request is handled, with the same text, and nothing changes", async () => {

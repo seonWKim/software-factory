@@ -148,7 +148,7 @@ describe("item cards in a chat reply", () => {
     reply = { reply: "One plan needs you.", items: { cards: [{ id: "wi_1", title: "Fix login", why: why("spec_pending"), in_short: "Nothing to do.", evidence: null, commands }] } };
     await ask("What needs me today?");
     const card = await el("[data-chat-item-card]");
-    expect(card.querySelector("[data-decision-question]")!.textContent).toBe("This plan changes nothing here. Close it, or ask for a different plan.");
+    expect(card.querySelector("[data-decision-question]")!.textContent).toBe("This plan changes nothing here. Reject it to close it, or revise it to get a different plan.");
     const buttons = within(card).getAllByRole("button").filter((b) => b.dataset.action);
     expect(buttons.map((b) => [b.dataset.action, b.className.includes("bg-accent")])).toEqual([["reject", true], ["revise", false]]);
   });

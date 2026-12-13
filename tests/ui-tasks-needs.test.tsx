@@ -45,7 +45,7 @@ describe("Needs you", () => {
     const el = await section();
     const r = el.querySelector<HTMLElement>('li[data-key="wi_n"]')!;
     expect(within(el).queryByRole("heading", { name: "Approve" })).toBeNull();
-    expect(r.querySelector("[data-need]")!.textContent).toBe("This plan changes nothing here. Close it, or ask for a different plan.");
+    expect(r.querySelector("[data-need]")!.textContent).toBe("This plan changes nothing here. Reject it to close it, or revise it to get a different plan.");
     expect(r.querySelector("[data-open]")).not.toBeNull();
     expect(r.querySelector("[data-action=approve]")).toBeNull();
     expect((await primaryOf("wi_n")).dataset.action).toBe("reject");

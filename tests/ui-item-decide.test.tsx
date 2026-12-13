@@ -294,7 +294,7 @@ describe("item page: what happened, what to do and the one main button", () => {
     const plan = { item: item({ merge: { enabled: false, reason: "not waiting for a merge" } }), thread: [FACTORY_MSG] };
     const c = await show({ ...plan, commands: ["reject", "revise"].map((n) => ({ ...cmd(n), changes_nothing: true })) });
     isPlain(c.text);
-    expect(c.text).toContain("This plan changes nothing here.Close it, or ask for a different plan.");
+    expect(c.text).toContain("This plan changes nothing here.Reject it to close it, or revise it to get a different plan.");
     expect(c.main.map((b) => [b.textContent, b.dataset.action])).toEqual([["Reject", "reject"]]);
     expect(within(c.card).getByRole("button", { name: "Revise" })).toBeTruthy();
     expect(within(c.card).queryByRole("button", { name: "Approve" })).toBeNull();
@@ -303,7 +303,7 @@ describe("item page: what happened, what to do and the one main button", () => {
     expect(await screen.findByRole("dialog", { name: "Reject Check the scope in CI" })).toBeTruthy();
     cleanup();
     const last = await show({ ...plan, commands: [{ ...cmd("reject"), changes_nothing: true }] });
-    expect(last.text).toContain("It can't be revised again, so close it.");
+    expect(last.text).toContain("It can't be revised again, so reject it to close it.");
   });
 
   it("a plan: In short first, the choices made for you folded into one line that counts them, a question with no default open, Approve filled", async () => {
