@@ -148,6 +148,7 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 - [notices](design/09-notifications.md): for the owner.
 - [Mac](design/09-desktop-app.md): app.
 - [brand](design/09-brand-and-tokens.md): design tokens.
+- [controls](design/09-controls.md): Button, Tabs.
 - [audit](design/09-dashboard-complexity.md): of pages.
 
 ## 10. Events
