@@ -75,7 +75,7 @@ export class ConsoleLogger implements Logger {
     process.stderr.write(line);
     if (filesDir === null) return;
     try {
-      appendRotating(join(filesDir, `${logSourceOf(this.component)}.log`), line, this.clock);
+      appendRotating(join(filesDir, `${logSourceOf(this.component)}.log`), line, this.clock.now().getTime());
     } catch {
       // A full disk or a removed folder never stops the process: stderr still has the line.
     }
