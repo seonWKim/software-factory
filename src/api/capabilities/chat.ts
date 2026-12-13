@@ -83,7 +83,7 @@ const SUGGESTION_ROWS = (SUGGESTIONS.find((c) => c.id === "suggestions.list")!.o
 /**
  * The suggestion rows the turn's suggestions.list reads returned (design 04-chat-agent): `call` passes every call_feature
  * read through and keeps each answered suggestions.list read's rows, one per id, the first read's order; and the items
- * its overview.brief and items.list reads returned, which the turn's item cards choose from (itemCards).
+ * its overview.brief, items.list and items.get reads returned, which the turn's item cards choose from (itemCards).
  */
 function rowsRead(call: (id: string, input: unknown) => Promise<{ status: number; value: unknown }>) {
   const rows = new Map<string, Record<string, unknown>>();
@@ -92,12 +92,13 @@ function rowsRead(call: (id: string, input: unknown) => Promise<{ status: number
     call: async (id: string, input: unknown) => {
       const r = await call(id, input);
       if (r.status === 200) {
-        const v = r.value as { needs_you?: Record<"now" | "later", { items: BriefRow[] }>; items?: ListRow[] };
+        const v = r.value as { needs_you?: Record<"now" | "later", { items: BriefRow[] }>; items?: ListRow[]; item?: ListRow & { why?: { next_actor?: unknown } } };
         const keep = (x: BriefRow | ListRow, merge: boolean, needs: boolean) => {
           const key = shortOf(x.id);
           if (!items.has(key)) items.set(key, { id: x.id, title: x.title, merge, needs });
         };
         if (id === "overview.brief") for (const x of [...(v.needs_you?.now.items ?? []), ...(v.needs_you?.later.items ?? [])]) keep(x, x.can_merge, true);
+        if (id === "items.get" && v.item) keep(v.item, v.item.merge?.enabled === true, v.item.why?.next_actor === "human");
         if (id === "items.list") for (const x of v.items ?? []) keep(x, x.merge?.enabled === true, x.blocked_on === "human");
       }
       const read = id === "suggestions.list" && r.status === 200 ? (r.value as { suggestions?: Record<string, unknown>[] }).suggestions : undefined;
@@ -140,10 +141,13 @@ const ITEM_CARDS = object({
   bulk: optional(object({ command: string(), rows: array(object({ id: string(), title: nullable(string()), why: jsonObject() })) })),
 });
 
+/** A held write as its card shows it. */
+const HELD = { id: string(), tool: string(), summary: optional(string()), body: optional(string()) };
+
 /** chat.send's and chat.continue's answer. */
 const TURN_OUTPUT = object({
   turn_id: string(), session_id: string(), outcome: oneOf(OUTCOMES), reason: optional(string()), detail: optional(string()), reply: optional(string()),
-  images_withheld: optional(array(string())), suggestions: optional(SUGGESTION_ROWS), items: optional(ITEM_CARDS), held: optional(array(object({ id: string(), tool: string(), summary: optional(string()) }))),
+  images_withheld: optional(array(string())), suggestions: optional(SUGGESTION_ROWS), items: optional(ITEM_CARDS), held: optional(array(object(HELD))),
   cost_usd: optional(nullable(number())), duration_ms: optional(integer()),
   timing: optional(object({
     model_calls: array(object({ start_ms: integer(), ms: integer() })), reads: array(object({ name: string(), start_ms: integer(), ms: integer() })), first_text_ms: optional(integer()),
@@ -151,7 +155,6 @@ const TURN_OUTPUT = object({
 });
 
 const NO_MODEL = "Chat is off: no model is configured (plugins.llm).";
-
 type Ctx = Parameters<Declared["run"]>[0];
 type TurnOpts = { digest?: string; onText?: (piece: string) => void; signal?: AbortSignal };
 
@@ -202,7 +205,7 @@ async function turnRunner(
     let thrown = "";
     let setupMissing = false;
     try {
-      const deps: ChatDeps = { store, llm: timer.llm(llm), broker: timer.broker(broker), scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id, plugins, ...(suggestions && { suggestions }), ...(appearance && { appearance }), ...(writes && { writes }) };
+      const deps: ChatDeps = { store, llm: timer.llm(llm), broker: timer.broker(broker), scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id, plugins, project: async () => (await c.d.settings?.resolveProject())?.key ?? null, ...(suggestions && { suggestions }), ...(appearance && { appearance }), ...(writes && { writes }) };
       const ask = question === undefined ? null : readFor(question);
       const digest = ask === null ? null : await timer.read(ask.id, () => readDigest(read.call, c.d.clock.now(), ask));
       result = await run(deps, { ...(digest !== null && { digest }), ...(text && { onText: timer.onText((piece) => text.write(piece)) }), ...(signal && { signal }) });
@@ -224,9 +227,12 @@ async function turnRunner(
     const withheld = result?.images_withheld;
     const rows = result?.ok ? read.rows() : [];
     const held = result?.ok ? result.held : undefined;
+    const built = result?.ok ? result.built : undefined;
     // A card that cannot be built leaves the cards out, never the reply; only an answered turn builds them.
     const items = result?.ok ? await itemCards(read.items(), (id) => itemDetail(c, id)).catch(() => undefined) : undefined;
-    const item_ids = items ? [...items.cards.map((card) => card.id), ...(items.bulk?.rows.map((r) => r.id) ?? [])] : undefined;
+    const shownIds = items ? [...items.cards.map((card) => card.id), ...(items.bulk?.rows.map((r) => r.id) ?? [])] : undefined;
+    // The item build_change started belongs to the turn, whether or not a card could be built.
+    const item_ids = built === undefined ? shownIds : [...new Set([...(shownIds ?? []), built])];
     await store.finishChatTurn(turn_id, outcome, reason, trajectory, item_ids);
     const ended = c.d.clock.now().getTime();
     return {
@@ -247,8 +253,9 @@ export const CHAT: readonly Declared[] = [
       + "A withheld turn answers no reply; a failed model call answers the provider's own words in detail; a missing model credential answers reason setup_missing with no detail. "
       + "replace_last_turn true (the page's Edit) replaces the session's newest owner message and its reply: the turn runs without them, and only an answered turn removes them "
       + "and their images, in the same write that stores it; a refused or failed turn removes nothing. It needs a session_id whose session has an owner message (400 otherwise, nothing stored); spend rows are kept. "
+      + "A session_id of a chat the owner removed (chats.remove) is a 409: nothing is stored and no model is called. "
       + "With stream true it answers newline-delimited events (application/x-ndjson): text events with the reply as it is written, after the leak scan, "
-      + "then one done event whose answer is this output; the refusals before the turn (503, 400) stay plain JSON, and a scan finding ends the text and answers refused. "
+      + "then one done event whose answer is this output; the refusals before the turn (503, 409, 400) stay plain JSON, and a scan finding ends the text and answers refused. "
       + "A streamed send whose client disconnects before the reply ends is stopped: no further model call, outcome failed, reason stopped, no message stored (its spend row is kept). "
       + "A plain JSON send runs to its end whether or not the client stays. "
       + "target coordinator (or a message that starts with \"Coordinator,\" in the Factory thread, session_id cs_factory) stores the message in the Factory thread and runs no Ask model: "
@@ -256,7 +263,7 @@ export const CHAT: readonly Declared[] = [
       + "the turn answers outcome answered with no reply, and the message is withheld (400) when the scan flags it. Any other message in the Factory thread is a 400. "
       + "An answered turn whose call_feature read suggestions.list answers suggestions: the rows those reads returned, as suggestions.list gives them (absent when it read none). "
       + "An answered turn whose reply names items that its overview.brief or items.list reads returned, by short id or title, answers items: bulk, one card for two or more of them that the owner may merge (the command merge and a row per item), and cards, one for each other one that waits for the owner (id, title, why, in_short, evidence and the item's commands, merge among them). They are built from the store's rows, never from the reply's text; the owner's click sends each command through chat.command, and reading them sends nothing (absent when there is none). "
-      + "An answered turn that held writes for the owner's Confirm answers held: each held write's id, the chat tool that held it and, for a task, a desktop goal or a plugin import, a summary of what it holds in the owner's words (absent when it held none); chat.held answers each. "
+      + "An answered turn that held writes for the owner's Confirm answers held: each held write's id, the chat tool that held it and, for a task, a desktop goal or a plugin import, a summary of what it holds in the owner's words (absent when it held none), and for a change or a task its body, what will change; chat.held answers each. "
       + "An answered turn answers cost_usd (what its model calls cost in US dollars, null when one reported no cost) and duration_ms (from the turn's start to its answer); a refused or failed turn carries neither. "
       + "timing says where the time went, in milliseconds from the turn's start: each model call, each read (the status digest's too) and, when streamed, the model's first text.",
     permission: "owner", method: "POST", path: "/api/v1/chat/send", max_body: CHAT_SEND_MAX_BODY, streams: true,
@@ -269,6 +276,7 @@ export const CHAT: readonly Declared[] = [
       const { FACTORY_THREAD, COORDINATOR_ADDRESS } = await import("../../core/chat-agent.js");
       if (i.target === "coordinator" || (i.session_id === FACTORY_THREAD && COORDINATOR_ADDRESS.test(i.text))) return sendToCoordinator(c, i.text);
       if (i.session_id === FACTORY_THREAD) return refuse(400, "The Factory thread is the coordinator's: start the message with \"Coordinator,\" or choose the Coordinator target.");
+      if (i.session_id !== undefined && (await c.d.store.isChatRemoved(i.session_id))) return refuse(409, "This chat was removed. Start a new chat.");
       const llm = c.d.settings?.ask?.llm ?? null;
       if (llm === null) return refuse(503, NO_MODEL);
       const [{ randomUUID }, { chatTurn, lastUserMessage }, { chatImages }, { ANONYMOUS_USER }] = await Promise.all([
@@ -310,7 +318,7 @@ export const CHAT: readonly Declared[] = [
         return refuse(409, "Nothing was continued: only a turn that stopped on too_many_steps or model_cut_off continues.");
       }
       const trajectory = stopped.trajectory;
-      if (trajectory === null) return refuse(409, "Nothing was continued: this turn kept no messages (its message carried images, or it ran before they were kept).");
+      if (trajectory === null) return refuse(409, "Nothing was continued: this turn kept no messages (its message carried images, it ran before they were kept, or its chat was removed).");
       const { session_id, turn_id } = stopped;
       const history = await store.listChatMessages(session_id);
       if (laterOwnerMessage(history, trajectory.messages[0]?.seq ?? 0)) return refuse(409, "Nothing was continued: the session has a later message of yours.");
@@ -321,14 +329,11 @@ export const CHAT: readonly Declared[] = [
   }),
   declare({
     id: "chat.transcript", area: "chat",
-    description: "One chat session's stored messages in order (?session_id=<id>); an unknown session answers none. A user message sent with images names them in images (id, name, media_type, size_bytes; the bytes through chat.image).",
+    description: "One chat session's stored messages in order (?session_id=<id>); an unknown session answers none. A user message sent with images names them in images (id, name, media_type, size_bytes; the bytes through chat.image). "
+      + "held, when a reply held writes: each as chat.send's held, with the seq of its reply and its state, how it was answered (confirmed or cancelled; absent while it waits).",
     permission: "owner", method: "GET", path: "/api/v1/chat/transcript",
-    input: object({ session_id: string() }), output: object({ messages: array(jsonObject()) }),
-    run: async (c, i) => ({
-      messages: (await Promise.all((await c.d.store.listChatMessages(i.session_id)).map(async (m) => (await import("../../core/secret-guard.js")).redactMessage(c.d.scanner, m)))).map(({ images, ...m }) => ({
-        ...m, ...(images?.length && { images: images.map(({ id, name, media_type, size_bytes }) => ({ id, name, media_type, size_bytes })) }),
-      })),
-    }),
+    input: object({ session_id: string() }), output: object({ messages: array(jsonObject()), held: optional(array(object({ ...HELD, seq: integer(), state: optional(oneOf(["confirmed", "cancelled"] as const)) }))) }),
+    run: async (c, i) => (await import("../../core/chat-held.js")).transcriptOf(c.d.store, c.d.scanner, i.session_id),
   }),
   declare({
     id: "chat.image", area: "chat", description: "One image a chat message was sent with (?id=<id> from chat.transcript): its name, type and bytes as base64. An unknown id is a 404.",
@@ -357,15 +362,17 @@ export const CHAT: readonly Declared[] = [
     id: "chat.decision", area: "chat",
     description: "The Needs-you decision of one item (?item=<id>), as the chat shows it: waiting (the owner is next), the item's title, its why (the question), "
       + "In short and the newest factory message (the evidence), its commands (one button each, with the viewer's allowed and reason) and its pending proposals "
-      + "(each with its typed lines). advice is what the owner is advised to do (merge, approve_plan, start_run, allow_files, retry, retry_tests or revise; null: the why says it), "
+      + "(each with its typed lines). advice is what the owner is advised to do (merge, close_plan, approve_plan, start_run, allow_files, retry, retry_tests or revise; null: the why says it), "
       + "main_action the command the one main button sends (null when no command the item takes now does what the advice says) and failure the error code the advice is about. "
-      + "They are the item's own decision (items.get), so the item page and the chat say the same. An unknown item is a 404.",
+      + "They are the item's own decision (items.get), so the item page and the chat say the same. stage is the item's stage and merge its merge readiness "
+      + "(items.get's merge: enabled, or the reason it is not; reason \"not waiting for a merge\" means the build is not ready, null: no merge readiness); has_changes whether items.changes has a branch to show. An unknown item is a 404.",
     permission: "owner", method: "GET", path: "/api/v1/chat/decision",
     input: object({ item: string() }),
     output: object({
       waiting: boolean(), title: nullable(string()), why: jsonObject(), in_short: nullable(string()), evidence: nullable(string()),
       commands: array(jsonObject()), proposals: array(object({ id: string(), lines: array(string()) })),
       advice: nullable(string()), main_action: nullable(string()), failure: nullable(string()),
+      stage: nullable(string()), merge: nullable(object({ enabled: boolean(), reason: nullable(string()) })), has_changes: boolean(),
     }),
     run: async (c, i) => {
       const detail = await itemDetail(c, i.item);
@@ -472,7 +479,6 @@ export const CHAT: readonly Declared[] = [
     },
   }),
 ];
-
 /** chat.send to the coordinator (design 05-coordinator): the owner's line is stored in the Factory thread; the controller's coordinator answers it there. */
 async function sendToCoordinator(c: Ctx, text: string) {
   const [{ randomUUID }, { FACTORY_THREAD, postToThread }] = await Promise.all([import("node:crypto"), import("../../core/chat-agent.js")]);
@@ -506,7 +512,7 @@ async function askModel(c: Ctx): Promise<string | null> {
 
 /** The item detail fields chat.decision reads (src/ui/api.ts item). */
 export interface ChatItemDetail {
-  item: { id: string; title: string | null; why: { next_actor?: string } & Record<string, unknown>; merge?: { enabled: boolean } | null };
+  item: { id: string; title: string | null; why: { next_actor?: string } & Record<string, unknown>; stage?: string; merge?: { enabled: boolean; reason?: string | null } | null; has_changes?: boolean };
   thread: readonly { role: string; kind: string; body: string }[];
   commands: readonly Record<string, unknown>[];
   spec: { in_short: string | null } | null;
@@ -588,5 +594,6 @@ export function decisionOf(d: ChatItemDetail) {
     waiting: d.item.why.next_actor === "human", title: d.item.title, why: { ...d.item.why }, in_short: d.spec?.in_short ?? null, evidence: latest?.body ?? null,
     commands: [...(d.item.merge?.enabled === true ? [{ name: "merge", allowed: true, reason: null }] : []), ...d.commands.map((x) => ({ ...x }))], proposals: d.proposals.map((p) => ({ id: p.id, lines: p.commands.map((x) => x.line) })),
     ...d.decision,
+    stage: d.item.stage ?? null, merge: d.item.merge ? { enabled: d.item.merge.enabled, reason: d.item.merge.reason ?? null } : null, has_changes: d.item.has_changes === true,
   };
 }

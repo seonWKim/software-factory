@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
-import { type ChatCommandInput, type ChatSendOutput, chatCommand, chatDecision, chatMode } from "../api/generated.js";
+import { type ChatCommandInput, type ChatSendOutput, chatCommand, chatDecision, chatMode, itemsChanges } from "../api/generated.js";
 import { type ItemCommand, plainRefusal } from "../api/item-commands.js";
-import type { Why } from "../api/items.js";
+import { type Why, showsMerge } from "../api/items.js";
 import { Badge } from "../components/ui/badge.js";
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
@@ -10,13 +10,17 @@ import { Clamp } from "../components/ui/clamp.js";
 import { ROW_LINK_CLASS } from "../components/ui/link-style.js";
 import { Markdown } from "../components/ui/markdown.js";
 import { Notice } from "../components/ui/notice.js";
+import { CHAT_BLOCK, CHAT_ITEM, INSET_ROW, FILL_2 } from "../components/ui/parts.js";
 import { Textarea } from "../components/ui/textarea.js";
+import { cn } from "../lib/cn.js";
 import { type MessageKey } from "../i18n/en.js";
+import { changesNothing } from "../../../src/shared/item-decision.js";
 import { t } from "../i18n/index.js";
 import { whyText } from "../lib/format.js";
 import { Link } from "../nav.js";
 import { itemPath } from "../pages.js";
 import { type Outcome, OutcomeText } from "./command-box.js";
+import { closePlanWords } from "./common.js";
 import { AllowResolveDialog, CommandDialog, DIALOGS, type FormName, allowsResolve, pathsOf, primaryLabel, primaryOf, withPaths } from "./item-commands.js";
 import { answerTo, awaitsReply, useReplies } from "./command-send.js";
 import { commandLabel } from "./item-decisions.js";
@@ -108,6 +112,9 @@ export function ChatDecision({ item, token }: { item: string; token: string | un
   const [reply, setReply] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<SendResult | null>(null);
+  /** Reject or Revise pressed with an empty reply box: its dialog asks for the words the command needs. */
+  const [asking, setAsking] = useState<FormName | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
   const field = useId();
   useLaterAnswer(item, result, (r) => {
     setResult(r);
@@ -115,7 +122,7 @@ export function ChatDecision({ item, token }: { item: string; token: string | un
   });
   if (!data?.waiting) {
     return !data || !result ? null : (
-      <section data-chat-decision aria-label={t("chat.decision")} className="min-w-0 space-y-3 rounded-box border border-border-strong p-4">
+      <section data-chat-decision aria-label={t("chat.decision")} className={cn(CHAT_BLOCK, "min-w-0 space-y-3 p-4")}>
         {data.title ? <p data-raw className="text-xs text-text-2 break-words">{data.title}</p> : null}
         <Said result={result} />
       </section>
@@ -132,16 +139,19 @@ export function ChatDecision({ item, token }: { item: string; token: string | un
     await client.invalidateQueries({ queryKey: decisionKey(item) });
   };
 
-  const { primary, ordered } = buttonsOf(data.commands);
+  const ready = showsMerge(data.merge);
+  const { primary, ordered } = buttonsOf(ready ? withBuildButtons(data.commands, data.merge) : data.commands);
   const blocked = ordered.find((c) => !c.allowed && c.reason);
   const text = reply.trim();
   return (
-    <section data-chat-decision aria-label={t("chat.decision")} className="min-w-0 space-y-3 rounded-box border border-border-strong p-4">
+    <section data-chat-decision aria-label={t("chat.decision")} className={cn(CHAT_BLOCK, "min-w-0 space-y-3 p-4")}>
       {data.title ? <p data-raw className="text-xs text-text-2 break-words">{data.title}</p> : null}
       <div data-decision-question className="min-w-0 break-words">
-        <Markdown text={whyText(data.why as unknown as Why)} />
+        <Markdown text={questionOf(data)} />
       </div>
+      {data.stage ? <p data-build-state className="text-xs text-text-2">{ready ? t("chat.build.ready") : t("chat.build.state", { stage: data.stage })}</p> : null}
       <Evidence data={data} />
+      {ready && data.has_changes ? <BuildChanges item={item} /> : null}
       {ordered.length > 0 ? (
         <ButtonRow data-decision-actions>
           {ordered.map((c) => (
@@ -151,9 +161,14 @@ export function ChatDecision({ item, token }: { item: string; token: string | un
               data-action={c.name}
               {...(c === primary && { "data-recommended": "" })}
               disabled={!c.allowed || busy || token === undefined}
-              onClick={() => void send(WITH_NOTE.includes(c.name) && text !== "" ? { command: c.name, note: text } : { command: c.name }, WITH_NOTE.includes(c.name))}
+              onClick={(e) => {
+                opener.current = e.currentTarget;
+                if (!WITH_NOTE.includes(c.name)) void send({ command: c.name });
+                else if (text === "") setAsking(c.name as FormName);
+                else void send({ command: c.name, note: text }, true);
+              }}
             >
-              {commandLabel(c.name)}
+              {ready && c.name === "revise" ? t("chat.build.change") : ready && c.name === "merge" ? t("chat.build.merge") : commandLabel(c.name)}
             </Button>
           ))}
         </ButtonRow>
@@ -171,7 +186,7 @@ export function ChatDecision({ item, token }: { item: string; token: string | un
       {data.proposals.length > 0 ? (
         <ul aria-label={t("command.proposals")} className="space-y-2">
           {data.proposals.map((p, n) => (
-            <li key={p.id} data-chat-proposal={n} className="min-w-0 rounded-control border border-border-strong p-2">
+            <li key={p.id} data-chat-proposal={n} className={cn(CHAT_ITEM, "min-w-0 p-2")}>
               <p className="text-xs text-text-1">{t("command.pending")}</p>
               <ul className="my-1 space-y-0.5">
                 {p.lines.map((l) => <li key={l} className="min-w-0 text-sm break-words"><code className="break-all">{l}</code></li>)}
@@ -185,8 +200,63 @@ export function ChatDecision({ item, token }: { item: string; token: string | un
         </ul>
       ) : null}
       <Said result={result} />
+      {asking && (
+        <CommandDialog command={asking} title={data.title ?? t("chat.untitledItem")} pr={null} busy={busy} error={null} returnFocusTo={opener}
+          onSend={(note) => void send({ command: asking, note }).then(() => setAsking(null))} onClose={() => setAsking(null)} />
+      )}
     </section>
   );
+}
+
+/** The commands of a build that is ready: Merge (disabled with its reason when the item does not take it) and Change something (revise) are always among them. */
+function withBuildButtons(all: readonly Record<string, unknown>[], merge: { enabled: boolean; reason: string | null } | null): Record<string, unknown>[] {
+  const has = (name: string) => all.some((c) => c.name === name);
+  return [...all, ...(has("merge") ? [] : [{ name: "merge", allowed: false, reason: merge?.reason ?? null }]), ...(has("revise") ? [] : [{ name: "revise", allowed: true, reason: null }])];
+}
+
+type ChangedFile = { path: string; added: number | null; removed: number | null };
+
+/** The build's changed files with their counts, and a file's diff once the owner opens it: read with items.changes, only while the build is ready and has a branch to show (this is mounted for such a build only). */
+function BuildChanges({ item }: { item: string }) {
+  const [picked, pick] = useState<string | null>(null);
+  const list = useQuery({ queryKey: ["chat", "changes", item], queryFn: () => itemsChanges({ id: item }), retry: false });
+  const diff = useQuery({ queryKey: ["chat", "changes", item, picked], queryFn: () => itemsChanges({ id: item, ...(picked && { path: picked }) }), enabled: picked !== null, retry: false });
+  if (list.isError) return <Notice tone="bad">{t("chat.build.failed")}</Notice>;
+  if (!list.data) return <p className="text-xs text-text-2">{t("chat.build.loading")}</p>;
+  const files = (list.data.files ?? []) as ChangedFile[];
+  const file = diff.data?.file as { diff: string; withheld: boolean; truncated: boolean } | undefined;
+  return (
+    <div data-build-changes className="min-w-0 space-y-2">
+      {files.length === 0 ? <p className="text-xs text-text-2">{t("chat.build.none")}</p> : (
+        <ul aria-label={t("chat.build.files")} className={`divide-y divide-border border border-border ${INSET_ROW}`}>
+          {files.map((f) => (
+            <li key={f.path} data-file={f.path} className="flex min-w-0 items-center justify-between gap-2 px-2 py-1 text-sm">
+              <Button variant="ghost" aria-pressed={picked === f.path} className="min-w-0 break-all font-mono" onClick={() => pick(picked === f.path ? null : f.path)}>{f.path}</Button>
+              {f.added === null || f.removed === null ? <span>{t("item.binary")}</span> : (
+                <span className="tabular-nums"><span className="text-pill-ok-fg">+{f.added}</span> <span className="text-pill-bad-fg">−{f.removed}</span></span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {files.length > 0 && picked === null ? <p className="text-xs text-text-2">{t("chat.build.pick")}</p> : null}
+      {picked !== null ? (
+        diff.isError ? <Notice tone="bad">{t("chat.build.failed")}</Notice> : !file ? <p className="text-xs text-text-2">{t("chat.build.loading")}</p> : (
+          <div className="space-y-1">
+            <p className="text-xs text-text-2 break-all">{t("chat.build.diff", { path: picked })}</p>
+            <pre data-diff className={`max-h-80 overflow-auto border border-border p-2 font-mono text-xs whitespace-pre ${INSET_ROW} ${FILL_2}`}>{file.diff}</pre>
+            {file.truncated ? <p className="text-xs text-text-2">{t("item.truncated")}</p> : null}
+          </div>
+        )
+      ) : null}
+    </div>
+  );
+}
+
+/** The question: the why sentence, or for a plan that changes nothing here what the item page says of it. */
+function questionOf({ why, commands }: { why: Record<string, unknown>; commands: readonly Record<string, unknown>[] }): string {
+  const taken = commands as unknown as ItemCommand[];
+  return changesNothing(taken) ? Object.values(closePlanWords(taken)).join(" ") : whyText(why as unknown as Why);
 }
 
 /** The evidence: In short (one clamped paragraph, its bold and code marks left out), then the newest factory message's summary, each clamped. */
@@ -260,9 +330,9 @@ function ItemCard({ card, token, sent, onSent }: { card: ReplyItems["cards"][num
     onSend: (text: string) => void send([card.id], open.name, withPaths(open, text)).then((r) => (r && "refusal" in r ? setError(r.refusal) : setOpen(null))),
   };
   return (
-    <section data-chat-item-card data-item={card.id} aria-label={title} className="min-w-0 space-y-3 rounded-box border border-border-strong p-4">
+    <section data-chat-item-card data-item={card.id} aria-label={title} className={cn(CHAT_BLOCK, "min-w-0 space-y-3 p-4")}>
       <ItemTitle id={card.id} title={card.title} />
-      <div data-decision-question className="min-w-0 break-words"><Markdown text={whyText(card.why as unknown as Why)} /></div>
+      <div data-decision-question className="min-w-0 break-words"><Markdown text={questionOf(card)} /></div>
       {/* With In short, the newest message is the plan itself, whose summary is only its heading. */}
       <Evidence data={{ in_short: card.in_short, evidence: card.in_short ? null : card.evidence }} />
       {isSent(sent) ? null : (
@@ -312,7 +382,7 @@ function BulkCard({ bulk, token, sent, onSent }: { bulk: NonNullable<ReplyItems[
   const { busy, send } = useItemSend(token, onSent);
   const left = bulk.rows.filter((r) => !isSent(sent[r.id])).map((r) => r.id);
   return (
-    <section data-chat-bulk-card aria-label={t("chat.bulkCard")} className="min-w-0 space-y-3 rounded-box border border-border-strong p-4">
+    <section data-chat-bulk-card aria-label={t("chat.bulkCard")} className={cn(CHAT_BLOCK, "min-w-0 space-y-3 p-4")}>
       <ul className="divide-y divide-border">
         {bulk.rows.map((r) => (
           <BulkRow key={r.id} row={r} sent={sent[r.id]} onSent={onSent} />

@@ -3,11 +3,14 @@ import { type FormEvent, useState } from "react";
 import { API, type DataAskResult, type DataAutonomy, type DataCell, type DataPageBody, type DataTableInfo, type DataTables, postDataAsk, useManualApi } from "../api.js";
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
+import { FOCUS, FOCUS_SHAPE } from "../components/ui/control.js";
 import { DataTable } from "../components/ui/data-table.js";
+import { Disclosure } from "../components/ui/disclosure.js";
 import { Field } from "../components/ui/field.js";
 import { Input } from "../components/ui/input.js";
+import { Tooltip } from "../components/ui/menu.js";
 import { Notice, PageHeader, EmptyState } from "../components/ui/notice.js";
-import { ErrorNote, Loading } from "../components/ui/parts.js";
+import { CODE_BLOCK, ErrorNote, Loading } from "../components/ui/parts.js";
 import { LINK_CLASS } from "../components/ui/link-style.js";
 import { Select } from "../components/ui/select.js";
 import { Textarea } from "../components/ui/textarea.js";
@@ -17,16 +20,18 @@ import { Link } from "../nav.js";
 import { itemPath } from "../pages.js";
 import { Card, SUB_TITLE } from "../components/ui/card.js";
 
-// The Data page (design §9, issue #239): one Autonomy line (design §6), the Ask box, then every store table on the
-// left with its row count, owner and one-line description, and one page of the chosen table's rows on the right,
-// newest first, under the table's description and column meanings. The tables are read-only. It reads only when a
-// table, page or filter is chosen and when the top bar's Refresh is pressed: no polling. Values arrive already
-// withheld or hidden by the API; long values are cut here, not in the API, so "Show all" needs no second read. The
-// Ask box (design 09-dashboard-app) shows only when the server has the Ask route: a question in plain words goes to
+// The Data page (design §9, issue #239): how many merges needed no help (design §6), the Ask box, then "Browse tables"
+// on the left, closed at first: every store table with its row count, owner and one-line description. On the right is one page of
+// the chosen table's rows, newest first, under the table's description and column meanings. The tables are read-only.
+// It reads only when a table, page or filter is chosen and when the top bar's Refresh is pressed: no polling. Values
+// arrive already withheld or hidden by the API; long values are cut here, not in the API, so "Show all" needs no
+// second read. The Ask box (design 09-dashboard-app) shows only when the server has the Ask route: a question in plain words goes to
 // POST /api/v1/data/ask, and its query is shown, then its result (and a one-line answer for one value).
 
 /** Cells longer than this are cut on display. */
 export const CELL_MAX = 300;
+
+const rowCount = (count: number) => count === 1 ? t("data.rowsOne") : t("data.rowsMany", { count });
 
 export function DataPage() {
   const tables = useManualApi<DataTables>(API.dataTables);
@@ -42,31 +47,33 @@ export function DataPage() {
 
   return (
     <div className="min-w-0 space-y-3">
-      <PageHeader title={t("page.data")} />
+      <PageHeader title={t("page.data")} description={t(tables.data?.csrf_token ? "data.descriptionAsk" : "data.description")} />
       <AutonomyLine />
       {tables.data?.csrf_token ? <AskBox token={tables.data.csrf_token} /> : null}
       <div data-raw className="flex min-w-0 gap-4 max-md:flex-col">
-        <nav aria-label={t("data.tables")} className="w-56 shrink-0 max-md:w-full">
-          {tables.isError ? <ErrorNote error={tables.error} /> : !tables.data ? <Loading rows={6} label="loading.dataTables" onRetry={() => void tables.refetch()} /> : (
-            <ul className="space-y-0.5 text-sm">
-              {tables.data.tables.map((tb) => (
-                <li key={tb.name}>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-pressed={tb.name === table}
-                    onClick={() => choose(tb.name)}
-                    className="w-full text-left"
-                  >
-                    <span className="min-w-0 truncate font-mono">{tb.name}</span>
-                    <span className="ml-auto text-text-3 tabular-nums">{tb.rows}</span>
-                  </Button>
-                  <p className="truncate px-2 pb-1 text-xs text-text-3" title={tb.description ?? undefined} data-testid="data-table-doc">
-                    {tb.owner ? `${tb.owner} · ` : ""}{tb.description ?? t("data.noDescription")}
-                  </p>
-                </li>
-              ))}
-            </ul>
+        <nav aria-label={t("data.tables")} className="w-64 shrink-0 max-md:w-full lg:w-72">
+          {tables.isError ? <ErrorNote error={tables.error} /> : !tables.data ? <Loading rows={1} label="loading.dataTables" onRetry={() => void tables.refetch()} /> : (
+            <Disclosure summary={t("data.browse")} lazy>
+              <ul className="space-y-0.5 text-sm">
+                {tables.data.tables.map((tb) => (
+                  <li key={tb.name}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-pressed={tb.name === table}
+                      onClick={() => choose(tb.name)}
+                      className="w-full text-left"
+                    >
+                      <span className="min-w-0 truncate font-mono" title={tb.name}>{tb.name}</span>
+                      <span className="ml-auto shrink-0 text-text-3 tabular-nums" title={rowCount(tb.rows)}>{rowCount(tb.rows)}</span>
+                    </Button>
+                    <p className="truncate px-2 pb-1 text-xs text-text-3" title={tb.description ?? undefined} data-testid="data-table-doc">
+                      {tb.owner ? `${tb.owner} · ` : ""}{tb.description ?? t("data.noDescription")}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </Disclosure>
           )}
         </nav>
         <div className="min-w-0 flex-1">
@@ -81,26 +88,25 @@ export function DataPage() {
   );
 }
 
-/** One line above the tables: merged factory items with no person's push, from /api/v1/data/autonomy. */
+/** Above the tables: how many of the factory's merges had no person's push, from /api/v1/data/autonomy; the raw ratio is in the value's tooltip. */
 function AutonomyLine() {
   const q = useManualApi<DataAutonomy>(API.dataAutonomy);
   if (q.isError) return <ErrorNote error={q.error} />;
   if (!q.data) return <Loading rows={1} label="loading.dataAutonomy" onRetry={() => void q.refetch()} />;
   const a = q.data;
+  const counts = { count: a.merged - a.with_push, merged: a.merged };
   return (
-    <p className="text-sm" data-testid="data-autonomy">
-      <span className="font-medium">{t("data.autonomy")}</span>{" "}
-      {a.autonomy === null ? (
-        <span className="text-text-3">{t("data.notEnough")}</span>
-      ) : (
-        <span className="tabular-nums">
-          {a.autonomy.toFixed(2)}{" "}
-          <span className="text-text-3">
-            {t("data.autonomyDetail", { count: a.merged - a.with_push, merged: a.merged })}
-          </span>
-        </span>
-      )}
-    </p>
+    <div className="text-sm" data-testid="data-autonomy">
+      <p>
+        <span className="font-medium">{t("data.autonomy")}</span>:{" "}
+        {a.autonomy === null ? <span className="text-text-3">{t("data.notEnough")}</span> : (
+          <Tooltip text={t("data.autonomyRatio", { ratio: a.autonomy.toFixed(2) })}>
+            <span tabIndex={0} className={cn(FOCUS_SHAPE, "tabular-nums", FOCUS)}>{t("data.autonomyValue", { ...counts, percent: Math.round(a.autonomy * 100) })}</span>
+          </Tooltip>
+        )}
+      </p>
+      {a.autonomy !== null && <p className="text-text-3">{t("data.autonomyDetail", counts)}</p>}
+    </div>
   );
 }
 
@@ -268,7 +274,7 @@ function AskAnswer({ result }: { result: DataAskResult }) {
       {result.sql !== null && (
         <div>
           <h3 className={SUB_TITLE}>{t("data.ask.query")}</h3>
-          <pre className="mt-1 overflow-x-auto rounded-control border border-border bg-surface-2 px-3 py-2 font-mono text-xs whitespace-pre-wrap break-words" data-testid="data-ask-sql">
+          <pre className={cn(CODE_BLOCK, "mt-1 overflow-x-auto border border-border px-3 py-2 whitespace-pre-wrap break-words")} data-testid="data-ask-sql">
             {result.sql}
           </pre>
         </div>

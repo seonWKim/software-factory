@@ -1,4 +1,4 @@
-// What an item asks its owner to do (design 09-dashboard-item-commands): the advice as a code, the command its one main
+// What an item asks its owner to do (design 09-dashboard-decision-card): the advice as a code, the command its one main
 // button sends, and the failure behind it. Pure, one rule for every surface: the item API (src/ui/api.ts `decision`)
 // computes it, chat.decision passes it on, and the web app words the codes (web/src/views/decision-card.tsx decisionWords). No text
 // is written here. primaryOf is the order of a state that has no advice of its own; the Needs you rows read it too.
@@ -6,7 +6,7 @@
 import { STOP_CHECK_TIMED_OUT } from "./agent-runner.js";
 
 /** What the owner is advised to do; each code has its two sentences in the web catalog (`decide.<code>.*`). */
-export type DecisionAdvice = "merge" | "approve_plan" | "start_run" | "allow_files" | "retry" | "retry_tests" | "revise";
+export type DecisionAdvice = "merge" | "close_plan" | "approve_plan" | "start_run" | "allow_files" | "retry" | "retry_tests" | "revise";
 
 export interface ItemDecisionFields {
   /** The advice, or null for a state whose why sentence says it all, and for an item that does not wait for its owner. */
@@ -27,6 +27,7 @@ export interface DecisionCommand {
   allowed: boolean;
   paths?: readonly string[] | undefined;
   repeated_stop?: boolean | undefined;
+  changes_nothing?: boolean | undefined;
 }
 
 /** The item API's answer (GET /api/v1/items/:id) as far as the rules read it. */
@@ -44,6 +45,9 @@ const PRIMARY = ["approve", "resolve", "retry"];
 /** The main action of an item that stopped the same way three times (`repeated_stop`), in this order, before PRIMARY. */
 const AFTER_REPEATS = ["revise", "reject"];
 
+/** The plan at the gate changes no file here (`changes_nothing`): no approval can succeed, so it is closed or planned again. */
+export const changesNothing = (commands: readonly DecisionCommand[]): boolean => commands.some((c) => c.changes_nothing);
+
 /** The first of `names`, in their order, among the commands the viewer may send. */
 const first = <C extends DecisionCommand>(names: readonly string[], commands: readonly C[]): C | undefined =>
   names.flatMap((n) => commands.filter((c) => c.name === n && c.allowed))[0];
@@ -52,11 +56,13 @@ const first = <C extends DecisionCommand>(names: readonly string[], commands: re
 const allowing = <C extends DecisionCommand>(commands: readonly C[]): C | undefined => first(PRIMARY, commands.filter((c) => (c.paths ?? []).length > 0));
 
 /**
- * The command the state asks for, of those the viewer may send: the one that allows a permission ask's paths; else,
+ * The command the state asks for, of those the viewer may send: Reject for a plan that changes nothing here
+ * (`changes_nothing`); else the one that allows a permission ask's paths; else,
  * on an item that stopped the same way three times (`repeated_stop`), Revise, then Reject; else the first of approve,
  * resolve and retry (PRIMARY order, not the API's), so Retry only when neither other applies.
  */
 export function primaryOf<C extends DecisionCommand>(commands: readonly C[]): C | undefined {
+  if (changesNothing(commands)) return first(["reject"], commands);
   return allowing(commands) ?? first(AFTER_REPEATS, commands.filter((c) => c.repeated_stop)) ?? first(PRIMARY, commands);
 }
 
@@ -90,6 +96,7 @@ export function itemDecision(d: DecisionInput): ItemDecisionFields {
   // A claim pause (a missing credential, a refused login) waits for a setting, not for one of the item's commands.
   if (why.next_actor !== "human" || why.reason_code.startsWith("paused_")) return { advice: null, main_action: null, failure: null };
   if (merge.enabled) return { advice: "merge", main_action: "merge", failure: null };
+  if (changesNothing(d.commands)) return { advice: "close_plan", main_action: can("reject"), failure: null };
   const asked = allowing(d.commands);
   if (asked) return { advice: "allow_files", main_action: asked.name, failure: null };
   if (can("approve") && (why.reason_code === "spec_pending" || why.reason_code === "rule_of_two")) {

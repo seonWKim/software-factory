@@ -76,6 +76,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
       "controller_chat_messages", // chat messages and tool calls (docs/plugins/llm-provider.md): src/state/migrations/20261126T1200-state-chat-sessions
       "controller_coordinator_actions", "controller_coordinator_due", // the coordinator (design 05-coordinator): the *-controller-coordinator-actions migration
       "controller_chat_spend", // chat turn spend (design 04-chat-agent): src/state/migrations/20261126T1300-state-chat-spend
+      "controller_chat_removals", // chats the owner removed, ids only (design 04-chat-agent): src/state/migrations/20261213T1300-state-chat-removals
       "controller_chat_turns", // chat turn outcomes (design 04-chat-agent): src/state/migrations/20261126T1400-state-chat-turns
       "controller_held_writes", // agent writes the permission gate held (design 08-permissions): src/state/migrations/20261127T1100-state-held-writes
       "controller_activity_events", // activity events an ActivitySource posted (design 08-activity): src/state/migrations/20261204T1000-state-activity-events
@@ -211,6 +212,22 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
       expect(await store.listTableRows({ table: "work_items; DROP TABLE worker_runs" })).toBeNull();
       expect(await store.listTableRows({ table: "controller_work_items", filter: { column: "id = id OR 1", value: "x" } })).toBeNull();
       expect((await store.listTables()).map((t) => t.name)).toContain("worker_runs");
+    });
+  });
+
+  describe("setAlertDetail (design 05-alarms, main_checks)", () => {
+    it("replaces one alert's detail and leaves its time, its dedupe window and every other alert alone", async () => {
+      const { store, clock } = await make();
+      const alert = (pattern_key: string) => ({ pattern: "main_checks" as const, pattern_key, error_code: "main_checks", count: 1, detail: "first" });
+      await store.recordAlert(alert("main_checks:main"), 3_600_000);
+      await store.recordAlert(alert("main_checks:next"), 3_600_000);
+      const before = await store.listAlerts({ limit: 10 });
+      const main = before.find((a) => a.pattern_key === "main_checks:main")!;
+      clock.advance(60_000);
+      await store.setAlertDetail(main.id, "second");
+      await store.setAlertDetail("al_nope", "lost");
+      expect(await store.listAlerts({ limit: 10 })).toEqual(before.map((a) => (a.id === main.id ? { ...a, detail: "second" } : a)));
+      expect(await store.recordAlert(alert("main_checks:main"), 3_600_000)).toEqual({ created: false });
     });
   });
 

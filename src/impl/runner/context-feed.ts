@@ -1,4 +1,4 @@
-// The context of each model call, read from the Claude CLI's stream (design 05-restarts, context ceiling), and the
+// The context of each model call, read from the Claude CLI's stream (design 05-run-failures, context ceiling), and the
 // output caps that keep one tool call from filling it (design 04-agents, context budget). Split out of
 // claude-code-runner.ts, which is at its file budget.
 

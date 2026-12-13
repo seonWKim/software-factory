@@ -1,4 +1,4 @@
-// The one owner (design 08-permissions, One owner; issue #577, phase 2 of #568). Roles and local users are gone: a
+// The one owner (design 08-owner-check, One owner; issue #577, phase 2 of #568). Roles and local users are gone: a
 // migration copies the owner into the one-row identity_owner table and drops identity_local_users and
 // identity_local_user_changes; the owner check, the rules verdict check and the Slack help list read the owner from
 // there; each owner-check decision writes one authz_audit row with no passport. Never pin a step as the newest.

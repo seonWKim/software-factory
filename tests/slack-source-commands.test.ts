@@ -1028,6 +1028,13 @@ describe("slack source: View in Slack, the item modal (design 05-sources)", () =
     expect(await cliRows(f)).toEqual([]);
   });
 
+  it("a spec whose comment offers no approve (it changes no file here) has no Approve in its modal", async () => {
+    const f = await setup();
+    const item = await localItem(f, "view-nothing", SPEC_PATCH, ["## Factory spec", "", "### In short", "AS-IS: a.", "", commandFooter({ phase: "spec_pending", has_pr: false }, ["approve"])].join("\n"));
+    const view = itemModal(item, (await f.store.listItemMessages(item.id)).map((m) => m.body), { owner: "o", name: "r" }) as unknown as View;
+    expect(buttonsOf(view)).toEqual([["Reject…", "sf_spec_reject"]]);
+  });
+
   it("Approve inside the modal stores the thread button's approve; Other… and Reject… open their modal with views.push", async () => {
     const f = await setup();
     const ts = "1800000401.000100";

@@ -206,7 +206,7 @@ describe("GET /api/v1/calendar", () => {
     try {
       const r = await p.get("/api/v1/calendar");
       expect(r.status).toBe(200);
-      expect(r.value.plugins).toEqual([{ name: PLUGIN, connected: false, default_client: true, synced_at: null, error: null, attempt: null }]);
+      expect(r.value.plugins).toEqual([{ name: PLUGIN, label: "Google Calendar", connected: false, default_client: true, synced_at: null, error: null, attempt: null }]);
     } finally {
       await p.close();
     }
@@ -221,13 +221,13 @@ describe("GET /api/v1/calendar", () => {
     }
   });
 
-  it("reports default_client true for a flow plugin that does not say (no hasDefault), as for a hook without one", async () => {
+  it("reports default_client true and the name as the label for a flow plugin that does not say (no hasDefault, no label), as for a hook without them", async () => {
     const p = await page();
     try {
       p.settings.calendar = new UiCalendar({ ...p.settings.calendar!.flow, plugins: [{ name: PLUGIN, secrets: [] }] });
       const r = await p.get("/api/v1/calendar");
       expect(r.status).toBe(200);
-      expect(r.value.plugins).toMatchObject([{ name: PLUGIN, default_client: true }]);
+      expect(r.value.plugins).toMatchObject([{ name: PLUGIN, label: PLUGIN, default_client: true }]);
     } finally {
       await p.close();
     }

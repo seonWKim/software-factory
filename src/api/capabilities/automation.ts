@@ -1,4 +1,4 @@
-// The automation capability (design 08-schedules-actions, phase 1 of local-task-tk_e51d0a15): automation.run is the
+// The automation capability (design 08-automation, phase 1 of local-task-tk_e51d0a15): automation.run is the
 // owner's answer to an accepted suggestion's confirm card, the one capability its four buttons call (headless first:
 // the chat, the dashboard and the CLI call the same). confirm checks every stored step (src/core/automation-run.ts:
 // the browse guards, the secret rule, a value for each input or select, the egress scanner), queues the run as one

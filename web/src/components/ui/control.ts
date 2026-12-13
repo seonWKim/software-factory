@@ -1,4 +1,4 @@
-// The classes every control of components/ui shares (docs/design/09-brand-and-tokens.md): all from the tokens.
+// The classes every control of components/ui shares (docs/design/09-controls.md): all from the tokens.
 
 /** Keyboard focus: a 2px outline in the focus token, offset 2px; never the browser's own ring. */
 export const FOCUS =
@@ -9,6 +9,12 @@ export const DISABLED = "disabled:cursor-not-allowed disabled:opacity-50";
 
 /** Select, Textarea and Input: 1px border, radius control, surface background, text-sm, placeholder text-3. */
 export const FIELD = `rounded-control border border-border-strong bg-surface text-sm text-text-1 placeholder:text-text-3 ${FOCUS} ${DISABLED}`;
+
+/** The radius of text that takes focus without being a control (a figure with a tooltip), so its focus ring is a control's. */
+export const FOCUS_SHAPE = "rounded-control";
+
+/** The mark round a field a draft just filled. */
+export const MARKED_FIELD = "rounded-control ring-2 ring-accent";
 
 /**
  * The control heights in px (design-system/components.md "Button", "PageToolbar"): Input, Select, a `md` or `icon`

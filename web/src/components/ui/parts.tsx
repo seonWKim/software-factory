@@ -12,9 +12,12 @@ import { Disclosure } from "./disclosure.js";
 /** Tailwind's `sm` breakpoint: below it every Table is a list of cards. */
 export const SM_PX = 640;
 
-/** True at `sm` and up; follows the window's width as it changes. */
-export function useWide(): boolean {
-  const read = () => typeof window === "undefined" || window.innerWidth >= SM_PX;
+/** Tailwind's `lg` breakpoint: from it up the sidebar shows its words and Chat its column of recent chats. */
+export const LG_PX = 1024;
+
+/** True at `from` (`sm`) and up; follows the window's width as it changes. */
+export function useWide(from: number = SM_PX): boolean {
+  const read = () => typeof window === "undefined" || window.innerWidth >= from;
   const [wide, setWide] = useState(read);
   useEffect(() => {
     const on = () => setWide(read());
@@ -70,6 +73,89 @@ export function Table({ head, children, label, numeric }: { head: readonly strin
 
 /** A row's hover: the hover fill in the row radius. For a row that is pressed or opens something, in any list. */
 export const ROW_HOVER = "rounded-row hover:bg-surface-2";
+
+/** The hover fill alone, for a control or row whose radius is already its own. */
+export const HOVER_FILL = "hover:bg-surface-2";
+
+/** ROW_HOVER for a row that opens something beside it: the fill stays while that is open. */
+export const ROW_OPEN = "rounded-row hover:bg-surface-2 aria-expanded:bg-surface-2";
+
+// Shapes a page draws inside its blocks. As below, each holds the shape and fill alone; size, padding and a border that
+// follows a state stay in the view. A view writes none of these classes itself (tests/design-system.test.ts).
+
+/** Code, command output or a diff in a block of its own. */
+export const CODE_BLOCK = "rounded-control bg-surface-2 font-mono text-xs";
+
+/** Lines of a file shown inside a box that has the neutral fill, so they stand on the surface. */
+export const FILE_BOX = "rounded-control bg-surface";
+
+/** A box of details opened inside a row. */
+export const DETAIL_BOX = "rounded-control bg-surface-2";
+
+/** The empty part of a bar that shows a share. */
+export const TRACK = "rounded-control bg-surface-2";
+
+/** A value of a list, as a small chip. */
+export const TAG = "rounded-control bg-surface-2";
+
+/** A colour in a chart's legend. */
+export const SWATCH = "size-3 rounded-control";
+
+/** A run's bar in a timeline, and the link laid over it. */
+export const TIMELINE_BAR = "rounded-control";
+export const TIMELINE_LINK = "rounded-control";
+
+/** An item's box in the dependency graph; its fill follows the stage. */
+export const GRAPH_NODE = "rounded-control border border-border-strong";
+
+/** Text opened inside a row, framed with no fill. */
+export const BOX_FRAME = "rounded-control border border-border";
+
+/** What floats over the message box: the picker, and the command it asks about. */
+export const FLOAT_BOX = "rounded-box bg-surface";
+
+/** A screenshot in the page. */
+export const IMAGE_FRAME = "rounded-control border border-border";
+
+// The boxes of Chat and of a decision (RFC 0027 §4 U3): a block takes the card radius, an item or a pane inside one the
+// row radius. Each holds the shape alone; padding, width and a border that follows a state stay in the view.
+
+/** The owner's chat message. */
+export const BUBBLE = "rounded-card bg-surface-2";
+
+/** The owner's message in an item's thread, where every message has a frame. */
+export const BUBBLE_OWNER = "rounded-card border border-border bg-surface-2";
+
+/** A message in an item's thread, a worker process or a group of failed runs. */
+export const MESSAGE_FRAME = "rounded-row border border-border";
+
+/** A block in the conversation: an item's decision, its card, the bulk card, a held write. */
+export const CHAT_BLOCK = "rounded-card border border-border-strong";
+
+/** A proposal to confirm, inside a decision. */
+export const CHAT_ITEM = "rounded-row border border-border-strong";
+
+/** The box that asks for a decision on an item's page. */
+export const DECISION_CARD = "rounded-card border border-border-strong bg-surface text-text-1";
+
+/** The message box, and its text field, whose own radius and fill it replaces. */
+export const COMPOSER_PANEL = "rounded-card";
+export const COMPOSER_INNER = "rounded-card!";
+
+/** The fill of a ghost Button that floats over the conversation. */
+export const FLOAT_FILL = "bg-surface-2!";
+
+/** An attached file in the composer, beside the image thumbnails. */
+export const CHIP = "rounded-row bg-surface-2";
+
+/** An image shown large in its panel. */
+export const PREVIEW_IMAGE = "rounded-card";
+
+/** A transcript's step, the pane inside it, the run's outcome and a picker's option; their fill and border follow the state. */
+export const INSET_ROW = "rounded-row";
+
+/** The neutral fill, for a box whose other states have a tone. */
+export const FILL_2 = "bg-surface-2";
 
 /** The selected row (`current`): the `selected` fill with accent text, and a 2px `nav-active` bar at its start. The one place besides a pressed Button where text is in the accent. */
 // Written out whole so Tailwind finds each class: on a <tr> the bar is drawn by its first cell.

@@ -48,8 +48,9 @@ import type { LLMMessage, LLMProvider, LLMResponse, LLMToolCall } from "../share
 import type { ToolBroker, ToolCallContext, ToolDescriptor } from "../shared/tool-broker.js";
 import { imageText } from "./attachments.js";
 import { type ChatImage } from "../shared/stores/attachments.js";
+import { FACTORY_THREAD } from "../shared/stores/chat.js";
 import {
-  type ChatWriteTool, type PluginImport, type SuggestionAnswerer, type WriteCaller, addTaskTool, callWriteTool, canAddTask, canGate, chatCallContext, computerGoalTool, pluginsImportTool,
+  CHAT_ACTOR, type ChatGateStore, type ChatWriteTool, type PluginImport, type SuggestionAnswerer, type WriteCaller, addTaskTool, callWriteTool, canAddTask, canGate, chatCallContext, computerGoalTool, pluginsImportTool,
   suggestionAnswerTool,
 } from "./chat-agent-tools.js";
 import { type AppearanceSetter, appearanceSetTool } from "./chat-appearance.js";
@@ -57,7 +58,8 @@ import { digestMessages, namingMergedTotal } from "./chat-digest.js";
 import { windowHistory } from "./chat-history.js";
 import { redactDeep, redactMessage, redactText } from "./secret-guard.js";
 import { utcDay } from "./spend.js";
-import { CHAT_PLUGINS_IMPORT, CHAT_SUGGESTION_ANSWER } from "./authorize.js";
+import { CHAT_BUILD, CHAT_PLUGINS_IMPORT, CHAT_SUGGESTION_ANSWER } from "./authorize.js";
+import { buildChangeTool } from "./chat-build.js";
 
 /** The most model calls one turn makes; a turn still asking for tools after them stores nothing. */
 export const CHAT_MAX_STEPS = 6;
@@ -82,16 +84,22 @@ export const CHAT_SYSTEM = [
   "For a setting's value, or what the owner decided about it and when, answer from settings.history with its key: setting says the value in force, history each change. Never take a value from a design document or the config file. "
     + "For what the schedules did today, schedules.today. For what merged in the last hours or minutes, items.merged with hours (0.5 is 30 minutes): begin with its says, then the items; never count them or judge a time yourself.",
   "Ask for the fields you need of a long list's rows with fields. Items that get a card are counted in one short sentence and not named; the first 8 items that need the owner in the list get a card, and an item is named by its title and short id (the 8 characters after wi_) only when it has no card. Name each alert by its text and id. When an answer's trimmed names a list, say the list was cut and how many rows it has.",
-  "For work the owner wants done, offer to add a task, never to file an issue, on the forge or in the factory; when the owner asks you to add one (add a task: <words>), call add_task with the words and name the task's id and title. "
+  "A tool that changes something (build_change, add_task, call_write, computer_goal and every other write) is only for a change the owner has stated: what to do, and to what. "
+    + "What the message says decides, not its form: \"can you rename Save to Store?\" states a change; \"can you update the README?\" and \"can you add a task?\" do not. "
+    + "When the owner asks whether you can, or leaves out what the change is, call no such tool: answer in a sentence or two, whether you can, and ask one question, what they want. "
+    + "When they named a file you can find in at most two reads (context_search, context_read), read it before you answer and offer what its own words show is missing, unfinished or wrong, quoting them: "
+    + "one to three changes, numbered, or none. Something you would first have to check is no suggestion: leave it out, and never fill up to three. The one the owner then picks is a stated change.",
+  "A request to change code or docs (such as \"update the README to say X\") calls build_change with a title and a body, never add_task and never an issue on the forge or in the factory; say work is under way only when build_change started a build. "
+    + "Keep add_task for the owner's personal to-dos: when the owner asks you to add one (add a task: <words>), call add_task with the words and name the task's id and title. "
     + "When the owner says \"make this a fix\" or \"file this\" about a picture they sent, call add_task with with_images true and, in body, the page, what is wrong and the design-system parts involved (design-system/components.md).",
   "Under your reply the page shows buttons for each item that gets a card (the first 8 that need the owner), and one Merge button for several that wait to merge: never tell the owner to type a command for them. Do not mention those buttons: the page shows them.",
   "When the owner asks to import skills or MCP servers from Claude Code or Codex, call plugins_import with dry_run true first, then import what the owner named, and say each result.",
   "When the owner asks to accept or dismiss a suggestion, call suggestion_answer with its id, accept or dismiss, and the owner's reason when given, and say the result, also when it was already answered.",
-  "When the owner asks for something done on their desktop, call computer_goal once with the goal (and caps the owner names): it only holds the goal for the owner's Confirm.",
+  "When the owner asks for something done on their desktop, call computer_goal once with the goal (and caps the owner names): it only holds the goal, and the owner starts it.",
   "When the owner asks to change how the dashboard looks (such as \"use Nord\", dark or light, see-through panels), call appearance_set with what they named and say the result.",
   "When the owner asks to change something no other tool changes (such as adding a context folder with contexts.set), find its POST feature and input with the feature map, "
     + "then call call_write with its id and input, and say the result or the refusal.",
-  "A held write waits for the owner's Confirm or Cancel, the buttons the page shows under your reply: say so in one sentence and write no id and no command for it.",
+  "A held write is only a card under your reply that asks the owner: nothing is written, drafted, prepared or started. Your whole reply is one short sentence on what it will do if they agree, as the card shows the rest; name no button, id or command.",
   "When an answer uses a file of the owner's context folders (context_search, context_read), name the context and the file's path.",
   "The factory context is the factory's own repository at origin/main, read-only (context_search, context_read with context factory; .env files and denied paths are never read): "
     + "read it for how the factory works or why it does something, and logs.tail (call_feature, source controller, worker or loop) for what it logged.",
@@ -122,6 +130,8 @@ export interface ChatDeps {
   suggestions?: SuggestionAnswerer;
   /** The appearance setter (chat.send binds appearance.write as the owner); with a store that backs the gate, the turn offers appearance_set. */
   appearance?: AppearanceSetter;
+  /** The stored project key (chat.send binds the settings' resolveProject); with a store that backs the gate and a work item write, the turn offers build_change. */
+  project?: () => Promise<string | null>;
   /** The POST capabilities (chat.send binds the registry's as the owner); with a store that backs the gate, the turn offers call_write. */
   writes?: WriteCaller;
 }
@@ -129,12 +139,12 @@ export interface ChatDeps {
 /** The file names of the images a scan finding kept from the model, in the order sent; on every result. */
 type Withheld = { images_withheld?: string[] };
 
-/** A write the turn held for the owner's Confirm (design 04-chat-agent): its held write's id, the chat tool that held it and a summary of what it holds, in the owner's words when the tool gave one. Page data: the model never sees the id or the summary. */
-export interface HeldInTurn { id: string; tool: string; summary?: string }
+/** A write the turn held for the owner's Confirm (design 04-chat-agent): its held write's id, the chat tool that held it and a summary of what it holds, in the owner's words when the tool gave one, with the body under it (what a build changes, a task's text). Page data: the model sees none of the three. */
+export interface HeldInTurn { id: string; tool: string; summary?: string; body?: string }
 
 export type ChatTurnResult = (
-  /** `held`: the writes the turn held, in call order; absent when it held none. `cost_usd`: its spend row's cost, null when a call reported none. */
-  | { ok: true; reply: string; cost_usd: number | null; held?: HeldInTurn[] }
+  /** `held`: the writes the turn held, in call order; absent when it held none. `built`: the work item ID build_change started, absent when none. `cost_usd`: its spend row's cost, null when a call reported none. */
+  | { ok: true; reply: string; cost_usd: number | null; held?: HeldInTurn[]; built?: string }
   /**
    * `withheld`: the scanner found something in the message, a tool result or a reply. `model_refused`: the provider
    * refused the call. `model_cut_off`: the answer hit max_tokens. `model_error`: the call failed (stop_reason
@@ -176,12 +186,12 @@ const clean = async (scanner: EgressScanner, channel: EgressChannel, content: st
  */
 const toolPhase = (call: LLMToolCall, allowed: ReadonlySet<string>, writes: readonly ChatWriteTool[]): ChatTurnPhase | null => {
   const write = writes.find((w) => w.descriptor.name === call.name);
-  if (write) return write.descriptor.name === "add_task" ? "adding_task" : "reading";
+  if (write) return write.descriptor.name === "add_task" || write.descriptor.name === CHAT_BUILD.tool ? "adding_task" : "reading";
   return allowed.has(call.name) ? "reading" : null;
 };
 
-/** What the model reads for a held write in place of its id and the gate's `confirm <id>` reply: the page shows Confirm and Cancel. */
-export const HELD_FOR_CONFIRM = "Held for the owner's Confirm: the page shows Confirm and Cancel under the reply. Nothing ran yet.";
+/** What the model reads for a held write in place of its id and the gate's `confirm <id>` reply: the page shows the card, whose buttons differ by tool. */
+export const HELD_FOR_CONFIRM = "Held: the page asks the owner under the reply, with its own buttons. Nothing is written, drafted or started yet.";
 
 /**
  * A write's held content as the model reads it: no held write id and no `confirm <id>` line (they are page data, which
@@ -189,8 +199,9 @@ export const HELD_FOR_CONFIRM = "Held for the owner's Confirm: the page shows Co
  */
 function heldForModel(content: unknown, tool: string, held: HeldInTurn[]): unknown {
   if (typeof content !== "object" || content === null || (content as { outcome?: unknown }).outcome !== "held") return content;
-  const { held_write, summary, message: _message, ...rest } = content as { held_write?: unknown; summary?: unknown; message?: unknown };
-  if (typeof held_write === "string") held.push({ id: held_write, tool, ...(typeof summary === "string" && summary !== "" ? { summary } : {}) });
+  const { held_write, summary, body, message: _message, ...rest } = content as { held_write?: unknown; summary?: unknown; body?: unknown; message?: unknown };
+  const words = (v: unknown): v is string => typeof v === "string" && v !== "";
+  if (typeof held_write === "string") held.push({ id: held_write, tool, ...(words(summary) && { summary }), ...(words(body) && { body }) });
   return { ...rest, message: HELD_FOR_CONFIRM };
 }
 
@@ -216,10 +227,10 @@ async function runTool(broker: ToolBroker, allowed: ReadonlySet<string>, ctx: To
   }
 }
 
-/** The reply, with a line naming the task add_task stored when the reply does not name its ID. */
-function namingAdded(reply: string, added: { id: string; title: string } | null): string {
+/** The reply, with a line naming the task add_task stored, or the item build_change started (`built`), when the reply does not name its ID. */
+function namingAdded(reply: string, added: { id: string; title: string; built?: true } | null): string {
   if (added === null || reply.includes(added.id)) return reply;
-  const line = `Added task ${added.id}: ${added.title}.`;
+  const line = added.built ? `Started build ${added.id}: ${added.title}.` : `Added task ${added.id}: ${added.title}.`;
   return reply.trim() === "" ? line : `${reply.trimEnd()}\n\n${line}`;
 }
 
@@ -259,13 +270,14 @@ function resultsOf(turn: readonly NewChatMessage[]): { call: LLMToolCall; conten
   });
 }
 
-/** The task an add_task result in the turn shows added, or null (a resumed turn's reply still names it). */
-function addedIn(turn: readonly NewChatMessage[]): { id: string; title: string } | null {
+/** The task an add_task result in the turn shows added, or the item a build_change result shows built, or null (a resumed turn's reply still names it). */
+function addedIn(turn: readonly NewChatMessage[]): { id: string; title: string; built?: true } | null {
   for (const { call, content } of resultsOf(turn)) {
-    if (call.name !== "add_task") continue;
+    if (call.name !== "add_task" && call.name !== CHAT_BUILD.tool) continue;
     try {
-      const v = JSON.parse(content) as { outcome?: unknown; task?: { id?: unknown; title?: unknown } } | null;
+      const v = JSON.parse(content) as { outcome?: unknown; task?: { id?: unknown; title?: unknown }; work_item_id?: unknown; title?: unknown } | null;
       if (v?.outcome === "added" && typeof v.task?.id === "string" && typeof v.task.title === "string") return { id: v.task.id, title: v.task.title };
+      if (v?.outcome === "built" && typeof v.work_item_id === "string" && typeof v.title === "string") return { id: v.work_item_id, title: v.title, built: true };
     } catch {
       // not JSON: shows no task
     }
@@ -367,15 +379,19 @@ async function runSteps(
   turn.splice(0, turn.length, ...(await Promise.all(turn.map((m) => redactMessage(d.scanner, m)))));
   const offered = chatTools(d.broker);
   const allowed = new Set(offered.map((t) => t.name));
-  const add = canAddTask(d.store) ? addTaskTool({ store: d.store, scanner: d.scanner }, turn_id, (turn[0]?.images ?? []).map((i) => i.id), d.writes && ((id, input) => d.writes!.call(id, input))) : null;
+  // The gate's deps: the store, the leak scanner and the injected clock, which the permission window is read at.
+  const gate = <S extends object>(store: S) => ({ store, scanner: d.scanner, now: () => d.clock.now() });
+  const add = canAddTask(d.store) ? addTaskTool(gate(d.store), turn_id, (turn[0]?.images ?? []).map((i) => i.id), d.writes && ((id, input) => d.writes!.call(id, input))) : null;
   // A resumed turn's counted keys start after the calls its trajectory already made, so no write key is reused.
   const made = (name: string) => turn.flatMap((m) => m.tool_calls ?? []).filter((c) => c.name === name).length;
-  const plugins = d.plugins && canGate(d.store) ? pluginsImportTool({ store: d.store, scanner: d.scanner }, d.plugins, turn_id, made(CHAT_PLUGINS_IMPORT.tool)) : null;
-  const answer = d.suggestions && canGate(d.store) ? suggestionAnswerTool({ store: d.store, scanner: d.scanner }, d.suggestions, turn_id, made(CHAT_SUGGESTION_ANSWER.tool)) : null;
-  const goal = canGate(d.store) ? computerGoalTool({ store: d.store, scanner: d.scanner }, turn_id) : null;
-  const look = d.appearance && canGate(d.store) ? appearanceSetTool({ store: d.store, scanner: d.scanner }, d.appearance, turn_id) : null;
-  const call = d.writes && canGate(d.store) ? callWriteTool({ store: d.store, scanner: d.scanner }, d.writes, turn_id) : null;
-  const writes = [add, plugins, answer, goal, look, call].filter((w): w is ChatWriteTool => w !== null);
+  const plugins = d.plugins && canGate(d.store) ? pluginsImportTool(gate(d.store), d.plugins, turn_id, made(CHAT_PLUGINS_IMPORT.tool)) : null;
+  const answer = d.suggestions && canGate(d.store) ? suggestionAnswerTool(gate(d.store), d.suggestions, turn_id, made(CHAT_SUGGESTION_ANSWER.tool)) : null;
+  const goal = canGate(d.store) ? computerGoalTool(gate(d.store), turn_id) : null;
+  const look = d.appearance && canGate(d.store) ? appearanceSetTool(gate(d.store), d.appearance, turn_id) : null;
+  const call = d.writes && canGate(d.store) ? callWriteTool(gate(d.store), d.writes, turn_id) : null;
+  const build = d.writes && canGate(d.store) ? buildNowTool(gate(d.store), d.writes, turn_id) : null;
+  const change = d.project && canGate(d.store) && "createWorkItem" in d.store ? buildChangeTool(gate(d.store as ChatGateStore & Pick<FactoryStore, "createWorkItem">), turn_id, d.project, d.writes?.owner ?? CHAT_ACTOR) : null;
+  const writes = [add, plugins, answer, goal, look, call, build, change].filter((w): w is ChatWriteTool => w !== null);
   const tools = [...offered, ...writes.map((w) => w.descriptor)].map((t) => ({ name: t.name, description: t.description, parameters: t.input_schema }));
   const ctx = chatCallContext(session_id);
   // The phase on the turn's row (chat.turns): a fixed word, written only while the row runs; chat.send clears it at the end.
@@ -435,10 +451,11 @@ async function runSteps(
       break;
     }
     if (calls.length === 0) {
-      const reply = namingRefused(namingSources(namingAdded(namingMergedTotal(r.text, digest.length > 0 ? opts.digest : undefined), add?.added() ?? resumedAdd), read), call?.refused() ?? []);
+      const started = change?.built() ?? (resumedAdd?.built ? resumedAdd : null);
+      const reply = namingRefused(namingSources(namingAdded(namingMergedTotal(r.text, digest.length > 0 ? opts.digest : undefined), (started && { ...started, built: true as const }) ?? add?.added() ?? resumedAdd), read), call?.refused() ?? []);
       if (onText && reply.length > r.text.length && reply.startsWith(r.text)) onText(reply.slice(r.text.length));
       turn.push({ seq: seq + turn.length, role: "assistant", content: reply });
-      result = { ok: true, reply, cost_usd: usage.cost_usd, ...(held.length > 0 && { held }) };
+      result = { ok: true, reply, cost_usd: usage.cost_usd, ...(held.length > 0 && { held }), ...(started && { built: started.id }) };
       break;
     }
     turn.push({ seq: seq + turn.length, role: "assistant", content: r.text, tool_calls: calls });
@@ -472,8 +489,7 @@ async function runSteps(
 // `[question <id>]` (its options after `||`), `[answer <id>]` and `[run <seq>]` (a worker took the owner message at that seq).
 // Anything else from the owner is a message to the coordinator; anything else from the coordinator is its reply.
 
-/** The id of the one Factory thread. */
-export const FACTORY_THREAD = "cs_factory";
+export { FACTORY_THREAD };
 /** A message that starts like this in the Factory thread addresses the coordinator ("Coordinator, approve the safe plans"). */
 export const COORDINATOR_ADDRESS = /^\s*coordinator\s*,/i;
 export const OPTION_SEPARATOR = " || ";
@@ -508,6 +524,33 @@ export function pendingOwnerLine(messages: readonly Pick<ChatMessageRecord, "seq
   const taken = new Set(messages.flatMap((m) => (m.role === "assistant" ? [/^\[run (\d+)\]/.exec(m.content)?.[1]] : [])));
   const last = messages.findLast((m) => m.role === "user");
   return last && !taken.has(String(last.seq)) ? last.seq : null;
+}
+
+/**
+ * build_now for turn `turn_id` ("Build it now", design 04-chat-agent): `items.command` with `retry` for a queued item, or
+ * `tasks.build` for a task with no work item yet, through call_write's gate as a write that cannot be undone: held in
+ * ask_all and ask_irreversible (items.command in every mode), run as the owner on Confirm.
+ */
+export function buildNowTool(d: Parameters<typeof callWriteTool>[0], w: WriteCaller, turn_id: string): ChatWriteTool {
+  const inner = callWriteTool(d, { ...w, declared: (id) => (w.declared(id) === null ? null : { reversible: false }) }, `bn_${turn_id}`);
+  return {
+    descriptor: {
+      name: "build_now",
+      read_only: false,
+      description: "Asks for a queued work item or a task to be built now by the next free worker, as one held card the owner confirms. Give item_id for a queued work item, or task_id for a task that has no work item yet.",
+      input_schema: { type: "object", additionalProperties: false, properties: {
+        item_id: { type: "string", description: "The queued work item's ID." },
+        task_id: { type: "string", description: "The task's ID, when it has no work item yet." },
+      } },
+    },
+    async call(args) {
+      const field = (k: string) => { const v = (args as Record<string, unknown> | null)?.[k]; return typeof v === "string" && v.trim() !== "" ? v.trim() : null; };
+      const [item, task] = [field("item_id"), field("task_id")];
+      if ((item === null) === (task === null)) return { ok: false, error_code: "bad_args", message: "give exactly one of item_id and task_id" };
+      const r = await inner.call(item !== null ? { id: "items.command", input: { id: item, command: "retry" } } : { id: "tasks.build", input: { id: task } });
+      return r.ok && typeof r.content === "object" && r.content !== null ? { ...r, content: { ...r.content, summary: `Build ${item ?? task} now` } } : r;
+    },
+  };
 }
 
 /** Appends `lines` to the Factory thread, together, after whatever it holds by then. */

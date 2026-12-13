@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Dashboard shell tests: item commands. Shared setup is in ui-shell-fixtures.tsx.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { ItemDecision } from "../web/src/views/decision-card.js";
 import { commandOutcome } from "../web/src/views/command-send.js";
@@ -173,21 +173,26 @@ describe("item commands", () => {
     fireEvent.click(button("retry"));
     await settle();
     expect(within(outcomeOf("retry")!).getByRole("alert").textContent).toBe("Missing or stale x-csrf-token; reload the page.");
+    expect(outcomeOf("approve")).toBeNull();
+    // The next press takes the failed one's words away.
+    state.postAnswer = { status: 202, body: { request_id: "app:2", seq: 2, command: "approve", work_item_id: "wi_1" } };
+    fireEvent.click(button("approve"));
+    await settle();
+    expect(outcomeOf("retry")).toBeNull();
     expect(within(outcomeOf("approve")!).getByRole("status").textContent).toBe("sent");
   });
 
-  it("shows the latest request's outcome per command: its refusal, sent, or Done", () => {
-    mountCommands(["approve", "retry", "revise", "reject"].map(cmd), [
-      reply(1, "approve", true, "You may not approve this item."),
-      reply(2, "retry", true),
-      reply(3, "approve", false),
-      reply(4, "revise", true),
-      reply(5, "revise", true, "Nothing to revise."),
-    ]);
-    expect(outcomeOf("approve")!.textContent).toBe("sent");
-    expect(outcomeOf("retry")!.textContent).toBe("Done");
-    expect(outcomeOf("revise")!.textContent).toBe("Nothing to revise.");
-    expect(outcomeOf("reject")).toBeNull();
+  it("shows the last press's outcome only: a Reject sent after a refused Approve reads sent, with no refusal above it", () => {
+    const refused = reply(1, "approve", true, "You may not approve this item.");
+    const outcomes = () => [...document.querySelectorAll("[data-outcome-of]")].map((e) => e.textContent);
+    mountCommands(["approve", "revise", "reject"].map(cmd), [refused]);
+    expect(outcomes()).toEqual(["You may not approve this item."]);
+    cleanup();
+    mountCommands(["approve", "revise", "reject"].map(cmd), [refused, reply(2, "reject", false)]);
+    expect(outcomes()).toEqual(["sent"]);
+    cleanup();
+    mountCommands(["approve", "revise", "reject"].map(cmd), [refused, reply(2, "revise", true, "Nothing to revise."), reply(3, "approve", true)]);
+    expect(outcomes()).toEqual(["Done"]);
   });
 
   it("a local send shows sent until a reply as new as it arrives", () => {

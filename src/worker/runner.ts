@@ -28,6 +28,7 @@ import { distrustAgentGit, git, gitDirs, gitRaw, gitWith, liveUntracked, mergeIO
 import { LiveTranscript } from "./live-transcript.js";
 import { storePause, watchPause } from "./pause-watch.js"; import { removeEndedRunFiles, sweepRunFilesEvery } from "./run-files.js";
 import { cachedInstall } from "./install-cache.js";
+import { LOCK_FILE, depsKept } from "../shared/kept-deps.js";
 import { AGENT_FAILED, HOST_SLEEP_MS, INDEX_SIZE, LIVE_REPORT_PATHS, type LocalRoute, NETWORK_PAUSED_BY, NO_USAGE, outputRecorder, PAUSABLE_KINDS, type ResumePlan, RunFailure, RunPaused, type RunScratch, TEST_WORKERS_ENV, WARM_FAILED, WARM_KINDS, WORKER_INDEX_ENV, type WorkerDeps, addUsage, continues, fenced, prTitle, type PrText, routeFor, runPushIntents, tail, threadDelivery, testWorkerShare, thrownFailure, toolsNamed, claimableKinds, requeueForCredential } from "./support.js";
 
 /** Agent plane host: claims runs, executes them in a Sandbox, reports outcomes. Never decides a transition; the controller does that from the outcome. Holds nothing between runs. */
@@ -645,13 +646,12 @@ export class Worker {
     const s = this.scratch.get(run);
     if (!this.cfg.toolchain || !s || s.warmed || !WARM_KINDS.includes(run.kind)) return;
     const warm = this.cfg.toolchain.warm_command;
+    const lock = handle.kept_deps === undefined ? null : await this.d.sandbox.exec(handle, ["cat", "--", LOCK_FILE], { env: this.d.toolEnv }).catch(() => null); // the slot's kept node_modules matches the lock file: nothing to restore
+    if (lock?.exit_code === 0 && depsKept(handle, lock.stdout)) { this.d.log.info("warm step skipped: the slot's node_modules matches the lock file", { run_id: run.id, lock_hash: handle.kept_deps }); s.warmed = true; return; }
     const install = () => runChecks({ sandbox: this.d.sandbox, handle, commands: [warm], env: { ...this.d.toolEnv, ...this.slotEnv() }, timeout_ms: this.cfg.run_timeout_ms, signal, redact: [] });
     const round = await cachedInstall(this, handle, install, warm);
     if (signal.aborted) throw new RunFailure("lease_lost", "run aborted", true);
-    const f = round?.failed;
-    if (f) {
-      throw new RunFailure(WARM_FAILED, `toolchain warm_command \`${commandText(f.command)}\` ${f.how}; no agent started`, true, f.tail ? { output_tail: f.tail } : {});
-    }
+    const f = round?.failed; if (f) throw new RunFailure(WARM_FAILED, `toolchain warm_command \`${commandText(f.command)}\` ${f.how}; no agent started`, true, f.tail ? { output_tail: f.tail } : {});
     s.warmed = true;
   }
 

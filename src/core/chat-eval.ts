@@ -1,8 +1,9 @@
-// The chat's eval run (design 04-chat-agent): each owner question of tests/chat-eval/owner-questions.json goes
+// The chat's eval run (design 04-chat-eval): each owner question of tests/chat-eval/owner-questions.json goes
 // through chatTurn in a new session, on a throwaway in-memory store (the owner's sessions and store rows are never
 // touched), with the chat's tools and the Ask model: the four feature-map tools and call_feature, which answers from
 // CHAT_EVAL_FIXTURE_LARGE (72 sample items, a red main, a load, a setting and today's schedules) and CHAT_EVAL_FIXTURE (actors and alerts), never from a store. As chat.send does, a question that one read answers (chat-digest.ts readFor)
-// is sent with that read, which counts as a call_feature call. A reply passes only when the turn answered, called
+// is sent with that read, which counts as a call_feature call. A question with `writes` also gets the write tools, held and never run, and
+// must hold exactly the ones it names. A reply passes only when the turn answered, called
 // every tool the question lists, and the judge (the LLMProvider, model_class "standard") answers yes against the
 // question's judged_answer. Each question runs `replays` times (default 1; the daily run keeps 1) and passes when more
 // than half its replays pass; the run passes at CHAT_EVAL_PASS_BAR passing questions or more. Each question reports its
@@ -20,6 +21,7 @@ import type { LLMProvider } from "../shared/llm-provider.js";
 import { chatEvalFailedAlert, failuresOf } from "./alarms.js";
 import { type ChatDeps, chatTurn } from "./chat-agent.js";
 import { readDigest, readFor } from "./chat-digest.js";
+import { evalContextTools, withCards, withHeldWrites } from "./chat-eval-writes.js";
 import { type PlanTexts, queueOutlook } from "./queue-outlook.js";
 import { type BriefItem, type MainRuns, overviewBrief } from "./overview-brief.js";
 import type { HostLoad, MemorySample } from "../shared/host-load.js";
@@ -65,7 +67,8 @@ const SESSION_JUDGE_SYSTEM = [
 /** The most owner turns a session may run. */
 const CHAT_EVAL_MAX_SESSION_TURNS = 6;
 
-export interface ChatEvalQuestion { id: string; question: string; judged_answer: string; tools: string[] }
+/** `writes`: the question is asked with the chat's write tools offered too (chat-eval-writes.ts), and its turn must hold exactly these, [] for no card; absent, no write tool is offered. */
+export interface ChatEvalQuestion { id: string; question: string; judged_answer: string; tools: string[]; writes?: string[] }
 
 /** A multi-turn case: `opening` is the owner's first message; `edit_turn` (2 or more) is the turn that rewrites the owner's previous message. */
 export interface ChatEvalSession { id: string; goal: string; opening: string; max_turns: number; tools: string[]; edit_turn?: number }
@@ -89,7 +92,9 @@ interface ChatEvalResult {
   passed: boolean;
   /** The listed tools the turn did not call. */
   missing_tools: string[];
-  /** The judge's verdict; null when it was not asked (the turn failed or missed a tool). */
+  /** The write tools the turn held when they are not the question's `writes`; absent when they are. */
+  wrong_cards?: string[];
+  /** The judge's verdict; null when it was not asked (the turn failed, missed a tool or held other writes). */
   judged: boolean | null;
   /** chatTurn's failure reason; null when it answered. */
   failure: string | null;
@@ -126,9 +131,9 @@ export function parseChatEvalQuestions(text: string): ChatEvalQuestion[] {
   const raw = JSON.parse(text) as { questions?: unknown };
   if (!Array.isArray(raw.questions)) throw new Error(`${CHAT_EVAL_QUESTIONS}: questions must be a list`);
   return raw.questions.map((q: Partial<ChatEvalQuestion>, i) => {
-    const ok = typeof q.id === "string" && typeof q.question === "string" && typeof q.judged_answer === "string" && Array.isArray(q.tools) && q.tools.every((t) => typeof t === "string");
+    const ok = typeof q.id === "string" && typeof q.question === "string" && typeof q.judged_answer === "string" && Array.isArray(q.tools) && [q.tools, q.writes ?? []].every((l) => Array.isArray(l) && l.every((t) => typeof t === "string"));
     if (!ok) throw new Error(`${CHAT_EVAL_QUESTIONS}: question ${i} needs id, question, judged_answer and tools`);
-    return { id: q.id!, question: q.question!, judged_answer: q.judged_answer!, tools: [...q.tools!] };
+    return { id: q.id!, question: q.question!, judged_answer: q.judged_answer!, tools: [...q.tools!], ...(q.writes && { writes: [...q.writes] }) };
   });
 }
 
@@ -163,7 +168,7 @@ const sessionWhy = (x: ChatEvalSessionReport): string =>
  */
 export function chatEvalLines(r: ChatEvalReport): string[] {
   const why = (q: ChatEvalResult | undefined): string =>
-    q === undefined ? "" : q.failure !== null ? ` (turn ${q.failure}${q.detail !== undefined ? `: ${q.detail}` : ""})` : q.missing_tools.length > 0 ? ` (did not call ${q.missing_tools.join(", ")})` : " (judge said no)";
+    q === undefined ? "" : q.failure !== null ? ` (turn ${q.failure}${q.detail !== undefined ? `: ${q.detail}` : ""})` : q.missing_tools.length > 0 ? ` (did not call ${q.missing_tools.join(", ")})` : q.wrong_cards !== undefined ? ` (held ${q.wrong_cards.join(", ") || "no write"})` : " (judge said no)";
   return [
     ...r.questions.map((q) => `${q.passed ? "PASS" : "FAIL"}  ${q.id}  ${q.passes}/${q.replays}  tokens ${q.tokens}${q.passed ? "" : why(r.results.find((t) => t.id === q.id && !t.passed))}`),
     ...r.sessions.map((x) => `${x.passed ? "PASS" : "FAIL"}  session ${x.id}  ${x.turns} turns  tokens ${x.tokens}${x.passed ? "" : sessionWhy(x)}`),
@@ -389,9 +394,10 @@ async function runQuestion(d: ChatEvalDeps, q: ChatEvalQuestion): Promise<ChatEv
   const id = d.newId();
   const session_id = `cs_${id}`;
   const called = new Set<string>();
-  const tools: ChatTool[] = chatToolsOf(d.read, chatEvalCaller).map((t) => ({ ...t, call: (args) => (called.add(t.name), t.call(args)) }));
+  const tools: ChatTool[] = [...chatToolsOf(d.read, chatEvalCaller), ...(q.writes ? evalContextTools(d.scanner) : [])].map((t) => ({ ...t, call: (args) => (called.add(t.name), t.call(args)) }));
   const spent = { tokens: 0 };
-  const deps: ChatDeps = { store: throwawayStore(d.clock, spent), llm: d.llm, broker: new ChatToolBroker(tools), scanner: d.scanner, clock: d.clock, newTurnId: () => `ct_${id}` };
+  const plain: ChatDeps = { store: throwawayStore(d.clock, spent), llm: d.llm, broker: new ChatToolBroker(tools), scanner: d.scanner, clock: d.clock, newTurnId: () => `ct_${id}` };
+  const deps = q.writes ? withHeldWrites(plain) : plain;
   const ask = readFor(q.question);
   const digest = ask === null ? null : await readDigest(chatEvalCaller, d.clock.now(), ask);
   if (digest !== null) called.add("call_feature");
@@ -400,7 +406,9 @@ async function runQuestion(d: ChatEvalDeps, q: ChatEvalQuestion): Promise<ChatEv
   const base = { id: q.id, session_id, missing_tools, tokens: spent.tokens };
   if (!turn.ok) return { ...base, passed: false, judged: null, failure: turn.reason, ...(turn.detail !== undefined && { detail: turn.detail }) };
   if (missing_tools.length > 0) return { ...base, passed: false, judged: null, failure: null };
-  const judged = await judgeSaysYes(d.judge, q, turn.reply);
+  const cards = (turn.held ?? []).map((h) => h.tool);
+  if (q.writes && [...cards].sort().join() !== [...q.writes].sort().join()) return { ...base, wrong_cards: cards, passed: false, judged: null, failure: null };
+  const judged = await judgeSaysYes(d.judge, q, withCards(turn.reply, turn.held));
   return { ...base, passed: judged, judged, failure: null };
 }
 

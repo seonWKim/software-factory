@@ -1,4 +1,4 @@
-// The no-skill baseline run (`eval run --baseline`, design 07-self-improvement): the skill's suite replayed with no
+// The no-skill baseline run (`eval run --baseline`, design 07-skill-drafts): the skill's suite replayed with no
 // skill text and no skill folder, stored as `baseline:<folder hash>` beside the skill's runs, and never read as a
 // measured run by self-improve. Its sandbox gets the clean checkout and the case's seed folder but no skill; its system
 // prompt is empty; it gets no tools from front matter, and a case's MCP servers as a skill run gets them. The sandbox

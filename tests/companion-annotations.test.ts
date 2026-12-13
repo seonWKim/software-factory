@@ -121,7 +121,7 @@ describe("the annotations of this repository", () => {
 describe("docs and prompts", () => {
   it("AGENTS.md gives the form and the design file states it as the decision", () => {
     expect(read("AGENTS.md")).toContain("@companion-of <glob or kind>: <what to add here>");
-    expect(read("docs/design/04-triage.md")).toContain("@companion-of <glob or kind>: <what to add here>");
+    expect(read("docs/design/04-companions.md")).toContain("@companion-of <glob or kind>: <what to add here>");
   });
 
   it("the triage prompt lists every kind and the form; the implement prompt points at it", async () => {
@@ -132,7 +132,7 @@ describe("docs and prompts", () => {
   });
 
   it("path_companions is deprecated with a removal plan, and the replaced text is in the history", () => {
-    expect(read("docs/design/04-triage.md")).toMatch(/\*\*Deprecation\.\*\* `path_companions`[\s\S]*Removal plan/);
+    expect(read("docs/design/04-companions.md")).toMatch(/\*\*Deprecation\.\*\* `path_companions`[\s\S]*Removal plan/);
     expect(read("docs/design/history/04-triage.md")).toContain("`path_companions` in `factory.config.json` was the way to declare companions");
   });
 });

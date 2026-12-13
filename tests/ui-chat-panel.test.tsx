@@ -93,7 +93,7 @@ describe("Copy in the chat panel", () => {
   });
 });
 
-// New chat: the empty page shows no earlier chats list; it reads chat.turns once (limit 1) and no chat.transcript.
+// New chat, at the top of the list of recent chats (tests/ui-chat-recent.test.tsx); the empty page reads no chat.turns and no chat.transcript.
 describe("New chat", () => {
   let sends: { session_id?: string; text: string }[];
   let calls: string[];
@@ -106,6 +106,7 @@ describe("New chat", () => {
       calls.push(`${u.pathname}${u.search}`);
       if (u.pathname === "/api/v1/session") return json(200, { as_of: AT, csrf_token: "tok", commands_enabled: true, actor: "local:owner", actor_source: "environment" });
       if (u.pathname === "/api/v1/chat/turns") return json(200, { turns: [] });
+      if (u.pathname === "/api/v1/chats/recent") return json(200, { chats: [{ session_id: "cs_old", preview: "An older chat", last_at: AT }], total: 1 });
       if (u.pathname === "/api/v1/chat/send" && init?.method === "POST") {
         const { stream: _stream, ...body } = JSON.parse(String(init.body)) as { stream?: boolean; session_id?: string; text: string };
         sends.push(body);
@@ -123,17 +124,14 @@ describe("New chat", () => {
     await waitFor(() => expect(sends).toHaveLength(1), SLOW);
   };
 
-  it("shows no Recent list, search field or Open action, and reads chat.turns once with limit 1 and no chat.transcript", async () => {
+  it("shows the recent chats with no search field and only Remove on a row, and reads no chat.turns and no chat.transcript", async () => {
     mount();
     expect(await screen.findByText("What should we do?", {}, SLOW)).toBeTruthy();
-    // With nothing to clear there is no New chat.
-    expect(screen.queryByRole("button", { name: "New chat" })).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Recent" })).toBeNull();
+    const list = screen.getByRole("navigation", { name: "Recent chats" });
+    expect(await within(list).findByRole("link", { name: "An older chat" }, SLOW)).toBeTruthy();
     expect(screen.queryByRole("searchbox")).toBeNull();
-    expect(screen.queryByRole("button", { name: /^Actions for the chat/ })).toBeNull();
-    expect(screen.queryByRole("menuitem", { name: "Open" })).toBeNull();
-    expect(document.querySelectorAll("[data-list-row]")).toHaveLength(0);
-    expect(calls.filter((c) => /\/chat\/(turns|transcript)/.test(c))).toEqual(["/api/v1/chat/turns?limit=1"]);
+    expect(within(list.querySelector<HTMLElement>("[data-row-menu]")!).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Remove chat “An older chat”"]);
+    expect(calls.filter((c) => /\/chat\/(turns|transcript)/.test(c))).toEqual([]);
   });
 
   it("New chat clears the messages, the typed text and the session", async () => {
@@ -141,15 +139,13 @@ describe("New chat", () => {
     await sendText("First");
     await screen.findByText("Fine.", {}, SLOW);
     fireEvent.change(screen.getByLabelText("Your message"), { target: { value: "draft" } });
-    // The page draws no title (only an sr-only h1): New chat sits in its own action row at the top.
-    const actions = document.querySelector("[data-chat-actions]") as HTMLElement;
-    const newChat = within(actions).getByRole("button", { name: "New chat" });
+    // From 1024px up New chat is the first control of the column of recent chats, and the page's only one.
+    const newChat = screen.getByRole("button", { name: "New chat" });
+    expect(within(screen.getByRole("navigation", { name: "Recent chats" })).getAllByRole("button")[0]).toBe(newChat);
     expect(newChat.className).toContain("border-border-strong"); // the secondary variant
-    // The row holds the mode Badge at its start and New chat at its end: no PageHeader, no close Button.
-    // New chat is the row's one button (the owner removed Copy conversation on 2026-12-05), and it is last.
-    expect(within(actions).getAllByRole("button")).toEqual([newChat]);
+    const actions = document.querySelector("[data-chat-actions]") as HTMLElement;
+    expect(within(actions).queryAllByRole("button")).toEqual([]);
     expect(screen.queryByRole("button", { name: "Copy conversation" })).toBeNull();
-    expect(actions.lastElementChild).toBe(newChat);
     expect(actions.querySelector("header, h1, h2")).toBeNull();
     expect(screen.queryByRole("button", { name: /^close/i })).toBeNull();
     expect(screen.getByRole("heading", { level: 1 }).className).toContain("sr-only");
@@ -170,10 +166,9 @@ describe("New chat", () => {
     expect(readFileSync("src/api/capabilities/chat.ts", "utf8")).toContain("withoutContext(");
   });
 
-  it("leaves the Chat Card's key and limit alone; the page reads chat.turns with limit 1 only", () => {
+  it("leaves the Chat Card's key and limit alone; the page reads no chat.turns", () => {
     const page = readFileSync("web/src/views/chat-conversation.ts", "utf8");
-    expect(page.match(/chatTurns\(/g)).toHaveLength(1);
-    expect(page).toContain("chatTurns({ limit: 1 })");
+    expect(page).not.toContain("chatTurns");
     expect(page).not.toMatch(/"phase"/);
     expect(readFileSync("web/src/views/chat-card.tsx", "utf8")).toContain('queryKey: ["chat", "turns"], queryFn: () => chatTurns({ limit: CHAT_CARD_TURNS })');
   });
@@ -201,6 +196,7 @@ describe("the empty chat", () => {
       if (pathname === "/api/v1/chat/starters") return starters;
       if (pathname === "/api/v1/overview") return json(200, { needs_you: needsYou });
       if (pathname === "/api/v1/chat/mode") return json(200, mode);
+      if (pathname === "/api/v1/chats/recent") return json(200, { chats: [], total: 0 });
       if (pathname === "/api/v1/chat/send") {
         sent.push((JSON.parse(String(init!.body)) as { text: string }).text);
         return json(200, { turn_id: "ct_s", session_id: "cs_s", outcome: "answered", reply: "Sure." });

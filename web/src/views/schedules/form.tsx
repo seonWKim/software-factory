@@ -5,6 +5,7 @@ import {
 } from "../../api.js";
 import { Button } from "../../components/ui/button.js";
 import { ButtonRow } from "../../components/ui/button-row.js";
+import { MARKED_FIELD } from "../../components/ui/control.js";
 import { Dialog, announceStatus } from "../../components/ui/dialog.js";
 import { Field } from "../../components/ui/field.js";
 import { Input } from "../../components/ui/input.js";
@@ -110,7 +111,7 @@ function passedToday(cadence: string, spec: string, now: Date): boolean {
 /** The accent ring and `data-changed` on a control Draft or Use this just filled, until the owner edits it. */
 const changedProps = (marked: ReadonlySet<keyof Values>, k: keyof Values) => (marked.has(k) ? { "data-changed": true, className: "ring-2 ring-accent" } : {});
 /** The same mark on a Select's wrapper: Select takes no data attribute, so a block around it carries them. */
-const markedBox = (marked: ReadonlySet<keyof Values>, k: keyof Values) => (marked.has(k) ? { "data-changed": true, className: "rounded-control ring-2 ring-accent" } : {});
+const markedBox = (marked: ReadonlySet<keyof Values>, k: keyof Values) => (marked.has(k) ? { "data-changed": true, className: MARKED_FIELD } : {});
 
 /** An ID for a new schedule from its title, unused among `taken`: the page never shows it. */
 export function newScheduleId(title: string, taken: readonly string[]): string {

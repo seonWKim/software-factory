@@ -6,11 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SearchDialog } from "../web/src/search.js";
 import { ChatDecision } from "../web/src/views/chat-decision.js";
 import { ChatHeld } from "../web/src/views/chat-held.js";
+import { installDialogStub } from "./ui-shell-fixtures.js";
 import { NeedsList } from "../web/src/views/task-work.js";
 
 // A press ends in what happened or in why not, never at "sent" (design 09-dashboard-item-commands, 2026-12-12): a
 // command the controller answers later is read until its answer on a Needs you row and in the chat, ⌘K's Approve says
 // its refusal, and a confirmed chat write the factory refused says so.
+
+installDialogStub();
 
 const AT = "2026-12-12T00:00:00.000Z";
 const cmd = (name: string) => ({ name, usage: `/${name}`, description: name, allowed: true, reason: null });
@@ -46,6 +49,7 @@ beforeEach(() => {
       "/api/v1/items": { as_of: AT, total: 1, items: [item], facets: { allStates: 1, state: {} }, counts: { open: 1, running: 0 } },
       "/api/v1/items/wi_1": { item, timeline: [], runs: [], replies },
       "/api/v1/chat/decision": decision,
+      "/api/v1/items/wi_1/changes": url.includes("path=") ? { files: [], file: { path: "a.ts", diff: "+one", withheld: false, truncated: false } } : { files: [{ path: "a.ts", added: 1, removed: 0 }] },
       "/api/v1/chat/held": heldResult,
     }[path];
     return body === undefined ? Response.json({ error: "Not found." }, { status: 404 }) : Response.json(body);
@@ -122,6 +126,18 @@ describe("the chat's decision card", () => {
     await waitFor(() => expect(document.querySelector("[data-chat-decision]")!.textContent).toContain("/retry was not applied: the change is over its size limit."));
   });
 
+  it("Reject with an empty reply box asks for the reason in its dialog, and sends it", async () => {
+    decision = { ...decision, commands: [{ ...cmd("reject"), changes_nothing: true }] };
+    mount(<ChatDecision item="wi_1" token="tok" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Reject" }));
+    const dialog = await screen.findByRole("dialog", { name: "Reject Fix the build" });
+    expect(posts).toEqual([]);
+    fireEvent.click(within(dialog).getByRole("radio", { name: "not needed" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirm reject" }));
+    await waitFor(() => expect(posts).toEqual([{ item: "wi_1", command: "reject", note: "not needed" }]));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
   it("keeps what the press did once the item no longer waits", async () => {
     postReply = { seq: 7, command: "retry", outcome: "applied", refusal: null };
     mount(<ChatDecision item="wi_1" token="tok" />);
@@ -147,5 +163,40 @@ describe("the chat's Confirm", () => {
     mount(held("confirmed"));
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     expect(screen.getByRole("status").textContent).toBe("Confirmed. Adding “Fix login”.");
+  });
+});
+
+describe("the chat card follows the build", () => {
+  const ready = () => ({ ...decision, stage: "REVIEW", merge: { enabled: true, reason: null }, has_changes: true, commands: [cmd("merge"), cmd("revise")] });
+  const reads = () => vi.mocked(fetch).mock.calls.map(([u]) => String(u)).filter((u) => u.includes("/changes"));
+
+  it("reads no changed files while the build is not ready, and shows its stage", async () => {
+    decision = { ...decision, stage: "RUNNING", merge: { enabled: false, reason: "not waiting for a merge" } };
+    mount(<ChatDecision item="wi_1" token="tok" />);
+    await waitFor(() => expect(document.querySelector("[data-build-state]")?.textContent).toContain("RUNNING"));
+    expect(reads()).toEqual([]);
+    expect(document.querySelector("[data-build-changes]")).toBeNull();
+  });
+
+  it("a ready build with no branch to show reads no changed files, and still offers Merge", async () => {
+    decision = { ...ready(), has_changes: false };
+    mount(<ChatDecision item="wi_1" token="tok" />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Merge" })).toBeTruthy());
+    expect(reads()).toEqual([]);
+    expect(document.querySelector("[data-build-changes]")).toBeNull();
+  });
+
+  it("a ready build lists the files and opens a diff on the owner's pick; Merge is sent only by the click", async () => {
+    decision = ready();
+    mount(<ChatDecision item="wi_1" token="tok" />);
+    await waitFor(() => expect(document.querySelector('[data-file="a.ts"]')).not.toBeNull());
+    expect(posts).toEqual([]);
+    expect(reads().some((u) => u.includes("path="))).toBe(false);
+    fireEvent.click(within(document.querySelector('[data-file="a.ts"]')).getByRole("button"));
+    await waitFor(() => expect(document.querySelector("[data-diff]")?.textContent).toBe("+one"));
+    expect(posts).toEqual([]);
+    expect(screen.getByRole("button", { name: "Change something" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Merge" }));
+    await waitFor(() => expect(posts).toEqual([{ item: "wi_1", command: "merge" }]));
   });
 });

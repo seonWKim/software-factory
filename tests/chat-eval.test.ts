@@ -5,9 +5,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { CHAT_WRITES } from "../src/core/authorize.js";
 import { chatToolsOf } from "../src/core/chat-agent-tools.js";
 
-interface Question { id: string; question: string; judged_answer: string; tools: string[] }
+interface Question { id: string; question: string; judged_answer: string; tools: string[]; writes?: string[] }
 const SUITE = JSON.parse(readFileSync(join(import.meta.dirname, "chat-eval", "owner-questions.json"), "utf8")) as { questions: Question[]; sessions: Session[] };
 interface Session { id: string; goal: string; opening: string; max_turns: number; tools: string[]; edit_turn?: number }
 const nonEmpty = (v: unknown): boolean => typeof v === "string" && v.trim() !== "";
@@ -34,6 +35,11 @@ describe("the chat eval suite", () => {
       expect(Array.isArray(q.tools), q.id).toBe(true);
       expect(q.tools.filter((t) => !names.has(t)), q.id).toEqual([]);
     }
+  });
+
+  it("names only the chat's writes as the ones a question expects", () => {
+    const names = CHAT_WRITES.map((w) => w.tool);
+    for (const q of SUITE.questions) expect((q.writes ?? []).filter((w) => !names.includes(w)), q.id).toEqual([]);
   });
 
   it("holds multi-turn sessions: at least 4, one with a follow-up and one with an Edit, each well formed", () => {

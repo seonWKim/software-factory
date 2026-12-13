@@ -16,7 +16,7 @@ import { cn } from "../lib/cn.js";
 import { Link } from "../nav.js";
 import { BASE } from "../pages.js";
 import { type MenuItem, OverflowMenu } from "../components/ui/menu.js";
-import { useWide } from "../components/ui/parts.js";
+import { CODE_BLOCK, useWide } from "../components/ui/parts.js";
 import { useReconnect } from "./calendar-connect.js";
 import { When, useNow } from "./common.js";
 import { NEED_BUTTON } from "./item-commands.js";
@@ -134,7 +134,7 @@ export function FactoryRevision({ factory }: { factory: FactoryState | null | un
   const text = behind === null ? rev : behind === 0 ? t("update.revCurrent", { rev }) : t("update.revBehind", { rev, count: behind });
   return (
     // One quiet line, starting where the sidebar labels start (after the row's 8px padding, 16px icon and 8px gap).
-    <p title={t("update.revTooltip")} className="truncate pl-8 text-xs text-text-2 max-lg:hidden">
+    <p title={t("update.revTooltip")} className="truncate pl-8 text-xs text-text-2 icon-side:hidden">
       <span className="sr-only">{t("update.revLabel")} </span>
       <span data-testid="factory-rev" className="font-mono">{text}</span>
     </p>
@@ -217,17 +217,17 @@ function ModelCredentialRow({ action }: { action: SystemAction }) {
  * command, and Reconnect, the Calendar page's own button; how the sign-in goes shows on a line below (C-050).
  */
 function CalendarReconnectRow({ source }: { source: string }) {
-  const { button, note } = useReconnect(source, { button: { size: "sm", className: NEED_BUTTON } });
+  const { button, note, label } = useReconnect(source, { button: { size: "sm", className: NEED_BUTTON } });
   return (
-    <ItemRow layout="ask" variant="comfortable" data-check="calendar_reconnect" title={t("calendarPage.signInExpired")} why={t("calendar.reconnectWhy")} action={button}>
+    <ItemRow layout="ask" variant="comfortable" data-check="calendar_reconnect" title={t("calendarPage.signInExpired", { name: label })} why={t("calendar.reconnectWhy")} action={button}>
       {note}
     </ItemRow>
   );
 }
 
 /**
- * A pending contract migration's Needs-you row: one plain sentence, the ids and tables under Details, Delete old tables
- * (behind a confirm) and Keep them. The token is the pauses view's, as Resume now's.
+ * The one Needs-you row of every pending contract migration: one plain sentence, each one's id and tables under Details,
+ * Delete old tables (behind a confirm) and Keep them, which act on all of them. The token is the pauses view's, as Resume now's.
  */
 function ContractRow({ action }: { action: SystemAction }) {
   const client = useQueryClient();
@@ -235,7 +235,8 @@ function ContractRow({ action }: { action: SystemAction }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const c = action.contract;
+  const contracts = action.contracts ?? [];
+  const tables = contracts.reduce((n, c) => n + c.tables.length, 0);
   const send = async (call: typeof migrateContract | typeof migrateContractReject, body: { confirm: true } | Record<string, never>, done: MessageKey) => {
     if (token === null) return;
     setBusy(true);
@@ -258,28 +259,35 @@ function ContractRow({ action }: { action: SystemAction }) {
       variant="comfortable"
       data-check="contract_pending"
       title={action.text}
-      why={c && (
+      why={contracts.length > 0 && (
         <Disclosure data-contract-details summary={t("contract.details")}>
-          <div className="min-w-0 space-y-1 text-xs text-text-2 wrap-anywhere">
-            <p>{t("contract.id", { id: c.id })}</p>
-            <p>{t("contract.window", { days: c.window_days, end: c.window_end })}</p>
-            <ul>{c.tables.map((x) => <li key={x.table} className="font-mono">{t("contract.tableRow", { table: x.table, rows: x.rows })}</li>)}</ul>
-            <code className="font-mono">{c.command}</code>
+          <div data-raw className="min-w-0 space-y-3 text-xs text-text-2 wrap-anywhere">
+            {contracts.map((c) => (
+              <div key={c.id} className="space-y-1">
+                <p>{t("contract.id", { id: c.id })}</p>
+                <p>{t("contract.window", { days: c.window_days, end: c.window_end })}</p>
+                <ul>{c.tables.map((x) => <li key={x.table} className="font-mono">{t("contract.tableRow", { table: x.table, rows: x.rows })}</li>)}</ul>
+              </div>
+            ))}
+            <code className="font-mono">{action.command}</code>
           </div>
         </Disclosure>
       )}
-    >
-      {token !== null && (
-        <>
-          <ButtonRow>
-            <Button size="sm" disabled={busy} onClick={() => setConfirming(true)}>{t("contract.delete")}</Button>
-            <Button size="sm" disabled={busy} onClick={() => void send(migrateContractReject, {}, "contract.kept")}>{t("contract.keep")}</Button>
-          </ButtonRow>
-          {error && !confirming && <span role="alert" className="text-xs text-pretty break-words text-pill-bad-fg">{error}</span>}
-        </>
+      action={token !== null && (
+        // Keep them, the last one, is on the card's button edge; on a phone the two wrap and both end there.
+        <ButtonRow className="justify-end">
+          <Button size="sm" data-align-skip className={NEED_BUTTON} disabled={busy} onClick={() => setConfirming(true)}>{t("contract.delete")}</Button>
+          <Button size="sm" className={NEED_BUTTON} disabled={busy} onClick={() => void send(migrateContractReject, {}, "contract.kept")}>{t("contract.keep")}</Button>
+        </ButtonRow>
       )}
+      second={error && !confirming && <span role="alert" className="text-pill-bad-fg">{error}</span>}
+    >
       {confirming && (
-        <Dialog title={t("contract.title")} consequence={t("contract.consequence")} confirmLabel={t("contract.delete")} danger confirmDisabled={busy}
+        <Dialog title={t("contract.title")} danger confirmDisabled={busy} confirmLabel={t("contract.delete")}
+          consequence={t("contract.consequence", {
+            tables: t(tables === 1 ? "contract.tablesOne" : "contract.tables", { count: tables }),
+            migrations: t(contracts.length === 1 ? "contract.migrationsOne" : "contract.migrations", { count: contracts.length }),
+          })}
           error={error} onConfirm={() => void send(migrateContract, { confirm: true }, "contract.deleted")} onClose={() => setConfirming(false)} />
       )}
     </ItemRow>
@@ -466,7 +474,7 @@ function MigrateDialog({ token, onClose }: { token: string; onClose: () => void 
             <p className="text-pretty wrap-anywhere">{dry.pending.length > 0 ? t("supervisor.pending", { pending: dry.pending.join(", ") }) : t("supervisor.noPending")}</p>
             {!dry.ok && <p className="text-pill-bad-fg">{t("supervisor.dryRunFailed")}</p>}
             {dry.lines.length > 0 && (
-              <pre className="max-h-64 overflow-auto rounded-control bg-surface-2 p-2 font-mono text-xs whitespace-pre-wrap wrap-anywhere">{dry.lines.join("\n")}</pre>
+              <pre className={cn(CODE_BLOCK, "max-h-64 overflow-auto p-2 whitespace-pre-wrap wrap-anywhere")}>{dry.lines.join("\n")}</pre>
             )}
           </>
         )}

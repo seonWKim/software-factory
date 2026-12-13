@@ -54,24 +54,50 @@ describe("Needs you in the chat", () => {
     expect(line).not.toContain("\n");
   });
 
-  it("posts one assistant message in the newest chat session, and a second pass adds nothing", async () => {
+  /** The store as the chat target sees it: `waiting` holds the items still blocked on the owner. */
+  async function chatWith(waiting: Set<string>) {
     const { store } = await newStore();
     await store.startChatTurn("t1", "cs_new");
     await store.appendChatMessages("cs_new", [{ seq: 1, role: "user", content: "hi" }]);
+    const chat = Object.assign(Object.create(store), { getWorkItem: async (id: string) => (waiting.has(id) ? { blocked_on: "human" } : { blocked_on: "none" }) });
     const o = new Outbound({
-      db: store.db as never, store, targets: buildTargets({ byType: new Map(), forge: null, repo: "/repo", chat: store }), scanner: cleanScanner, log: silent,
+      db: store.db as never, store, targets: buildTargets({ byType: new Map(), forge: null, repo: "/repo", chat }), scanner: cleanScanner, log: silent,
       bus: { publish: async () => {} } as never,
       config: () => ({ lease_ms: 60_000, retry_base_ms: 10_000, retry_max_ms: 600_000, project_key: "p" }),
       canSend: () => true, kinds: () => ["chat"], fenceFor: () => null, fenceRefused: async () => {},
     });
+    const said = async () => (await store.listChatMessages("cs_new")).filter((m) => m.role === "assistant");
+    return { store, o, said };
+  }
+
+  it("posts one assistant message in the newest chat session, and a second pass adds nothing", async () => {
+    const { store, o, said: saidIn } = await chatWith(new Set(["wi_a"]));
     const [intent] = decided();
     await queue(store.db, intent!, 0);
     await o.flush(tickAt("outbound-flush", 250, T0 + 61_000));
     await recordAction(store.db, intent!, iso(1_000));
     await o.flush(tickAt("outbound-flush", 250, T0 + 125_000));
-    const said = (await store.listChatMessages("cs_new")).filter((m) => m.role === "assistant");
+    const said = await saidIn();
     expect(said).toHaveLength(1);
     expect(said[0]!.content).toContain("/app/chat?item=wi_a");
+  });
+
+  it("an item decided between the queueing and the posting gives no chat message", async () => {
+    const { store, o, said } = await chatWith(new Set());
+    await queue(store.db, decided()[0]!, 0);
+    await o.flush(tickAt("outbound-flush", 250, T0 + 61_000));
+    expect(await said()).toHaveLength(0);
+  });
+
+  it("a notice about two items, one decided meanwhile, names only the other", async () => {
+    const { store, o, said } = await chatWith(new Set(["wi_b"]));
+    const [a] = decided();
+    await queue(store.db, a!, 0);
+    await queue(store.db, { ...a!, work_item_id: "wi_b", key: "notify:wi_b:sc_2:chat", args: { ...a!.args, work_item_id: "wi_b" } }, 0);
+    await o.flush(tickAt("outbound-flush", 250, T0 + 61_000));
+    const [m] = await said();
+    expect(m!.content).toContain("item=wi_b");
+    expect(m!.content).not.toContain("item=wi_a");
   });
 
   it("a Slack reply and the chat card run the same item command", () => {

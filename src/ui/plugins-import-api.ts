@@ -1,4 +1,4 @@
-// The Plugins page's import (design 11-plugin-import, 2026-11-15, phase 2): GET /api/v1/plugins/import lists the
+// The Plugins page's import (design 11-import-page, 2026-11-15, phase 2): GET /api/v1/plugins/import lists the
 // skills and MCP servers the user-level Claude Code and Codex configs hold (scanUserConfigs, the scan of `factory
 // plugins import`), each with whether it is already stored, and writes nothing. POST /api/v1/plugins/import with
 // `{ "items": [{ "kind", "source", "name" }] }` scans again and stores the selected items through the CLI's importer
