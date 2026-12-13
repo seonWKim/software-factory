@@ -261,7 +261,7 @@ function ContractRow({ action }: { action: SystemAction }) {
       title={action.text}
       why={contracts.length > 0 && (
         <Disclosure data-contract-details summary={t("contract.details")}>
-          <div className="min-w-0 space-y-3 text-xs text-text-2 wrap-anywhere">
+          <div data-raw className="min-w-0 space-y-3 text-xs text-text-2 wrap-anywhere">
             {contracts.map((c) => (
               <div key={c.id} className="space-y-1">
                 <p>{t("contract.id", { id: c.id })}</p>
@@ -274,8 +274,9 @@ function ContractRow({ action }: { action: SystemAction }) {
         </Disclosure>
       )}
       action={token !== null && (
-        <ButtonRow>
-          <Button size="sm" className={NEED_BUTTON} disabled={busy} onClick={() => setConfirming(true)}>{t("contract.delete")}</Button>
+        // Keep them, the last one, is on the card's button edge; on a phone the two wrap and both end there.
+        <ButtonRow className="justify-end">
+          <Button size="sm" data-align-skip className={NEED_BUTTON} disabled={busy} onClick={() => setConfirming(true)}>{t("contract.delete")}</Button>
           <Button size="sm" className={NEED_BUTTON} disabled={busy} onClick={() => void send(migrateContractReject, {}, "contract.kept")}>{t("contract.keep")}</Button>
         </ButtonRow>
       )}
