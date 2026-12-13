@@ -9,6 +9,7 @@ import { keyRefusal, PR_ONLY_KEYS } from "../src/core/settings.js";
 import { Edit, Read, Write } from "../src/worker/tools/index.js";
 import { type ToolContext } from "../src/shared/tools/types.js";
 import { FORBIDDEN_ENV, guardPolicy } from "../src/shared/tools/policy.js";
+import { lockHash } from "../src/shared/kept-deps.js";
 import { WARM_FAILED, Worker } from "../src/worker/index.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { ClaudeCodeRunner, TOOLCHAIN_HOMES, buildAgentEnv, buildHarnessSettings } from "../src/impl/runner/claude-code-runner.js";
@@ -244,6 +245,35 @@ describe("the worker's warm step", () => {
     expect(f.agentCalls("implement")).toBe(0);
     const run = (await f.runs(item, "implement"))[0]!;
     expect(run.outcome).toMatchObject({ status: "failed", error_code: WARM_FAILED, detail: expect.stringContaining(`\`${WARM}\` exited 1`) });
+  });
+
+  /** A pooled slot: every folder carries `kept_deps` stamped for `stamped`, and holds `lock` as its package-lock.json. */
+  async function pooled(stamped: string, lock: string) {
+    const w = await world({ toolchain });
+    const create = w.f.sandbox.create.bind(w.f.sandbox);
+    w.f.sandbox.create = async (spec) => ({ ...(await create(spec)), kept_deps: lockHash(stamped) });
+    const reattach = w.f.sandbox.reattach.bind(w.f.sandbox);
+    w.f.sandbox.reattach = async (id) => { const h = await reattach(id); return h && { ...h, kept_deps: lockHash(stamped) }; };
+    w.f.sandbox.files["package-lock.json"] = lock;
+    return w;
+  }
+
+  it("a pooled slot whose lock hash matches the lock file skips warm_command and logs it", async () => {
+    const { f } = await pooled("lock v1", "lock v1");
+    await f.submit();
+    await f.step();
+    expect(f.agentCalls("implement")).toBe(1);
+    expect(f.sandbox.commands).not.toContain(WARM);
+    expect(f.log.lines.filter((l) => l.msg.startsWith("warm step skipped"))).not.toHaveLength(0);
+  });
+
+  it("a pooled slot whose lock file changed runs warm_command again", async () => {
+    const { f } = await pooled("lock v1", "lock v2");
+    await f.submit();
+    await f.step();
+    expect(f.agentCalls("implement")).toBe(1);
+    expect(f.sandbox.commands).toContain(WARM);
+    expect(f.log.lines.filter((l) => l.msg.startsWith("warm step skipped"))).toHaveLength(0);
   });
 
   it("with no toolchain block: no warm step, and the agent spec has no toolchain fields", async () => {
