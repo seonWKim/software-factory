@@ -120,17 +120,13 @@ function causes(err: unknown): unknown[] {
 
 /** The most rows of the bulk card, and the most cards beside it, of one reply: the rest stay in the reply's words. */
 const CARDS_MAX = 8;
-
 /** The id fields of an overview.brief row (a short id, whether the owner may merge it now) and of an items.list row (the full id). */
 interface BriefRow { id: string; title: string | null; can_merge: boolean }
 interface ListRow { id: string; title: string | null; blocked_on?: unknown; merge?: { enabled?: unknown } | null }
-
 /** An item a turn's read returned: its id as the read gave it, its title and whether the owner may merge it now. */
 export interface ReadItem { id: string; title: string | null; merge: boolean; /** The read says the owner is next. */ needs: boolean }
-
 /** The 8 characters an item is named by; overview.brief gives them, items.list the full id, so ids are compared by them. */
 const shortOf = (id: string): string => id.replace(/^wi_/, "").slice(0, 8);
-
 const CARD = object({
   id: string(), title: nullable(string()), why: jsonObject(), in_short: nullable(string()), evidence: nullable(string()), commands: array(jsonObject()),
 });
@@ -472,8 +468,8 @@ export const CHAT: readonly Declared[] = [
       const item = (i: StarterItem) => ({ kind: "item" as const, id: i.id, title: i.title!, state: i.item_phase, reason_code: i.reason_code ?? null });
       const [{ systemActionsOf }, { Withholder }] = await Promise.all([import("../../ui/system-actions.js"), import("../../ui/withhold.js")]);
       const w = new Withholder(c.d.scanner);
-      const status = c.d.factoryStatus ? await c.d.factoryStatus() : undefined;
-      const system = await Promise.all((await systemActionsOf(c.d, c.d.clock.now(), status, null)).map(async (a) => ({ kind: "system" as const, id: a.code, title: (await w.plain(a.text, {})).text, state: a.code })));
+      const acts = await systemActionsOf(c.d, c.d.clock.now(), c.d.factoryStatus ? await c.d.factoryStatus() : undefined, null);
+      const system = await Promise.all(acts.map(async (a) => ({ kind: "system" as const, id: a.code, title: (await w.plain(a.text, {})).text, state: a.code })));
       return {
         starters: [
           ...[...system, ...needs.map(item)].slice(0, STARTERS_EACH),
@@ -493,11 +489,8 @@ async function sendToCoordinator(c: Ctx, text: string) {
   return { turn_id: `ct_${randomUUID()}`, session_id: FACTORY_THREAD, outcome: "answered" as const };
 }
 
-/** chat.starters: at most this many rows of each source. */
-const STARTERS_EACH = 2;
-/** The newest suggestions chat.starters looks through for new ones. */
-const SUGGESTIONS_READ = 100;
-
+/** chat.starters: at most STARTERS_EACH rows of each source; it looks through the SUGGESTIONS_READ newest suggestions. */
+const STARTERS_EACH = 2, SUGGESTIONS_READ = 100;
 /** The items.list row fields chat.starters reads (src/ui/api.ts items). */
 interface StarterItem { id: string; title: string | null; item_phase: string; blocked_on: string | null; updated_at: string; reason_code?: string | null }
 
