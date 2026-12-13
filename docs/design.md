@@ -71,6 +71,7 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 
 ## 6. Measurement
 - [stats](design/06-measurement.md): feedback.
+- [evals](design/06-skill-evals.md): skills.
 - [tokens](design/06-token-budget.md): checkpoints.
 - [spend](design/06-spend.md): per period.
 - [totals](design/06-efficiency.md): efficiency.

@@ -1,4 +1,4 @@
-// A skill-eval case's checks (design 06-measurement, check and pass rules): what `expected` holds, how each check is
+// A skill-eval case's checks (design 06-skill-evals, check and pass rules): what `expected` holds, how each check is
 // valued and when a case passes. `expected` is a list of checks, or `{"checks": [...], "threshold": n}`. A string is a
 // must-have yes/no check the judge answers. An object names its `kind`: a deterministic check run here with no model
 // call (contains, does-not-contain, regex, max length, valid JSON, JSON schema subset), a `rubric` criterion the judge
