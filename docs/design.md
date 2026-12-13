@@ -91,6 +91,7 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 - [settings](design/08-settings.md): layered.
 - [page](design/08-settings-page.md): Settings.
 - [identity](design/08-permissions.md): limits.
+- [owner](design/08-owner-check.md): one check.
 - [one](design/08-enterprise.md): owner.
 - [contexts](design/08-contexts.md): folders.
 - [teardown](design/08-teardown.md): command.
