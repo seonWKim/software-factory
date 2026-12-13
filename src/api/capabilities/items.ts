@@ -6,7 +6,7 @@
 // 404 for no item stay. A 202, since the controller still handles every command but Approve and Merge.
 
 import { type Declared, declare, refuse } from "../registry.js";
-import { integer, jsonObject, nullable, object, oneOf, optional, string } from "../schema.js";
+import { integer, jsonObject, nullable, number, object, oneOf, optional, string } from "../schema.js";
 import { ITEMS_OUTPUT } from "../schemas/items.js";
 
 const filter = () => optional(string());
@@ -17,13 +17,15 @@ const MAX_COMMAND_BODY = 16 * 1024;
 export const ITEMS: readonly Declared[] = [
   declare({
     id: "items.list", area: "items",
-    description: "The work items, ranked, with the list's facets and counts; filtered by state, stage, tier, run kind, unblocks, closed, words (q), task project and blocked_on (human: the items blocked on the owner).",
+    description: "The work items, ranked, with the list's facets and counts; filtered by state, stage, tier, run kind, unblocks, closed, words (q), task project and blocked_on (human: the items blocked on the owner). "
+      + "For what is stale, stuck or forgotten, unchanged_days: only the items that have not changed for that many days (2 unless the owner names another; 0: every item), the one unchanged longest first. "
+      + "total is their full count, so a cut list still holds the oldest; updated_at is when each last changed.",
     permission: "read", method: "GET", path: "/api/v1/items",
-    input: object({ state: filter(), stage: filter(), tier: filter(), kind: filter(), unblocks: filter(), closed: filter(), q: filter(), project: filter(), blocked_on: filter() }),
+    input: object({ state: filter(), stage: filter(), tier: filter(), kind: filter(), unblocks: filter(), closed: filter(), q: filter(), project: filter(), blocked_on: filter(), unchanged_days: optional(number()) }),
     output: ITEMS_OUTPUT,
     run: async (c, i) => {
       const { answerOf, listItems } = await import("../../ui/api.js");
-      const params = new URLSearchParams(Object.entries(i).filter((e): e is [string, string] => typeof e[1] === "string"));
+      const params = new URLSearchParams(Object.entries(i).flatMap(([k, v]): [string, string][] => (v === undefined ? [] : [[k, String(v)]])));
       return answerOf(await listItems(c.d, params));
     },
   }),
