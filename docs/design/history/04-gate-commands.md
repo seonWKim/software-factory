@@ -1,5 +1,7 @@
 ## History
 
+- **The note of `/retry` and `/resolve` was read as typed** (decision changed 2026-12-13, wi_cd670f31). Before: `factory retry <id> "/retry +paths a.ts"` stored the whole line as a plain note, since `+paths` was read only at the start of the first line; a `+paths` after other words was note text too. No path was added, the CLI reply did not say so, and the run failed again with the same `scope_violation`.
+
 - **`/revise` was queued only while implementing or triaging** (decision changed 2026-12-12). Before: in a dependency hold it was refused as the spec not waiting for approval and nothing was stored.
 
 - **A restart succeeded on its command's exit alone** (decision changed 2026-11-30, wi_8878f580, "`restart` ... then `repo.health_command` if set"). Before: "**`restart`: Restart app and `factory restart <id>` run `repo.restart_command` on merged items** (decision changed 2026-11-20; new, see History). Optional argv (no shell), file-only, checked at startup like `install_command`; absent, the local merge reply names `README.md`, `bin/` if present, else says none is set. Both store one `restart` request; the local-merge unit checks owner and merge (else replies why) and queues a `restart` worker run: it runs in `repo.path` on the host, tool env, no credential, `run_timeout_ms`, and its exit and output tail go to the thread. No item field changes." A Spring Boot app that failed on a port clash after its start script exited 0 was reported as restarted.

@@ -1,7 +1,8 @@
 import type { WorkItem, WorkItemId } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import { MERGE_COMMAND } from "../shared/local-commands.js";
-import { noteNextRunLine, settleHeldSkillVersion, overCap, overCapApproval } from "./commands.js"; import { CLOSED_REFUSAL, approveRefusal, approvedRefusal, helpReply, itemCommandState, latestSpec, refusalText } from "../shared/commands.js";
+import { noteNextRunLine, settleHeldSkillVersion, overCap, overCapApproval } from "./commands.js"; import { CLOSED_REFUSAL, approveRefusal, approvedRefusal, helpReply, itemCommandState, latestSpec, parseCommandPaths, refusalText } from "../shared/commands.js";
+import { withoutCommandWord } from "../shared/command-paths.js"; import { isCovered } from "../shared/policy.js";
 import { COORDINATOR_LIMIT_KEY, type CoordinatorLimitAnswer, LIMIT_ALERTS_SCAN, coordinatorLimitAnswer, usd } from "./spend.js";
 import type { NoteAnswers } from "./request-transition.js";
 import { verdictRefusal } from "../shared/verdict.js";
@@ -69,6 +70,12 @@ export interface CliResult { code: number; lines: string[] }
 
 /** A work item's short ID, as the dashboard shows it: the 8 hex characters after `wi_`; any other ID as it is. */
 export const shortItemId = (id: string): string => /^wi_([0-9a-f]{8})/.exec(id)?.[1] ?? id;
+/** The reply's ` with +paths <path>...`: the paths a `/retry` or `/resolve` note adds to the item's allowed paths, read as the controller will; "" when it adds none. */
+function newPathsClause(text: string, command: string, item: WorkItem): string {
+  const read = parseCommandPaths(withoutCommandWord(text, command), command);
+  const added = "refuse" in read ? [] : read.paths.filter((p) => !isCovered(p, item.allowed_paths));
+  return added.length === 0 ? "" : ` with +paths ${added.join(" ")}`;
+}
 /**
  * The item a token names, for `task show`, every item command and `help` (design 05-sources, short IDs): the token, `wi_`
  * optional, is a prefix of its ID; one with no hex after `wi_` reads nothing. None or several (listed) is a refusal.
@@ -274,8 +281,9 @@ export async function runLocalCli(d: LocalCliDeps, a: CliAction): Promise<CliRes
       const nextRun = a.command === "note" ? noteNextRunLine(runs) : null;
       const short = shortItemId(item.id);
       // `retry` is the owner's own word for a stored retry: it answers in plain words (issue #1021); the other commands keep the stored-command line.
-      const reply = a.command === "retry" ? `Retry for ${short} is stored as ${user}; the factory applies it shortly. See \`${cli} task show ${short}\`.`
-        : `stored \`${name}\` for ${item.id} as ${user} (command ${command.seq}); the controller applies it on its next poll, see \`${cli} task show ${item.id}\``;
+      const by = `${user}${a.command === "retry" || a.command === "resolve" ? newPathsClause(a.text, name, item) : ""}`;
+      const reply = a.command === "retry" ? `Retry for ${short} is stored as ${by}; the factory applies it shortly. See \`${cli} task show ${short}\`.`
+        : `stored \`${name}\` for ${item.id} as ${by} (command ${command.seq}); the controller applies it on its next poll, see \`${cli} task show ${item.id}\``;
       return { code: 0, lines: [reply, ...(nextRun === null ? [] : [nextRun]), ...decisions] };
     }
     case "confirm": {
