@@ -89,7 +89,7 @@ describe("chat.send", () => {
     // Running, writing, while the model was called; answered after, its phase cleared.
     expect(seenStatus).toEqual(["running writing"]);
     const rows = await turns();
-    expect(rows).toEqual([{ turn_id: r.value.turn_id, session_id: r.value.session_id, status: "answered", phase: null, reason: null, preview: "What can you do?", created_at: "2026-11-26T09:00:00.000Z", finished_at: "2026-11-26T09:00:00.000Z" }]);
+    expect(rows).toEqual([{ turn_id: r.value.turn_id, session_id: r.value.session_id, status: "answered", phase: null, reason: null, preview: "What can you do?", created_at: "2026-11-26T09:00:00.000Z", finished_at: "2026-11-26T09:00:00.000Z", item_ids: null }]);
   });
 
   it("keeps a given session, and the spend row uses the turn's own id", async () => {
@@ -266,7 +266,7 @@ describe("chat.transcript and chat.turns", () => {
     const all = await get("/api/v1/chat/turns");
     expect(all.status).toBe(200);
     expect(all.value.turns.map((t: ChatTurnRecord) => t.turn_id)).toEqual([...ids].reverse());
-    expect(all.value.turns[1]).toEqual({ turn_id: ids[1], session_id: expect.stringMatching(/^cs_/), status: "failed", phase: null, reason: "model_error", preview: null, created_at: "2026-11-26T09:00:01.000Z", finished_at: "2026-11-26T09:00:01.000Z" });
+    expect(all.value.turns[1]).toEqual({ turn_id: ids[1], session_id: expect.stringMatching(/^cs_/), status: "failed", phase: null, reason: "model_error", preview: null, created_at: "2026-11-26T09:00:01.000Z", finished_at: "2026-11-26T09:00:01.000Z", item_ids: null });
     expect(all.value.turns[0]).toMatchObject({ preview: "three" });
     expect(all.value.turns[0]).toMatchObject({ status: "answered", reason: null });
     const two = await get("/api/v1/chat/turns?limit=2");
