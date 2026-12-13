@@ -199,6 +199,20 @@ async function seedPlan(store) {
   return item;
 }
 
+/** A plan waiting at the gate that changes no file here: Reject is its main button, and no Approve shows. */
+async function seedNothingPlan(store) {
+  const item = await make(store, `local-${"0b1c2d3e".repeat(6)}-nothing`, "Check that the owner can reject a plan");
+  const spec = {
+    in_short: "AS-IS: the page already does this.\nTO-BE: nothing changes in this repository.",
+    problem: "It is done already.", desired_output: "None.", done_criteria: ["A person agrees"], done_checks: [{ line: "A person agrees", manual: true, reason: "nothing to run" }], scope: "None.", files_to_change: [], estimated_files: 0, estimated_lines: 0, allowed_paths: ["docs/**"],
+    tier: 1, tier_reason: "No change.", decisions: [],
+  };
+  const run = await runOnce(store, item, "triage", "nothing:t", { status: "succeeded", summary: "spec written", data: { spec } });
+  await store.recordItemMessage({ work_item_id: item.id, marker: "<!-- factory:spec nothing -->", body: "## Factory spec\n\nThis plan changes no file." });
+  await patch(store, item, { stage: "READY", blocked_on: "human", blocked_reason: "spec_pending", tier: 1 }, undefined, run.id);
+  return item;
+}
+
 /** The fixture's rows; returns the app paths to check that need an ID (an item, a parent, a transcript). */
 async function seed(store, storage, dir) {
   await saveProject(store, REPO, PROJECT);
@@ -252,6 +266,7 @@ async function seed(store, storage, dir) {
   await store.recordMergeCheck({ work_item_id: back.id, mergeable: true, conflicts: [], head_sha: "a".repeat(40), base_sha: "b".repeat(40) });
 
   const plan = await seedPlan(store);
+  const nothing = await seedNothingPlan(store);
 
   // A phase tree: a parent with three phases, one waiting on the one before it.
   const parent = await make(store, `local-${"f00dfeed".repeat(5)}-split-parent`, `Split: ${LONG_TITLE}`);
@@ -329,7 +344,7 @@ async function seed(store, storage, dir) {
   await store.setSettingOverride({ key: "model_by", project: "", value: JSON.stringify({ ...MODEL_BY, review: "strong" }), actor: OWNER });
   await store.setSettingOverride({ key: "max_diff_files", project: PROJECT.key, value: "40", actor: OWNER });
 
-  return { item: busy.id, plan: plan.id, parent: parent.id, run: failed.id, skill, chat };
+  return { item: busy.id, plan: plan.id, nothing: nothing.id, parent: parent.id, run: failed.id, skill, chat };
 }
 
 const SKILL_NAME = "fixture-review";
