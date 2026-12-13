@@ -226,8 +226,8 @@ function CalendarReconnectRow({ source }: { source: string }) {
 }
 
 /**
- * A pending contract migration's Needs-you row: one plain sentence, the ids and tables under Details, Delete old tables
- * (behind a confirm) and Keep them. The token is the pauses view's, as Resume now's.
+ * The one Needs-you row of every pending contract migration: one plain sentence, each one's id and tables under Details,
+ * Delete old tables (behind a confirm) and Keep them, which act on all of them. The token is the pauses view's, as Resume now's.
  */
 function ContractRow({ action }: { action: SystemAction }) {
   const client = useQueryClient();
@@ -235,7 +235,8 @@ function ContractRow({ action }: { action: SystemAction }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const c = action.contract;
+  const contracts = action.contracts ?? [];
+  const tables = contracts.reduce((n, c) => n + c.tables.length, 0);
   const send = async (call: typeof migrateContract | typeof migrateContractReject, body: { confirm: true } | Record<string, never>, done: MessageKey) => {
     if (token === null) return;
     setBusy(true);
@@ -258,28 +259,34 @@ function ContractRow({ action }: { action: SystemAction }) {
       variant="comfortable"
       data-check="contract_pending"
       title={action.text}
-      why={c && (
+      why={contracts.length > 0 && (
         <Disclosure data-contract-details summary={t("contract.details")}>
-          <div className="min-w-0 space-y-1 text-xs text-text-2 wrap-anywhere">
-            <p>{t("contract.id", { id: c.id })}</p>
-            <p>{t("contract.window", { days: c.window_days, end: c.window_end })}</p>
-            <ul>{c.tables.map((x) => <li key={x.table} className="font-mono">{t("contract.tableRow", { table: x.table, rows: x.rows })}</li>)}</ul>
-            <code className="font-mono">{c.command}</code>
+          <div className="min-w-0 space-y-3 text-xs text-text-2 wrap-anywhere">
+            {contracts.map((c) => (
+              <div key={c.id} className="space-y-1">
+                <p>{t("contract.id", { id: c.id })}</p>
+                <p>{t("contract.window", { days: c.window_days, end: c.window_end })}</p>
+                <ul>{c.tables.map((x) => <li key={x.table} className="font-mono">{t("contract.tableRow", { table: x.table, rows: x.rows })}</li>)}</ul>
+              </div>
+            ))}
+            <code className="font-mono">{action.command}</code>
           </div>
         </Disclosure>
       )}
-    >
-      {token !== null && (
-        <>
-          <ButtonRow>
-            <Button size="sm" disabled={busy} onClick={() => setConfirming(true)}>{t("contract.delete")}</Button>
-            <Button size="sm" disabled={busy} onClick={() => void send(migrateContractReject, {}, "contract.kept")}>{t("contract.keep")}</Button>
-          </ButtonRow>
-          {error && !confirming && <span role="alert" className="text-xs text-pretty break-words text-pill-bad-fg">{error}</span>}
-        </>
+      action={token !== null && (
+        <ButtonRow>
+          <Button size="sm" className={NEED_BUTTON} disabled={busy} onClick={() => setConfirming(true)}>{t("contract.delete")}</Button>
+          <Button size="sm" className={NEED_BUTTON} disabled={busy} onClick={() => void send(migrateContractReject, {}, "contract.kept")}>{t("contract.keep")}</Button>
+        </ButtonRow>
       )}
+      second={error && !confirming && <span role="alert" className="text-pill-bad-fg">{error}</span>}
+    >
       {confirming && (
-        <Dialog title={t("contract.title")} consequence={t("contract.consequence")} confirmLabel={t("contract.delete")} danger confirmDisabled={busy}
+        <Dialog title={t("contract.title")} danger confirmDisabled={busy} confirmLabel={t("contract.delete")}
+          consequence={t("contract.consequence", {
+            tables: t(tables === 1 ? "contract.tablesOne" : "contract.tables", { count: tables }),
+            migrations: t(contracts.length === 1 ? "contract.migrationsOne" : "contract.migrations", { count: contracts.length }),
+          })}
           error={error} onConfirm={() => void send(migrateContract, { confirm: true }, "contract.deleted")} onClose={() => setConfirming(false)} />
       )}
     </ItemRow>

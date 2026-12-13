@@ -11,6 +11,7 @@ import type { Clock } from "../../src/interfaces/clock.js";
 import { REGISTRY } from "../../src/api/index.js";
 import { discoverMigrations } from "../../src/state/index.js";
 import { itemCommandSend } from "../../src/ui/commands.js";
+import type { MigrationDb } from "../../src/state/migrate/migration.js";
 import { pendingContracts } from "../../src/state/migrate/runner.js";
 import { type UiMigrate, postContract, postContractReject } from "../../src/ui/migrate-api.js";
 import type { UiPauses } from "../../src/ui/pause-api.js";
@@ -66,7 +67,7 @@ describe("contract checkpoint: the Needs-you row", () => {
     const row = rows[0]!;
     for (const re of [/\d{8}T\d{4}-/, /\b[a-z]+_[a-z_]+\b/, /\d{4}-\d{2}-\d{2}/, /\/approve|\/reject|factory migrate/]) expect(row.text).not.toMatch(re);
     expect(row.command).toContain("factory migrate --contract");
-    expect(row.contracts!.map((c) => c.id)).toEqual((await pendingContracts(s.store.db)).map((c) => c.id));
+    expect(row.contracts!.map((c) => c.id)).toEqual((await pendingContracts(s.store.db as unknown as MigrationDb)).map((c) => c.id));
     const legacy = row.contracts!.find((c) => c.id === LEGACY_DROP)!;
     const m = (await discoverMigrations()).find((x) => x.id === LEGACY_DROP)!;
     expect(legacy.tables.find((t) => t.table === "legacy_claim_locks")).toBeDefined();

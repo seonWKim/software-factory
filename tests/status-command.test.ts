@@ -12,6 +12,7 @@ import { issue, newStore, system } from "./helpers/store.js";
 import { cleanScanner } from "./helpers/fakes/config.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
+import type { MigrationDb } from "../src/state/migrate/migration.js";
 import { pendingContracts } from "../src/state/migrate/runner.js";
 import { systemActions } from "../src/ui/system-actions.js";
 import { tempDir } from "./helpers/temp-dir.js";
@@ -98,7 +99,7 @@ describe("factory status command", () => {
     current = { store, clock, migrate: { stateDir } };
     const contractRows = async () =>
       (await systemActions({ store, factory: null, deps: { migrate: { stateDir } as never }, now: clock.now(), dashboardRev: null })).filter((a) => a.code === "contract_pending");
-    const pending = await pendingContracts(store.db);
+    const pending = await pendingContracts(store.db as unknown as MigrationDb);
     expect(pending.length).toBeGreaterThan(1);
 
     const several = `Delete old database tables from ${pending.length} migrations. Tables with rows are archived first.`;
@@ -108,7 +109,7 @@ describe("factory status command", () => {
     expect((await run()).at(-1)).toBe(`Needs you (1): ${several}`);
 
     // All but one answered: the sentence has no count.
-    for (const c of pending.slice(1)) await store.db.run("INSERT INTO runtime_contract_rejections (contract_id, rejected_at) VALUES (?, ?)", [c.id, clock.now()]);
+    for (const c of pending.slice(1)) await store.db.run("INSERT INTO runtime_contract_rejections (contract_id, rejected_at) VALUES (?, ?)", [c.id, clock.now().toISOString()]);
     const one = "Delete old database tables. Tables with rows are archived first.";
     expect((await contractRows()).map((r) => r.text)).toEqual([one]);
     expect((await run()).at(-1)).toBe(`Needs you (1): ${one}`);
