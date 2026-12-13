@@ -136,6 +136,7 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 - [standing](design/09-dashboard-rules-standing.md): rules.
 - [Proposals](design/09-dashboard-proposals.md): page.
 - [Settings](design/09-dashboard-settings.md): page.
+- [Plugins](design/09-dashboard-plugins.md): Integrations.
 - [system](design/09-dashboard-system.md): Work, Failures.
 - [workers](design/09-dashboard-workers.md): timeline, graph.
 - [evals](design/09-dashboard-evals.md): page.
