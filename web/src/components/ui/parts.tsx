@@ -12,9 +12,12 @@ import { Disclosure } from "./disclosure.js";
 /** Tailwind's `sm` breakpoint: below it every Table is a list of cards. */
 export const SM_PX = 640;
 
-/** True at `sm` and up; follows the window's width as it changes. */
-export function useWide(): boolean {
-  const read = () => typeof window === "undefined" || window.innerWidth >= SM_PX;
+/** Tailwind's `lg` breakpoint: from it up the sidebar shows its words and Chat its column of recent chats. */
+export const LG_PX = 1024;
+
+/** True at `from` (`sm`) and up; follows the window's width as it changes. */
+export function useWide(from: number = SM_PX): boolean {
+  const read = () => typeof window === "undefined" || window.innerWidth >= from;
   const [wide, setWide] = useState(read);
   useEffect(() => {
     const on = () => setWide(read());

@@ -7,7 +7,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { createElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { en } from "../web/src/i18n/en.js";
-import { App, ChatPage, RunnersTab, SLOW, AT, ITEM, REPLY, TOKEN, fake, json, item, wrap, page, field, sendButton, ask, png, b64, picker } from "./ui-chat-fake.js";
+import { App, ChatPage, RunnersTab, SLOW, AT, ITEM, REPLY, TOKEN, fake, json, item, wrap, page, field, sendButton, ask, said, png, b64, picker } from "./ui-chat-fake.js";
 
 describe("Chat is a page of its own", () => {
   it("the sidebar's Tasks block has a Chat entry that opens the Chat page", async () => {
@@ -43,7 +43,7 @@ describe("Chat is a page of its own", () => {
     await waitFor(() => expect(screen.queryByText("This is a build task.")).toBeNull());
     fireEvent.click(within(screen.getByRole("navigation", { name: "Tasks" })).getByRole("link", { name: "Chat" }));
     expect(await screen.findByText("This is a build task.")).toBeTruthy();
-    expect(screen.getByText("What is this?")).toBeTruthy();
+    expect(said().getByText("What is this?")).toBeTruthy();
   });
 });
 
@@ -173,7 +173,7 @@ describe("Stop and the elapsed line", () => {
     const answer = (await screen.findByText("Full answer.", {}, SLOW)).closest("li")!;
     expect(screen.queryByRole("alert")).toBeNull();
     expect(answer.previousElementSibling?.textContent).toContain("Half an answer");
-    expect(screen.getAllByText("Hi")).toHaveLength(1);
+    expect(said().getAllByText("Hi")).toHaveLength(1);
     expect(within(answer).getByRole("button", { name: "Regenerate" })).toBeTruthy();
   });
 
@@ -317,7 +317,7 @@ describe("sending a message", () => {
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await screen.findByText("Now it works.", {}, SLOW);
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getAllByText("Hi")).toHaveLength(1);
+    expect(said().getAllByText("Hi")).toHaveLength(1);
     expect(fake.sends.map((x) => x.body.text)).toEqual(["Hi", "Hi"]);
   });
 
@@ -537,7 +537,7 @@ describe("Regenerate on the newest reply", () => {
     fireEvent.click(regen()[0] as HTMLButtonElement);
     await screen.findByText("This is a build task.", {}, SLOW);
     expect(screen.queryByText(/^Stopped\./)).toBeNull();
-    expect(screen.getAllByText("Hi")).toHaveLength(1);
+    expect(said().getAllByText("Hi")).toHaveLength(1);
     expect(fake.sends.map((x) => x.body.text)).toEqual(["Hi"]);
   });
 
@@ -585,7 +585,7 @@ describe("Edit on your newest message", () => {
     expect(screen.queryByText("Secnd?")).toBeNull();
     expect(screen.queryByText("Second answer.")).toBeNull();
     expect(screen.getAllByText("Second?")).toHaveLength(1);
-    expect(screen.getByText("First?")).toBeTruthy();
+    expect(said().getByText("First?")).toBeTruthy();
     expect((await field()).value).toBe("");
     expect(edits()).toHaveLength(1);
   });

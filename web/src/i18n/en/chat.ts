@@ -5,7 +5,6 @@ export const chat = {
   "chat.starterSuggestion": "Suggestion",
   "chat.continue": "Continue your last chat",
   "chat.continueTurn": "Continue",
-  "chat.continueFailed": "The last chat could not be read. Try again.",
   "chat.newChat": "New chat",
   "chat.held.computer_goal": "Run this on your desktop? “{summary}”",
   "chat.held.add_task": "Add this task? “{summary}”",

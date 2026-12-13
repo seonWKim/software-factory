@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Pencil } from "lucide-react";
+import { ArrowDown, ArrowUp, History, Pencil, SquarePen } from "lucide-react";
 import { type ClipboardEvent, Fragment, type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { withoutContext } from "../../../src/shared/chat-context.js";
 import { API, type Session, useApi } from "../api.js";
@@ -7,14 +7,18 @@ import { pluginsSkillsText } from "../api/generated.js";
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
 import { CopyIcon } from "../components/ui/copy.js";
+import { ModalPanel } from "../components/ui/dialog.js";
+import { ErrorNote, LG_PX, Loading, useWide } from "../components/ui/parts.js";
 import { Textarea } from "../components/ui/textarea.js";
 import { TypingDots } from "../components/ui/typing-dots.js";
 import { t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
+import { useUrlParam } from "../lib/url-param.js";
 import { AddModelCredential } from "./model-credential-dialog.js";
 import { ChatDecision, ChatItemCards, ModeBadge, useChatMode } from "./chat-decision.js";
 import { type Said, type YourMessage, useChatConversation } from "./chat-conversation.js";
 import { AttachImages, ComposerTray, SentImages, pastedFiles, useComposerImages, useImageDrop, withTextFiles } from "./chat-images.js";
+import { RecentChats } from "./chat-recent.js";
 import { ChatHeld } from "./chat-held.js";
 import { ChatReply, ComposerFooter, Elapsed } from "./chat-parts.js";
 import { NamedItems, useChatPicker } from "./chat-picker.js";
@@ -22,7 +26,7 @@ import { ChatStarters } from "./chat-starters.js";
 import { ChatSuggestionsCard } from "./chat-suggestions-card.js";
 
 // The Chat page (design 09-dashboard-chat): one centred column, the conversation above and the composer pinned under
-// it. It reads and writes through the generated typed client (web/src/api/generated.ts) only.
+// it, and the recent chats in a column at its right (below 1024px, in a panel a Button opens). It reads and writes through the generated typed client (web/src/api/generated.ts) only.
 
 /** The composer grows from one line up to this many, then scrolls. */
 const MAX_LINES = 8;
@@ -48,16 +52,18 @@ export function ChatPage() {
   const follow = useRef(true);
   const itemId = itemOf();
   const composer = useComposerImages();
-  const { chat, update, continuable, continuing, continueLast, send, continueTurn, stop, mineBefore, keptSend, startEdit, reset, regenerate, answerHeld, answerItem } = useChatConversation({
+  const { chat, update, kept, continuable, continueLast, openChat, openKept, newChat, send, continueTurn, stop, mineBefore, keptSend, startEdit, regenerate, answerHeld, answerItem } = useChatConversation({
     token,
     itemId,
     onSend: () => {
       follow.current = true;
     },
-    onReset: () => {
+    onSwitch: (keepComposer) => {
       typed.current = null;
+      follow.current = true;
+      setMissed(false);
       picker.reset();
-      for (const i of composer.images) composer.remove(i.key);
+      if (!keepComposer) for (const i of composer.images) composer.remove(i.key);
     },
   });
   const text = chat.draft ?? "";
@@ -85,7 +91,7 @@ export function ChatPage() {
       void send(command, []);
       putText(rest);
     },
-    canRun: token !== undefined && chat.pending === undefined,
+    canRun: token !== undefined && chat.pending === undefined && chat.reading === undefined,
   });
   // A reply landed while the column was scrolled up: "Jump to latest" shows until you reach the end again.
   const [missed, setMissed] = useState(false);
@@ -108,7 +114,7 @@ export function ChatPage() {
     // To the very end: the newest message then sits just above the composer, not under it.
     if (root && follow.current) root.scrollTop = root.scrollHeight;
     else if (root) setMissed(true);
-  }, [chat.said.length, chat.pending]);
+  }, [chat.key, chat.said.length, chat.pending]);
 
   const jumpToLatest = () => {
     const root = document.querySelector("[data-scroll-root]");
@@ -118,8 +124,11 @@ export function ChatPage() {
   };
 
   // A desktop (fine pointer) opens the empty chat ready to type; a touch screen keeps its keyboard closed.
+  const readyToType = () => {
+    if (typeof matchMedia === "function" && matchMedia("(pointer: fine)").matches) field.current?.focus();
+  };
   useEffect(() => {
-    if (chat.said.length === 0 && typeof matchMedia === "function" && matchMedia("(pointer: fine)").matches) field.current?.focus();
+    if (chat.said.length === 0) readyToType();
   }, []);
 
   // Runs on every render: a draft that came back to what the field showed before it was rendered still has to reach the field.
@@ -166,7 +175,7 @@ export function ChatPage() {
   );
 
   /** Send is on with text or at least one read image, once every image is read. */
-  const canSend = (text.trim() !== "" || composer.ready > 0) && !composer.reading && chat.pending === undefined && token !== undefined;
+  const canSend = (text.trim() !== "" || composer.ready > 0) && !composer.reading && chat.pending === undefined && chat.reading === undefined && token !== undefined;
   const submit = () => {
     if (picker.submit() || !canSend) return;
     const message = text.trim();
@@ -225,29 +234,79 @@ export function ChatPage() {
 
   const empty = chat.said.length === 0;
   const setup = useChatMode();
-  return (
-    <div data-page-fill className="relative mx-auto flex w-full max-w-[48rem] min-w-0 flex-1 flex-col">
+  const wide = useWide(LG_PX);
+  const [listOpen, setListOpen] = useState(false);
+  const listButton = useRef<HTMLButtonElement>(null);
+  const [, setItem] = useUrlParam("item");
+  /** Another chat is not about the item this one was opened on: the address drops it. */
+  const leaveItem = () => {
+    setListOpen(false);
+    setItem(null);
+  };
+  const retryOpen = () => {
+    if (chat.sessionId !== undefined) void openChat(chat.sessionId);
+  };
+  const startNew = () => {
+    leaveItem();
+    newChat();
+    readyToType();
+  };
+  const recent = (
+    <RecentChats
+      open={chat}
+      kept={kept}
+      onNew={startNew}
+      onOpen={(sessionId) => {
+        leaveItem();
+        void openChat(sessionId);
+        readyToType();
+      }}
+      onOpenKept={(key) => {
+        leaveItem();
+        openKept(key);
+        readyToType();
+      }}
+    />
+  );
+  const column = (
+    <div className="relative mx-auto flex max-w-[48rem] min-w-0 flex-1 flex-col">
       {/* No visible title (owner, 2026-11-28): the sidebar already says Chat. The h1 stays for screen readers. */}
       <h1 className="sr-only">{t("page.chat")}</h1>
       {/* The page's own action row at the top right, in the place of a header's actions, with no title beside it. */}
-      {/* The mode Badge sits at the start of the row, above the conversation (decision 2); New chat at the end once there is something to clear. The row keeps its height without it. */}
+      {/* The mode Badge sits at the start of the row, above the conversation (decision 2). Below 1024px the row also holds what the column of recent chats does above it. */}
       <div data-chat-actions className="flex min-h-11 min-w-0 flex-wrap items-center justify-between gap-2 pb-3">
         <ModeBadge />
-        {(!empty || text !== "" || composer.images.length > 0) && <Button variant="secondary" onClick={reset}>{t("chat.newChat")}</Button>}
+        {!wide && (
+          <ButtonRow className="ml-auto">
+            <Button ref={listButton} variant="secondary" aria-haspopup="dialog" title={t("chats.title")} onClick={() => setListOpen(true)}>
+              <History aria-hidden className="size-4" />
+              <span className="max-sm:sr-only">{t("chats.title")}</span>
+            </Button>
+            <Button variant="secondary" title={t("chat.newChat")} onClick={startNew}>
+              <SquarePen aria-hidden className="size-4" />
+              <span className="max-sm:sr-only">{t("chat.newChat")}</span>
+            </Button>
+          </ButtonRow>
+        )}
       </div>
       {/* Opened on an item (?item=): its Needs-you decision, first in the conversation (decisions 3 and 4). */}
       {itemId === null ? null : <ChatDecision key={itemId} item={itemId} token={token} />}
-      {empty ? (
+      {chat.reading !== undefined ? (
+        <div className="flex-1">
+          {chat.reading === "reading"
+            ? <Loading label="chats.reading" onRetry={retryOpen} />
+            : <ErrorNote error={t("chats.this")} onRetry={retryOpen} />}
+        </div>
+      ) : empty ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-6 py-4 sm:gap-8 sm:py-8">
           <ChatStarters canSend={token !== undefined && chat.pending === undefined} send={(message) => void send(message, [])} />
           {/* Its height is kept while the last chat is read, so the cards above do not move when the Button lands. */}
           <div className="flex min-h-8 flex-col items-center gap-2">
             {continuable && (
-              <Button type="button" variant="ghost" disabled={continuing === "reading"} onClick={() => void continueLast()}>
+              <Button type="button" variant="ghost" onClick={() => void continueLast()}>
                 {t("chat.continue")}
               </Button>
             )}
-            {continuing === "failed" && <p role="alert" className="text-sm text-failed">{t("chat.continueFailed")}</p>}
           </div>
         </div>
       ) : (
@@ -373,6 +432,22 @@ export function ChatPage() {
         )}
         <ComposerFooter project={setup?.project} model={setup?.model} hint={hint} />
       </form>
+    </div>
+  );
+  return (
+    <div data-page-fill className="flex w-full min-w-0 flex-1 gap-6">
+      {column}
+      {/* Window-high less the top bar and the page's padding, and it stays in view: the list scrolls by itself while the conversation scrolls. */}
+      {wide && (
+        <nav aria-label={t("chats.title")} className="w-64 shrink-0 border-l border-border pl-4">
+          <div className="sticky top-16 flex h-[calc(100dvh-5.25rem)] flex-col">{recent}</div>
+        </nav>
+      )}
+      {!wide && listOpen && (
+        <ModalPanel title={t("chats.title")} size="md" onClose={() => setListOpen(false)} returnFocusTo={listButton}>
+          {recent}
+        </ModalPanel>
+      )}
     </div>
   );
 }
