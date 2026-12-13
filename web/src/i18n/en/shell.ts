@@ -118,6 +118,7 @@ export const shell = {
   "common.loading": "Loading",
   "common.failed": "Something went wrong. Try again.",
   "common.couldNotLoad": "Could not load: {message}",
+  "common.askChat": "or ask in chat: try '{example}'",
   "unit.d": "{n}d",
   "unit.h": "{n}h",
   "unit.m": "{n}m",

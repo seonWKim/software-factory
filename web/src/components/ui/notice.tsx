@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { t } from "../../i18n/index.js";
 import { cn } from "../../lib/cn.js";
 import { InToolbar } from "./button.js";
 import { READ_WIDTH } from "./card.js";
@@ -28,14 +29,18 @@ export function Notice({ tone = "info", title, children }: { tone?: NoticeTone; 
 /** EmptyState's box: dashed, centred. A list whose action must keep its place in the tree (Plugins' Import) draws it itself. */
 export const EMPTY_BOX = "flex flex-col items-center rounded-box border border-dashed border-border-strong px-4 py-8 text-center";
 
-/** What a list shows when it has nothing, centred: an optional icon, a title, an optional description and an optional action (a button or link). */
-export function EmptyState({ icon: Icon, title, description, action }: { icon?: LucideIcon; title: ReactNode; description?: ReactNode; action?: ReactNode }) {
+/**
+ * What a list shows when it has nothing, centred: a title and up to four optional parts round it, in this order: an
+ * icon, the title, a description, an action (a button or link) and `chatExample`, words the owner can say in chat instead.
+ */
+export function EmptyState({ icon: Icon, title, description, action, chatExample }: { icon?: LucideIcon; title: ReactNode; description?: ReactNode; action?: ReactNode; chatExample?: string }) {
   return (
     <div data-empty className={EMPTY_BOX}>
-      {Icon && <Icon aria-hidden className="mb-3 size-6 text-text-3" />}
+      {Icon && <Icon aria-hidden className="mb-3 size-8 text-text-3" />}
       <p className="text-sm font-semibold text-pretty">{title}</p>
       {description && <p className={cn("mt-1 text-sm text-pretty text-text-2", READ_WIDTH)}>{description}</p>}
       {action && <div className="mt-4 flex justify-center">{action}</div>}
+      {chatExample !== undefined && <p className={cn("mt-4 text-xs text-pretty text-text-3", READ_WIDTH)}>{t("common.askChat", { example: chatExample })}</p>}
     </div>
   );
 }
