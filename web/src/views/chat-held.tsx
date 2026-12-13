@@ -5,6 +5,7 @@ import { chatHeld, chatHeldResult } from "../api/generated.js";
 import { plainRefusal } from "../api/item-commands.js";
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
+import { Clamp } from "../components/ui/clamp.js";
 import { CHAT_BLOCK } from "../components/ui/parts.js";
 import { cn } from "../lib/cn.js";
 import { type MessageKey } from "../i18n/en.js";
@@ -18,8 +19,8 @@ import { OutcomeText } from "./command-box.js";
 // (chat.held-result): one the factory refused says so with the reason, never only "Confirmed". The held write's id is never shown. A confirmed
 // desktop goal (computer_goal) then shows its run's progress live under the box (chat-computer-run.tsx).
 
-/** A held write under a reply: its id (data only), the chat tool that held it and, once answered, how. */
-export interface HeldWrite { id: string; tool: string; summary?: string; state?: "confirmed" | "cancelled" | "answered" }
+/** A held write under a reply: its id (data only), the chat tool that held it, what it holds (its title, and the body under it) and, once answered, how. */
+export interface HeldWrite { id: string; tool: string; summary?: string; body?: string; state?: "confirmed" | "cancelled" | "answered" }
 
 /** What each chat write holds, in the owner's words; another tool's write reads as the general line. */
 const WHAT: Readonly<Record<string, MessageKey>> = {
@@ -81,6 +82,8 @@ function HeldRow({ h, token, onAnswered }: { h: HeldWrite; token: string | undef
   return (
     <li className={cn(CHAT_BLOCK, "min-w-0 space-y-3 p-4")}>
       <p className="text-sm text-text-1 text-pretty">{summary !== undefined && what !== undefined ? t(what, { summary }) : t("chat.held.write")}</p>
+      {/* What the owner decides on, as plain text: the words are the model's, so no markup of theirs is drawn. */}
+      {h.body && <Clamp data-held-body data-raw className="whitespace-pre-wrap text-sm text-text-2">{h.body}</Clamp>}
       {h.state ? (
         <>
           {h.state === "confirmed"

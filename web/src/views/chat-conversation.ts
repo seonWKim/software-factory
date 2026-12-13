@@ -1,6 +1,6 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { type ChatContinueOutput, type ChatsRecentOutput, chatContinue, chatSendStream, chatTranscript, chatsRecent, chatsRemove, itemsList } from "../api/generated.js";
+import { type ChatContinueOutput, type ChatTranscriptOutput, type ChatsRecentOutput, chatContinue, chatSendStream, chatTranscript, chatsRecent, chatsRemove, itemsList } from "../api/generated.js";
 import { t } from "../i18n/index.js";
 import { useUrlParam } from "../lib/url-param.js";
 import { BASE } from "../pages.js";
@@ -73,12 +73,13 @@ const replyEntry = (id: number, v: ChatContinueOutput): Said => {
   return { id: id + 0.5, who: "chat", text: v.reply ?? "", ...(note !== undefined && { note }), ...(v.suggestions?.length && { suggestions: v.suggestions }), ...(v.items && { items: v.items }), ...(v.held?.length && { held: v.held }), facts: { cost_usd: v.cost_usd, duration_ms: v.duration_ms } };
 };
 
-/** The stored user and assistant messages with words, as the page's messages: text only, no images, no context line. */
-const restored = (messages: readonly Record<string, unknown>[]): Said[] =>
+/** The stored user and assistant messages with words, as the page's messages: text only, no images, no context line, and under a reply the writes it held. */
+const restored = ({ messages, held = [] }: ChatTranscriptOutput): Said[] =>
   messages.flatMap((m): Said[] => {
+    const cards = held.filter((h) => h.seq === m.seq);
     if ((m.role !== "user" && m.role !== "assistant") || typeof m.content !== "string") return [];
     const text = m.role === "user" ? withoutContext(m.content) : m.content;
-    return text === "" ? [] : [m.role === "user" ? { id: 0, who: "you", text } : { id: 0, who: "chat", text }];
+    return text === "" ? [] : [m.role === "user" ? { id: 0, who: "you", text } : { id: 0, who: "chat", text, ...(cards.length > 0 && { held: cards }) }];
   }).map((m, i) => ({ ...m, id: i + 1 }));
 
 /**
@@ -135,7 +136,7 @@ export function useChatConversation({ token, itemId, onSend, onSwitch }: { token
     const key = ++keys;
     show(...withTyped({ key, sessionId, said: [], reading: "reading" }));
     try {
-      const said = restored((await chatTranscript({ session_id: sessionId })).messages);
+      const said = restored(await chatTranscript({ session_id: sessionId }));
       // A session with nothing stored (its one turn failed) has nothing to show or continue: the start screen.
       change(client, key, ({ reading: _, sessionId: _none, ...c }) => (said.length === 0 ? c : { ...c, said, sessionId }));
     } catch {

@@ -16,6 +16,9 @@ export const FACTORY_THREAD = "cs_factory";
 /** A session id that starts like this holds an automated check's questions (.claude/agents/chat-vs-session.md), not the owner's. */
 export const CHECK_SESSION_PREFIX = "check_";
 
+/** The turn a chat's held write belongs to: every chat write's key ends in its turn id, some with a count after it. */
+export const chatTurnOf = (write_key: string): string | undefined => /ct_[0-9a-f-]+/.exec(write_key)?.[0];
+
 /** One chat of the owner's: its first message and when the owner last wrote in it. */
 export interface ChatSessionRecord { session_id: string; question: string; last_at: Timestamp }
 

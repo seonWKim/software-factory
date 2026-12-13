@@ -24,13 +24,14 @@ const CHAT_TOOLS = ["list_areas", "list_features", "get_feature", "get_feature_s
 const ARGS: Record<string, string> = {
   list_areas: "{}", list_features: '{"area":"chat"}', get_feature: '{"id":"chat.send"}', get_feature_schema: '{"id":"chat.send"}',
   call_feature: '{"id":"items.list","input":{"blocked_on":"human"}}',
+  build_change: '{"title":"Say Node 22","body":"README.md must say Node 22.18 or later."}',
 };
 
 /**
  * The fake Ask model: for a question, first asks for the tools `calls(q)` names (each once), then replies
  * `reply:<id>`. Every request is kept.
  */
-function fakeAsk(questions: readonly ChatEvalQuestion[], calls: (q: ChatEvalQuestion) => readonly string[] = (q) => q.tools) {
+function fakeAsk(questions: readonly ChatEvalQuestion[], calls: (q: ChatEvalQuestion) => readonly string[] = (q) => [...q.tools, ...(q.writes ?? [])]) {
   const seen: LLMRequest[] = [];
   const llm: LLMProvider = {
     async complete(req): Promise<LLMResponse> {
@@ -85,7 +86,10 @@ describe("the eval runner", () => {
     expect(firsts.map((r) => r.messages[0]!.content)).toEqual(QUESTIONS.map((q) => q.question));
     for (const r of ask.seen) {
       expect(r.model_class).toBe("cheap");
-      expect(r.tools!.map((t) => t.name)).toEqual(CHAT_TOOLS);
+      const asked = QUESTIONS.find((q) => q.question === r.messages[0]!.content)!;
+      const names = r.tools!.map((t) => t.name);
+      if (asked.writes === undefined) expect(names).toEqual(CHAT_TOOLS);
+      else expect(names).toEqual(expect.arrayContaining([...CHAT_TOOLS, "context_read", "add_task", "computer_goal", "call_write", "build_change"]));
     }
   });
 
@@ -97,6 +101,30 @@ describe("the eval runner", () => {
     expect(judge.seen[0]!.model_class).toBe("standard");
     expect(judge.seen[0]!.messages[0]!.content).toContain(q.judged_answer);
     expect(judge.seen[0]!.messages[0]!.content).toContain(`reply:${q.id}`);
+  });
+});
+
+describe("a question that names its writes", () => {
+  const ask = (writes: string[]): ChatEvalQuestion => ({ id: "w", question: "can you update the README?", judged_answer: "Asks what to change.", tools: [], writes });
+  const run = async (q: ChatEvalQuestion, called: string[]) => {
+    const judge = fakeJudge(new Set(["w"]));
+    const report = await runChatEval(deps(fakeAsk([q], () => called).llm, judge.judge), [q]);
+    return { report, judged: judge.seen.map((r) => r.messages[0]!.content) };
+  };
+
+  it("fails, with no judge call, when the turn holds a card the question does not want, or not the one it wants", async () => {
+    const unwanted = await run(ask([]), ["build_change"]);
+    expect(unwanted.report.passed).toBe(0);
+    expect(chatEvalLines(unwanted.report)[0]).toContain("(held build_change)");
+    const absent = await run(ask(["build_change"]), []);
+    expect(chatEvalLines(absent.report)[0]).toContain("(held no write)");
+    expect([...unwanted.judged, ...absent.judged]).toEqual([]);
+  });
+
+  it("gives the judge the card as the owner reads it, so the specifics are graded", async () => {
+    const { report, judged } = await run(ask(["build_change"]), ["build_change"]);
+    expect(report.passed).toBe(1);
+    expect(judged[0]).toContain("Title: Say Node 22\nBody: README.md must say Node 22.18 or later.");
   });
 });
 

@@ -18,10 +18,11 @@ import { t } from "../i18n/index.js";
 import { errorLabel, localDateTime, relativeTime } from "../lib/format.js";
 
 // The Proposals page (design 09-dashboard-proposals, issue #496): the improve run's suggested changes to an entity file,
-// each with its golden evidence (catch and false-alarm rates before and after, the cases replayed) and the change behind
-// "Show the change". Each is a ListRow; a waiting or held one shows Promote and has Promote, Hold (not once held) and
-// Reject in its "⋯" menu. Promote and Reject cannot be undone, so each asks first in a Dialog; the verdict is
-// POST /api/v1/proposals/verdict with the CSRF token, and nothing changes before it. A refused send shows in the dialog.
+// each with one verdict line over its golden evidence (catch and false-alarm rates before and after), and its file, case
+// count and change behind "Details". Each is a ListRow; a waiting or held one shows Promote and has Promote, Hold (not
+// once held) and Reject in its "⋯" menu. Promote and Reject cannot be undone, so each asks first in a Dialog; the
+// verdict is POST /api/v1/proposals/verdict with the CSRF token, and nothing changes before it. A refused send shows in
+// the dialog.
 
 const muted = "text-xs text-pretty text-text-2";
 /** A row's padding: tighter on a phone, as the Rules page's rows. */
@@ -34,7 +35,20 @@ const STATES: Readonly<Record<string, MessageKey>> = {
 const REASONS: Readonly<Record<string, MessageKey>> = {
   proposal_cap: "proposals.reason.proposal_cap", draft_failed: "proposals.reason.draft_failed", replay_failed: "proposals.reason.replay_failed",
 };
-const pct = (v: number | null | undefined) => (v === null || v === undefined ? t("proposals.notMeasured") : `${Math.round(v * 100)}%`);
+/** A rate as the whole percent the row shows; null when it was not measured. */
+const percent = (v: number | null | undefined) => (v === null || v === undefined ? null : Math.round(v * 100));
+const pct = (v: number | null | undefined) => (percent(v) === null ? t("proposals.notMeasured") : `${percent(v)}%`);
+
+/** Whether the change helps, in one line, from the percents the row shows: a rise in false alarms is always worse. */
+function verdictLine(before: ProposalEvidence, after: ProposalEvidence): string {
+  const [catchBefore, catchAfter] = [percent(before.catch_rate), percent(after.catch_rate)];
+  const [alarmBefore, alarmAfter] = [percent(before.false_alarm_rate), percent(after.false_alarm_rate)];
+  if (catchBefore === null || catchAfter === null || alarmBefore === null || alarmAfter === null) return t("proposals.verdictNotMeasured");
+  if (alarmAfter > alarmBefore) return t("proposals.verdictWorseAlarms");
+  if (catchAfter < catchBefore) return t("proposals.verdictWorseCatch");
+  if (catchAfter > catchBefore) return t(alarmAfter < alarmBefore ? "proposals.verdictBetterFewer" : "proposals.verdictBetter", { points: catchAfter - catchBefore });
+  return t("proposals.verdictSame");
+}
 
 function Evidence({ before, after }: { before: ProposalEvidence; after: ProposalEvidence }) {
   const rate = (k: "catch_rate" | "false_alarm_rate") => t("proposals.beforeAfter", { before: pct(before[k]), after: pct(after[k]) });
@@ -44,7 +58,6 @@ function Evidence({ before, after }: { before: ProposalEvidence; after: Proposal
       items={[
         { key: "catch", term: t("proposals.catch"), value: rate("catch_rate") },
         { key: "alarm", term: t("proposals.falseAlarm"), value: rate("false_alarm_rate") },
-        { key: "cases", term: t("proposals.cases"), value: t("proposals.caseCount", { count: after.cases.length }) },
       ]}
     />
   );
@@ -104,7 +117,7 @@ function ProposalItem({ p, token }: { p: ProposalRow; token: string | null }) {
   const open = p.state === "pending" || p.state === "held";
   const decides = open && token !== null;
   const line = stateLine(p);
-  const title = t("proposals.title", { file: p.file, failure: errorLabel(p.error_code), count: p.run_count });
+  const title = t("proposals.title", { failure: errorLabel(p.error_code), count: p.run_count });
   return (
     <ListRow
       data-proposal={p.id}
@@ -134,12 +147,23 @@ function ProposalItem({ p, token }: { p: ProposalRow; token: string | null }) {
     >
       {line && <p className={muted}>{line}</p>}
       {p.why && <p className="text-sm text-pretty">{`${t("proposals.why")}: ${p.why}`}</p>}
-      {p.before && p.after && <Evidence before={p.before} after={p.after} />}
-      {p.diff && (
-        <Disclosure summary={t("proposals.showChange")}>
-          <ValueBlock>{p.diff}</ValueBlock>
-        </Disclosure>
+      {p.before && p.after && (
+        <>
+          <p className="text-sm font-medium text-pretty">{verdictLine(p.before, p.after)}</p>
+          <Evidence before={p.before} after={p.after} />
+        </>
       )}
+      <Disclosure summary={t("proposals.showChange")}>
+        <div className="flex flex-col gap-2">
+          <KeyValue
+            items={[
+              { key: "file", term: t("proposals.file"), value: p.file, valueProps: { "data-raw": true } },
+              ...(p.before && p.after ? [{ key: "cases", term: t("proposals.cases"), value: t("proposals.caseCount", { count: p.after.cases.length }) }] : []),
+            ]}
+          />
+          {p.diff && <ValueBlock>{p.diff}</ValueBlock>}
+        </div>
+      </Disclosure>
       {open && p.needs_human_merge && <p className={muted}>{t("proposals.humanMerge")}</p>}
       {open && token === null && <p className={muted}>{t("proposals.noDecide")}</p>}
       {decides && (
