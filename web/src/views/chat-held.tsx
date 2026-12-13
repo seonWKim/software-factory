@@ -5,6 +5,8 @@ import { chatHeld, chatHeldResult } from "../api/generated.js";
 import { plainRefusal } from "../api/item-commands.js";
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
+import { CHAT_BLOCK } from "../components/ui/parts.js";
+import { cn } from "../lib/cn.js";
 import { type MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
 import { DesktopRunProgress } from "./chat-computer-run.js";
@@ -36,7 +38,7 @@ const DONE: Readonly<Record<NonNullable<HeldWrite["state"]>, MessageKey>> = {
 /** Cancel and Confirm for each held write; `onAnswered` keeps the answer on the reply, so it stays after a visit to another page. */
 export function ChatHeld({ held, token, onAnswered }: { held: readonly HeldWrite[]; token: string | undefined; onAnswered: (id: string, state: NonNullable<HeldWrite["state"]>) => void }) {
   return (
-    <ul data-chat-held className="mt-3 space-y-2">
+    <ul data-chat-held className="mt-3 space-y-3">
       {held.map((h) => <HeldRow key={h.id} h={h} token={token} onAnswered={onAnswered} />)}
     </ul>
   );
@@ -77,7 +79,7 @@ function HeldRow({ h, token, onAnswered }: { h: HeldWrite; token: string | undef
   const summary = h.summary === undefined || h.summary === "" ? undefined : h.summary;
   const what = WHAT[h.tool];
   return (
-    <li className="min-w-0 space-y-2 rounded-control border border-border-strong p-3">
+    <li className={cn(CHAT_BLOCK, "min-w-0 space-y-3 p-4")}>
       <p className="text-sm text-text-1 text-pretty">{summary !== undefined && what !== undefined ? t(what, { summary }) : t("chat.held.write")}</p>
       {h.state ? (
         <>

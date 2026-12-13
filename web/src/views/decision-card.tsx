@@ -10,6 +10,7 @@ import { Field } from "../components/ui/field.js";
 import { ValueBlock } from "../components/ui/key-value.js";
 import { LINK_CLASS } from "../components/ui/link-style.js";
 import { OverflowMenu } from "../components/ui/menu.js";
+import { DECISION_CARD } from "../components/ui/parts.js";
 import { Textarea } from "../components/ui/textarea.js";
 import { type DecisionAdvice, changesNothing, lastFailedRun } from "../../../src/shared/item-decision.js";
 import { type MessageKey, en } from "../i18n/en.js";
@@ -255,7 +256,7 @@ export function DecisionCard({ id, commands, replies, question = null }: Decisio
   };
 
   return (
-    <section aria-label={t("decide.title")} data-decide data-decision-card className={cn("flex flex-col gap-4 rounded-card border border-border-strong bg-surface text-text-1", CARD_PAD)}>
+    <section aria-label={t("decide.title")} data-decide data-decision-card className={cn("flex flex-col gap-4", DECISION_CARD, CARD_PAD)}>
       <div data-decision-question>
         <h2 className={cn("mb-2", CARD_TITLE)}>{t("decide.title")}</h2>
         {words ? (

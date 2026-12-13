@@ -10,7 +10,9 @@ import { Clamp } from "../components/ui/clamp.js";
 import { ROW_LINK_CLASS } from "../components/ui/link-style.js";
 import { Markdown } from "../components/ui/markdown.js";
 import { Notice } from "../components/ui/notice.js";
+import { CHAT_BLOCK, CHAT_ITEM } from "../components/ui/parts.js";
 import { Textarea } from "../components/ui/textarea.js";
+import { cn } from "../lib/cn.js";
 import { type MessageKey } from "../i18n/en.js";
 import { changesNothing } from "../../../src/shared/item-decision.js";
 import { t } from "../i18n/index.js";
@@ -120,7 +122,7 @@ export function ChatDecision({ item, token }: { item: string; token: string | un
   });
   if (!data?.waiting) {
     return !data || !result ? null : (
-      <section data-chat-decision aria-label={t("chat.decision")} className="min-w-0 space-y-3 rounded-box border border-border-strong p-4">
+      <section data-chat-decision aria-label={t("chat.decision")} className={cn(CHAT_BLOCK, "min-w-0 space-y-3 p-4")}>
         {data.title ? <p data-raw className="text-xs text-text-2 break-words">{data.title}</p> : null}
         <Said result={result} />
       </section>
@@ -141,7 +143,7 @@ export function ChatDecision({ item, token }: { item: string; token: string | un
   const blocked = ordered.find((c) => !c.allowed && c.reason);
   const text = reply.trim();
   return (
-    <section data-chat-decision aria-label={t("chat.decision")} className="min-w-0 space-y-3 rounded-box border border-border-strong p-4">
+    <section data-chat-decision aria-label={t("chat.decision")} className={cn(CHAT_BLOCK, "min-w-0 space-y-3 p-4")}>
       {data.title ? <p data-raw className="text-xs text-text-2 break-words">{data.title}</p> : null}
       <div data-decision-question className="min-w-0 break-words">
         <Markdown text={questionOf(data)} />
@@ -181,7 +183,7 @@ export function ChatDecision({ item, token }: { item: string; token: string | un
       {data.proposals.length > 0 ? (
         <ul aria-label={t("command.proposals")} className="space-y-2">
           {data.proposals.map((p, n) => (
-            <li key={p.id} data-chat-proposal={n} className="min-w-0 rounded-control border border-border-strong p-2">
+            <li key={p.id} data-chat-proposal={n} className={cn(CHAT_ITEM, "min-w-0 p-2")}>
               <p className="text-xs text-text-1">{t("command.pending")}</p>
               <ul className="my-1 space-y-0.5">
                 {p.lines.map((l) => <li key={l} className="min-w-0 text-sm break-words"><code className="break-all">{l}</code></li>)}
@@ -280,7 +282,7 @@ function ItemCard({ card, token, sent, onSent }: { card: ReplyItems["cards"][num
     onSend: (text: string) => void send([card.id], open.name, withPaths(open, text)).then((r) => (r && "refusal" in r ? setError(r.refusal) : setOpen(null))),
   };
   return (
-    <section data-chat-item-card data-item={card.id} aria-label={title} className="min-w-0 space-y-3 rounded-box border border-border-strong p-4">
+    <section data-chat-item-card data-item={card.id} aria-label={title} className={cn(CHAT_BLOCK, "min-w-0 space-y-3 p-4")}>
       <ItemTitle id={card.id} title={card.title} />
       <div data-decision-question className="min-w-0 break-words"><Markdown text={questionOf(card)} /></div>
       {/* With In short, the newest message is the plan itself, whose summary is only its heading. */}
@@ -332,7 +334,7 @@ function BulkCard({ bulk, token, sent, onSent }: { bulk: NonNullable<ReplyItems[
   const { busy, send } = useItemSend(token, onSent);
   const left = bulk.rows.filter((r) => !isSent(sent[r.id])).map((r) => r.id);
   return (
-    <section data-chat-bulk-card aria-label={t("chat.bulkCard")} className="min-w-0 space-y-3 rounded-box border border-border-strong p-4">
+    <section data-chat-bulk-card aria-label={t("chat.bulkCard")} className={cn(CHAT_BLOCK, "min-w-0 space-y-3 p-4")}>
       <ul className="divide-y divide-border">
         {bulk.rows.map((r) => (
           <BulkRow key={r.id} row={r} sent={sent[r.id]} onSent={onSent} />
