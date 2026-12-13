@@ -27,7 +27,12 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 - [inbox](design/04-app-requests.md): app requests.
 - [spec](design/04-spec-gate-commands.md): answers.
 - [answers](design/04-spec-answers.md): `+paths`.
-- Chat: [commands](design/04-chat-commands.md), [turns](design/04-chat-agent.md), [memory](design/04-chat-memory.md), [status](design/04-chat-status.md), [list](design/04-chat-list.md), [eval](design/04-chat-eval.md).
+- [commands](design/04-chat-commands.md): commands.
+- [turns](design/04-chat-agent.md): turns.
+- [memory](design/04-chat-memory.md): memory.
+- [status](design/04-chat-status.md): status.
+- [list](design/04-chat-list.md): list.
+- [eval](design/04-chat-eval.md): eval.
 - [verdict](design/04-verdicts.md): `/verdict`.
 - [issue](design/04-closing-source-issue.md): closing.
 - [push](design/04-pre-push-gates.md): pre-push gates.
