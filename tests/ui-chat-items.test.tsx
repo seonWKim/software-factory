@@ -143,6 +143,16 @@ describe("item cards in a chat reply", () => {
     expect(commandCalls.slice(3).map((c) => c.item)).toEqual(["wi_a"]);
   });
 
+  it("a plan that changes nothing here says so on its card, with Reject the main button", async () => {
+    const commands = ["reject", "revise"].map((n) => ({ ...cmd(n), changes_nothing: true }));
+    reply = { reply: "One plan needs you.", items: { cards: [{ id: "wi_1", title: "Fix login", why: why("spec_pending"), in_short: "Nothing to do.", evidence: null, commands }] } };
+    await ask("What needs me today?");
+    const card = await el("[data-chat-item-card]");
+    expect(card.querySelector("[data-decision-question]")!.textContent).toBe("This plan changes nothing here. Close it, or ask for a different plan.");
+    const buttons = within(card).getAllByRole("button").filter((b) => b.dataset.action);
+    expect(buttons.map((b) => [b.dataset.action, b.className.includes("bg-accent")])).toEqual([["reject", true], ["revise", false]]);
+  });
+
   it("a command the controller refuses later ends as the refusal on its card, with the buttons back", async () => {
     reply = { reply: "Fix login needs you.", items: { cards: [{ id: "wi_1", title: "Fix login", why: why("failed_implement"), in_short: null, evidence: null, commands: [cmd("retry")] }] } };
     later = { wi_1: "`/retry` was not applied: the change is over its size limit." };

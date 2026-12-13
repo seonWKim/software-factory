@@ -50,7 +50,7 @@ export const DIALOGS = ["reject", "revise", "verdict"];
  * without a note. Allow and resolve (allowsResolve) opens AllowResolveDialog, which lists the files first.
  */
 const opensDialog = (c: ItemCommand): boolean => DIALOGS.includes(c.name) || (c.name === "approve" && c.over_cap !== undefined) || allowsResolve(c);
-/** The commands the item's "…" menu holds (on the DecisionCard too): they are rare, so they are no buttons in its row. */
+/** The commands the item's "…" menu holds: rare ones. On the DecisionCard, Reject is a button while a plan waits for approval. */
 export const MENU = ["reject", "verdict"];
 export type FormName = "reject" | "revise" | "verdict";
 /** The verdicts a person gives, as `/verdict` takes them, with their button labels. */

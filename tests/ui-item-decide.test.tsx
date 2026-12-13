@@ -136,16 +136,14 @@ describe("item page: DecisionCard", () => {
     expect(within(decide).getByRole("radiogroup", { name: "1. Fail the job, or only warn?" })).toBeTruthy();
     expect((within(decide).getByRole("radio", { name: "Fail the job(default)" }) as HTMLInputElement).checked).toBe(true);
     expect((within(decide).getByRole("textbox", { name: "Answer 2" }) as HTMLInputElement).value).toBe("scope");
-    // Approve and Revise, then Reject in the "…" menu; approve, the one the state asks for, is first and the one primary button.
+    // Approve, Revise and Reject, all in view, whatever order the API gives them; approve, the one the state asks for, is first and the one primary button.
     const buttons = [...actions.querySelectorAll<HTMLButtonElement>(":scope > span > button[data-action]")];
-    expect(buttons.map((b) => [b.textContent, b.dataset.action])).toEqual([["Approve", "approve"], ["Revise", "revise"]]);
+    expect(buttons.map((b) => [b.textContent, b.dataset.action])).toEqual([["Approve", "approve"], ["Revise", "revise"], ["Reject", "reject"]]);
+    expect(within(decide).queryByRole("button", { name: "More commands" })).toBeNull();
     expect(buttons[0]!.className).toContain("bg-accent");
     expect(buttons[1]!.className).not.toContain("bg-accent");
     // Reject sends its existing command through the item commands route, after its dialog.
-    fireEvent.click(within(decide).getByRole("button", { name: "More commands" }));
-    const reject = screen.getByRole("menuitem", { name: "Reject" });
-    expect(reject.dataset.action).toBe("reject");
-    fireEvent.click(reject);
+    fireEvent.click(buttons[2]!);
     const dialog = screen.getByRole("dialog", { name: "Reject Check the scope in CI" });
     fireEvent.click(within(dialog).getByRole("radio", { name: "duplicate" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Confirm reject" }));
@@ -290,6 +288,22 @@ describe("item page: what happened, what to do and the one main button", () => {
     const c = await show({ item: stopped("agent_needs_human", "agent_needs_human"), commands: ["reject", "revise", "retry"].map(cmd), thread: [{ ...FACTORY_MSG, kind: "question", body: "Which colour?" }] });
     expect(c.text).toContain("Which colour?");
     expect(c.details).toBeNull();
+  });
+
+  it("a plan that changes nothing here: Reject is the filled button, beside Revise, with no Approve and none of the plan's choices; at the last revision it does not offer another", async () => {
+    const plan = { item: item({ merge: { enabled: false, reason: "not waiting for a merge" } }), thread: [FACTORY_MSG] };
+    const c = await show({ ...plan, commands: ["reject", "revise"].map((n) => ({ ...cmd(n), changes_nothing: true })) });
+    isPlain(c.text);
+    expect(c.text).toContain("This plan changes nothing here.Close it, or ask for a different plan.");
+    expect(c.main.map((b) => [b.textContent, b.dataset.action])).toEqual([["Reject", "reject"]]);
+    expect(within(c.card).getByRole("button", { name: "Revise" })).toBeTruthy();
+    expect(within(c.card).queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(within(c.card).queryByRole("radiogroup")).toBeNull();
+    fireEvent.click(c.main[0]!);
+    expect(await screen.findByRole("dialog", { name: "Reject Check the scope in CI" })).toBeTruthy();
+    cleanup();
+    const last = await show({ ...plan, commands: [{ ...cmd("reject"), changes_nothing: true }] });
+    expect(last.text).toContain("It can't be revised again, so close it.");
   });
 
   it("a plan: In short first, the choices made for you folded into one line that counts them, a question with no default open, Approve filled", async () => {

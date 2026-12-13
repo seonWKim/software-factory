@@ -38,6 +38,19 @@ describe("Needs you", () => {
     return row.querySelector<HTMLButtonElement>("[role=menu] [role=menuitem]")!;
   };
 
+  it("a plan that changes nothing here is a row to answer: it says so, its button is Open, and no control approves it", async () => {
+    const nothing = { changes_nothing: true };
+    s.items = [item("wi_n", { title: "Already done", item_phase: "needs_approval", commands: [command("reject", nothing), command("revise", nothing)] })];
+    await show();
+    const el = await section();
+    const r = el.querySelector<HTMLElement>('li[data-key="wi_n"]')!;
+    expect(within(el).queryByRole("heading", { name: "Approve" })).toBeNull();
+    expect(r.querySelector("[data-need]")!.textContent).toBe("This plan changes nothing here. Close it, or ask for a different plan.");
+    expect(r.querySelector("[data-open]")).not.toBeNull();
+    expect(r.querySelector("[data-action=approve]")).toBeNull();
+    expect((await primaryOf("wi_n")).dataset.action).toBe("reject");
+  });
+
   it("a row's first menu item is the approve or resolve its block reason accepts, whatever the API's order; Retry only when neither is accepted; each carries data-action", async () => {
     s.items = [
       item("wi_a", { title: "Approve first", item_phase: "needs_you", commands: ["retry", "reject", "approve"].map((n) => command(n)) }),

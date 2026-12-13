@@ -11,19 +11,19 @@ import { ValueBlock } from "../components/ui/key-value.js";
 import { LINK_CLASS } from "../components/ui/link-style.js";
 import { OverflowMenu } from "../components/ui/menu.js";
 import { Textarea } from "../components/ui/textarea.js";
-import { type DecisionAdvice, lastFailedRun } from "../../../src/shared/item-decision.js";
+import { type DecisionAdvice, changesNothing, lastFailedRun } from "../../../src/shared/item-decision.js";
 import { type MessageKey, en } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
 import { Link } from "../nav.js";
 import { PAGE_COMMANDS_PATH } from "../pages.js";
 import { OutcomeText, PendingProposals, SENTENCE } from "./command-box.js";
-import { PersonName } from "./common.js";
+import { PersonName, closePlanWords } from "./common.js";
 import {
   AllowResolveDialog, CommandDialog, DIALOGS, type FormName, ItemCommands, MENU, allowsResolve, menuEntry, type OneTapChoice, QueuedFeedbackList,
   oneTapNote, pathsOf, pendingFeedback, primaryLabel, primaryOf, withPaths,
 } from "./item-commands.js";
-import { commandOutcome, notAllowed, useCommandSend } from "./command-send.js";
+import { commandOutcome, lastPressed, notAllowed, useCommandSend } from "./command-send.js";
 import { MergeButton } from "./merge-button.js";
 import { ApproveDialog, type CommandDialogProps, type DecisionChoice, DecisionsPanel, InShort, approvePhase, chosenAnswers, commandLabel, initialChoices } from "./item-decisions.js";
 import { AddContextActions, ContextDialog } from "./item-attachments.js";
@@ -37,8 +37,8 @@ import { summaryOf, threadOrder } from "./thread.js";
 // message folded under Details, the plan's choices, then the one row of buttons, and under it the note box with the
 // verdict's Good, Bad and Feedback. A state with no advice keeps its why sentence and shows the newest factory message.
 // The one filled button is the decision's main action (Merge, Approve, Retry, "Allow these files" or Revise), so it
-// never goes against the advice; the other commands follow in the API's order, then the "…" menu with Reject and
-// Verdict (their dialogs). The row stays at the window's lower edge while the card is taller than the window.
+// never goes against the advice; the other commands follow in the API's order, then the "…" menu with Verdict and
+// Reject (their dialogs). While a plan waits for approval Reject is the row's last button instead. The row stays at the window's lower edge while the card is taller than the window.
 // Revise opens the five-section form only for an item with a spec; an advised Revise asks what should change and sends
 // `revise`, or `retry` with the words as its notes where the item takes no `revise` (a recurring failure's hold). On a
 // New item Add context and Attach take Revise's place. Every button and menu item carries `data-action`, its CLI
@@ -50,8 +50,8 @@ import { summaryOf, threadOrder } from "./thread.js";
 /** A catalog key built from a code, when the catalog has it. */
 const known = (key: string): MessageKey | null => (key in en ? (key as MessageKey) : null);
 
-/** Each advice in two sentences: what happened, then what to do. */
-const ADVICE: Readonly<Record<DecisionAdvice, readonly [what: MessageKey, todo: MessageKey]>> = {
+/** Each advice in two sentences: what happened, then what to do; close_plan has its own (closePlanWords). */
+const ADVICE: Readonly<Record<Exclude<DecisionAdvice, "close_plan">, readonly [what: MessageKey, todo: MessageKey]>> = {
   merge: ["decide.merge.what", "decide.merge.do"],
   approve_plan: ["decide.approve_plan.what", "decide.approve_plan.do"],
   start_run: ["decide.start_run.what", "decide.start_run.do"],
@@ -65,8 +65,9 @@ const ADVICE: Readonly<Record<DecisionAdvice, readonly [what: MessageKey, todo: 
  * The two sentences of an item's decision: what happened (a failure in its own plain words when it has them), then what
  * to do; null for a state with no advice. Codes and raw error text are never in them.
  */
-function decisionWords(d: ItemDetail["decision"]): { what: string; todo: string } | null {
+function decisionWords(d: ItemDetail["decision"], commands: readonly ItemCommand[]): { what: string; todo: string } | null {
   if (!d?.advice) return null;
+  if (d.advice === "close_plan") return closePlanWords(commands);
   const [what, todo] = ADVICE[d.advice];
   return { what: t(known(`failure.${d.failure}.meaning`) ?? what), todo: t(todo) };
 }
@@ -167,7 +168,9 @@ export function DecisionCard({ id, commands, replies, question = null }: Decisio
   const showMerge = showsMerge(merge);
   const phase = approvePhase(detail?.blocked_reason);
   // Only a spec at the gate is answered; the floor block, the Rule of Two and a held run approve no decisions.
-  const decisions = phase === "spec_pending" || phase === "max_revisions" ? (data?.spec?.decisions ?? []) : [];
+  const atGate = phase === "spec_pending" || phase === "max_revisions";
+  // A plan that changes nothing here takes no approval, so its choices have nothing to go with.
+  const decisions = atGate && !changesNothing(commands) ? (data?.spec?.decisions ?? []) : [];
   const choices = picked ?? initialChoices(decisions);
   const answers = chosenAnswers(decisions, choices);
   const off = session.isError || session.data?.commands_enabled === false;
@@ -175,13 +178,13 @@ export function DecisionCard({ id, commands, replies, question = null }: Decisio
   // The credential pause has no spec or run to judge: its one primary action is adding the credential (Good, Bad, Feedback hide).
   const credentialPause = detail?.why?.reason_code === CREDENTIAL_PAUSE;
   const decision = data?.decision;
-  const words = decisionWords(decision);
+  const words = decisionWords(decision, commands);
   // Where the item takes no `revise`, the advised Revise sends its words as a retry's notes (decision 2026-12-12).
   const notes = decision?.advice === "revise" && decision.main_action === null ? commands.find((c) => c.name === "retry" && c.allowed) : undefined;
   const primary = showMerge || credentialPause || notes ? undefined : decision ? commands.find((c) => c.name === decision.main_action && c.allowed) : primaryOf(commands);
   const asked = commands.map(pathsOf).find((p) => p.length > 0) ?? [];
   const latest = latestEvidence(data?.thread);
-  const plan = decision?.advice === "approve_plan" || decision?.advice === "start_run" ? latestPlan(data?.thread) : undefined;
+  const plan = decision?.advice === "approve_plan" || decision?.advice === "close_plan" || decision?.advice === "start_run" ? latestPlan(data?.thread) : undefined;
   // With an advice the thread's message only backs it: it folds under Details, unless the card links the plan itself.
   const folded = words && latest?.anchor !== plan?.anchor ? latest : undefined;
   const raw = words && decision?.failure ? rawFailure(data?.runs ?? []) : null;
@@ -206,16 +209,21 @@ export function DecisionCard({ id, commands, replies, question = null }: Decisio
   // A New item has no spec to comment on: Add context and Attach (AddContextActions) take Revise's place.
   const revise = commands.find((c) => c.name === "revise");
   const addContext = detail?.stage === "NEW" ? revise : undefined;
-  const rest = commands.filter((c) => c !== primary && c !== addContext && !MENU.includes(c.name));
-  // Verdict and Reject: in the "…" menu, one the viewer may not send disabled with its reason.
-  const menuItems = commands.filter((c) => MENU.includes(c.name)).map((c) => menuEntry(id, c, !enabled || busy, () => setOpen(c.name as FormName)));
+  // Reject is a button while a plan waits for approval (it answers the question, as Approve does) and as the main action; else in the menu.
+  const inMenu = (c: ItemCommand) => MENU.includes(c.name) && c !== primary && !(c.name === "reject" && atGate);
+  const shown = commands.filter((c) => c !== primary && c !== addContext && !inMenu(c));
+  const rest = [...shown.filter((c) => c.name !== "reject"), ...shown.filter((c) => c.name === "reject")];
+  // Verdict, and Reject in any other state: in the "…" menu, one the viewer may not send disabled with its reason.
+  const menuItems = commands.filter(inMenu).map((c) => menuEntry(id, c, !enabled || busy, () => setOpen(c.name as FormName)));
   const actions = useRef<HTMLDivElement>(null);
   // The OverflowMenu owns its button, so a menu dialog hands focus back to it by looking it up when it closes.
   const moreButton = { get current() { return actions.current?.querySelector<HTMLElement>("[aria-haspopup=menu]") ?? null; } } as RefObject<HTMLElement | null>;
+  // The last press's outcome only: the lines name no command, so an older refusal above a newer "sent" read as one answer.
+  const pressed = lastPressed([...commands.map((c) => c.name), SENTENCE], replies, local);
   const outcomes = [
     ...commands.map((c) => ({ name: c.name, outcome: c.allowed ? commandOutcome(replies, c.name, local[c.name]) : notAllowed(c) })),
     { name: SENTENCE, outcome: commandOutcome(replies, SENTENCE, local[SENTENCE]) },
-  ].filter((o) => o.outcome !== null);
+  ].filter((o) => o.outcome !== null && (o.name === pressed || commands.some((c) => c.name === o.name && !c.allowed)));
 
   const button = (c: ItemCommand) => {
     // Allow and resolve (an out_of_scope resolve failure's reply files) lists the files in AllowResolveDialog first.
@@ -228,7 +236,7 @@ export function DecisionCard({ id, commands, replies, question = null }: Decisio
     return (
       <span key={c.name} className="inline-flex">
         <Button
-          variant={c === primary ? "primary" : "secondary"}
+          variant={c === primary ? "primary" : c.name === "reject" ? "danger" : "secondary"}
           data-action={c.name}
           data-item={id}
           disabled={disabled}
@@ -419,7 +427,7 @@ export function DecisionCard({ id, commands, replies, question = null }: Decisio
             pr={detail?.change_ref ?? null}
             busy={busy || !enabled}
             error={local[open] && "error" in local[open] ? local[open].error : null}
-            returnFocusTo={MENU.includes(open) ? moreButton : opener}
+            returnFocusTo={commands.some((c) => c.name === open && inMenu(c)) ? moreButton : opener}
             onSend={(text) => void send(open, text, false)}
             onClose={() => setOpen(null)}
           />

@@ -1,6 +1,8 @@
-import type { ItemRow as Item } from "../api.js";
+import type { ItemCommand, ItemRow as Item } from "../api.js";
 import { showsMerge } from "../api.js";
+import { changesNothing } from "../../../src/shared/item-decision.js";
 import { groupOf } from "../../../src/shared/states.js";
+import { t } from "../i18n/index.js";
 
 export * from "./display.js";
 export * from "./who.js";
@@ -22,7 +24,14 @@ export type NeedGroup = "merge" | "approve" | "answer";
  */
 export const needsYou = (items: readonly Item[]): Item[] => items.filter((i) => groupOf(i.item_phase) === "needs");
 
+/** What every surface says of a plan that changes nothing here (`changesNothing`): what it is, then what to do with the commands it still takes. */
+export const closePlanWords = (commands: readonly ItemCommand[]): { what: string; todo: string } => ({
+  what: t("decide.close_plan.what"),
+  todo: t(commands.some((c) => c.name === "revise") ? "decide.close_plan.do" : "decide.close_plan.last"),
+});
+
 export function needGroup(it: Item): NeedGroup {
   if (showsMerge(it.merge) || it.item_phase === "ready_to_merge") return "merge";
+  if (changesNothing(it.commands ?? [])) return "answer"; // nothing to approve: it is closed or planned again
   return it.item_phase === "needs_approval" || it.commands?.some((c) => c.name === "approve" && c.allowed) ? "approve" : "answer";
 }
