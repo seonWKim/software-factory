@@ -1,5 +1,6 @@
 ## History
 
+- **Main failing on GitHub** (new decision 2026-12-13, "Main failing on GitHub raises one alarm: `main_checks`"). It replaced no earlier decision: before it, main's checks on GitHub were read only by the CI gate, after a PR's own checks had failed, and a red main raised no alarm.
 - **The growth rule had no minimum size** (decision changed 2026-12-13, "Memory alarm: ignore a process warming up"). Before: `memory_growing` fired when one process's rise, scaled to a day, was over `host_process_growth_gb_per_day`, so a span of one hour with about 85 MB of growth alarmed. Now the process must also have risen by at least 1 GB over the same window.
 
 - **The memory alarm summed every process of one name** (decision changed 2026-12-12, "The memory alarm follows one process, not a name"). Before: a sample held the top 5 process names with their memory summed, `host_process_memory` compared a name's total with the limit and with the same name's total in the oldest sample of the day, processes the factory started counted, and "No command line or process id is stored or shown."

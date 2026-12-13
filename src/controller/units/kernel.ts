@@ -77,7 +77,7 @@ const READS = [
  * jobs, made at most once per head, which changes no store state (design 05-ci-gate, Rerun once).
  */
 export type ControllerReader = Pick<Store, (typeof READS)[number]> & Pick<ControllerDeps["scanner"], "scan"> & {
-  readonly forge: Pick<Forge, "prChecks" | "prCheckResults" | "baseChecks" | "rerunFailedJobs" | "failedJobLog"> | null;
+  readonly forge: Pick<Forge, "prChecks" | "prCheckResults" | "baseChecks" | "mainRuns" | "rerunFailedJobs" | "failedJobLog"> | null;
   /** The provider that suggests a command for a plain comment (a query, no state change); null when none is configured. */
   readonly llm: NonNullable<ControllerDeps["llm"]> | null;
   /**
@@ -146,8 +146,9 @@ export type ControllerWrite =
   | { kind: "resolve_red_main"; alert_ids: readonly string[]; actor: string; note: string; restore: { level: string; mode_change: number; alert_id: string } | null }
   /** A host memory sample (design 05-alarms), stored once per 10-minute slot; a stored one prunes samples older than `retention_ms`. */
   | { kind: "host_sample"; sample: Parameters<Store["writeHostSample"]>[0]; retention_ms: number }
-  /** A host alarm back under its limit (design 05-alarms): the open alert `alert_id` dismissed by `actor`, so the next breach alerts at once. */
+  /** Design 05-alarms: a host or main_checks alarm whose cause is gone, dismissed by `actor` so the next one alerts at once; or an open alert's detail brought up to date. */
   | { kind: "host_alert_clear"; alert_id: string; actor: UserId }
+  | { kind: "alert_detail"; alert_id: string; detail: string | null }
   /** An alert (e.g. `red_main`, design 03-risk), stored unless its pattern key alerted within `dedupe_ms`. */
   | { kind: "alert"; alert: Parameters<Store["recordAlert"]>[0]; dedupe_ms: number }
   /**
@@ -296,9 +297,9 @@ export class Kernel {
       ...(reads as Pick<Store, (typeof READS)[number]>),
       scan: (channel, content) => d.scanner.scan(channel, content),
       forge: forge && {
-        prChecks: (pr) => forge.prChecks(pr),
-        prCheckResults: (pr) => forge.prCheckResults(pr),
+        prChecks: (pr) => forge.prChecks(pr), prCheckResults: (pr) => forge.prCheckResults(pr),
         ...(forge.baseChecks ? { baseChecks: () => forge.baseChecks!() } : {}),
+        ...(forge.mainRuns ? { mainRuns: () => forge.mainRuns!() } : {}),
         ...(forge.rerunFailedJobs ? { rerunFailedJobs: (head_sha: string) => forge.rerunFailedJobs!(head_sha) } : {}),
         ...(forge.failedJobLog ? { failedJobLog: (head_sha: string) => forge.failedJobLog!(head_sha) } : {}),
       },
@@ -367,6 +368,7 @@ export class Kernel {
       else if (w.kind === "alert") await store.recordAlert(w.alert, w.dedupe_ms);
       else if (w.kind === "host_sample") { if (await store.writeHostSample(w.sample)) await store.pruneHostSamples(w.retention_ms); }
       else if (w.kind === "host_alert_clear") await store.dismissAlert(w.alert_id, w.actor);
+      else if (w.kind === "alert_detail") await store.setAlertDetail(w.alert_id, w.detail);
       else if (w.kind === "app_request_handled") await store.markAppCommandRequest(w.seq, w.refusal);
       else if (w.kind === "standing_rule") await store.putStandingRule(w.rule);
       else if (w.kind === "standing_proposal") await store.recordStandingProposal(w.proposal);
