@@ -285,6 +285,17 @@ describe("the calendar read never calls the provider", () => {
     expect((await h.get("2026-11-13", "2026-11-13")).copy).toEqual({ label: "Fake Calendar", writable: false });
   });
 
+  it("a write whose token refresh fails leaves the stored write access as it was, so Reconnect asks for it again", async () => {
+    for (const had of [true, false]) {
+      const port = new CountingPort();
+      const h = await harness({ port });
+      await h.access.set(CAL, had);
+      await h.post(LOCAL_EVENTS_PATH, { ...GYM, sync: true }).catch(() => undefined);
+      expect(port.asked).toBe(1);
+      expect(await h.access.get(CAL)).toBe(had);
+    }
+  });
+
   it("with the Google source, every read makes no HTTP call, while its token refresh fails", async () => {
     const requests: string[] = [];
     const http: HttpClient = async (url) => {

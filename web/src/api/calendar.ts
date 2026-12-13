@@ -126,8 +126,10 @@ export const postLocalEventDelete = (token: string, id: string) => postLocal(`${
 
 /** One calendar plugin on the Settings page's Calendar section (GET /api/v1/calendar, design 08-settings). */
 export interface CalendarPluginView {
-  /** The plugin's own name, its only label. */
+  /** The plugin's own name: the key every request names it by. */
   name: string;
+  /** The name the page shows for it, in plain words: its connect hook's label, else `name`. */
+  label: string;
   /** Listed in the live `calendar` setting (else the config file's key). */
   connected: boolean;
   /** This build carries the default sign-in a plain Connect takes; false: only the own-client option can connect. */

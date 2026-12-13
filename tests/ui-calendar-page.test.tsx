@@ -71,7 +71,7 @@ beforeEach(() => {
   syncPosts = [];
   schedulePosts = [];
   connects = [];
-  plugin = { name: "google-calendar", connected: true, default_client: true, synced_at: null, error: "invalid_grant", attempt: null };
+  plugin = { name: "google-calendar", label: "Google Calendar", connected: true, default_client: true, synced_at: null, error: "invalid_grant", attempt: null };
   syncAnswer = { status: 202, body: { state: "pending" } };
   // A fresh browser storage per test (Node's own experimental localStorage would otherwise shadow jsdom's).
   store = new Map();
@@ -383,9 +383,9 @@ describe("Calendar page", () => {
     show();
     const notice = (await screen.findByText("The Google Calendar sign-in expired. Reconnect to sync again.", undefined, SLOW)).closest<HTMLElement>("[role=alert]")!;
     expect(notice.textContent).not.toContain("invalid_grant");
-    expect(notice.textContent).toMatch(/google-calendar: showing the stored events, last synced/);
+    expect(notice.textContent).toMatch(/Google Calendar: showing the stored events, last synced/);
     expect(entries()).toEqual(["google-calendar:holiday", "work:standup", "google-calendar:lunch"]);
-    const button = within(notice).getByRole("button", { name: "Reconnect google-calendar" });
+    const button = within(notice).getByRole("button", { name: "Reconnect Google Calendar" });
     expect(button.textContent).toBe("Reconnect");
     await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false), SLOW);
     const before = reads.length;
@@ -402,13 +402,27 @@ describe("Calendar page", () => {
     await waitFor(() => expect(document.querySelector("[data-calendar-stale]")).toBeNull(), SLOW);
   });
 
+  for (const [had, body] of [[true, { plugin: "google-calendar", write: true }], [false, { plugin: "google-calendar" }]] as const) {
+    it(`Reconnect asks for the access the calendar had: write_access ${had} sends ${JSON.stringify(body)}`, async () => {
+      vi.stubGlobal("open", vi.fn());
+      calendar = [{ source: "google-calendar", synced_at: "2026-11-12T08:00:00.000Z", failed: true, error: "invalid_grant" }];
+      plugin = { ...plugin, write_access: had };
+      show();
+      const notice = (await screen.findByText("The Google Calendar sign-in expired. Reconnect to sync again.", undefined, SLOW)).closest<HTMLElement>("[role=alert]")!;
+      const button = within(notice).getByRole("button", { name: "Reconnect Google Calendar" });
+      await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false), SLOW);
+      fireEvent.click(button);
+      await waitFor(() => expect(connects).toEqual([{ body, token: TOKEN }]), SLOW);
+    });
+  }
+
   it("any other sync error reads as why the last sync failed, with Reconnect too; a refused sign-in says why", async () => {
     calendar = [{ source: "google-calendar", synced_at: null, failed: true, error: "calendar provider unreachable" }];
     plugin = { ...plugin, error: "calendar provider unreachable", attempt: { state: "failed", events: null, error: "access_denied" } };
     show();
     const notice = (await screen.findByText("The last sync failed: calendar provider unreachable", undefined, SLOW)).closest<HTMLElement>("[role=alert]")!;
     expect(notice.textContent).toContain("never synced");
-    expect(within(notice).getByRole("button", { name: "Reconnect google-calendar" })).toBeTruthy();
+    expect(within(notice).getByRole("button", { name: "Reconnect Google Calendar" })).toBeTruthy();
     expect(await within(notice).findByText("Not connected: access_denied", undefined, SLOW)).toBeTruthy();
   });
 
