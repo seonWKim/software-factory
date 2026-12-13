@@ -303,7 +303,8 @@ export async function gateAnswerer(o: GateHooksOptions, signal: AbortSignal): Pr
     const stored = key && (await g.results!.get(key.head, key.checks).catch(() => null));
     if (stored) return stored.passed ? null : stopBlock(stored.check, stored.reason);
     const keep = async (r: StopCheckResult): Promise<void> => { if (key) await g.results!.put(key.head, key.checks, r).catch(() => false); };
-    // The full test command runs under the run's host test slot (design 04-pre-push-gates); a narrowed one takes none.
+    // The full test command, or one narrowed to more than 100 test files, runs under the run's host test slot (design
+    // 04-pre-push-tests); a smaller narrowed one takes none.
     const go = (list: readonly GateEntry[], s: AbortSignal) => runChecks({
       sandbox: o.sandbox, handle: o.spec.sandbox, commands: list, env: { ...g.check_env }, timeout_ms: limitMs, signal: s, redact: [],
     });

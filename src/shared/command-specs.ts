@@ -96,7 +96,7 @@ export const COMMANDS: readonly CommandSpec[] = [
     name: "approve",
     usage: "/approve [notes]",
     description: "Approve the plan, the floor block, a run held for a person by the Rule of Two or a goal split's next step after its judge asked, or start an implement run held by coordination cost now (not one waiting for a dependency). Notes on the same line or below go to the implementer and the reviewer. " +
-      "`/approve +paths <path>...` (at most 10, notes on the lines below) on the spec or the floor block also adds those paths to the allowed paths",
+      "`/approve +paths <path>...` (at most 10, notes on the lines below) on the plan or the floor block also adds those paths to the allowed paths",
     table_note: "Over the size cap (a change too large, or a spec at its size checkpoint), `/approve <why>` needs a note saying why and approves a one-time cap; the dashboard's Approve opens a dialog for that note",
     // Also on an implement run held by coordination cost, never a dependency hold (design §5): not a phase here. At too_large only with a note (04-split-specs).
     phases: ["spec_pending", "max_revisions", "goal_wait", "floor_tier", "rule_of_two", "too_large"],
@@ -117,7 +117,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   {
     name: "revise",
     usage: "/revise <feedback>",
-    description: "Get a new spec written with your feedback",
+    description: "Get a new plan written with your feedback",
     // While implementing or triaging it is queued, not sent into the running session (design 04-gate-commands, 02-attachments).
     // During a dependency hold it is queued and the new spec is written when the hold clears (design 05-dependencies).
     implementing_description: "While implementing: queue your feedback for one more implement run on the item's branch when the run ends, before review",
@@ -178,7 +178,7 @@ export const COMMANDS: readonly CommandSpec[] = [
     name: "standing",
     usage: "/standing [accept|decline <rule>]",
     description:
-      "Show the standing-approval rules, or turn one on or off. `/standing accept spec-t1` lets tier 1 specs that wait at the spec gate be approved without a reply; " +
+      "Show the standing-approval rules, or turn one on or off. `/standing accept spec-t1` lets tier 1 plans that wait at the plan gate be approved without a reply; " +
       "`/standing decline spec-t1` turns it off or declines its proposal. A `/revise` or `/reject` on an item the rule approved also turns it off",
     phases: COMMAND_PHASES,
     needs_pr: false,

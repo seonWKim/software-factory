@@ -163,7 +163,9 @@ describe("Rules page", () => {
   it("a user who is not the owner sees the entries read-only with the reason, and no verdict buttons", async () => {
     s.current = view({ judge: "Only the owner judges rules; you are local:alice." });
     await show();
-    expect((await screen.findByRole("alert", {}, SLOW)).textContent).toContain("Only the owner");
+    const notice = (await screen.findByRole("alert", {}, SLOW)).textContent ?? "";
+    expect(notice).toContain("Open Gongbang on the computer that runs it to approve.");
+    expect(notice).not.toContain("Only the owner");
     // Read-only: the detail opens, but no verdict button shows; the ⋯ menu holds Copy ID only.
     expect(within(card("C-012")).getAllByRole("button").map((b) => b.textContent)).toEqual(["⋯"]);
     fireEvent.click(within(card("C-012")).getByRole("button", { name: /^Actions:/ }));
@@ -211,7 +213,7 @@ describe("Rules page", () => {
     expect((within(applied("C-001")).getByRole("menuitem", { name: "Open evidence" }) as HTMLButtonElement).disabled).toBe(false);
     // The owner-only reason is the menu's tooltip.
     fireEvent.mouseEnter(applied("C-001").querySelector("[data-row-menu] span")!);
-    expect(within(applied("C-001")).getByRole("tooltip").textContent).toBe("Only the owner edits or retires a rule.");
+    expect(within(applied("C-001")).getByRole("tooltip").textContent).toBe("Editing and retiring are off here. Open Gongbang on the computer that runs the factory.");
   });
 
   it("Edit opens the three-field dialog prefilled with the rule, asks for no reason, and posts the new text to /api/v1/rules/edit", async () => {
@@ -305,7 +307,7 @@ describe("Rules page", () => {
     const button = within(row).getByRole("button", { name: "Dismiss" }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     fireEvent.mouseEnter(button.parentElement!);
-    expect(within(row).getByRole("tooltip").textContent).toBe("Only the owner dismisses a pushback.");
+    expect(within(row).getByRole("tooltip").textContent).toBe("Dismissing is off here. Open Gongbang on the computer that runs the factory.");
   });
 
   it("the verdict dialog titles the verdict and the entry title, shows the title once and the detail above the fields, and labels the reason as it reads", async () => {

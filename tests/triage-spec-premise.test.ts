@@ -59,7 +59,7 @@ describe("a spec that changes no file in this repo", () => {
     const it0 = await f.submit();
     await f.step();
     const spec = f.source.comments.find((c) => c.marker.includes("spec:"))!.body;
-    expect(spec).toContain(`This spec cannot be approved: ${NO_FILES_REFUSAL}.`);
+    expect(spec).toContain(`This plan cannot be approved: ${NO_FILES_REFUSAL}.`);
     expect(spec).toContain("changes no file in this repo");
     const footer = spec.slice(spec.indexOf("Commands you can reply with now:"));
     expect(footer).toContain("`/revise <feedback>`");

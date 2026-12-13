@@ -34,6 +34,12 @@ export function needCtx(store: NeedCtx["store"], w: Pick<Withholder, "plain">): 
   return { store, text: async (v, o) => (await w.plain(v, o)).text };
 }
 
+/**
+ * The most characters of stored text a reason holds. The row cuts it at two lines after a whole word (CutText), so this
+ * is more than two lines hold on a wide window: a cut here would end inside a word.
+ */
+const REASON_MAX = 600;
+
 /** A failed item's reason when its latest failed run stored no message. */
 const NO_MESSAGE = "The last run failed with no message.";
 
@@ -60,7 +66,7 @@ export async function needOf(c: NeedCtx, it: WorkItem, check: MergeCheckNeed | n
     // A question only the owner may answer is the reason; with none the plan has no reason of its own (the why says it),
     // and its Needs you row offers Approve (design 09-dashboard-tasks-needs).
     const open = latestSpec(await c.store.listRuns(it.id))?.decision_items?.find((d) => d.owner_only);
-    return { reason: open ? await c.text(open.text, { max: 200 }) : "spec ready", from_why: open === undefined, ...stored(it.spec_comment_url, "spec comment"), command: "/approve or /reject <reason>" };
+    return { reason: open ? await c.text(open.text, { max: REASON_MAX }) : "spec ready", from_why: open === undefined, ...stored(it.spec_comment_url, "spec comment"), command: "/approve or /reject <reason>" };
   }
   if (p === "merge_pending") {
     // The Merge button merges it (design §9); a local item also merges with `factory merge <id>`.
@@ -75,12 +81,12 @@ export async function needOf(c: NeedCtx, it: WorkItem, check: MergeCheckNeed | n
   if (FAILED_PHASES.has(p)) {
     // The first line of the latest failed run's stored message: what went wrong, not its code.
     const line = lastFailure(await c.store.listRuns(it.id))?.detail?.split("\n").map((l) => l.trim()).find((l) => l !== "") ?? "";
-    const said = line === "" ? NO_MESSAGE : await c.text(line, { channel: "run_outcome", max: 80 });
+    const said = line === "" ? NO_MESSAGE : await c.text(line, { channel: "run_outcome", max: REASON_MAX });
     return { reason: said, from_why: false, ...stored(it.failure_comment_url, "failure comment"), command: "/retry" };
   }
   if (p === "agent_needs_human") {
     const ask = await latestAsk(c.store, it);
-    if (ask) return { reason: await c.text(ask.question, { max: 200 }), from_why: false, ...stored(it.failure_comment_url, "Answer"), command: null };
+    if (ask) return { reason: await c.text(ask.question, { max: REASON_MAX }), from_why: false, ...stored(it.failure_comment_url, "Answer"), command: null };
   }
   const command = p === "recurring_failure" ? "/retry" : null;
   // A null reason gets fixed words, never an empty or "no reason" text.

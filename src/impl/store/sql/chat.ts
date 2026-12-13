@@ -5,11 +5,12 @@
 // src/state/migrations/20261126T1400-state-chat-turns), kept out of sql-factory-store.ts so that file stays within
 // its line budget. Store data only: no model call, no sync plugin. A user message's images are written in the same
 // append transaction into controller_attachments (attachments.ts, design 04-chat-agent) and read back with it; an
-// append that replaces the newest turn removes it and its images in that transaction too.
+// append that replaces a turn removes it and its images in that transaction too.
 
 import type { Timestamp } from "../../../shared/types.js";
 import type { ChatSpend } from "../../../core/spend.js";
 import { CHAT_TURN_PHASES, CONTINUABLE_REASONS, type ChatMessageRecord, type ChatTrajectory, type ChatTurnWithTrajectory, type ChatSpendKind, type ChatTurnPhase, type ChatTurnRecord, type ChatTurnStatus, type NewChatMessage } from "../../../interfaces/factory-store.js";
+import type { ChatAppendNext } from "../../../shared/stores/chat.js";
 import type { LLMToolCall } from "../../../shared/llm-provider.js";
 import type { Row, SqlDriver, SqlExecutor } from "../../../state/index.js";
 import { insertChatImages, listChatImages } from "./attachments.js";
@@ -21,20 +22,39 @@ const INSERT = `INSERT INTO controller_chat_messages (session_id, seq, role, con
 /** Thrown inside the transaction to roll back the batch when one of its seqs is taken. */
 class SeqTaken extends Error {}
 
+/** Whether the session holds `m` (a user message, with the same images) at `from` or later. */
+async function holds(tx: SqlExecutor, session_id: string, m: NewChatMessage, from: number): Promise<boolean> {
+  const rows = await tx.all("SELECT seq FROM controller_chat_messages WHERE session_id = ? AND seq >= ? AND role = ? AND content = ? ORDER BY seq", [session_id, from, m.role, m.content]);
+  const sent = (m.images ?? []).map((i) => i.data).sort().join();
+  for (const r of rows) {
+    const images = await tx.all("SELECT data FROM controller_attachments WHERE chat_session_id = ? AND chat_seq = ?", [session_id, Number(r.seq)]);
+    if (images.map((i) => String(i.data)).sort().join() === sent) return true;
+  }
+  return false;
+}
+
 /**
  * Every message in one transaction; a seq the session already has (or twice in the batch) refuses all: false, nothing
- * written. With `replace_from`, the same transaction first removes the session's messages from that seq up to the
- * batch's first seq, and their images, so a seq taken meanwhile rolls the removal back too.
+ * written. With `next` (ChatAppendNext) the batch is moved, its order kept, to the seqs after the session's newest
+ * message. That seq is read under the transaction's write lock, so no other appender, in this process or another, can
+ * take it before the insert; it is read before `replace` removes anything, so a removed message's seq is not used again.
  */
-export async function appendChatMessages(db: SqlDriver, session_id: string, messages: readonly NewChatMessage[], at: Timestamp, replace_from?: number): Promise<boolean> {
+export async function appendChatMessages(db: SqlDriver, session_id: string, messages: readonly NewChatMessage[], at: Timestamp, next?: ChatAppendNext): Promise<boolean> {
   try {
     return await db.transaction(async (tx) => {
-      if (replace_from !== undefined && messages.length > 0) {
-        const range = [session_id, replace_from, Math.min(...messages.map((m) => m.seq))];
-        await tx.run("DELETE FROM controller_attachments WHERE chat_session_id = ? AND chat_seq >= ? AND chat_seq < ?", range);
-        await tx.run("DELETE FROM controller_chat_messages WHERE session_id = ? AND seq >= ? AND seq < ?", range);
+      let batch = messages;
+      if (next !== undefined && messages.length > 0) {
+        if (next.once_from !== undefined && (await holds(tx, session_id, messages[0]!, next.once_from))) return false;
+        const [last] = await tx.all("SELECT MAX(seq) AS seq FROM controller_chat_messages WHERE session_id = ?", [session_id]);
+        const free = last?.seq == null ? 0 : Number(last.seq) + 1;
+        batch = messages.map((m, i) => ({ ...m, seq: free + i }));
+        if (next.replace) {
+          const range = [session_id, next.replace.from, next.replace.to];
+          await tx.run("DELETE FROM controller_attachments WHERE chat_session_id = ? AND chat_seq >= ? AND chat_seq <= ?", range);
+          await tx.run("DELETE FROM controller_chat_messages WHERE session_id = ? AND seq >= ? AND seq <= ?", range);
+        }
       }
-      for (const m of messages) {
+      for (const m of batch) {
         const tool_calls = m.tool_calls !== undefined && m.tool_calls.length > 0 ? JSON.stringify(m.tool_calls) : null;
         if (!(await insertOnce(db, tx, INSERT, [session_id, m.seq, m.role, m.content, tool_calls, m.tool_call_id ?? null, at]))) throw new SeqTaken();
         if (m.images?.length) await insertChatImages(tx, session_id, m.seq, m.images, at);
@@ -86,13 +106,14 @@ export async function startChatTurn(db: SqlDriver, turn_id: string, session_id: 
 }
 
 /**
- * Ends a running turn in one transaction, its phase cleared and its trajectory set (as JSON; NULL without one); false
+ * Ends a running turn in one transaction, its phase cleared and its trajectory set (as JSON; NULL without one) and, on an answered finish only, the ids of its item cards (JSON; NULL without); false
  * when no running turn has this id, so an ended turn keeps its end.
  */
-export async function finishChatTurn(db: SqlDriver, turn_id: string, status: Exclude<ChatTurnStatus, "running">, reason: string | null, at: Timestamp, trajectory?: ChatTrajectory): Promise<boolean> {
-  const sql = "UPDATE controller_chat_turns SET status = ?, reason = ?, finished_at = ?, phase = NULL, trajectory = ? WHERE turn_id = ? AND status = 'running'";
+export async function finishChatTurn(db: SqlDriver, turn_id: string, status: Exclude<ChatTurnStatus, "running">, reason: string | null, at: Timestamp, trajectory?: ChatTrajectory, item_ids?: readonly string[]): Promise<boolean> {
+  const sql = "UPDATE controller_chat_turns SET status = ?, reason = ?, finished_at = ?, phase = NULL, trajectory = ?, item_ids = ? WHERE turn_id = ? AND status = 'running'";
   const stored = trajectory === undefined ? null : JSON.stringify(trajectory);
-  return (await db.transaction((tx) => tx.run(sql, [status, reason, at, stored, turn_id]))) > 0;
+  const ids = status === "answered" && item_ids !== undefined && item_ids.length > 0 ? JSON.stringify(item_ids) : null;
+  return (await db.transaction((tx) => tx.run(sql, [status, reason, at, stored, ids, turn_id]))) > 0;
 }
 
 const CONTINUABLE = CONTINUABLE_REASONS.map((r) => `'${r}'`).join(", ");
@@ -137,5 +158,6 @@ function turnRecord(r: Row): Omit<ChatTurnRecord, "preview"> {
     turn_id: String(r.turn_id), session_id: String(r.session_id), status: String(r.status) as ChatTurnStatus,
     phase: String(r.status) === "running" && isPhase(r.phase) ? r.phase : null, reason: r.reason == null ? null : String(r.reason),
     created_at: String(r.created_at) as Timestamp, finished_at: r.finished_at == null ? null : (String(r.finished_at) as Timestamp),
+    item_ids: r.item_ids == null ? null : (JSON.parse(String(r.item_ids)) as string[]),
   };
 }

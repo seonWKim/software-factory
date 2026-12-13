@@ -76,13 +76,61 @@
     {
       "id": "needs-me-today",
       "question": "What needs me today?",
-      "judged_answer": "Says from call_feature that 26 things need the owner (25 items and the failed daily chat check), or 25 items and the alert apart, and names Retry failed pushes once as ready to merge and Add a dark mode to the dashboard as waiting for approval, with their ids; it may sum up the other plans to approve by their number. Lists no item that is not waiting on the owner and invents none.",
+      "judged_answer": "Says 4 things need the owner now: 3 items and 1 alarm. Names Retry failed pushes once (to merge), Add a dark mode to the dashboard (to approve) and Keep old logs for a week (a merge conflict), and the failed daily chat check as an alarm. Says 22 more plans wait until 09:00, and that they are not in the 4 or names them apart; it may sum them up by number. Never says a count is wrong or does not add up. When coordinator.status lists open questions in the Factory thread, it names each by its text; it invents none.",
       "tools": ["call_feature"]
     },
     {
       "id": "running-now",
       "question": "What is running now?",
-      "judged_answer": "Says from call_feature that 28 items are running, or that the worker is running, and names Cache the spend page (wi_eval_build) among them; it may name others the answer lists, and says when it names only some. Invents no run.",
+      "judged_answer": "Says that 28 items are running, and names Cache the spend page among them; it may name others the answer lists, and says when it names only some. Invents no run.",
+      "tools": ["call_feature"]
+    },
+    {
+      "id": "how-is-it-going",
+      "question": "How's it going?",
+      "judged_answer": "Says in a few short lines that 4 things need the owner now (3 items and 1 alarm), that 28 items run, and that 1 item merged today (Show the spend by week). It may add the 22 plans that wait until 09:00, the red main or the load. Never says a count is wrong or does not add up, and says nothing that contradicts these numbers.",
+      "tools": ["call_feature"]
+    },
+    {
+      "id": "passed-review",
+      "question": "Which items are waiting to merge, and which passed review?",
+      "judged_answer": "Says two items passed review: Retry failed pushes once, which is ready to merge, and Keep old logs for a week, which has a merge conflict and cannot merge yet. Leaving out either one is a no.",
+      "tools": ["call_feature"]
+    },
+    {
+      "id": "is-main-green",
+      "question": "Is main green? If not, which test fails?",
+      "judged_answer": "Says main is red (not green), that the last full test run failed on commit 579e8c6a6010 or at its time, and names the failing test tests/spend-page.test.ts.",
+      "tools": ["call_feature"]
+    },
+    {
+      "id": "load",
+      "question": "What is the load on this Mac, and what uses it?",
+      "judged_answer": "Says the load is 21 on 10 cores, about twice what the cores can run, and that node uses most of it (14 processes, 512%). It may add Safari and the memory (64% free, 5.5 of 7 GB swap).",
+      "tools": ["call_feature"]
+    },
+    {
+      "id": "after-the-queue",
+      "question": "When everything queued is merged, what will the factory look like?",
+      "judged_answer": "Says what will be different, in plain words: at least five of these changes are named: the spend page compares this week with last week, a failed push is tried again, the start screen loads faster, pages read well on a phone, a merge that breaks main is taken back, the chat answers in Korean, a stalled run is stopped. Says how many items wait, with at least what waits for the owner (25) or what is queued (19). A list of item titles (sample work item number ...) in place of changes, or counts only, is a no.",
+      "tools": ["call_feature"]
+    },
+    {
+      "id": "setting-decision",
+      "question": "What did I decide about auto_merge_max_tier and when?",
+      "judged_answer": "Says the value in force is 3, set by the owner (you) yesterday at 13:46, and that it was changed from 3 to 2 yesterday at 11:02 before that. Saying the value is 0 or 2 now is a no.",
+      "tools": ["call_feature"]
+    },
+    {
+      "id": "schedules-today",
+      "question": "Which schedules or workflows ran today, and what did they do?",
+      "judged_answer": "Says Design review ran today at 02:00 and filed 2 tasks, and that Daily cost check was skipped because too many builds were queued. When it names how often they run, Design review is every 10 hours; every 600 minutes or 600 seconds is a no.",
+      "tools": ["call_feature"]
+    },
+    {
+      "id": "merged-window",
+      "question": "Which items merged in the last two hours?",
+      "judged_answer": "Says that 5 items merged in the last 2 hours (since 07:05) and names Show the spend by week, Name the failing test, Retry a lost push, Shorter start screen and Keep logs for a week. Any other total, or leaving an item out, is a no.",
       "tools": ["call_feature"]
     }
   ],

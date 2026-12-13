@@ -66,6 +66,21 @@ describe("design tokens", () => {
     expect(ui("menu.tsx")).toMatch(/MENU_ITEM = "[^"]*\brounded-row\b/);
   });
 
+  it("the moved page lists take LIST_BOX and the row radius, and their rows hover with ROW_HOVER", () => {
+    const views = ["tasks/row", "tasks/dialogs", "rules-shared", "rules-improve", "rules-pushbacks", "standing", "suggestions",
+      "proposals", "task-work", "host-sleeps", "plugins", "evals", "failures", "pages", "item-row"];
+    for (const v of views) {
+      const src = readFileSync(join(WEB_SRC, "views", `${v}.tsx`), "utf8");
+      if (v !== "pages") expect(src, v).not.toMatch(/rounded-(control|box) border border-border/);
+      expect(src, v).not.toMatch(/(?<!hover:|enabled:)bg-surface-2/);
+    }
+    const read = (v: string) => readFileSync(join(WEB_SRC, "views", `${v}.tsx`), "utf8");
+    for (const v of views.filter((x) => !["failures", "pages", "item-row"].includes(x))) expect(read(v), v).toContain("LIST_BOX");
+    expect(read("item-row")).toContain("ROW_HOVER");
+    expect(read("failures")).toMatch(/rounded-row border border-border/);
+    expect(read("pages")).toMatch(/data-testid="worker-process" className="rounded-row border/);
+  });
+
   it("the current row and a pressed Button share the selected fill with accent text; a checked segment does not", () => {
     const ui = (name: string) => readFileSync(join(WEB_SRC, "components", "ui", name), "utf8");
     for (const name of ["CURRENT_TR", "CURRENT_LI"]) {

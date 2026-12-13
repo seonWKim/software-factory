@@ -3,6 +3,7 @@ import { useState } from "react";
 import { API, type ImproveFilingView, type ImproveGroupView, type ImproveNote, type ImproveReportView, type ImproveView, postImproveRun } from "../api.js";
 import { Button } from "../components/ui/button.js";
 import { Card } from "../components/ui/card.js";
+import { LIST_BOX } from "../components/ui/parts.js";
 import { Disclosure } from "../components/ui/disclosure.js";
 import { KeyValue } from "../components/ui/key-value.js";
 import { ListRow, ROW_TITLE } from "../components/ui/list-row.js";
@@ -175,7 +176,7 @@ export function Improve({ view }: { view: ImproveView }) {
               {r.groups.length === 0 ? (
                 <p className={muted}>{t("rules.improveNoGroup")}</p>
               ) : (
-                <ul aria-label={t("rules.improveTitle")} className="divide-y divide-border rounded-control border border-border">
+                <ul aria-label={t("rules.improveTitle")} className={`divide-y divide-border ${LIST_BOX}`}>
                   {r.groups.map((g, i) => <ImproveGroup key={`${g.error_code}${i}`} g={g} />)}
                 </ul>
               )}

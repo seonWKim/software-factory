@@ -529,7 +529,7 @@ function ProcessRow({ p, local, updating, manyHosts, items, now }: { p: WorkerPr
     : t(p.slots === 1 ? "runners.workingOne" : "runners.working", { busy: p.busy, slots: p.slots });
   const line = [manyHosts ? (local ? t("runners.thisHost") : p.host) : "", updating && !draining && p.busy === 0 ? t("runners.newVersion") : "", state].filter(Boolean).join(" · ");
   return (
-    <li data-testid="worker-process" className="rounded-control border border-border px-3 py-2">
+    <li data-testid="worker-process" className="rounded-row border border-border px-3 py-2">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
         <span data-line className="tabular-nums">{line}</span>
         <span className="tabular-nums text-text-2"><When at={p.started_at} now={now} label="runners.started" /></span>

@@ -127,8 +127,10 @@ export const CARD_CELL = "min-w-0 wrap-anywhere [&_a]:max-w-full [&_a[data-id]]:
  * down) and a single-line row is 49px. Text gets 6px above it (its 20px line centred in the 32px one) and keeps that
  * offset when it wraps, so a control in another cell stays level with the first line. A 32px control (an icon or md
  * Button) starts at the top, a 28px one (a small Button, a copyable ID) 2px down and a Switch (24px) 4px down.
+ * A link (24px tall, link-style.ts) is centred on its own text line by equal padding, taken back by its margin, so the
+ * extra height neither lowers it against the other cells nor makes the row taller, whatever the font or line height.
  */
-export const CELL_LINE = "min-w-0 py-1.5 has-[button.min-h-8,button.size-8]:py-0 has-[button.min-h-7]:py-0.5 has-[[role=switch]]:py-1";
+export const CELL_LINE = "min-w-0 py-1.5 has-[button.min-h-8,button.size-8]:py-0 has-[button.min-h-7]:py-0.5 has-[[role=switch]]:py-1 [&_a.min-h-6]:-my-[calc((1.5rem-1lh)/2)] [&_a.min-h-6]:py-[calc((1.5rem-1lh)/2)]";
 
 /** `unlabelled`: in a card, the cell shows without its column's name, for a cell whose control already says it. */
 export function Td({ children, className, unlabelled: _unlabelled, ...attrs }: { children?: ReactNode; className?: string; unlabelled?: boolean } & { [data: `data-${string}`]: string | undefined }) {

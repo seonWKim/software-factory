@@ -26,7 +26,8 @@ import { MAX_FAILING_TESTS } from "../../../shared/output-summary.js";
 export async function checksBeforePush(w: Worker, run: Run, item: WorkItem, handle: SandboxHandle, signal: AbortSignal, s: FixContext, sel: PrePushSelection): Promise<{ results: CheckResult[]; fixed: boolean; done: DoneCheckResult[] | undefined; item: WorkItem; flaky?: string[] }> {
   // Each round runs the test command on the test files its own diff reaches, plus the always-run list (design §4).
   // The item's done checks run in the same round, after the check list (doneCheckRound); their failure is a failed check.
-  // The full test command runs under the run's host test slot (design 04-pre-push-gates); a narrowed one takes none.
+  // The full test command, or one narrowed to more than 100 test files, runs under the run's host test slot (design
+  // 04-pre-push-tests); a smaller narrowed one takes none.
   const done = doneCheckRound(w.cfg.repo, item.done_checks);
   // `passed`: the results so far of a round that goes on after a second try; only the commands after them run.
   const round = async (passed: readonly CheckResult[] = []) => {
@@ -147,7 +148,7 @@ async function failsOnBase(w: Worker, run: Run, handle: SandboxHandle, signal: A
     return cannotStart(err instanceof Error ? err.message : "unknown");
   }
   try {
-    const round = await w.runCheckList(run, handle, signal, { commands: [withTestFiles(w.checkTools.ranEntry(failed), files)], cwd: BASE_CHECKOUT_DIR });
+    const round = await w.runCheckList(run, handle, signal, { slot: true, commands: [withTestFiles(w.checkTools.ranEntry(failed), files)], cwd: BASE_CHECKOUT_DIR });
     if (!round.failed) return { files, passed: true, failing: new Set() };
     const missing = round.failed.how.startsWith("could not run") ? round.failed.how : toolchainMissing(round.failed.tail);
     if (missing) return cannotStart(missing);

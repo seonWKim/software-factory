@@ -114,14 +114,14 @@ function StaleCalendars({ calendar }: { calendar: readonly CalendarSync[] }) {
 
 /** One failed source: that it failed and why in plain words, what the page still shows, how a sign-in goes, and Reconnect at the end. */
 function StaleCalendar({ calendar: c }: { calendar: CalendarSync }) {
-  const { button, note } = useReconnect(c.source, { banner: true });
+  const { button, note, label } = useReconnect(c.source, { banner: true });
   const when = c.synced_at === null ? t("calendarPage.neverSynced") : t("calendarPage.lastSynced", { at: new Date(c.synced_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) });
   return (
     <div data-calendar-stale={c.source} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <div className="min-w-0 grow basis-64 space-y-1">
         <p className="font-semibold">{t("calendarPage.syncFailed")}</p>
-        {c.error === RECONNECT_ERROR ? <p>{t("calendarPage.signInExpired")}</p> : c.error && <Clamp data-raw>{t("calendarPage.syncError", { error: c.error })}</Clamp>}
-        <p data-raw className="text-xs text-pretty wrap-anywhere">{t("calendarPage.stale", { source: c.source, when })}</p>
+        {c.error === RECONNECT_ERROR ? <p>{t("calendarPage.signInExpired", { name: label })}</p> : c.error && <Clamp data-raw>{t("calendarPage.syncError", { error: c.error })}</Clamp>}
+        <p data-raw className="text-xs text-pretty wrap-anywhere">{t("calendarPage.stale", { name: label, when })}</p>
         {note}
       </div>
       {button}

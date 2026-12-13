@@ -1,7 +1,8 @@
 // The chat's eval run (design 04-chat-agent): each owner question of tests/chat-eval/owner-questions.json goes
 // through chatTurn in a new session, on a throwaway in-memory store (the owner's sessions and store rows are never
 // touched), with the chat's tools and the Ask model: the four feature-map tools and call_feature, which answers from
-// CHAT_EVAL_FIXTURE_LARGE (72 sample items) and CHAT_EVAL_FIXTURE (actors and alerts), never from a store. A reply passes only when the turn answered, called
+// CHAT_EVAL_FIXTURE_LARGE (72 sample items, a red main, a load, a setting and today's schedules) and CHAT_EVAL_FIXTURE (actors and alerts), never from a store. As chat.send does, a question that one read answers (chat-digest.ts readFor)
+// is sent with that read, which counts as a call_feature call. A reply passes only when the turn answered, called
 // every tool the question lists, and the judge (the LLMProvider, model_class "standard") answers yes against the
 // question's judged_answer. Each question runs `replays` times (default 1; the daily run keeps 1) and passes when more
 // than half its replays pass; the run passes at CHAT_EVAL_PASS_BAR passing questions or more. Each question reports its
@@ -18,7 +19,10 @@ import type { ChatMessageRecord } from "../interfaces/factory-store.js";
 import type { LLMProvider } from "../shared/llm-provider.js";
 import { chatEvalFailedAlert, failuresOf } from "./alarms.js";
 import { type ChatDeps, chatTurn } from "./chat-agent.js";
-import { type BriefItem, overviewBrief } from "./overview-brief.js";
+import { readDigest, readFor } from "./chat-digest.js";
+import { type PlanTexts, queueOutlook } from "./queue-outlook.js";
+import { type BriefItem, type MainRuns, overviewBrief } from "./overview-brief.js";
+import type { HostLoad, MemorySample } from "../shared/host-load.js";
 import { commandsFor } from "../shared/commands.js";
 import type { CommandPhase } from "../shared/command-specs.js";
 import { type ChatTool, ChatToolBroker, type FeatureCaller, type FeatureMapReader, chatToolsOf } from "./chat-agent-tools.js";
@@ -247,13 +251,12 @@ function throwawayStore(clock: { now(): Date }, spent: { tokens: number }): Chat
   const rows: ChatMessageRecord[] = [];
   return {
     listChatMessages: async (session_id) => rows.filter((m) => m.session_id === session_id),
-    appendChatMessages: async (session_id, messages, replace_from) => {
+    appendChatMessages: async (session_id, messages, next) => {
       if (messages.some((m) => rows.some((r) => r.session_id === session_id && r.seq === m.seq))) return false;
       const created_at = clock.now().toISOString() as Timestamp;
-      if (replace_from !== undefined && messages.length > 0) {
-        const first = Math.min(...messages.map((m) => m.seq));
-        for (let i = rows.length - 1; i >= 0; i--) if (rows[i]!.session_id === session_id && rows[i]!.seq >= replace_from && rows[i]!.seq < first) rows.splice(i, 1);
-      }
+      // One writer: the turn's own seqs are the next free ones.
+      const gone = next?.replace;
+      if (gone) for (let i = rows.length - 1; i >= 0; i--) if (rows[i]!.session_id === session_id && rows[i]!.seq >= gone.from && rows[i]!.seq <= gone.to) rows.splice(i, 1);
       rows.push(...messages.map((m) => ({ ...m, session_id, created_at })));
       return true;
     },
@@ -285,7 +288,7 @@ function fixtureRow(it: { id: string; title: string; item_phase: string; stage: 
   const waits = it.blocked_on === "human";
   return {
     ...it, since: FIXTURE_AT, why: { reason_code: it.blocked_reason ?? "running", params: waits ? {} : { kind: "implement" } },
-    run: it.run_status === null ? null : { kind: "implement", started_at: FIXTURE_AT },
+    run: it.run_status === null ? null : { kind: "implement", status: it.run_status, started_at: FIXTURE_AT },
     ...(waits && { commands: commandsFor({ phase: it.blocked_reason as CommandPhase, has_pr: false, local: true }).map(({ name, usage, description }) => ({ name, usage, description, allowed: true, reason: null })) }),
   } satisfies BriefItem;
 }
@@ -294,30 +297,82 @@ function fixtureRow(it: { id: string; title: string; item_phase: string; stage: 
 const fixtureRows = (n: number, from: number, rest: Omit<Parameters<typeof fixtureRow>[0], "id" | "title">) =>
   Array.from({ length: n }, (_, i) => fixtureRow({ id: `wi_${String(from + i).padStart(8, "0").repeat(4)}`, title: `Sample work item number ${from + i}, with a title as long as most`, ...rest }));
 
-/** The same data at a real store's size: CHAT_EVAL_FIXTURE's items first, 72 in all, 25 blocked on the owner, 28 running and 6 in review. */
+/** The same data at a real store's size: CHAT_EVAL_FIXTURE's items first, 72 in all, 25 blocked on the owner (3 now, 22 held until 09:00), 28 running and 7 in review, of which 2 passed it; with what the status reads beside the items. */
 export const CHAT_EVAL_FIXTURE_LARGE = {
   items: [
     ...CHAT_EVAL_FIXTURE.items.map(fixtureRow),
-    ...fixtureRows(23, 100, { item_phase: "needs_approval", stage: "READY", blocked_on: "human", blocked_reason: "spec_pending", run_status: null }),
+    fixtureRow({ id: "wi_eval_conflict", title: "Keep old logs for a week", item_phase: "needs_you", stage: "REVIEW", blocked_on: "human", blocked_reason: "merge_conflict", run_status: null }),
+    ...fixtureRows(22, 100, { item_phase: "needs_approval", stage: "READY", blocked_on: "human", blocked_reason: "spec_pending", run_status: null }).map((r) => ({ ...r, held: true })),
     ...fixtureRows(27, 200, { item_phase: "running", stage: "RUNNING", blocked_on: "none", blocked_reason: null, run_status: "running" }),
     ...fixtureRows(5, 300, { item_phase: "queued", stage: "REVIEW", blocked_on: "none", blocked_reason: null, run_status: "queued" }),
     ...fixtureRows(14, 400, { item_phase: "queued", stage: "NEW", blocked_on: "none", blocked_reason: null, run_status: "queued" }),
   ],
   merged: [{ work_item_id: "wi_eval_done", title: "Show the spend by week", merged_at: "2026-11-27T00:01:00.000Z" }],
+  review_time: "09:00",
+  passed_review: new Set(["wi_eval_merge", "wi_eval_conflict"]),
+  main: {
+    green: { sha: "a18af0fadb177889bde0fe6cb21d0f66e7f29e5f", at: "2026-11-26T20:00:00.000Z" },
+    red: { sha: "579e8c6a6010139036e0b7840bef6ff571522f23", at: "2026-11-26T23:30:00.000Z", open: true, failing_tests: ["tests/spend-page.test.ts > the week's total"] },
+  } satisfies MainRuns,
+  load: {
+    host: { load_1m: 21, load_5m: 20, load_15m: 19, cores: 10, top: [{ name: "node", kind: "test run", processes: 14, cpu_percent: 512, folders: ["ci-green", "slot-0"], items: [] }, { name: "Safari", kind: "other", processes: 9, cpu_percent: 40, folders: [], items: [] }] } satisfies HostLoad,
+    memory: { free_memory_percent: 64, swap_used_mb: 5632, swap_total_mb: 7168 } satisfies MemorySample,
+  },
 };
 
-/** call_feature in the eval: overview.brief and items.list (its blocked_on filter too) from CHAT_EVAL_FIXTURE_LARGE, activity.actors from CHAT_EVAL_FIXTURE; any other id is not found. */
+/** settings.history of the one setting a question names: the value in force is not the config file's (0), which a design document gives. */
+const FIXTURE_SETTING = {
+  setting: {
+    key: "auto_merge_max_tier", says: "auto_merge_max_tier is 3 now, set by the owner yesterday 13:46 (11 hours ago) (2 before). 2 changes recorded.",
+    value: "3", default_value: "0", description: "The highest risk level whose change merges with no approval.", projects: [],
+  },
+  history: [
+    { seq: 2, at: "2026-11-26T04:46:00.000Z", when: "yesterday 13:46 (11 hours ago)", by: "the owner", key: "auto_merge_max_tier", project: null, old_value: "2", new_value: "3" },
+    { seq: 1, at: "2026-11-26T02:02:00.000Z", when: "yesterday 11:02 (14 hours ago)", by: "the owner", key: "auto_merge_max_tier", project: null, old_value: "3", new_value: "2" },
+  ],
+};
+
+/** schedules.today: one schedule ran, one was skipped. */
+const FIXTURE_SCHEDULES = {
+  says: "1 schedule has started since midnight, of 2.",
+  schedules: [
+    { id: "design-review", title: "Design review", repeats: "every 10 hours", next: "today 12:00 (in 3 hours)", ran_today: [{ at: "today 02:00 (7 hours ago)", result: "started", did: "Filed 2 tasks: the page header, the empty states." }] },
+    { id: "cost-check", title: "Daily cost check", repeats: "every day at 09:00", next: "tomorrow 09:00 (in 24 hours)", ran_today: [{ at: "today 09:00 (5 minutes ago)", result: "skipped: too many builds were queued" }] },
+  ],
+};
+
+/** The plans of the fixture's open items (items.plans): what each changes, which its title does not say. */
+const FIXTURE_CHANGES = [
+  "The spend page shows this week's cost beside last week's.", "A failed push is tried once more on its own.", "The start screen loads in half a second.", "Every page reads well at phone width.",
+  "A merge that breaks main is taken back on its own.", "The chat answers in Korean when asked in Korean.", "A stalled run is stopped after ten minutes of silence.",
+];
+const FIXTURE_PLANS: ReadonlyMap<string, PlanTexts> = new Map(CHAT_EVAL_FIXTURE_LARGE.items.map((it, n) => [
+  it.id, { in_short: `AS-IS: it does not.\n\nTO-BE: ${FIXTURE_CHANGES[n % FIXTURE_CHANGES.length]!}`, request: null },
+]));
+
+/** items.merged of the last two hours: the last row merged a minute after the window's start, which a reply must not judge. */
+const FIXTURE_MERGED = {
+  says: "5 items merged in the last 2 hours, since today 07:05.", hours: 2, since: "today 07:05 (2 hours ago)", total: 5,
+  items: [["a1b2c3d4", "Show the spend by week", "09:01"], ["b2c3d4e5", "Name the failing test", "08:40"], ["c3d4e5f6", "Retry a lost push", "08:12"], ["d4e5f6a7", "Shorter start screen", "07:31"], ["e5f6a7b8", "Keep logs for a week", "07:06"]]
+    .map(([id, title, at]) => ({ id: `wi_${id}`, title, merged: `today ${at}` })),
+};
+
+/** call_feature in the eval: overview.brief, settings.history, schedules.today, items.plans, items.merged and items.list (its blocked_on filter too) from CHAT_EVAL_FIXTURE_LARGE and the samples under it, activity.actors from CHAT_EVAL_FIXTURE; any other id is not found. */
 export const chatEvalCaller: FeatureCaller = async (id, input) => {
   const f = CHAT_EVAL_FIXTURE;
-  const { items: all, merged } = CHAT_EVAL_FIXTURE_LARGE;
+  const { items: all } = CHAT_EVAL_FIXTURE_LARGE;
   if (id === "overview.brief") {
     const system_actions = f.alerts.map((a) => ({ text: a.text, command: "Health page (/app/health)" }));
-    return { status: 200, value: overviewBrief({ as_of: FIXTURE_AT, items: all, system_actions, merged }) };
+    return { status: 200, value: overviewBrief({ ...CHAT_EVAL_FIXTURE_LARGE, as_of: FIXTURE_AT, system_actions }) };
   }
   if (id === "items.list") {
     const items = all.filter((it) => typeof input.blocked_on !== "string" || input.blocked_on === "" || it.blocked_on === input.blocked_on);
     return { status: 200, value: { total: items.length, items } };
   }
+  if (id === "settings.history") return { status: 200, value: input.key === undefined || input.key === FIXTURE_SETTING.setting.key ? FIXTURE_SETTING : { history: [] } };
+  if (id === "schedules.today") return { status: 200, value: FIXTURE_SCHEDULES };
+  if (id === "items.plans") return { status: 200, value: queueOutlook({ as_of: FIXTURE_AT, items: all, plans: FIXTURE_PLANS }) };
+  if (id === "items.merged") return { status: 200, value: FIXTURE_MERGED };
   if (id === "activity.actors") return { status: 200, value: { actors: f.actors, alerts: f.alerts } };
   return { status: 404, value: { error: `No feature ${id} in the eval's fixture.` } };
 };
@@ -337,7 +392,10 @@ async function runQuestion(d: ChatEvalDeps, q: ChatEvalQuestion): Promise<ChatEv
   const tools: ChatTool[] = chatToolsOf(d.read, chatEvalCaller).map((t) => ({ ...t, call: (args) => (called.add(t.name), t.call(args)) }));
   const spent = { tokens: 0 };
   const deps: ChatDeps = { store: throwawayStore(d.clock, spent), llm: d.llm, broker: new ChatToolBroker(tools), scanner: d.scanner, clock: d.clock, newTurnId: () => `ct_${id}` };
-  const turn = await chatTurn(deps, session_id, q.question);
+  const ask = readFor(q.question);
+  const digest = ask === null ? null : await readDigest(chatEvalCaller, d.clock.now(), ask);
+  if (digest !== null) called.add("call_feature");
+  const turn = await chatTurn(deps, session_id, q.question, [], digest === null ? {} : { digest });
   const missing_tools = q.tools.filter((t) => !called.has(t));
   const base = { id: q.id, session_id, missing_tools, tokens: spent.tokens };
   if (!turn.ok) return { ...base, passed: false, judged: null, failure: turn.reason, ...(turn.detail !== undefined && { detail: turn.detail }) };

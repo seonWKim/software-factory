@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useId, useState } from "react";
 import { API, type CalendarPluginView, type CalendarView, type Session, postCalendarConnect, useApi } from "../api.js";
-import { Button } from "../components/ui/button.js";
+import { Button, type ButtonLook } from "../components/ui/button.js";
 import { Dialog } from "../components/ui/dialog.js";
 import { Field } from "../components/ui/field.js";
 import { Input, PASSWORD } from "../components/ui/input.js";
@@ -23,6 +23,8 @@ export function useCalendarConnect(name: string, token: string | undefined) {
   const uid = useId();
   /** The values the last connect asked for; null: none asked. */
   const [needs, setNeeds] = useState<string[] | null>(null);
+  /** Whether the connect that opened the dialog asked for write access: its confirm asks for the same. */
+  const [askedWrite, setAskedWrite] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,6 +35,7 @@ export function useCalendarConnect(name: string, token: string | undefined) {
     if (token === undefined) return;
     setBusy(true);
     setError(null);
+    setAskedWrite(write);
     try {
       const r = await postCalendarConnect(token, name, own, write);
       if (!r.ok) return setError(r.error);
@@ -59,7 +62,7 @@ export function useCalendarConnect(name: string, token: string | undefined) {
       confirmLabel={t("calendar.signIn")}
       confirmDisabled={busy || needs.some((n) => !values[n]?.trim())}
       error={error}
-      onConfirm={() => void connect({ values: Object.fromEntries(needs.map((n) => [n, values[n] ?? ""])) })}
+      onConfirm={() => void connect({ values: Object.fromEntries(needs.map((n) => [n, values[n] ?? ""])) }, askedWrite)}
       onClose={() => {
         setNeeds(null);
         setValues({});
@@ -80,21 +83,26 @@ export function useCalendarConnect(name: string, token: string | undefined) {
  * Reconnect for a connected calendar whose sync failed (the Calendar page's notice, the Needs you row): `button` runs
  * the same sign-in as Settings' Connect (the own-client one in a build with no default client), and `note` says how it
  * goes: waiting for the browser (with the consent page's link, if the browser blocked it), why it failed, or the
- * refusal. Both reads poll, so the notice and the row go by themselves once a sync succeeds. `banner`: the note sits on
- * a Notice and takes its text colour.
+ * refusal. It asks for the access the calendar had: write when its stored `write_access` is true, read otherwise, so
+ * a calendar that took writes still does after the sign-in. `label`: the name to show for the calendar (the plugin's
+ * label; its name until the read answers). Both reads poll, so the notice and the row go by themselves once a sync
+ * succeeds. `banner`: the note sits on a Notice and takes its text colour. `button`: the button's size and classes
+ * where it is a row's.
  */
-export function useReconnect(source: string, { banner = false } = {}): { button: ReactNode; note: ReactNode } {
+export function useReconnect(source: string, { banner = false, button: look = {} }: { banner?: boolean; button?: ButtonLook } = {}): { button: ReactNode; note: ReactNode; label: string } {
   const token = useApi<Session>(API.session, false).data?.csrf_token;
   const view = useApi<CalendarView>(API.calendar).data;
   const plugin = view?.plugins?.find((p) => p.name === source);
+  const label = plugin?.label ?? source;
   const { busy, error, consent, connect, dialog } = useCalendarConnect(source, token);
   // A listed calendar with no sign-in of its own here: nothing a button could start.
-  if (view && !plugin) return { button: null, note: null };
+  if (view && !plugin) return { button: null, note: null, label };
   const waiting = plugin?.attempt?.state === "signing_in";
   return {
+    label,
     button: (
       <>
-        <Button data-calendar-reconnect={source} aria-label={t("calendar.reconnectLabel", { name: source })} disabled={busy || waiting || !plugin || !token} onClick={() => void connect(plugin?.default_client ? undefined : {})}>
+        <Button {...look} data-calendar-reconnect={source} aria-label={t("calendar.reconnectLabel", { name: label })} disabled={busy || waiting || !plugin || !token} onClick={() => void connect(plugin?.default_client ? undefined : {}, plugin?.write_access === true)}>
           {t("calendar.reconnectButton")}
         </Button>
         {dialog}

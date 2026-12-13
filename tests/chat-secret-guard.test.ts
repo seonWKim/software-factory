@@ -250,6 +250,15 @@ describe("a text the chat read cannot make it carry a secret on or read more", (
     }
   });
 
+  it("the digest sent with a status question loses a secret in an item's title, and keeps the rest", async () => {
+    const { store } = await newStore(CLOCK);
+    const llm = scripted([]);
+    const digest = JSON.stringify({ id: "overview.brief", result: { items: [{ title: `Use https://u:${PASSWORD}@feed.test/x` }, { title: "Cache the page" }] } });
+    await chatTurn({ store, llm, broker: new ChatToolBroker([]), scanner: NONE, clock: CLOCK, newTurnId: () => "ct_1" }, "s1", "How's it going?", [], { digest });
+    expect(JSON.stringify(llm.seen)).toContain("Cache the page");
+    expect(JSON.stringify(llm.seen)).not.toContain(PASSWORD);
+  });
+
   it("a result stored before the guard is cleaned before the model reads the session again", async () => {
     const { store } = await newStore(CLOCK);
     await store.appendChatMessages("s1", [

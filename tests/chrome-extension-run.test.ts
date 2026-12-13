@@ -22,6 +22,7 @@ type Runner = {
   STEP_LIMIT_MS: number;
   STEP_FILE: string;
   poll(d: unknown): Promise<RunResult | null>;
+  onRunAlarm(d: unknown, a: { name: string }): Promise<void>;
   startPolling(d: unknown, every: (fn: () => void, ms: number) => unknown): unknown;
 };
 const runner = (await import(pathToFileURL(join(DIR, "run.js")).href)) as Runner;
@@ -220,6 +221,14 @@ describe("the runner", () => {
     expect(r.created).toEqual([]);
   });
 
+  it("the run alarm triggers one claim poll, and another alarm triggers none", async () => {
+    const r = runnerFakes([]);
+    await runner.onRunAlarm(r.deps, { name: "refresh-lists" });
+    expect(r.claims).toEqual([]);
+    await runner.onRunAlarm(r.deps, { name: "run-poll" });
+    expect(r.claims).toEqual([{ token: "tok" }]);
+  });
+
   it("runs one run at a time: a poll while a run is in progress claims nothing", async () => {
     const r = runnerFakes([RUN, RUN]);
     const first = runner.poll(r.deps);
@@ -396,6 +405,12 @@ describe("the runner", () => {
     }
     const manifest = JSON.parse(readFileSync(join(DIR, "manifest.json"), "utf8")) as { incognito: string };
     expect(manifest.incognito).toBe("not_allowed");
+  });
+
+  it("background.js passes every alarm to onRunAlarm", () => {
+    const code = readFileSync(join(DIR, "background.js"), "utf8");
+    expect(code).toMatch(/import \{[^}]*onRunAlarm[^}]*\} from "\.\/run\.js"/);
+    expect(code).toMatch(/onRunAlarm\(deps, alarm\)/);
   });
 
   it("background.js starts the 10-second poll when the worker starts", () => {
