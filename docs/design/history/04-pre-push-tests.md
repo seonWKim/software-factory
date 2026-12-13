@@ -1,5 +1,6 @@
 # 04-pre-push-tests: History
 
+- **Only a path written in the import itself was an edge** (replaced 2026-12-14 by "A path held in a const counts as an import"). `importersOf` read `from "./x"`, `import("./x")`, `require` and `vi.mock`; a test with `const FIXTURES = "./ui-shell-fixtures.js"` and `import(FIXTURES)` was picked by none of the pages it draws, and main went red on 29840687a.
 - **A variable path links nothing** (replaced 2026-12-13, wi_b65c6909, by "A test that reads through a variable counts as reading what its string literals name"). Tier 1 picked "tests reading a changed file by literal path, any changed file, docs too": a test whose read calls named only variables was picked by its own change or its imports alone, and the full suite on main had to catch the rest.
 - **A narrowed test command took no slot, however many files it named** (replaced 2026-12-13, wi_2d4f54e2, by "A test command narrowed to more than 100 test files takes a test slot"). `isFullTestRun` matched only an argv equal to `repo.test_command`, and the implement base rerun of failing test files passed no `slot`. The interactive finish bullet read: "A test command narrowed by the test selection gets the share too and, as in a worker's run, takes no slot."
 
