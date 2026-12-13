@@ -171,6 +171,16 @@ export async function countApprovalsByOrigin(db: SqlDriver, since: Timestamp): P
   return { owner: n("human_command"), agent: n("agent") };
 }
 
+/** The owner's newest command rows (`human_command`, origin not `agent`), newest first, at most `limit`: the command, its item and its note from the args. */
+export async function recentDecisions(db: SqlDriver, limit: number) {
+  const rows = await db.all("SELECT command, args, created_at FROM inbound_commands WHERE write_origin = 'human_command' AND origin <> 'agent' ORDER BY seq DESC LIMIT ?", [Math.max(0, Math.floor(limit))]);
+  const text = (v: unknown) => (typeof v === "string" && v.trim() !== "" ? v.trim() : null);
+  return rows.map((r) => {
+    const args = JSON.parse(r.args as string) as Record<string, unknown>;
+    return { command: r.command as string, item: text(args.item ?? args.work_item_id), note: text(args.note ?? args.text), created_at: r.created_at as Timestamp };
+  });
+}
+
 /** A pending command row the inbox's guards refused: handled now, with its refusal; false when it was handled already. */
 export async function refuseCommand(db: SqlDriver, time: StoreTime, id: string, refusal: string): Promise<boolean> {
   return (await db.run("UPDATE inbound_commands SET handled_at = ?, refusal = ? WHERE id = ? AND handled_at IS NULL", [time.now(), refusal, id])) > 0;

@@ -61,6 +61,7 @@ import { type VerdictBody, promoteProposal, sendVerdict } from "./rules-promote.
 import { Withholder } from "./withhold.js";
 
 export const RULES_PATH = "/api/v1/rules";
+export const RULE_REMEMBER_PATH = "/api/v1/rules/remember";
 export const RULE_VERDICT_PATH = "/api/v1/rules/verdict";
 export const RULE_ENTRY_PATH = "/api/v1/rules/entry";
 export const RULE_EDIT_PATH = "/api/v1/rules/edit";
@@ -454,11 +455,11 @@ export async function writeRuleVerdict(d: PauseDeps, p: UiPauses, body: unknown)
  * The ledger for a rules write, with the owner check, or the answer that refuses it: 409 with no ledger or one without
  * the method `has` names, 403 for anyone but the owner. Every refusal comes before the ledger's CLI runs.
  */
-async function ownerLedger(d: PauseDeps, p: UiPauses, has: "edit" | "dismiss", does: string): Promise<{ tacit: TacitLedger; user: UserId } | ApiResult> {
+async function ownerLedger(d: PauseDeps, p: UiPauses, has: "edit" | "dismiss" | "capture", does: string): Promise<{ tacit: TacitLedger; user: UserId } | ApiResult> {
   await d.tacit?.settings.refresh();
   const tacit = d.tacit?.ledger;
   if (!tacit?.enabled) return { status: 409, value: { error: "No tacit ledger is on: turn it on from the Rules page." } };
-  if (tacit[has] === undefined) return { status: 409, value: { error: `This rules plugin cannot ${has === "edit" ? "edit a rule" : "dismiss a pushback"}.` } };
+  if (tacit[has] === undefined) return { status: 409, value: { error: `This rules plugin cannot ${has === "edit" ? "edit a rule" : has === "capture" ? "capture a pushback" : "dismiss a pushback"}.` } };
   const who = await ownerOf(d, p, does);
   if ("error" in who) return { status: 403, value: { error: who.error } };
   return { tacit, user: who.user };
@@ -512,6 +513,34 @@ export async function writePushbackDismiss(d: PauseDeps, p: UiPauses, body: unkn
   return { status: 200, value: { id } };
 }
 
+/** The words of a remembered rule candidate, at most this many characters. */
+const REMEMBER_MAX = 2000;
+
+/**
+ * POST /api/v1/rules/remember with `{ pushback, turn_id }` (the chat's "remember this"): files one rule candidate through
+ * the ledger's `capture`, session `chat_<turn id>`, the owner's words as the pushback and an empty proposal. It promotes
+ * nothing: the candidate waits for the owner's verdict on the Rules page. 400 for empty or over-long words or a bad
+ * turn ID, 409 with no ledger, 403 for anyone but the owner, 502 when the capture failed.
+ */
+export async function writeRuleRemember(d: PauseDeps, p: UiPauses, body: unknown): Promise<ApiResult> {
+  const b = bodyOf(body, ["pushback", "turn_id"]);
+  if (typeof b === "string") return { status: 400, value: { error: b } };
+  const words = typeof b.pushback === "string" ? b.pushback.trim() : "";
+  if (words === "" || words.length > REMEMBER_MAX) return { status: 400, value: { error: `pushback must be 1 to ${REMEMBER_MAX} characters` } };
+  const turn = typeof b.turn_id === "string" ? b.turn_id.trim() : "";
+  if (!/^[0-9A-Za-z_-]+$/.test(turn)) return { status: 400, value: { error: "turn_id must be a chat turn ID" } };
+  const own = await ownerLedger(d, p, "capture", "remembers a rule");
+  if (!("tacit" in own)) return own;
+  const session = `chat_${turn}`;
+  try {
+    await own.tacit.capture({ session, proposal: "", pushback: (await new Withholder(d.scanner).plain(words)).text });
+  } catch (err) {
+    return { status: 502, value: { error: `The rule could not be remembered: ${errorText(err)}` } };
+  }
+  p.log.info("rule candidate remembered", { session, actor: own.user });
+  return { status: 200, value: { session } };
+}
+
 /** The verdicts a skill draft takes (src/core/skill-improve.ts). */
 const SKILL_VERDICTS = ["promote", "hold", "reject"] as const;
 
@@ -561,4 +590,5 @@ export const RULE_WRITES: Readonly<Record<string, (d: PauseDeps, p: UiPauses, bo
   [RULE_EDIT_PATH]: writeRuleEdit,
   [PUSHBACK_DISMISS_PATH]: writePushbackDismiss,
   [SKILL_VERDICT_PATH]: writeSkillVerdict,
+  [RULE_REMEMBER_PATH]: writeRuleRemember,
 };
