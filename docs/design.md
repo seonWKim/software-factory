@@ -22,6 +22,7 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 
 ## 4. Agents
 - [agents](design/04-agents.md): roles, models.
+- [review](design/04-review.md): findings.
 - [gate](design/04-gate-commands.md): human commands.
 - [spec](design/04-spec-gate-commands.md): answers.
 - [chat](design/04-chat-commands.md): commands.
