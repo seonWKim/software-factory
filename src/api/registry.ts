@@ -117,6 +117,11 @@ export interface Capability<I, O> {
    * without asking in `ask_irreversible` and holds any other; undeclared counts as irreversible.
    */
   reversible?: boolean;
+  /**
+   * For a POST: the chat's call_write may run it in `full` without the owner's confirm (design 08-permissions).
+   * Absent, call_write holds it in `full`; `ask_all` and `ask_irreversible` decide as before.
+   */
+  without_asking?: boolean;
   run(c: CapabilityCtx, input: I): O | Refusal | Streamed<O> | Promise<O | Refusal | Streamed<O>>;
 }
 

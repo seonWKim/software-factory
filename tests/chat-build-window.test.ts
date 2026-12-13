@@ -43,11 +43,11 @@ describe("the window the chat's gate reads", () => {
     expect(await readPermissionMode(sql, clock.now())).toBe("ask_all");
   });
 
-  it("runs a chat write held by the stored mode inside the window, and holds it after", async () => {
+  it("holds a chat write inside the window too, since no capability declares without_asking, and after it", async () => {
     const { clock, setWindow, chat } = await setup();
     expect(await authorizeWrite(chat, chatWrite("w0"))).toMatchObject({ outcome: "held", mode: "ask_all" });
     await setWindow(WINDOW);
-    expect(await authorizeWrite(chat, chatWrite("w1"))).toMatchObject({ outcome: "run", mode: "full" });
+    expect(await authorizeWrite(chat, chatWrite("w1"))).toMatchObject({ outcome: "held", mode: "full" });
     clock.advance(60 * 60_000);
     expect(await authorizeWrite(chat, chatWrite("w2"))).toMatchObject({ outcome: "held", mode: "ask_all" });
   });
