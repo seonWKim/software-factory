@@ -188,7 +188,7 @@ export const chatStarters = (input: ChatStartersInput): Promise<ChatStartersOutp
 
 export type ChatTranscriptInput = { "session_id": string };
 export type ChatTranscriptOutput = { "messages": Array<{ [key: string]: unknown }>; "held"?: Array<{ "id": string; "tool": string; "summary"?: string; "body"?: string; "seq": number; "state"?: "confirmed" | "cancelled" }> };
-/** One chat session's stored messages in order (?session_id=<id>); an unknown session answers none. A user message sent with images names them in images (id, name, media_type, size_bytes; the bytes through chat.image). held, when a reply held writes: each as chat.send's held, with the seq of its reply and its state, how it was answered (confirmed or cancelled; absent while it waits). (GET /api/v1/chat/transcript, permission owner) */
+/** One chat session's stored messages in order (?session_id=<id>); an unknown session answers none. An assistant message whose turn showed item cards has them in items, rebuilt from the turn's stored item ids as chat.send builds them. A user message sent with images names them in images (id, name, media_type, size_bytes; the bytes through chat.image). held, when a reply held writes: each as chat.send's held, with the seq of its reply and its state, how it was answered (confirmed or cancelled; absent while it waits). (GET /api/v1/chat/transcript, permission owner) */
 export const chatTranscript = (input: ChatTranscriptInput): Promise<ChatTranscriptOutput> => getJson<ChatTranscriptOutput>("/api/v1/chat/transcript" + query(input));
 
 export type ChatTurnsInput = { "limit"?: number };

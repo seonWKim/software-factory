@@ -73,13 +73,13 @@ const replyEntry = (id: number, v: ChatContinueOutput): Said => {
   return { id: id + 0.5, who: "chat", text: v.reply ?? "", ...(note !== undefined && { note }), ...(v.suggestions?.length && { suggestions: v.suggestions }), ...(v.items && { items: v.items }), ...(v.held?.length && { held: v.held }), facts: { cost_usd: v.cost_usd, duration_ms: v.duration_ms } };
 };
 
-/** The stored user and assistant messages with words, as the page's messages: text only, no images, no context line, and under a reply the writes it held. */
+/** The stored user and assistant messages with words, as the page's messages: text only, no images, no context line, and under a reply the writes it held and the item cards the server rebuilt from its stored ids. */
 const restored = ({ messages, held = [] }: ChatTranscriptOutput): Said[] =>
   messages.flatMap((m): Said[] => {
     const cards = held.filter((h) => h.seq === m.seq);
     if ((m.role !== "user" && m.role !== "assistant") || typeof m.content !== "string") return [];
     const text = m.role === "user" ? withoutContext(m.content) : m.content;
-    return text === "" ? [] : [m.role === "user" ? { id: 0, who: "you", text } : { id: 0, who: "chat", text, ...(cards.length > 0 && { held: cards }) }];
+    return text === "" ? [] : [m.role === "user" ? { id: 0, who: "you", text } : { id: 0, who: "chat", text, ...(cards.length > 0 && { held: cards }), ...(m.items !== undefined && { items: m.items as ReplyItems }) }];
   }).map((m, i) => ({ ...m, id: i + 1 }));
 
 /**
