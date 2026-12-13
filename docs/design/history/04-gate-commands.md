@@ -1,5 +1,6 @@
 ## History
 
+- **The note of `/approve` was read as typed** (decision changed 2026-12-13, wi_8889c4fa). Before: "`/approve` still reads its note as typed." `factory approve <id> "/approve +paths a.ts"` stored the whole line as a plain note: the plan was approved, no path was added and the CLI reply did not say so; a `+paths` after other words was note text too.
 - **The note of `/retry` and `/resolve` was read as typed** (decision changed 2026-12-13, wi_cd670f31). Before: `factory retry <id> "/retry +paths a.ts"` stored the whole line as a plain note, since `+paths` was read only at the start of the first line; a `+paths` after other words was note text too. No path was added, the CLI reply did not say so, and the run failed again with the same `scope_violation`.
 
 - **`/revise` was queued only while implementing or triaging** (decision changed 2026-12-12). Before: in a dependency hold it was refused as the spec not waiting for approval and nothing was stored.
