@@ -89,6 +89,7 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 - [plugins](design/08-plugins.md): registry.
 - [update](design/08-self-update.md): drain.
 - [settings](design/08-settings.md): layered.
+- [keys](design/08-settable-keys.md): settable.
 - [page](design/08-settings-page.md): Settings.
 - [identity](design/08-permissions.md): limits.
 - [owner](design/08-owner-check.md): one check.
