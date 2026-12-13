@@ -120,8 +120,8 @@ export const settingsSources = async (s: Pick<UiSettings, "editFile">): Promise<
 
 /** The imported skills: every stored `ext_skill_refs` pointer of kind `skill`, read from its file now (readSkillRefs). Reads only. */
 async function importedSkills(store: FactoryStore): Promise<Skill[]> {
-  const rows = await storeSql(store).all("SELECT source, kind, name, path, sha256 FROM ext_skill_refs WHERE kind = 'skill'");
-  return readSkillRefs(rows.map((r) => ({ source: String(r.source), kind: String(r.kind), name: String(r.name), path: String(r.path), sha256: String(r.sha256) }) satisfies SkillRef));
+  const rows = await storeSql(store).all("SELECT source, kind, name, path, sha256, folder_sha256 FROM ext_skill_refs WHERE kind = 'skill'");
+  return readSkillRefs(rows.map((r) => ({ source: String(r.source), kind: String(r.kind), name: String(r.name), path: String(r.path), sha256: String(r.sha256), folder_sha256: r.folder_sha256 === null ? null : String(r.folder_sha256) }) satisfies SkillRef));
 }
 
 /** The longest skill text a chat message takes, in characters. */

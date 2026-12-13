@@ -6,7 +6,7 @@ export const TABLE_DOCS: Readonly<Record<string, string>> = {
   schema_migrations: "The numbered baseline schema steps applied to this store.",
   ext_packs_entries: "Extension pack tools and MCP servers, with their approval status; an imported MCP server is a pointer to its source file, never a copy.",
   ext_packs_approvals: "Every approval or refusal of an extension pack, by whom and when.",
-  ext_skill_refs: "Skills and commands imported from Claude Code and Codex, one per source and path: kind, name, path and SHA-256, never the text.",
+  ext_skill_refs: "Skills and commands imported from Claude Code and Codex, one per source and path: kind, name, path, SHA-256 and the skill folder's SHA-256, never the text.",
   ext_mcp_tool_lists: "Tool names of approved imported MCP servers, listed once per description by a worker; never descriptions or error text.",
   controller_chat_messages: "Every message of a chat session, one per session and seq: its role, text, the tool calls it asked for (JSON) and the tool call a tool result answers.",
   controller_chat_spend: "The spend of every chat turn and coordinator cycle, one per turn id, with its session and kind (chat or coordinator): its UTC day, its known cost in dollars (empty when unknown) and its tokens.",

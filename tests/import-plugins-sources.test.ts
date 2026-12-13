@@ -228,7 +228,7 @@ describe("plugins import: commands are never listed as skills", () => {
     expect(await refs.insert({ ...command, sha256: sha(command.path) }, ME)).toBe("stored");
     const caps = await capabilityRows({ store, scanner: cleanScanner }, { file: {}, layers: { defaults: {}, projects: {} } }, { skill_folders: [], tools: [], providers: [] });
     expect(caps.filter((c) => c.kind === "skill").map((c) => [c.name, c.imported?.source])).toEqual([["real", "claude"]]);
-    const read = await readSkillRefs([{ ...skill, sha256: sha(skill.path) }, { ...command, sha256: sha(command.path) }]);
+    const read = await readSkillRefs([{ ...skill, sha256: sha(skill.path), folder_sha256: null }, { ...command, sha256: sha(command.path), folder_sha256: null }]);
     expect(read.map((r) => r.name)).toEqual(["real"]);
   });
 });

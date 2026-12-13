@@ -53,8 +53,8 @@ export interface CapabilitySources {
 export type SkillRefSource = string;
 
 /**
- * An imported skill's state, read from its file at read time: `ok` (its bytes still hash to the stored SHA-256),
- * `missing` (the file is gone or unreadable) or `changed` (it hashes to something else; import it again).
+ * An imported skill's state, read from its file at read time: `ok` (its bytes still hash to the stored SHA-256, and
+ * its folder to the stored version), `missing` (the file is gone or unreadable) or `changed` (import it again).
  */
 export type SkillState = "ok" | "missing" | "changed";
 
@@ -76,6 +76,8 @@ export interface SkillRef {
   /** The absolute path of its SKILL.md. */
   path: string;
   sha256: string;
+  /** The skill folder's version (skillVersion) at import; null for a row stored before it was kept: SKILL.md only. */
+  folder_sha256: string | null;
 }
 
 export interface Capability {
@@ -216,14 +218,16 @@ export async function readSkills(folders: readonly string[]): Promise<Skill[]> {
 /**
  * The imported skills: each pointer of kind `skill` (one per source and path; a command is never a skill), read from
  * its file now. The file's bytes are hashed: a gone or unreadable file is `missing`, a different SHA-256 is
- * `changed`, and only an `ok` one gives its front matter description. The text is never kept. Its folder is the
- * skills folder that holds its own.
+ * `changed`, as is a folder whose version is not the stored one (a row with none is compared by its file only), and
+ * only an `ok` one gives its front matter description. The text is never kept. Its folder is the skills folder that
+ * holds its own.
  */
 export async function readSkillRefs(refs: readonly SkillRef[]): Promise<Skill[]> {
   const out: Skill[] = [];
   for (const r of refs.filter((x) => x.kind === "skill")) {
     const bytes = await readFile(r.path).catch(() => null);
-    const state: SkillState = bytes === null ? "missing" : sha256Hex(bytes) === r.sha256 ? "ok" : "changed";
+    let state: SkillState = bytes === null ? "missing" : sha256Hex(bytes) === r.sha256 ? "ok" : "changed";
+    if (state === "ok" && r.folder_sha256 !== null && (await skillVersion(dirname(r.path)).catch(() => null)) !== r.folder_sha256) state = "changed";
     const description = state === "ok" ? frontMatterDescription(bytes!.subarray(0, FRONT_MATTER_BYTES).toString("utf8")) : null;
     out.push({ name: r.name, folder: dirname(dirname(r.path)), description, imported: { source: r.source, path: r.path, state } });
   }
