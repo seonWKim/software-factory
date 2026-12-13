@@ -46,6 +46,7 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 ## 5. Coordination
 - [claims](design/05-coordination.md): leases.
 - [workers](design/05-dependencies.md): holds.
+- [edges](design/05-depends-on.md): `Depends on:`.
 - [cycles](design/05-coordinator.md): coordinator.
 - [retries](design/05-restarts.md): stalls.
 - [asks](design/05-restart-asks.md): for paths.
