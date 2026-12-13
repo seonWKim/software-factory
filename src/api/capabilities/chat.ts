@@ -1,32 +1,30 @@
 // The chat capabilities (design 04-chat-agent, 09-api-registry): chat.send runs one chat turn (src/core/chat-agent.ts)
 // with the Ask model (settings.ask.llm, as schedules.draft uses) and the chat's read-only broker: the feature map and
-// call_feature, bound to callCapability over the same registry, so the chat reads every GET capability's live data;
-// and its plugins_import bound to chatPluginImport (src/import/import-plugins.ts), the CLI's selection, which posts to
+// call_feature, bound to callCapability over the same registry, so the chat reads every GET capability's live data; and
+// its plugins_import bound to chatPluginImport (src/import/import-plugins.ts), the CLI's selection, which posts to
 // plugins.import through the same registry's write (registryWrite) as the page's factory user; and its
 // suggestion_answer bound to suggestions.answer through the same registry's callWrite as the owner's user ID (the
-// page's acting user; with none, the turn does not offer it), and its appearance_set bound to appearance.write the same way;
-// and its call_write bound to the same registry's POST capabilities, each with its reversible declaration, run through
-// callWrite as the owner's user ID (none: not offered);
-// chat.transcript reads a session's stored messages; chat.turns lists recent turns, each with its session's preview. Only chat.send writes: one
-// controller_chat_turns row per turn, running at its start (its phase set by chatTurn while it runs, cleared at its
-// end), then answered, refused or failed. With no Ask model
-// chat.send refuses (503) and stores nothing. chat.send takes up to 5 images with the text (design 04-chat-agent),
-// and replace_last_turn (the page's Edit) drops the session's newest owner turn with the answered one,
-// checked by core/attachments.ts chatImages and stored with the turn's user message; chat.transcript names each
-// message's images and chat.image answers one image's bytes. Code outside src/api/ is imported inside each run, so
-// scripts/gen-api.mjs never loads it.
-// A Needs-you decision in the chat (design 04-chat-commands, 09-dashboard-chat): chat.decision reads the decision of
-// the item the chat is opened on (?item=) from the item detail (src/ui/api.ts), chat.command sends a button press, a
-// reply (sentence) or a proposal's Confirm all and Cancel through itemCommandSend (src/ui/commands.ts), the item
-// commands route's own path after its guards, and chat.mode reads the stored permission_mode (one owner setting).
-// chat.send with stream: true answers, after the same refusals as plain JSON, newline-delimited events (design
-// 04-chat-agent): the reply's text as the model writes it, scanned by the registry with a held-back tail, then one
-// done event with the answer chat.send gives without it. A scan finding ends the text and the done event answers
-// refused (withheld). A client that disconnects before the done event aborts the streamed run's signal, which chatTurn
-// gets: the turn stops (no further model call), its row ends failed, reason stopped, and no message is stored; its
-// spend row is kept. A plain JSON send gets no signal and runs to its end.
-// The context folders (design 08-contexts): chat.send adds context_search and context_read to its broker at each send,
-// over the effective contexts that are on (contexts.ts effectiveContexts: the owner's runtime `contexts` list, else the
+// page's acting user; with none, the turn does not offer it), and its appearance_set bound to appearance.write the same
+// way; and its call_write bound to the same registry's POST capabilities, each with its reversible declaration, run
+// through callWrite as the owner's user ID (none: not offered); chat.transcript reads a session's stored messages;
+// chat.turns lists recent turns, each with its session's preview. Only chat.send writes: one controller_chat_turns row
+// per turn, running at its start (its phase set by chatTurn while it runs, cleared at its end), then answered, refused
+// or failed. With no Ask model chat.send refuses (503) and stores nothing. chat.send takes up to 5 images with the text
+// (design 04-chat-agent), and replace_last_turn (the page's Edit) drops the session's newest owner turn with the
+// answered one, checked by core/attachments.ts chatImages and stored with the turn's user message; chat.transcript
+// names each message's images and chat.image answers one image's bytes. Code outside src/api/ is imported inside each
+// run, so scripts/gen-api.mjs never loads it. A Needs-you decision in the chat (design 04-chat-commands,
+// 09-dashboard-chat): chat.decision reads the decision of the item the chat is opened on (?item=) from the item detail
+// (src/ui/api.ts), chat.command sends a button press, a reply (sentence) or a proposal's Confirm all and Cancel through
+// itemCommandSend (src/ui/commands.ts), the item commands route's own path after its guards, and chat.mode reads the
+// stored permission_mode (one owner setting). chat.send with stream: true answers, after the same refusals as plain
+// JSON, newline-delimited events (design 04-chat-agent): the reply's text as the model writes it, scanned by the
+// registry with a held-back tail, then one done event with the answer chat.send gives without it. A scan finding ends
+// the text and the done event answers refused (withheld). A client that disconnects before the done event aborts the
+// streamed run's signal, which chatTurn gets: the turn stops (no further model call), its row ends failed, reason
+// stopped, and no message is stored; its spend row is kept. A plain JSON send gets no signal and runs to its end. The
+// context folders (design 08-contexts): chat.send adds context_search and context_read to its broker at each send, over
+// the effective contexts that are on (contexts.ts effectiveContexts: the owner's runtime `contexts` list, else the
 // file's, each switched by contexts_enabled), so a change needs no restart; with none on it offers neither.
 // chat.starters reads what the empty chat offers: what needs the owner, new suggestions and recent open items.
 // chat.continue (design 04-chat-agent) resumes a turn that stopped on too_many_steps or model_cut_off from the
@@ -42,16 +40,11 @@ import type { ItemDecisionFields } from "../../shared/item-decision.js";
 import { type Declared, type TextStream, callCapability, callWrite, declare, refuse, registryWrite, streamed } from "../registry.js";
 import { type ObjectSchema, array, boolean, bytes, integer, jsonObject, nullable, number, object, oneOf, optional, string } from "../schema.js";
 import { SUGGESTIONS } from "./suggestions.js";
-import type { ToolBroker } from "../../shared/tool-broker.js";
 
 declare module "../../ui/settings-api.js" {
   interface UiSettings {
-    /**
-     * G2 for the chat (compose.ts buildUiParts, chatPassportGuard): mints a passport for one turn of the chat session
-     * whose calls name `run`, narrowed to the read-only tools `broker` serves, and wraps `broker` in PassportToolBroker
-     * under it; `end` drops it. Absent (a server built without Identity): the turn calls the chat broker unguarded.
-     */
-    chat_passport?: (run: string, broker: ToolBroker) => Promise<{ broker: ToolBroker; end(): void }>;
+    /** G2 (compose.ts chatPassportGuard): `broker` behind PassportToolBroker under one turn's passport for chat run `run`, narrowed to its read-only tools; `end` drops it. Absent: unguarded. */
+    chat_passport?: (run: string, broker: ChatDeps["broker"]) => Promise<{ broker: ChatDeps["broker"]; end(): void }>;
   }
 }
 
@@ -213,9 +206,8 @@ async function turnRunner(
     let result: ChatTurnResult | null = null;
     let thrown = "";
     let setupMissing = false;
-    let guarded: { broker: ToolBroker; end(): void } | null = null;
+    let guarded: { broker: ChatDeps["broker"]; end(): void } | null = null; // each tool call passes the session's passport (design 04-chat-agent)
     try {
-      // Every tool call of the turn, sent or continued, passes the chat session's passport (design 04-chat-agent).
       guarded = c.d.settings?.chat_passport ? await c.d.settings.chat_passport(chatCallContext(session_id).run_id, served) : null;
       const deps: ChatDeps = { store, llm: timer.llm(llm), broker: timer.broker(guarded?.broker ?? served), scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id, plugins, ...(suggestions && { suggestions }), ...(appearance && { appearance }), ...(writes && { writes }) };
       const ask = question === undefined ? null : readFor(question);
@@ -227,9 +219,7 @@ async function turnRunner(
       // keeps as the error's cause) is its own reason, setup_missing, with no detail.
       setupMissing = causes(err).some(isSetupMissing);
       thrown = (err instanceof Error ? err.message : String(err)).trim();
-    } finally {
-      guarded?.end();
-    }
+    } finally { guarded?.end(); }
     // A finding in the streamed text ends the turn as withheld, as a finding in the reply does.
     if (text && (await text.end()) && result !== null) result = { ok: false, reason: "withheld", ...(result.images_withheld && { images_withheld: result.images_withheld }) };
     // Scanned whole, then cut: a cut first could leave the part of a secret no scan knows.
