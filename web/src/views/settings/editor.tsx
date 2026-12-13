@@ -5,6 +5,7 @@ import { ButtonRow } from "../../components/ui/button-row.js";
 import { Checkbox } from "../../components/ui/checkbox.js";
 import { Dialog } from "../../components/ui/dialog.js";
 import { Input } from "../../components/ui/input.js";
+import { TAG } from "../../components/ui/parts.js";
 import { Radio } from "../../components/ui/radio.js";
 import { SegmentedControl } from "../../components/ui/segmented-control.js";
 import { Select } from "../../components/ui/select.js";
@@ -56,7 +57,7 @@ function ListEditor({ label, items, raw, body, busy, error, onSave, onClose, edi
       ) : (
         <ul data-chips {...(raw ? { "data-raw": "" } : {})} aria-label={label} className="flex flex-wrap gap-1">
           {items.map((item) => (
-            <li key={item} className={cn("rounded-control bg-surface-2 px-1.5 py-0.5 text-xs text-text-1", raw && "font-mono")}>
+            <li key={item} className={cn(TAG, "px-1.5 py-0.5 text-xs text-text-1", raw && "font-mono")}>
               {item}
             </li>
           ))}

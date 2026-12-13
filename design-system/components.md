@@ -202,7 +202,7 @@ A selectable pill (`chip.tsx`): one choice of a group that may wrap, such as Set
 
 ## ChipButton
 
-A content chip that opens a `Popover` (`popover.tsx`), such as a calendar event: a plain `<button>` as tall as its content (at least 24 px, `min-h-6`), full width, text left-aligned, radius `control`, the shared `FOCUS` ring, `aria-haspopup="dialog"` and `aria-expanded` from `open`. The caller gives its fill and hover (the Calendar: an all-day event a filled pill in its calendar's colour, a timed one `hover:bg-surface-2`). Marked `data-chip`: check:responsive's `button-height` rule (28 or 32 px) is for controls, not for content whose height is its text's; `small-target` still holds it to 24 px. `CHIP_TITLE` cuts its title at 2 lines with no `Clamp`, because the chip opens the whole text. States: closed, open (`aria-expanded`), hover, focus-visible.
+A content chip that opens a `Popover` (`popover.tsx`), such as a calendar event: a plain `<button>` as tall as its content (at least 24 px, `min-h-6`), full width, text left-aligned, the shared `FOCUS` ring, `aria-haspopup="dialog"` and `aria-expanded` from `open`. The caller gives its radius, fill and hover (the Calendar: radius `row` on every chip; an all-day event a filled pill in its calendar's colour, `INSET_ROW`; a timed one `ROW_OPEN`, filled `surface-2` on hover and while open). Marked `data-chip`: check:responsive's `button-height` rule (28 or 32 px) is for controls, not for content whose height is its text's; `small-target` still holds it to 24 px. `CHIP_TITLE` cuts its title at 2 lines with no `Clamp`, because the chip opens the whole text. States: closed, open (`aria-expanded`), hover, focus-visible.
 
 ## CopyButton
 
