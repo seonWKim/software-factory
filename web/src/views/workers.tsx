@@ -3,7 +3,7 @@ import { Card } from "../components/ui/card.js";
 import { FOCUS } from "../components/ui/control.js";
 import { Tooltip } from "../components/ui/menu.js";
 import { EmptyState } from "../components/ui/notice.js";
-import { ErrorNote, Loading } from "../components/ui/parts.js";
+import { ErrorNote, FILL_2, GRAPH_NODE, Loading, SWATCH, TIMELINE_BAR, TIMELINE_LINK } from "../components/ui/parts.js";
 import { SegmentedControl } from "../components/ui/segmented-control.js";
 import { en, type MessageKey } from "../i18n/en.js";
 import { locale, t } from "../i18n/index.js";
@@ -47,7 +47,7 @@ const STATUS_LOOK: Readonly<Record<string, string>> = {
 
 /** A node's fill by stage. */
 const STAGE_LOOK: Readonly<Record<string, string>> = {
-  NEW: "bg-surface-2",
+  NEW: FILL_2,
   READY: "bg-pill-warn-bg",
   RUNNING: "bg-pill-info-bg",
   REVIEW: "bg-pill-ok-bg",
@@ -116,24 +116,24 @@ function Legend() {
     <ul aria-label={t("workers.legend")} className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-2">
       {KIND_CATEGORIES.map((k) => (
         <li key={k} className="flex items-center gap-1">
-          <span aria-hidden className={cn("size-3 rounded-control", KIND_FILL[k])} />
+          <span aria-hidden className={cn(SWATCH, KIND_FILL[k])} />
           {t(KIND_LABEL[k])}
         </li>
       ))}
       <li className="flex items-center gap-1">
-        <span aria-hidden className="size-3 rounded-control bg-kind-other" style={HATCH} />
+        <span aria-hidden className={cn(SWATCH, "bg-kind-other")} style={HATCH} />
         {t("workers.legend.wait")}
       </li>
       <li className="flex items-center gap-1">
-        <span aria-hidden className="relative size-3 overflow-hidden rounded-control bg-kind-other"><span className={cn("absolute inset-x-0 bottom-0", HOLD_MARK)} /></span>
+        <span aria-hidden className={cn(SWATCH, "relative overflow-hidden bg-kind-other")}><span className={cn("absolute inset-x-0 bottom-0", HOLD_MARK)} /></span>
         {t("workers.legend.hold")}
       </li>
       <li className="flex items-center gap-1">
-        <span aria-hidden className="size-3 animate-pulse rounded-control bg-kind-other" />
+        <span aria-hidden className={cn(SWATCH, "animate-pulse bg-kind-other")} />
         {runStatusLabel("running")}
       </li>
       <li className="flex items-center gap-1">
-        <span aria-hidden className="size-3 rounded-control border-2 border-failed bg-kind-other" />
+        <span aria-hidden className={cn(SWATCH, "border-2 border-failed bg-kind-other")} />
         {runStatusLabel("failed")}
       </li>
     </ul>
@@ -182,7 +182,7 @@ export function Timeline({ data, windowMs, highlight }: { data: WindowRuns; wind
                       aria-hidden
                       data-bar
                       className={cn(
-                        "block h-full w-full rounded-control",
+                        TIMELINE_BAR, "block h-full w-full",
                         marked && "relative overflow-hidden",
                         KIND_FILL[kindCategory(run.kind)],
                         STATUS_LOOK[s.status],
@@ -203,7 +203,7 @@ export function Timeline({ data, windowMs, highlight }: { data: WindowRuns; wind
                       aria-label={`${lines[0]}: ${lines[2]}`}
                       data-run={run.id}
                       data-highlight={lit ? "true" : undefined}
-                      className={cn("absolute top-1/2 left-1/2 h-full min-h-6 w-full min-w-6 -translate-x-1/2 -translate-y-1/2 rounded-control", FOCUS)}
+                      className={cn(TIMELINE_LINK, "absolute top-1/2 left-1/2 h-full min-h-6 w-full min-w-6 -translate-x-1/2 -translate-y-1/2", FOCUS)}
                     />
                   </Tooltip>
                 </li>
@@ -273,7 +273,7 @@ function DependencyGraph({ data, highlight, onHighlight }: { data: ItemGraph; hi
                         onFocus={() => onHighlight(n.id)}
                         onBlur={() => onHighlight(null)}
                         className={cn(
-                          "flex h-full w-full items-center truncate rounded-control border border-border-strong px-2 text-sm text-text-1",
+                          GRAPH_NODE, "flex h-full w-full items-center truncate px-2 text-sm text-text-1",
                           STAGE_LOOK[n.stage],
                           FOCUS,
                           highlight === n.id && "ring-2 ring-text-1",
