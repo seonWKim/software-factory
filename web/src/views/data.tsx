@@ -4,6 +4,7 @@ import { API, type DataAskResult, type DataAutonomy, type DataCell, type DataPag
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
 import { DataTable } from "../components/ui/data-table.js";
+import { Disclosure } from "../components/ui/disclosure.js";
 import { Field } from "../components/ui/field.js";
 import { Input } from "../components/ui/input.js";
 import { Notice, PageHeader, EmptyState } from "../components/ui/notice.js";
@@ -17,16 +18,18 @@ import { Link } from "../nav.js";
 import { itemPath } from "../pages.js";
 import { Card, SUB_TITLE } from "../components/ui/card.js";
 
-// The Data page (design §9, issue #239): one Autonomy line (design §6), the Ask box, then every store table on the
-// left with its row count, owner and one-line description, and one page of the chosen table's rows on the right,
-// newest first, under the table's description and column meanings. The tables are read-only. It reads only when a
-// table, page or filter is chosen and when the top bar's Refresh is pressed: no polling. Values arrive already
-// withheld or hidden by the API; long values are cut here, not in the API, so "Show all" needs no second read. The
-// Ask box (design 09-dashboard-app) shows only when the server has the Ask route: a question in plain words goes to
+// The Data page (design §9, issue #239): one Autonomy line (design §6), the Ask box, then "Browse tables" on the left,
+// closed at first: every store table with its row count, owner and one-line description. On the right is one page of
+// the chosen table's rows, newest first, under the table's description and column meanings. The tables are read-only.
+// It reads only when a table, page or filter is chosen and when the top bar's Refresh is pressed: no polling. Values
+// arrive already withheld or hidden by the API; long values are cut here, not in the API, so "Show all" needs no
+// second read. The Ask box (design 09-dashboard-app) shows only when the server has the Ask route: a question in plain words goes to
 // POST /api/v1/data/ask, and its query is shown, then its result (and a one-line answer for one value).
 
 /** Cells longer than this are cut on display. */
 export const CELL_MAX = 300;
+
+const rowCount = (count: number) => count === 1 ? t("data.rowsOne") : t("data.rowsMany", { count });
 
 export function DataPage() {
   const tables = useManualApi<DataTables>(API.dataTables);
@@ -42,31 +45,33 @@ export function DataPage() {
 
   return (
     <div className="min-w-0 space-y-3">
-      <PageHeader title={t("page.data")} />
+      <PageHeader title={t("page.data")} description={t("data.description")} />
       <AutonomyLine />
       {tables.data?.csrf_token ? <AskBox token={tables.data.csrf_token} /> : null}
       <div data-raw className="flex min-w-0 gap-4 max-md:flex-col">
         <nav aria-label={t("data.tables")} className="w-56 shrink-0 max-md:w-full">
-          {tables.isError ? <ErrorNote error={tables.error} /> : !tables.data ? <Loading rows={6} label="loading.dataTables" onRetry={() => void tables.refetch()} /> : (
-            <ul className="space-y-0.5 text-sm">
-              {tables.data.tables.map((tb) => (
-                <li key={tb.name}>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-pressed={tb.name === table}
-                    onClick={() => choose(tb.name)}
-                    className="w-full text-left"
-                  >
-                    <span className="min-w-0 truncate font-mono">{tb.name}</span>
-                    <span className="ml-auto text-text-3 tabular-nums">{tb.rows}</span>
-                  </Button>
-                  <p className="truncate px-2 pb-1 text-xs text-text-3" title={tb.description ?? undefined} data-testid="data-table-doc">
-                    {tb.owner ? `${tb.owner} · ` : ""}{tb.description ?? t("data.noDescription")}
-                  </p>
-                </li>
-              ))}
-            </ul>
+          {tables.isError ? <ErrorNote error={tables.error} /> : !tables.data ? <Loading rows={1} label="loading.dataTables" onRetry={() => void tables.refetch()} /> : (
+            <Disclosure summary={t("data.browse")} lazy>
+              <ul className="space-y-0.5 text-sm">
+                {tables.data.tables.map((tb) => (
+                  <li key={tb.name}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-pressed={tb.name === table}
+                      onClick={() => choose(tb.name)}
+                      className="w-full text-left"
+                    >
+                      <span className="min-w-0 truncate font-mono">{tb.name}</span>
+                      <span className="ml-auto shrink-0 text-text-3 tabular-nums" title={rowCount(tb.rows)}>{rowCount(tb.rows)}</span>
+                    </Button>
+                    <p className="truncate px-2 pb-1 text-xs text-text-3" title={tb.description ?? undefined} data-testid="data-table-doc">
+                      {tb.owner ? `${tb.owner} · ` : ""}{tb.description ?? t("data.noDescription")}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </Disclosure>
           )}
         </nav>
         <div className="min-w-0 flex-1">

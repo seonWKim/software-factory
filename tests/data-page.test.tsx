@@ -96,14 +96,22 @@ function mount() {
 
 const dataReads = () => fetched.filter((u) => u.startsWith("/api/v1/data/"));
 
-async function openTable(name: string) {
+/** The table list, its "Browse tables" opened when it is still closed. */
+async function browse() {
   const list = await screen.findByRole("navigation", { name: "Tables" });
+  const toggle = (await within(list).findByText("Browse tables")).closest("summary")!;
+  if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+  return list;
+}
+
+async function openTable(name: string) {
+  const list = await browse();
   fireEvent.click(await within(list).findByText(name));
   return screen.findByRole("table", { name });
 }
 
 describe("Data page", () => {
-  it("Data is not in the sidebar (Settings > Advanced links it) and /app/data shows the table list beside the rows", async () => {
+  it("Data is not in the sidebar (Settings > Advanced links it) and /app/data shows the closed table list beside the rows", async () => {
     mount();
     const side = screen.getByRole("complementary", { name: "Sidebar" });
     expect(within(side).queryByRole("link", { name: "Data" })).toBeNull();
@@ -115,12 +123,45 @@ describe("Data page", () => {
     expect(screen.getByText("Choose a table to see its rows, newest first.")).toBeTruthy();
   });
 
-  it("the table list shows row counts, and choosing a table loads its first page", async () => {
+  it("the header says what the page holds and that it is read-only", async () => {
     history.replaceState(null, "", "/app/data");
     mount();
-    const list = await screen.findByRole("navigation", { name: "Tables" });
-    const entry = (await within(list).findByText("work_items")).closest("button")!;
-    expect(entry.textContent).toBe("work_items2");
+    const header = (await screen.findByRole("heading", { name: "Data" })).closest("header")!;
+    expect(within(header).getByText("Everything the factory has stored, read-only. Ask a question below, or open a table to see its rows.")).toBeTruthy();
+  });
+
+  it("the first load shows no table name or line: Browse tables, below Ask, is closed until it is pressed", async () => {
+    history.replaceState(null, "", "/app/data");
+    mount();
+    const toggle = (await screen.findByText("Browse tables")).closest("summary")!;
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText("work_items")).toBeNull();
+    expect(screen.queryByTestId("data-table-doc")).toBeNull();
+    expect(screen.getByRole("region", { name: "Ask" }).compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(toggle);
+    expect(screen.getByText("work_items")).toBeTruthy();
+    expect(screen.getAllByTestId("data-table-doc")).toHaveLength(2);
+  });
+
+  it("a table no component describes says so in the list and in its card", async () => {
+    RESPONSES["/api/v1/data/tables"] = { ...tables, tables: [{ ...tables.tables[1], description: null, owner: null }] };
+    try {
+      history.replaceState(null, "", "/app/data");
+      mount();
+      await openTable("work_items");
+      expect(screen.getByTestId("data-table-doc").textContent).toBe("Not described yet.");
+      expect(screen.getByTestId("data-table-info").textContent).toBe("Not described yet.");
+    } finally {
+      RESPONSES["/api/v1/data/tables"] = tables;
+    }
+  });
+
+  it("the table list shows row counts with their unit, and choosing a table loads its first page", async () => {
+    history.replaceState(null, "", "/app/data");
+    mount();
+    const list = await browse();
+    const counts = ["run_attempts", "work_items"].map((name) => within(list).getByText(name).nextElementSibling!);
+    expect(counts.map((c) => [c.textContent, c.getAttribute("title")])).toEqual([["1 row", "1 row"], ["2 rows", "2 rows"]]);
     const t = await openTable("work_items");
     expect(dataReads()).toContain("/api/v1/data/tables/work_items");
     expect(within(t).getByText("Plain")).toBeTruthy();
@@ -201,7 +242,7 @@ describe("Data page", () => {
     const line = await screen.findByTestId("data-autonomy");
     expect(line.textContent).toBe("Autonomy: 0.75 (3 of 4 merged factory items with no person's push)");
     expect(dataReads()).toContain("/api/v1/data/autonomy");
-    const list = await screen.findByRole("navigation", { name: "Tables" });
+    const list = await browse();
     expect(line.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -219,7 +260,7 @@ describe("Data page", () => {
   it("the table list shows each table's owner and description, and its card the column meanings", async () => {
     history.replaceState(null, "", "/app/data");
     mount();
-    const list = await screen.findByRole("navigation", { name: "Tables" });
+    const list = await browse();
     expect((await within(list).findAllByTestId("data-table-doc")).map((p) => p.textContent)).toEqual(["worker · Each attempt of a run.", "controller · Work items."]);
     await openTable("run_attempts");
     const info = screen.getByTestId("data-table-info");
