@@ -1,6 +1,7 @@
 # History: 09-dashboard-chat
 
 Replaced decisions of [09-dashboard-chat.md](../09-dashboard-chat.md), newest first.
+- **The chat card showed no state of the build it started** (until 2026-12-13, phase 2 of 3 of local-task-tk_7815aa12; decision at the top of 09-dashboard-chat-decision.md). Before: `chat.decision` returned the question, evidence, commands and proposals only; the card had no stage, no changed files or diff, and its Merge and Revise buttons carried the plain command names.
 
 - **A held card showed only its title, and was gone after a reload** (until 2026-12-13, owner report; decision in 09-dashboard-chat.md). `held` had `summary` and no body, and "held buttons" were among what a reload did not restore, so a build that waited could not be answered from the reopened chat.
 - **The bin of a recent chat was centred on its two-line row** (until 2026-12-13, "Level with the title" in 09-dashboard-chat.md). It sat between the title and the time, 13.5px above the time's line, and the title was not marked `data-row-title`, so `row-align` measured from the time and failed where the bin shows without hover.

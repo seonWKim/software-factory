@@ -49,6 +49,7 @@ beforeEach(() => {
       "/api/v1/items": { as_of: AT, total: 1, items: [item], facets: { allStates: 1, state: {} }, counts: { open: 1, running: 0 } },
       "/api/v1/items/wi_1": { item, timeline: [], runs: [], replies },
       "/api/v1/chat/decision": decision,
+      "/api/v1/items/wi_1/changes": url.includes("path=") ? { files: [], file: { path: "a.ts", diff: "+one", withheld: false, truncated: false } } : { files: [{ path: "a.ts", added: 1, removed: 0 }] },
       "/api/v1/chat/held": heldResult,
     }[path];
     return body === undefined ? Response.json({ error: "Not found." }, { status: 404 }) : Response.json(body);
@@ -162,5 +163,32 @@ describe("the chat's Confirm", () => {
     mount(held("confirmed"));
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     expect(screen.getByRole("status").textContent).toBe("Confirmed. Adding “Fix login”.");
+  });
+});
+
+describe("the chat card follows the build", () => {
+  const ready = () => ({ ...decision, stage: "REVIEW", merge: { enabled: true, reason: null }, commands: [cmd("merge"), cmd("revise")] });
+  const reads = () => vi.mocked(fetch).mock.calls.map(([u]) => String(u)).filter((u) => u.includes("/changes"));
+
+  it("reads no changed files while the build is not ready, and shows its stage", async () => {
+    decision = { ...decision, stage: "RUNNING", merge: { enabled: false, reason: "not waiting for a merge" } };
+    mount(<ChatDecision item="wi_1" token="tok" />);
+    await waitFor(() => expect(document.querySelector("[data-build-state]")?.textContent).toContain("RUNNING"));
+    expect(reads()).toEqual([]);
+    expect(document.querySelector("[data-build-changes]")).toBeNull();
+  });
+
+  it("a ready build lists the files and opens a diff on the owner's pick; Merge is sent only by the click", async () => {
+    decision = ready();
+    mount(<ChatDecision item="wi_1" token="tok" />);
+    await waitFor(() => expect(document.querySelector('[data-file="a.ts"]')).not.toBeNull());
+    expect(posts).toEqual([]);
+    expect(reads().some((u) => u.includes("path="))).toBe(false);
+    fireEvent.click(within(document.querySelector('[data-file="a.ts"]')).getByRole("button"));
+    await waitFor(() => expect(document.querySelector("[data-diff]")?.textContent).toBe("+one"));
+    expect(posts).toEqual([]);
+    expect(screen.getByRole("button", { name: "Change something" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Merge" }));
+    await waitFor(() => expect(posts).toEqual([{ item: "wi_1", command: "merge" }]));
   });
 });
