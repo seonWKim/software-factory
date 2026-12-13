@@ -24,6 +24,7 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 - [agents](design/04-agents.md): roles, models.
 - [review](design/04-review.md): findings.
 - [gate](design/04-gate-commands.md): human commands.
+- [inbox](design/04-app-requests.md): app requests.
 - [spec](design/04-spec-gate-commands.md): answers.
 - [chat](design/04-chat-commands.md): commands.
 - [agent](design/04-chat-agent.md): turns.
