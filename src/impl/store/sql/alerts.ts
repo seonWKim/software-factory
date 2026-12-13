@@ -42,6 +42,11 @@ export async function listAlerts(db: SqlDriver, limit: number): Promise<Alert[]>
   return rows.map(rowToAlert);
 }
 
+/** Replaces one alert's detail; its pattern's row (dedupe, dismissal) is not touched. */
+export async function setAlertDetail(db: SqlDriver, alert_id: string, detail: string | null): Promise<void> {
+  await db.run("UPDATE controller_alerts SET detail = ? WHERE id = ?", [detail, alert_id]);
+}
+
 /** Dismisses the pattern of `alert_id` at `now` by `actor`, unless it was dismissed since its last alert; null: no such alert. */
 export async function dismissAlert(
   db: SqlDriver, now: Timestamp, alert_id: string, actor: UserId,

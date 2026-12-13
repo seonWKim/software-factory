@@ -4,10 +4,29 @@
 import { readFileSync } from "node:fs";
 import { QueryClient } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { createElement } from "react";
+import { type FunctionComponent, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { en } from "../web/src/i18n/en.js";
 import { App, ChatPage, RunnersTab, SLOW, AT, ITEM, REPLY, TOKEN, fake, json, item, wrap, page, field, sendButton, ask, said, png, b64, picker } from "./ui-chat-fake.js";
+
+const PARTS_MODULE = "../web/src/components/ui/parts.js";
+const { BUBBLE, BUBBLE_OWNER, MESSAGE_FRAME } = (await import(/* @vite-ignore */ PARTS_MODULE)) as Record<"BUBBLE" | "BUBBLE_OWNER" | "MESSAGE_FRAME", string>;
+const THREAD_MODULE = "../web/src/views/thread.js";
+const { Thread } = (await import(/* @vite-ignore */ THREAD_MODULE)) as { Thread: FunctionComponent<{ entries: readonly Record<string, unknown>[]; now: number }> };
+
+describe("Chat and decision boxes", () => {
+  it.each(["chat-page", "thread", "transcript", "chat-images", "chat-decision", "chat-held", "command-box", "chat-suggestions-card", "decision-card"])("%s takes its radius and fill from parts.tsx, never by hand", (view) => {
+    const src = readFileSync(`web/src/views/${view}.tsx`, "utf8");
+    expect(src.match(/rounded-(?:control|box|card|row)\b|\bbg-surface-2\b/g)).toBeNull();
+  });
+
+  it("an item's thread draws the owner's message as a bubble and the factory's in the plain frame", () => {
+    const entry = (seq: number, role: string) => ({ seq, anchor: `m${seq}`, role, author: role, channel: "dashboard", kind: "message", at: AT, body: `From ${role}` });
+    render(createElement(Thread, { entries: [entry(1, "owner"), entry(2, "factory")], now: Date.parse(AT) }));
+    expect(document.querySelector('li[data-role="owner"]')!.className).toContain(BUBBLE_OWNER);
+    expect(document.querySelector('li[data-role="factory"]')!.className).toContain(MESSAGE_FRAME);
+  });
+});
 
 describe("Chat is a page of its own", () => {
   it("the sidebar's Tasks block has a Chat entry that opens the Chat page", async () => {
@@ -283,7 +302,7 @@ describe("sending a message", () => {
     await screen.findByText("This is a build task.", {}, SLOW);
     const mine = document.querySelector('li[data-from="you"]') as HTMLElement;
     expect(mine.className).toContain("items-end");
-    expect(within(mine).getByText("Show me").className).toContain("rounded-card");
+    expect(within(mine).getByText("Show me").className).toContain(BUBBLE);
     const reply = document.querySelector('li[data-from="chat"]') as HTMLElement;
     expect(reply.querySelector("[data-markdown]")).not.toBeNull();
     const pre = reply.querySelector("pre") as HTMLElement;
@@ -657,6 +676,24 @@ describe("Continue your last chat", () => {
     await ask("And now?");
     await waitFor(() => expect(fake.sends).toHaveLength(1), SLOW);
     expect(fake.sends[0]?.body.session_id).toBe("cs_ok");
+  });
+
+  it("draws the card a stored reply held, with its body and its buttons, and an answered one without them", async () => {
+    const base = fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>;
+    const card = { tool: "build_change", body: "Add port 4310 under Start." };
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => new URL(url, "http://127.0.0.1").pathname !== "/api/v1/chat/transcript" ? base(url, init) : json(200, {
+      messages: [{ seq: 0, role: "user", content: "Do it" }, { seq: 3, role: "assistant", content: "First." }, { seq: 4, role: "user", content: "And" }, { seq: 7, role: "assistant", content: "Second." }],
+      held: [{ ...card, seq: 3, id: "hw_1", summary: "Old change", state: "cancelled" }, { ...card, seq: 7, id: "hw_2", summary: "Name the port" }],
+    })));
+    page();
+    fireEvent.click(await screen.findByRole("button", { name: "Continue your last chat" }, SLOW));
+    await screen.findByText("Second.", {}, SLOW);
+    const [old, waiting] = [...document.querySelectorAll("[data-chat-held]")] as [HTMLElement, HTMLElement];
+    expect(old.textContent).toContain("Cancelled. Nothing ran.");
+    expect(within(old).queryByRole("button", { name: "Build" })).toBeNull();
+    expect(waiting.textContent).toContain("Name the port");
+    expect(within(waiting).getByText("Add port 4310 under Start.")).toBeTruthy();
+    expect(within(waiting).getByRole("button", { name: "Build" })).toBeTruthy();
   });
 
   it("shows no button without a stored session or when the newest chat has no title", async () => {

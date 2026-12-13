@@ -67,7 +67,7 @@ describe("update the README to say X in the chat", () => {
     if (r.ok) expect(r.reply).toContain(item!.id);
   });
 
-  it("is held in ask_all and ask_irreversible: one card with the title, no item yet", async () => {
+  it("is held in ask_all and ask_irreversible: one card with the title and the body, no item yet", async () => {
     for (const mode of [null, "ask_all", "ask_irreversible"] as const) {
       const { store, deps } = await setup(mode);
       const llm = builder("It waits for your Build.");
@@ -77,7 +77,7 @@ describe("update the README to say X in the chat", () => {
       expect(held.map((h) => [h.key, h.command, h.args, h.write_origin, h.status])).toEqual([["local-chat-ct_1", "chat build", [TITLE, BODY], "agent", "pending"]]);
       const tool = llm.seen[1]!.messages.find((m) => m.role === "tool")!.content;
       expect(JSON.parse(tool)).toEqual({ outcome: "held", mode: held[0]!.mode, message: HELD_FOR_CONFIRM });
-      expect(r).toEqual({ ok: true, cost_usd: 0, reply: "It waits for your Build.", held: [{ id: held[0]!.id, tool: "build_change", summary: TITLE }] });
+      expect(r).toEqual({ ok: true, cost_usd: 0, reply: "It waits for your Build.", held: [{ id: held[0]!.id, tool: "build_change", summary: TITLE, body: BODY }] });
     }
   });
 

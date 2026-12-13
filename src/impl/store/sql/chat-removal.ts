@@ -3,16 +3,13 @@
 // reads `removed` inside its own transactions, so no write after the removal brings a part of the chat back.
 
 import type { Timestamp } from "../../../shared/types.js";
-import type { ChatRemoval } from "../../../shared/stores/chat.js";
+import { type ChatRemoval, chatTurnOf } from "../../../shared/stores/chat.js";
 import type { SqlDriver, SqlExecutor } from "../../../state/index.js";
 
 /** Whether the owner removed this chat. */
 export async function removed(q: SqlExecutor, session_id: string): Promise<boolean> {
   return (await q.all("SELECT 1 AS x FROM controller_chat_removals WHERE session_id = ?", [session_id])).length > 0;
 }
-
-/** The turn a chat's held write belongs to: every chat write's key ends in its turn id, some with a count after it. */
-const turnOf = (write_key: string): string | undefined => /ct_[0-9a-f-]+/.exec(write_key)?.[0];
 
 /**
  * Refuses the turns' held writes nobody confirmed and empties their words. One whose Confirm the page sent already
@@ -22,7 +19,7 @@ async function cancelHeld(tx: SqlExecutor, turns: ReadonlySet<string>): Promise<
   const rows = await tx.all(`SELECT id, write_key FROM controller_held_writes h WHERE status = 'refused'
     OR (status = 'pending' AND NOT EXISTS (SELECT 1 FROM inbound_commands c WHERE c.command_key = 'chat-held:' || h.id))`);
   for (const r of rows) {
-    if (turns.has(turnOf(String(r.write_key)) ?? "")) await tx.run("UPDATE controller_held_writes SET status = 'refused', args = '[]' WHERE id = ?", [String(r.id)]);
+    if (turns.has(chatTurnOf(String(r.write_key)) ?? "")) await tx.run("UPDATE controller_held_writes SET status = 'refused', args = '[]' WHERE id = ?", [String(r.id)]);
   }
 }
 

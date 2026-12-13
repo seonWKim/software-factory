@@ -1317,7 +1317,7 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
   recordHostSleep(sleep: HostSleep) { return health.recordHostSleep(this.db, sleep); }
   listHostSleeps(opts: { limit: number; work_item_id?: WorkItemId }) { return health.listHostSleeps(this.db, opts); }
   recordAlert(input: NewAlert, dedupe_ms: number) { return alerts.recordAlert(this.db, this.now(), input, this.after(-dedupe_ms)); }
-  listAlerts(opts: { limit: number }) { return alerts.listAlerts(this.db, opts.limit); }
+  listAlerts(opts: { limit: number }) { return alerts.listAlerts(this.db, opts.limit); } setAlertDetail(alert_id: string, detail: string | null) { return alerts.setAlertDetail(this.db, alert_id, detail); }
   dismissAlert(alert_id: string, actor: UserId) { return alerts.dismissAlert(this.db, this.now(), alert_id, actor); }
   listAlertDismissals(since: Timestamp) { return alerts.listAlertDismissals(this.db, since); }
   recordChildRestart(restart: ChildRestart) { return health.recordChildRestart(this.db, restart); }

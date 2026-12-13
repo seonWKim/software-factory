@@ -291,7 +291,7 @@ export function addTaskTool(d: ChatGateDeps<ChatTaskStore>, turn_id: string, ima
         command: CHAT_ADD_TASK.command, args: taskAddArgs(words, body.body ?? "", ids), actor: CHAT_ACTOR, origin: "agent", in_chat_turn: true, chat_tool: CHAT_ADD_TASK.tool, key: id,
       });
       if (gate.outcome === "refused") return { ok: false, error_code: gate.reason, message: gate.reply };
-      if (gate.outcome === "held") return { ok: true, content: { outcome: "held", held_write: gate.id, mode: gate.mode, message: gate.reply, ...(parsed.task.title.trim() === "" ? {} : { summary: parsed.task.title }) } };
+      if (gate.outcome === "held") return { ok: true, content: { outcome: "held", held_write: gate.id, mode: gate.mode, message: gate.reply, ...(parsed.task.title.trim() === "" ? {} : { summary: parsed.task.title }), ...(body.body !== null && { body: body.body }) } };
       try {
         if (ids.length > 0) {
           if (!file) return { ok: false, error_code: "unavailable", message: "this chat cannot file images" };

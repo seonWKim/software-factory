@@ -74,6 +74,46 @@ export function Table({ head, children, label, numeric }: { head: readonly strin
 /** A row's hover: the hover fill in the row radius. For a row that is pressed or opens something, in any list. */
 export const ROW_HOVER = "rounded-row hover:bg-surface-2";
 
+// The boxes of Chat and of a decision (RFC 0027 §4 U3): a block takes the card radius, an item or a pane inside one the
+// row radius. Each holds the shape alone; padding, width and a border that follows a state stay in the view.
+
+/** The owner's chat message. */
+export const BUBBLE = "rounded-card bg-surface-2";
+
+/** The owner's message in an item's thread, where every message has a frame. */
+export const BUBBLE_OWNER = "rounded-card border border-border bg-surface-2";
+
+/** Any other message in an item's thread. */
+export const MESSAGE_FRAME = "rounded-row border border-border";
+
+/** A block in the conversation: an item's decision, its card, the bulk card, a held write. */
+export const CHAT_BLOCK = "rounded-card border border-border-strong";
+
+/** A proposal to confirm, inside a decision. */
+export const CHAT_ITEM = "rounded-row border border-border-strong";
+
+/** The box that asks for a decision on an item's page. */
+export const DECISION_CARD = "rounded-card border border-border-strong bg-surface text-text-1";
+
+/** The message box, and its text field, whose own radius and fill it replaces. */
+export const COMPOSER_PANEL = "rounded-card";
+export const COMPOSER_INNER = "rounded-card!";
+
+/** The fill of a ghost Button that floats over the conversation. */
+export const FLOAT_FILL = "bg-surface-2!";
+
+/** An attached file in the composer, beside the image thumbnails. */
+export const CHIP = "rounded-row bg-surface-2";
+
+/** An image shown large in its panel. */
+export const PREVIEW_IMAGE = "rounded-card";
+
+/** A transcript's step, the pane inside it and the run's outcome; their fill and border follow the state. */
+export const INSET_ROW = "rounded-row";
+
+/** The neutral fill, for a box whose other states have a tone. */
+export const FILL_2 = "bg-surface-2";
+
 /** The selected row (`current`): the `selected` fill with accent text, and a 2px `nav-active` bar at its start. The one place besides a pressed Button where text is in the accent. */
 // Written out whole so Tailwind finds each class: on a <tr> the bar is drawn by its first cell.
 const CURRENT_TR = "bg-selected text-accent [&>td:first-child]:shadow-[inset_2px_0_0_var(--color-nav-active)]";

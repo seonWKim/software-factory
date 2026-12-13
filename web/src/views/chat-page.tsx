@@ -8,7 +8,7 @@ import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
 import { CopyIcon } from "../components/ui/copy.js";
 import { ModalPanel } from "../components/ui/dialog.js";
-import { ErrorNote, LG_PX, Loading, useWide } from "../components/ui/parts.js";
+import { BUBBLE, COMPOSER_INNER, COMPOSER_PANEL, ErrorNote, FLOAT_FILL, LG_PX, Loading, useWide } from "../components/ui/parts.js";
 import { Textarea } from "../components/ui/textarea.js";
 import { TypingDots } from "../components/ui/typing-dots.js";
 import { t } from "../i18n/index.js";
@@ -330,7 +330,7 @@ export function ChatPage() {
                   <span className="sr-only">{t("chat.you")}</span>
                   {m.images && <SentImages images={m.images} />}
                   {m.text !== "" && (
-                  <p data-raw className="max-w-[85%] min-w-0 rounded-card bg-surface-2 px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">
+                  <p data-raw className={cn(BUBBLE, "max-w-[85%] min-w-0 px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere")}>
                     {withoutContext(m.text)}
                   </p>
                   )}
@@ -391,14 +391,14 @@ export function ChatPage() {
       >
         {/* Out of the flow, just above the composer: it moves neither the composer nor the conversation. */}
         {missed && (
-          <Button type="button" variant="ghost" size="icon" aria-label={t("chat.jumpLatest")} title={t("chat.jumpLatest")} className="absolute bottom-full left-1/2 z-10 -translate-x-1/2 -translate-y-2 rounded-pill! bg-surface-2!" onClick={jumpToLatest}>
+          <Button type="button" variant="ghost" size="icon" aria-label={t("chat.jumpLatest")} title={t("chat.jumpLatest")} className={cn(FLOAT_FILL, "absolute bottom-full left-1/2 z-10 -translate-x-1/2 -translate-y-2 rounded-pill!")} onClick={jumpToLatest}>
             <ArrowDown aria-hidden className="size-4" />
           </Button>
         )}
         {picker.confirm}
         <ComposerTray images={composer.images} remove={composer.remove} />
         <NamedItems text={text} />
-        <div data-dropping={drop.dragging || undefined} className={cn("panel relative rounded-card", drop.dragging && "ring-2 ring-focus")}>
+        <div data-dropping={drop.dragging || undefined} className={cn("panel relative", COMPOSER_PANEL, drop.dragging && "ring-2 ring-focus")}>
           {picker.list}
           <AttachImages add={composer.add} disabled={chat.pending !== undefined} className="absolute bottom-1.5 left-2 rounded-pill!" />
           <Textarea
@@ -408,7 +408,7 @@ export function ChatPage() {
             placeholder={t("chat.placeholder")}
             rows={1}
             // The hint stays on one line: WebKit does not count a wrapped one in the box's height, so it was cut on a phone.
-            className="block w-full resize-none rounded-card! bg-transparent! py-3 pr-14 pl-12 leading-5 shadow-sm placeholder:truncate"
+            className={cn(COMPOSER_INNER, "block w-full resize-none bg-transparent! py-3 pr-14 pl-12 leading-5 shadow-sm placeholder:truncate")}
             defaultValue={text}
             {...picker.props}
             onChange={(e) => {

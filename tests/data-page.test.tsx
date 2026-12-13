@@ -40,7 +40,7 @@ const attempts = {
   filter: null, total: 1, page: 1, limit: 50, run_items: { run_a: "wi_7" },
   rows: [{ run_id: "run_a", attempt: 1, lease_token: "[hidden]", worker_id: "host:1:0", error_code: null }],
 };
-const autonomy = { as_of: AT, merged: 4, with_push: 1, autonomy: 0.75 };
+const autonomy = { as_of: AT, merged: 3, with_push: 1, autonomy: 2 / 3 };
 const RESPONSES: Record<string, unknown> = {
   "/api/v1/overview": overview,
   "/api/v1/data/autonomy": autonomy,
@@ -237,22 +237,38 @@ describe("Data page", () => {
     expect((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("shows one Autonomy line above the tables, read from /api/v1/data/autonomy", async () => {
+  it("says above the tables how many merges needed no help, as a count and a percentage, with what higher means", async () => {
     history.replaceState(null, "", "/app/data");
     mount();
     const line = await screen.findByTestId("data-autonomy");
-    expect(line.textContent).toBe("Autonomy: 0.75 (3 of 4 merged factory items with no person's push)");
+    expect([...line.children].map((e) => e.textContent)).toEqual([
+      "Merged without your help: 2 of 3 (67%)",
+      "Of the 3 changes the factory has merged, 2 needed no help from you. Higher means you step in less.",
+    ]);
     expect(dataReads()).toContain("/api/v1/data/autonomy");
     const list = await browse();
     expect(line.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("the Autonomy line reads `not enough data` when no factory item merged", async () => {
+  it("the raw ratio shows only in the value's tooltip, on hover and on keyboard focus", async () => {
+    history.replaceState(null, "", "/app/data");
+    mount();
+    const value = within(await screen.findByTestId("data-autonomy")).getByText("2 of 3 (67%)");
+    expect(document.body.textContent).not.toContain("0.67");
+    fireEvent.mouseEnter(value.parentElement!);
+    expect(screen.getByRole("tooltip").textContent).toBe("Ratio 0.67");
+    fireEvent.mouseLeave(value.parentElement!);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    act(() => value.focus());
+    expect(screen.getByRole("tooltip").textContent).toBe("Ratio 0.67");
+  });
+
+  it("with no merge yet the line says when the number shows", async () => {
     RESPONSES["/api/v1/data/autonomy"] = { as_of: AT, merged: 0, with_push: 0, autonomy: null };
     try {
       history.replaceState(null, "", "/app/data");
       mount();
-      expect((await screen.findByTestId("data-autonomy")).textContent).toBe("Autonomy: not enough data");
+      expect((await screen.findByTestId("data-autonomy")).textContent).toBe("Merged without your help: Not enough merges yet to say. It shows after 1 merge.");
     } finally {
       RESPONSES["/api/v1/data/autonomy"] = autonomy;
     }
