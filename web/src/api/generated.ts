@@ -206,6 +206,11 @@ export type ChatsRemoveOutput = { "removed": boolean };
 /** Remove one chat (session_id from chats.recent) for good: its messages, images and the stored messages of its stopped turns are deleted, and what it still held for the owner's Confirm is cancelled. What the chat cost, when its turns ran and how they ended stay, with no word of it, and so do the tasks and changes it made. A message sent to it later is refused (chat.send, 409). Removing it again changes nothing (removed false). 409 while a turn of it is running and for the Factory thread; 404 when nothing is stored under the id; 403 for anyone but the owner. From a chat turn it is held for the owner's Confirm in every permission mode. (POST /api/v1/chats/remove, permission owner) */
 export const chatsRemove = (token: string, input: ChatsRemoveInput, signal?: AbortSignal) => postJson<ChatsRemoveOutput & { error?: string }>("/api/v1/chats/remove", token, input, signal);
 
+export type CommandsListInput = { [key: string]: never };
+export type CommandsListOutput = { "capabilities": Array<{ [key: string]: unknown }> };
+/** Every capability the API declares, by id: its id, description, permission, method and path, and nothing else of it. (GET /api/v1/commands, permission read) */
+export const commandsList = (input: CommandsListInput): Promise<CommandsListOutput> => getJson<CommandsListOutput>("/api/v1/commands" + query(input));
+
 export type ComputerAgentActiveInput = { "token"?: string };
 export type ComputerAgentActiveOutput = { "agent_active": { "since": string; "ends_at": string } | null };
 /** Where the paired Chrome extension asks whether a desktop run is working in Chrome, so it groups the tabs the run uses: its pairing token in the body, checked as activity.ingest checks it. Answers agent_active with since (when the run took the slot) and ends_at (when its lease ends, the backstop after a crash) while a run holds the slot and Google Chrome was in front at its last skip-list check, else null. It holds no run id and no goal text. 401 for a missing or unknown token, 403 for a source turned off, 404 while no activity source is on (select one with day.select-source or set plugins.activity_source). (POST /api/v1/computer/agent-active, permission source) */
@@ -515,6 +520,11 @@ export type ProjectsFolderInput = { "project": string; "folder": string };
 export type ProjectsFolderOutput = { [key: string]: unknown };
 /** Set a task project's base folder (project: its slug, folder: the path). 400 for an archived project or a folder the rules refuse, 404 for an unknown project. (POST /api/v1/projects/folder, permission owner) */
 export const projectsFolder = (token: string, input: ProjectsFolderInput, signal?: AbortSignal) => postJson<ProjectsFolderOutput & { error?: string }>("/api/v1/projects/folder", token, input, signal);
+
+export type ProjectsListInput = { "archived"?: boolean };
+export type ProjectsListOutput = { "projects": Array<{ "slug": string; "name": string }> };
+/** The active task projects by slug, each with its slug and name; with archived true, the archived ones instead. (GET /api/v1/projects, permission read) */
+export const projectsList = (input: ProjectsListInput): Promise<ProjectsListOutput> => getJson<ProjectsListOutput>("/api/v1/projects" + query(input));
 
 export type ProjectsReadFileInput = { "project": string; "path": string };
 export type ProjectsReadFileOutput = { [key: string]: unknown };
