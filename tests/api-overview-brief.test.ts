@@ -12,6 +12,7 @@ import { GreenBaseStore } from "../src/controller/units/local-merge/green-base.j
 import { storeSql } from "../src/impl/store/sql/store-sql.js";
 import { ALERT_DEDUPE_MS, REVERTED_TO_GREEN } from "../src/shared/alerts.js";
 import { whenText } from "../src/shared/plain-words.js";
+import { alarmFullText } from "../src/ui/alarms.js";
 import { claimRequested } from "./helpers/bus-claim.js";
 import { w1 } from "./helpers/store.js";
 import type { ServerDeps } from "../src/ui/server.js";
@@ -164,6 +165,14 @@ describe("the digest's numbers explain themselves", () => {
     const b = of([row(1), row(2, { held: true }), row(3, { held: true })], { system_actions: [{ text: "Alarm: low memory", command: "Close a program" }] });
     expect(b.needs_you.says).toBe("2 things need the owner now: 1 item and 1 alarm or notice. 2 more items wait until 09:00 and are not in that count.");
     expect(b.needs_you).toMatchObject({ tasks_page_count: 2, now: { total: 1 }, later: { from: "09:00", total: 2 }, alarms: { total: 1 } });
+  });
+
+  it("an alarm is never cut: the size a program holds stays beside how fast it grew, and the command stays whole", () => {
+    const detail = "fseventsd grew 39.6 GB a day over the last hour, over the 2 GB a day limit (it holds 2.2 GB). Restart it: `sudo killall fseventsd`";
+    const text = alarmFullText({ id: "al_1", pattern: "host_process_memory", pattern_key: "host_process_memory:fseventsd", error_code: "memory_growing", count: 2, detail, created_at: "2026-12-12T00:00:00.000Z" as never });
+    const command = `Open the Health page (/app/health), ${"or run the command it names, ".repeat(6)}then dismiss it`;
+    expect(of([], { system_actions: [{ text, command }] }).needs_you.alarms.items).toEqual([{ text, do: command }]);
+    expect(text).toContain(detail);
   });
 
   it("a run that clashes with another item's counts as running, not as waiting, though its state is blocked", () => {
