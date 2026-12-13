@@ -1,18 +1,17 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Search } from "lucide-react";
 import { type JSX, useEffect, useState } from "react";
 import { API, type Overview, POLL_MS, WEB_REV, getJson } from "./api.js";
-import { Button } from "./components/ui/button.js";
-import { Tooltip } from "./components/ui/menu.js";
 import { t } from "./i18n/index.js";
 import { useShortcuts } from "./keys.js";
 import { NavProvider, useLocationPath } from "./nav.js";
 import { BASE, evalsRoute, redirectFor, routeFor } from "./pages.js";
-import { HelpDialog, SearchDialog } from "./search.js";
+import { HelpDialog, SearchBar, SearchDialog } from "./search.js";
+import { ProjectSwitcher } from "./shell/project-switcher.js";
 import { Rail } from "./shell/rail.js";
 import { ColumnSlot, pageLabel } from "./shell/sidebar.js";
 import { ModeChip } from "./shell/mode-chip.js";
 import { MoreMenu } from "./shell/more-menu.js";
+import { StatusGroup } from "./shell/status-group.js";
 import { startTheme } from "./theme.js";
 import { ChatPage } from "./views/chat-page.js";
 import { DataPage } from "./views/data.js";
@@ -40,8 +39,8 @@ const VIEWS: Record<string, () => JSX.Element> = {
 };
 
 /**
- * The app (design §9): the icon rail, the top bar (mode chip, update failed, Stop all agents, search, a More menu with
- * Refresh, Appearance and the running revision), the update toast, and the current page with its second column, if any.
+ * The app (design §9): the icon rail, the top bar (projects, Search or run, the figures, the mode, Stop all agents and a
+ * More menu with Refresh, Appearance and the running revision), the update toast, and the current page with its second column, if any.
  */
 export function App() {
   const overview = useQuery({
@@ -83,8 +82,8 @@ export function App() {
   const current = transcript ? routeFor(`${BASE}tasks`).page : evalsSkill ? routeFor(`${BASE}data`).page : route.page;
   const needs = overview.data?.needs_you;
   const View = VIEWS[route.page.path] ?? TasksPage;
-  // A link to another tab of the open page (`g w` on Tasks goes to `?tab=work`) starts that page again, on its new tab.
-  const tab = new URLSearchParams(path.split("?")[1] ?? "").get("tab");
+  // A link to another tab or project of the open page (`g w` on Tasks goes to `?tab=work`) starts that page again on it.
+  const query = new URLSearchParams(path.split("?")[1] ?? "");
   useEffect(() => {
     // The Needs you count leads the tab title, so a background tab shows it: "(4) Needs you · Gongbang".
     const count = needs ? `(${needs}) ` : "";
@@ -98,19 +97,23 @@ export function App() {
         <Rail current={current} needs={needs} onHelp={() => setDialog("help")} />
         {/* A word longer than its line breaks (overflow-wrap is inherited), so no page's text widens the column. */}
         <div data-scroll-root className="flex min-w-0 flex-1 flex-col overflow-y-auto wrap-break-word">
-          {/* One row at every width, only what matters at a glance: the mode, a failed update, Stop all agents, Search and More.
+          {/* One row at every width: projects, Search or run in the middle of the free space, then the status. As the window
+              narrows the cost leaves first, then the working count, then the mode; Needs you and Search stay.
               A `panel` pinned to the top of the scrolling column, so see-through panels show the page scrolling under it. */}
           <header className="panel sticky top-0 z-10 flex items-center gap-x-3 border-b border-border px-4 py-2 max-sm:gap-x-2">
-            <ModeChip />
-            <span className="ml-auto min-w-0 truncate text-sm text-text-2" aria-live="polite">
+            <ProjectSwitcher />
+            <div className="flex min-w-0 flex-1 justify-center max-md:justify-end">
+              <SearchBar onOpen={() => setDialog("search")} />
+            </div>
+            {/* A failed update stands in for the figures, which would be old. Empty, the line takes no gap. */}
+            <span className="shrink-0 text-sm text-text-2 empty:absolute" aria-live="polite">
               {overview.isError ? t("topbar.updateFailed") : null}
             </span>
+            {!overview.isError && <StatusGroup needs={needs} />}
+            <span className="inline-flex shrink-0 max-sm:hidden">
+              <ModeChip />
+            </span>
             <StopAllAgents />
-            <Tooltip text={t("search.open")} shortcut="⌘K" placement="bottom" align="end" className="shrink-0">
-              <Button variant="ghost" size="icon" aria-label={t("search.open")} aria-keyshortcuts="Meta+K" onClick={() => setDialog("search")}>
-                <Search aria-hidden className="size-4" />
-              </Button>
-            </Tooltip>
             {/* Refresh is for the pages that do not poll (Data, Plugins); Appearance picks the theme in place, as Settings does. */}
             <MoreMenu factory={overview.data?.factory} />
           </header>
@@ -132,7 +135,7 @@ export function App() {
                   <ItemPage key={route.itemId} id={route.itemId} />
                 ) : moved ? null : (
                   // An old path shows nothing while it swaps itself, so the new page starts with its own query.
-                  <View key={`${tab ?? ""}/${revisits}`} />
+                  <View key={`${query.get("tab") ?? ""}/${query.get("project") ?? ""}/${revisits}`} />
                 )}
               </main>
             </ColumnSlot>
