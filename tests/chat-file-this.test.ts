@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { HELD_CAPABILITIES } from "../src/controller/units/commands/held-writes.js";
-import { CHAT_SYSTEM, type ChatDeps, chatTurn } from "../src/core/chat-agent.js";
+import { type ChatDeps, chatTurn } from "../src/core/chat-agent.js";
+import { CHAT_SYSTEM } from "../src/core/chat-system.js";
 import { ChatToolBroker, addTaskTool } from "../src/core/chat-agent-tools.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";

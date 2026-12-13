@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 import { withoutButtonClaims, decisionOf } from "../src/api/capabilities/chat.js";
-import { CHAT_SYSTEM } from "../src/core/chat-agent.js";
+import { CHAT_SYSTEM } from "../src/core/chat-system.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import type { UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";

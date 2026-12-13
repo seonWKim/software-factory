@@ -3,7 +3,8 @@
 // here are the parts code decides: build_change's refusal, the card's body, and the same card from a stored chat.
 
 import { describe, expect, it } from "vitest";
-import { type ChatDeps, CHAT_SYSTEM, HELD_FOR_CONFIRM, chatTurn } from "../src/core/chat-agent.js";
+import { type ChatDeps, HELD_FOR_CONFIRM, chatTurn } from "../src/core/chat-agent.js";
+import { CHAT_SYSTEM } from "../src/core/chat-system.js";
 import { ChatToolBroker } from "../src/core/chat-agent-tools.js";
 import { heldInReplies } from "../src/core/chat-held.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

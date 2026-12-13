@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 import { itemCards } from "../src/api/capabilities/chat.js";
-import { CHAT_SYSTEM } from "../src/core/chat-agent.js";
+import { CHAT_SYSTEM } from "../src/core/chat-system.js";
 import type { LLMProvider, LLMResponse } from "../src/shared/llm-provider.js";
 import type { UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
 import { HealthMonitor } from "../src/ui/health.js";
