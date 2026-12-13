@@ -59,6 +59,7 @@ function show() {
   render(createElement(QueryClientProvider, { client }, createElement(ProposalsPage)));
 }
 const item = (id: string) => document.querySelector<HTMLElement>(`[data-proposal="${id}"]`)!;
+const badge = (id: string) => item(id).querySelector("[data-level]")!.textContent;
 const dialog = () => document.querySelector<HTMLDialogElement>("dialog[data-dialog]")!;
 const openMenu = (id: string) => fireEvent.click(within(item(id)).getByRole("button", { name: /^Actions for / }));
 /** The row's "⋯" menu items, by label (the menu is closed again after). */
@@ -87,9 +88,9 @@ describe("Proposals page", () => {
     const evidence = item("prop_1").querySelector("[data-evidence]")!;
     expect(evidence.textContent).toBe("Real problems it caught0% before, 100% afterWrong warnings0% before, 0% after");
     // One visible action, and it is not the page's primary button: every row has one.
-    const promote = within(item("prop_1")).getByRole("button", { name: "Promote" });
+    const promote = within(item("prop_1")).getByRole("button", { name: "Apply to the reviewer" });
     expect(promote.className).not.toContain("bg-accent");
-    expect(menuItems("prop_1")).toEqual(["Promote", "Hold", "Reject"]);
+    expect(menuItems("prop_1")).toEqual(["Apply to the reviewer", "Decide later", "Reject"]);
     expect(posts).toEqual([]);
     // A watching proposal is listed without a verdict.
     expect(within(item("prop_2")).queryAllByRole("button")).toEqual([]);
@@ -136,24 +137,34 @@ describe("Proposals page", () => {
     expect(item("prop_2").textContent).not.toMatch(/Better:|Worse:|Same:|Not measured/);
   });
 
+  it("a waiting row says what its button does, and its badge does not repeat the card's title", async () => {
+    show();
+    const waiting = await screen.findByRole("list", { name: "Waiting for you" }, SLOW);
+    expect(within(waiting).getByRole("button", { name: "Apply to the reviewer" })).toBeTruthy();
+    expect(item("prop_1").textContent).toContain("This starts a task to change the reviewer. You still approve it before it goes live.");
+    expect(badge("prop_1")).toBe("New");
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.firstChild!.textContent)).toEqual(["Waiting for you", "Earlier suggestions"]);
+    expect(Object.values(proposals).filter((text) => text.includes("approve plans"))).toEqual([]);
+  });
+
   it("a held proposal does not offer Hold", async () => {
     current = { ...current, proposals: [row({ state: "held" })] };
     show();
     await screen.findByRole("list", { name: "Waiting for you" }, SLOW);
-    expect(menuItems("prop_1")).toEqual(["Promote", "Reject"]);
+    expect(menuItems("prop_1")).toEqual(["Apply to the reviewer", "Reject"]);
   });
 
   it("Hold sends its verdict at once with the CSRF token", async () => {
     show();
     await screen.findByRole("list", { name: "Waiting for you" }, SLOW);
-    choose("prop_1", "Hold");
+    choose("prop_1", "Decide later");
     await waitFor(() => expect(posts).toEqual([{ url: "/api/v1/proposals/verdict", token: TOKEN, body: { id: "prop_1", verdict: "hold" } }]));
     await waitFor(() => expect(item("prop_1").textContent).toContain("On hold"));
   });
 
   it.each([
-    ["Promote", "promote", "Promoted", (): void => { fireEvent.click(within(item("prop_1")).getByRole("button", { name: "Promote" })); }],
-    ["Promote", "promote", "Promoted", (): void => choose("prop_1", "Promote")],
+    ["Apply to the reviewer", "promote", "Promoted", (): void => { fireEvent.click(within(item("prop_1")).getByRole("button", { name: "Apply to the reviewer" })); }],
+    ["Apply to the reviewer", "promote", "Promoted", (): void => choose("prop_1", "Apply to the reviewer")],
     ["Reject", "reject", "Rejected", (): void => choose("prop_1", "Reject")],
   ])("%s asks first in a dialog, and sends only on confirm", async (label, verdict, badge, open) => {
     show();
@@ -175,15 +186,15 @@ describe("Proposals page", () => {
     fireEvent.click(within(dialog()).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(document.querySelector("dialog[data-dialog]")).toBeNull());
     expect(posts).toEqual([]);
-    expect(item("prop_1").textContent).toContain("Waiting");
+    expect(badge("prop_1")).toBe("New");
   });
 
   it("without the token (no right to decide) shows no verdict buttons", async () => {
     current = { ...current, csrf_token: null };
     show();
     await screen.findByRole("list", { name: "Waiting for you" }, SLOW);
-    expect(within(item("prop_1")).queryAllByRole("button", { name: /Promote|Hold|Reject/ })).toEqual([]);
-    expect(item("prop_1").textContent).toContain("Only someone who may approve plans can decide here.");
+    expect(within(item("prop_1")).queryAllByRole("button", { name: /Apply|Decide|Reject/ })).toEqual([]);
+    expect(item("prop_1").textContent).toContain("Open the dashboard from this computer to decide.");
   });
 
   it("an empty list says what the page is for", async () => {
