@@ -74,6 +74,9 @@ export function Table({ head, children, label, numeric }: { head: readonly strin
 /** A row's hover: the hover fill in the row radius. For a row that is pressed or opens something, in any list. */
 export const ROW_HOVER = "rounded-row hover:bg-surface-2";
 
+/** The hover fill alone, for a control or row whose radius is already its own. */
+export const HOVER_FILL = "hover:bg-surface-2";
+
 /** ROW_HOVER for a row that opens something beside it: the fill stays while that is open. */
 export const ROW_OPEN = "rounded-row hover:bg-surface-2 aria-expanded:bg-surface-2";
 
@@ -82,6 +85,9 @@ export const ROW_OPEN = "rounded-row hover:bg-surface-2 aria-expanded:bg-surface
 
 /** Code, command output or a diff in a block of its own. */
 export const CODE_BLOCK = "rounded-control bg-surface-2 font-mono text-xs";
+
+/** Lines of a file shown inside a box that has the neutral fill, so they stand on the surface. */
+export const FILE_BOX = "rounded-control bg-surface";
 
 /** A box of details opened inside a row. */
 export const DETAIL_BOX = "rounded-control bg-surface-2";
@@ -102,6 +108,12 @@ export const TIMELINE_LINK = "rounded-control";
 /** An item's box in the dependency graph; its fill follows the stage. */
 export const GRAPH_NODE = "rounded-control border border-border-strong";
 
+/** Text opened inside a row, framed with no fill. */
+export const BOX_FRAME = "rounded-control border border-border";
+
+/** What floats over the message box: the picker, and the command it asks about. */
+export const FLOAT_BOX = "rounded-box bg-surface";
+
 /** A screenshot in the page. */
 export const IMAGE_FRAME = "rounded-control border border-border";
 
@@ -114,7 +126,7 @@ export const BUBBLE = "rounded-card bg-surface-2";
 /** The owner's message in an item's thread, where every message has a frame. */
 export const BUBBLE_OWNER = "rounded-card border border-border bg-surface-2";
 
-/** Any other message in an item's thread. */
+/** A message in an item's thread, a worker process or a group of failed runs. */
 export const MESSAGE_FRAME = "rounded-row border border-border";
 
 /** A block in the conversation: an item's decision, its card, the bulk card, a held write. */
@@ -139,7 +151,7 @@ export const CHIP = "rounded-row bg-surface-2";
 /** An image shown large in its panel. */
 export const PREVIEW_IMAGE = "rounded-card";
 
-/** A transcript's step, the pane inside it and the run's outcome; their fill and border follow the state. */
+/** A transcript's step, the pane inside it, the run's outcome and a picker's option; their fill and border follow the state. */
 export const INSET_ROW = "rounded-row";
 
 /** The neutral fill, for a box whose other states have a tone. */

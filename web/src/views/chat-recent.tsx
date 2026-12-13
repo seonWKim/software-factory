@@ -5,11 +5,11 @@ import { withoutContext } from "../../../src/shared/chat-context.js";
 import { chatsRecent } from "../api/generated.js";
 import { Button } from "../components/ui/button.js";
 import { SUB_TITLE } from "../components/ui/card.js";
-import { FOCUS } from "../components/ui/control.js";
+import { FOCUS, FOCUS_SHAPE } from "../components/ui/control.js";
 import { Dialog } from "../components/ui/dialog.js";
 import { ListRow, ROW_TITLE } from "../components/ui/list-row.js";
 import { EmptyState } from "../components/ui/notice.js";
-import { ErrorNote, Loading } from "../components/ui/parts.js";
+import { ErrorNote, HOVER_FILL, Loading } from "../components/ui/parts.js";
 import { t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
 import { localClock, localDateTime, localShortDate } from "../lib/format.js";
@@ -67,7 +67,9 @@ function ChatRow({ row, time, current, onOpen, onRemove }: { row: Row; time: str
       className={cn(
         // The title is a 24px line (a link's smallest target), not ListRow's 20px: the bin is pulled up 4px, not 6px, to
         // be level with it, which also keeps the bin inside the row's 4px padding.
-        "group/chat relative gap-1! rounded-control px-2! py-1! hover:bg-surface-2 [&>[data-row-menu]]:-mt-1",
+        "group/chat relative gap-1! px-2! py-1! [&>[data-row-menu]]:-mt-1",
+        FOCUS_SHAPE,
+        HOVER_FILL,
         current && "bg-sidebar-active before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-nav-active",
       )}
       title={
