@@ -17,6 +17,8 @@ export const LINK_ROW = `flex min-h-8 items-center rounded-control text-sm ${FOC
 
 /** Below this window width there is no second column: the page shows its own tab bar. */
 const COLUMN_PX = 820;
+/** From this width up the column starts open; below, it would leave the page little room, so it starts closed. */
+const OPEN_PX = 1024;
 
 /** The place App keeps for the second column, between the rail and the page; null where a page is drawn by itself. */
 export const ColumnSlot = createContext<HTMLElement | null>(null);
@@ -28,7 +30,7 @@ export const ColumnSlot = createContext<HTMLElement | null>(null);
 export function useSecondColumn(): SideColumn | null {
   const slot = useContext(ColumnSlot);
   const wide = useWide(COLUMN_PX);
-  const column = useSideColumn("sf.shell.column");
+  const column = useSideColumn("sf.shell.column", useWide(OPEN_PX));
   return slot !== null && wide ? column : null;
 }
 

@@ -95,10 +95,32 @@ describe("the second column", () => {
     expect(document.querySelector("[data-second-column]")).toBeNull();
     expect(screen.getByRole("radiogroup", { name: "Page" })).toBeTruthy();
     commandB();
-    cleanup();
-    window.innerWidth = 820;
+    expect(localStorage.getItem("sf.shell.column")).toBeNull();
+  });
+
+  it("with no stored choice it starts open from 1024px up and closed below, also when the window is resized; a stored choice wins at any width", () => {
+    const openAt = (width: number) => {
+      window.innerWidth = width;
+      at("/app/tasks");
+      const open = toggle().getAttribute("aria-expanded");
+      cleanup();
+      return open;
+    };
+    expect([820, 1023, 1024].map(openAt)).toEqual(["false", "false", "true"]);
+    window.innerWidth = 1024;
     at("/app/tasks");
-    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    window.innerWidth = 1023;
+    fireEvent(window, new Event("resize"));
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    expect(localStorage.getItem("sf.shell.column")).toBeNull();
+    fireEvent.click(toggle());
+    cleanup();
+    expect([820, 1023, 1024].map(openAt)).toEqual(["true", "true", "true"]);
+    window.innerWidth = 1024;
+    at("/app/tasks");
+    fireEvent.click(toggle());
+    cleanup();
+    expect([820, 1024].map(openAt)).toEqual(["false", "false"]);
   });
 });
 

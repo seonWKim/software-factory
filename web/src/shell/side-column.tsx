@@ -13,10 +13,13 @@ export interface SideColumn {
   toggle: () => void;
 }
 
-/** Whether the column is collapsed, kept in this browser under `key` and read before the first render, so a reload never shows it open first. */
-export function useSideColumn(key: string): SideColumn {
-  const [state, choose] = useStoredChoice(key, ["open", "collapsed"], "open");
-  const collapsed = state === "collapsed";
+/**
+ * Whether the column is collapsed, kept in this browser under `key` and read before the first render, so a reload never
+ * shows it open first. Until the owner chooses it is open when `open` is, which may follow the window's width.
+ */
+export function useSideColumn(key: string, open = true): SideColumn {
+  const [state, choose] = useStoredChoice<"open" | "collapsed" | "unset">(key, ["open", "collapsed"], "unset");
+  const collapsed = state === "unset" ? !open : state === "collapsed";
   return { collapsed, toggle: () => choose(collapsed ? "open" : "collapsed") };
 }
 
