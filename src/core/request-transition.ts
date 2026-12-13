@@ -1,4 +1,4 @@
-// The checks of Approve and Merge that read only the store (design 04-gate-commands, 2026-11-15): the approve gate
+// The checks of Approve and Merge that read only the store (design 04-app-requests, 2026-11-15): the approve gate
 // (the spec gate, the revision limit, the floor block, the Rule of Two, a split, a dependency hold, the decision
 // answers), the note scan and `+paths`, and the merge gate. The controller's comment command path and the dashboard's
 // request path both call them, so both refuse with the same words. `requestTransition` is the request path: the

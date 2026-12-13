@@ -2,20 +2,6 @@
 
 **"Build it now" is a held card (added 2026-12-13; current).** `build_now`, not reversible: `items.command` `retry` on a queued item, `tasks.build` on a task. A timed window ("Keep going for an hour", 08-permissions) widens only this chat's writes, never a run agent's: the owner sees the chat. Tests: `chat-build-now`, `chat-build-window`.
 
-**The owner can remove a chat for good: `chats.remove`** (decision added 2026-12-13, owner: "chat should be allowed to be removed as well"; current; replaces none). `POST /api/v1/chats/remove` (`session_id`, owner only); also `factory remove-chat`. `removeChatSession` (`src/impl/store/sql/chat-removal.ts`) is one transaction, safe twice.
-
-- **Deleted.** The messages, the images (a copy on a work item is its own row and stays), the stopped turns' `trajectory`, and the words of held writes nobody confirmed: they become `refused`, so no Confirm runs them. One whose Confirm was pressed already runs.
-- **Kept, with no word of the chat.** Its spend rows (totals stay) and its turns' rows (status, reason, times, `item_ids`), which only `chat.turns` (Health's Chat Card) reads. Tasks, changes and their command rows stay.
-- **It does not come back.** `controller_chat_removals` keeps the session id. `chat.send` with it is a 409 before any model call; `startChatTurn`, `appendChatMessages` and `finishChatTurn` read it in their own transactions, so a late writer stores no word. A notice on its way there goes to the next chat.
-- **Refused (409).** While a turn of it runs, and for the Factory thread. A turn still `running` after an hour (`CHAT_TURN_LOST_MS`) was lost by a restart: it blocks nothing.
-- **From a chat turn** it is held for the owner's Confirm in every mode (`ALWAYS_HELD_CAPABILITIES`). Tests: `tests/api-chats-remove.test.ts`.
-
-**`chats.recent` lists the owner's chats, one row per session, and only real conversations** (decision added 2026-12-13, wi_596843be phase 1; current; replaces "a list of chats is made from `chat.turns`", see History; the page: [09-dashboard-chat.md](09-dashboard-chat.md)). `GET /api/v1/chats/recent` (`src/api/capabilities/chats.ts`), `limit` 20, at most 100: `chats` (`session_id`, `preview`, `last_at`) and `total`, which counts all. Store: `listChatSessions`, `countChatSessions`.
-
-- **Left out, and not counted.** A chat whose first message has no words, the Factory thread (`cs_factory`: `chat.send` refuses to continue it) and an automated check's chat: `check_` starts its session id (`.claude/agents/chat-vs-session.md`).
-- **Order.** `last_at` is the owner's newest message, not the session's: a notice the factory appends (09-notifications) moves no chat.
-- **Title.** The first question, scanned whole, then cut by `previewOf`. Tests: `tests/api-chats-recent.test.ts`.
-
 **A status answer is right because the code says it: every number in the digest comes with a sentence that explains it, and a question on a setting or on today's schedules is sent with that read** (decision changed 2026-12-13, replaces wi_21686919, wi_c3e3331c and wi_5740a88d; current; replaces "open items by stage and by block" and "a setting question gets no read", see History). The chat got 3 of 10 everyday questions right: it added numbers itself, missed items, quoted design documents.
 
 - **The digest's parts.** `needs_you` (`now`, `later` with its time, `alarms`; `tasks_page_count` is the page's number), `merging.passed_review` (newest review passed, no build since, a conflict too), `main`, `load`, `running`, `open` (each item once), `problems`, `next` (the queue in order, then what waits and for what, by title), `merged_today`. Each `says` is true as written. Owner's words and local times (`src/shared/plain-words.ts`), no store words.
@@ -118,13 +104,6 @@
 - **The guard.** Before any model call each image's text (`imageText`) passes the egress scanner (`ui`); a flagged image is not sent and not stored, and `images_withheld` names it. Text drawn in the pixels is not read (02-attachments).
 - **Stored with the turn.** An answered turn writes its images in the transaction of its messages (`appendChatMessages`), as `controller_attachments` rows naming the user message (`chat_session_id`, `chat_seq`). A failed or withheld turn stores none.
 
-**The eval suite runs daily against main, and the chat passes at 8 or more passing questions; `npm run eval:chat` can replay each question and compare head against base** (decision changed 2026-11-27, local-task-tk_eea9af6d phase 3 of 3, and 2026-12-05, wi_67410d52; replaces "each question runs once", see History; current). `src/core/chat-eval.ts` holds the run and its pass rule; it reads no file and builds no provider: its callers hand them in.
-
-- **The pass rule.** A replay passes only when its turn answered, called every tool the question's `tools` lists, and the judge (the same `LLMProvider`, `model_class: "standard"`, fixed `JUDGE_SYSTEM`, given the question, its `judged_answer` and the reply) answers starting "yes". A failed turn or missed tool skips the judge.
-- **Replays and compare.** `--replays <n>` (1 to 10, default 1): a question passes when over half pass. `--json <file>` writes rates and tokens; `--compare <base.json>` exits 1 on a drop over `--margin` (0.05). In full: History. Tests: `tests/chat-eval-replays.test.ts`.
-- **The pass bar.** `CHAT_EVAL_PASS_BAR` is 8 passing questions; `npm run eval:chat` exits 1 below it or on a compare drop, else 0. Tests: `tests/chat-eval-run.test.ts`.
-- **The schedule.** `chat_eval.schedule` (`daily`, the only value) turns on the daily run. The unit `src/controller/units/chat-eval/` claims the UTC day through the store cursor `chat_eval:daily` (a conditional advance) and starts the run on main, not awaited.
-
 **`chat.send`, `chat.transcript` and `chat.turns` call the chat turn, and each sent turn's outcome is stored in `controller_chat_turns`** (decision changed 2026-11-26, local-task-tk_eea9af6d phase 2, phase 1 of 2; current; replaces "No HTTP route, capability or dashboard page calls it yet", see History). Declared in `src/api/capabilities/chat.ts`, permission `owner`.
 
 - **`chat.send`** (`POST /api/v1/chat/send`, input `session_id` optional and `text`). It runs one `chatTurn` with the Ask model and the chat's broker. No `session_id` starts a new session, `cs_<uuid>`. It answers `turn_id`, `session_id`, `outcome` and, when the turn was answered, `reply`. With no Ask model it refuses (503) and stores nothing.
@@ -139,4 +118,5 @@
 - **Storing the session: an answered turn is never lost to another writer** (decision changed 2026-12-13, wi_b1e9c8e6, see History). A finished turn's messages go in one `appendChatMessages` batch at the session's next free seqs, found inside the write (`ChatAppendNext`), so a notice, another tab or worker never refuses or splits it. The same message stored since the turn began is the same turn sent twice: `seq_taken`, stored once. Only the coordinator's `[run]` claim names its seq. Tests: `tests/chat-lost-turn.test.ts`.
 - **Spend, kind `chat`.** Every turn that called the model, withheld and failed ones too, stores one `controller_chat_spend` row (migration `20261126T1300-state-chat-spend`) keyed by its own `turn_id` (`newTurnId`), never a message seq, which a failed turn does not take: session, UTC day, summed `cost_usd` (null when any call reported none) and tokens. `readSpend` adds a `chat` total and `GET /api/v1/spend` answers it (design 06-spend).
 
+- Split out on 2026-12-13, with no decision changed: [04-chat-list.md](04-chat-list.md) (`chats.recent`, `chats.remove`) and [04-chat-eval.md](04-chat-eval.md) (the daily eval suite).
 - Replaced decisions of this topic: [history/04-chat-agent.md](history/04-chat-agent.md). The daily check's credential gate and its failed-day alert, the bullets on reading images back, the added task's reply line, the `add_task` prompt and the `items.list` `blocked_on` filter are there too.

@@ -1,11 +1,11 @@
-// The skill-eval engine: one run of a suite replays each case N times (design 06-measurement, repeats), runs the case's
+// The skill-eval engine: one run of a suite replays each case N times (design 06-skill-evals, repeats), runs the case's
 // checks on each replay (check and pass rules: checks.ts), records one verdict per replay with its number (1 to N) and
 // sets the run's final status. Deterministic checks run
 // first, with no model call; a failed must-have one fails the case and no judge is called. Then the judge answers the
 // yes/no checks, scores the rubric criteria 1 to 5 and answers each pairwise check twice with the order swapped. The
 // replay and the judges are injected: skillEvalReplay over replayInSandbox (the replay golden uses too) and the skill
 // judges in src/core/scorer.ts (the plain completion LlmJudge uses too). Each replay runs in a clean sandbox (design
-// 06-measurement, clean replays): the checkout without its CLAUDE.md, AGENTS.md and skill folders, the skill under test
+// 06-skill-evals, clean replays): the checkout without its CLAUDE.md, AGENTS.md and skill folders, the skill under test
 // in `.claude/skills/<name>/`, the case's seed folder, the tools the skill's `tools:` front matter names and the MCP
 // servers the case names. Its transcript, answer, usage and wall time are stored with its verdict; a flagged transcript
 // or answer is stored null.

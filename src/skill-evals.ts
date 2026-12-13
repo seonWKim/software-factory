@@ -1,11 +1,11 @@
-// Root wiring of skill evals (design 06-measurement): what `factory eval run <skill>` runs. It finds the skill's
+// Root wiring of skill evals (design 06-skill-evals): what `factory eval run <skill>` runs. It finds the skill's
 // suite, builds the engine's parts from the configured plugins (the replay over the sandbox and runner plugins, the
 // judges over the llm plugin with prompts/skill-judge.md and prompts/skill-judge-pairwise.md, the previous version's
 // answers a pairwise check compares against, the G5 egress scan, the skill folder's version), runs one
 // run through runSkillEval (each case --replays times), then records the run's figures through the store. The run's
 // options (--model, --judge-model, --replays 1 to 10) are checked here before anything is read or written. A run replays the
 // skill's current version (its folder as it is now) by default; `version` names a stored version of the imported skill
-// by its folder hash (design 06-measurement), and the run replays that version's text and stores its hash. `baseline`
+// by its folder hash (design 06-skill-evals), and the run replays that version's text and stores its hash. `baseline`
 // (`eval run --baseline`, design 07-self-improvement) replays the suite with no skill: an empty system prompt, no skill
 // folder or SKILL.md in the sandbox and no tools from front matter, stored as `baseline:<folder hash>`.
 //

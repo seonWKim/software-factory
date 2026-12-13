@@ -1,4 +1,4 @@
-// The reply to a command from someone who is not the owner (design 08-permissions).
+// The reply to a command from someone who is not the owner (design 08-owner-check).
 
 /** The owner check's refusal reason. */
 export const NOT_OWNER = "not_owner";

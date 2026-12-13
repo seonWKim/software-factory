@@ -1,4 +1,4 @@
-// The chrome_extension StepBrowser (design 08-schedules-actions, docs/plugins/step-browser.md): Confirm queues one
+// The chrome_extension StepBrowser (design 08-automation, docs/plugins/step-browser.md): Confirm queues one
 // pending run per held write with its steps and typed values, and the plugin waits up to 30 seconds on the injected
 // Clock for a paired source to claim it. Claimed: claimed true. Unclaimed: the run is finished failed through
 // failPendingRun and its result posted once under automation:<held write id>:result. A second call and an aborted wait

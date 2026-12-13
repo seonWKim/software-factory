@@ -1,4 +1,4 @@
-// The chat's eval run (design 04-chat-agent): each owner question of tests/chat-eval/owner-questions.json goes
+// The chat's eval run (design 04-chat-eval): each owner question of tests/chat-eval/owner-questions.json goes
 // through chatTurn in a new session, on a throwaway in-memory store (the owner's sessions and store rows are never
 // touched), with the chat's tools and the Ask model: the four feature-map tools and call_feature, which answers from
 // CHAT_EVAL_FIXTURE_LARGE (72 sample items, a red main, a load, a setting and today's schedules) and CHAT_EVAL_FIXTURE (actors and alerts), never from a store. As chat.send does, a question that one read answers (chat-digest.ts readFor)

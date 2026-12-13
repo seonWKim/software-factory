@@ -1,4 +1,4 @@
-// Lands hand-built branches through the merge queue (design 10-event-driven, the merge queue). `factory land <branch>`
+// Lands hand-built branches through the merge queue (design 10-merge-queue, the merge queue). `factory land <branch>`
 // (src/ui/land-api.ts) stores one local item per branch head with the owner's `land_requested` and queues its review
 // (review first, the approved decision of wi_7f6caf83). Once that review passed (the checks gate's `review_passed`: the
 // item waits for its merge), this unit takes the item into the queue as the owner's merge, through the local merge's

@@ -1,4 +1,4 @@
-// The owner's chats (design 04-chat-agent): chats.recent lists the conversations the Chat page offers to open again,
+// The owner's chats (design 04-chat-list): chats.recent lists the conversations the Chat page offers to open again,
 // one row per session, unlike chat.turns, which lists turns; chats.remove removes one for good.
 
 import { type Declared, declare, refuse } from "../registry.js";

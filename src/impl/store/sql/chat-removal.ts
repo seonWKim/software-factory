@@ -1,4 +1,4 @@
-// Removing a chat (design 04-chat-agent, "The owner can remove a chat"): the store methods of ChatSessionRemoval over
+// Removing a chat (design 04-chat-list, "The owner can remove a chat"): the store methods of ChatSessionRemoval over
 // the chat's tables and controller_chat_removals (src/state/migrations/20261213T1300-state-chat-removals). chat.ts
 // reads `removed` inside its own transactions, so no write after the removal brings a part of the chat back.
 

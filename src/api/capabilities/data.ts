@@ -1,4 +1,4 @@
-// The Data page's capabilities (design 09-dashboard-system): the tables, one table's rows, the autonomy numbers and Ask.
+// The Data page's capabilities (design 09-dashboard-spend-data): the tables, one table's rows, the autonomy numbers and Ask.
 // api.ts answers the three reads (src/api/legacy.ts viaApi); Ask calls src/ui/data-ask.ts, as its hand-wired route does,
 // through a dynamic import. Hidden columns read as [hidden] and every string leaves through the Withholder.
 import { type Declared, declare } from "../registry.js";

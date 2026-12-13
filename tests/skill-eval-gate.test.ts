@@ -1,4 +1,4 @@
-// The new-version gate of an imported skill (design 07-self-improvement, src/core/skill-eval-gate.ts): a gate row in
+// The new-version gate of an imported skill (design 07-skill-drafts, src/core/skill-eval-gate.ts): a gate row in
 // pending written with each new version, the gate pass (3 replays per case, paired with the current version's latest
 // run on the same model class: only a paired verdict worse holds; runs that are not comparable pass), the held state with the cases that fell and one owner question, the 30-minute lease
 // and its token, and versions recorded before the gate. The store is the real SQLite store; the suite run is a fake

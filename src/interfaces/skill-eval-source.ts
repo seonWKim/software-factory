@@ -1,4 +1,4 @@
-// SkillEvalSource (design 06-measurement, docs/plugins/skill-eval-source.md): where `factory eval import <skill>`
+// SkillEvalSource (design 06-skill-evals, docs/plugins/skill-eval-source.md): where `factory eval import <skill>`
 // reads a skill's eval cases from. Read only: nothing here writes to the source, so an edit of an imported case stays
 // in the factory's store. Selected by `plugins.eval_source`; `none` (also when the key is left out) is no source.
 

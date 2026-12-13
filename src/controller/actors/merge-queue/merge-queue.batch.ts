@@ -1,4 +1,4 @@
-// The batch check's decision (design 10-event-driven, 2026-12-11): what a finished batch run's result asks of the
+// The batch check's decision (design 10-merge-queue, 2026-12-11): what a finished batch run's result asks of the
 // merge queue, read from the result alone (never from which entries are still checking), so a repeat or a second
 // replica plans the same moves.
 

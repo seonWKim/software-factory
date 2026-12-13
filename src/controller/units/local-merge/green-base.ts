@@ -1,4 +1,4 @@
-// The last green base per project (design 03-risk, red-main revert): `controller_green_bases`, written after each
+// The last green base per project (design 03-main-checks, red-main revert): `controller_green_bases`, written after each
 // red-main check that passes and read before a revert. One upsert per write, so a repeat or another replica leaves
 // the later tip; nothing is kept in process.
 
