@@ -44,13 +44,8 @@ describe("item page: refusals and the viewer's grants (issues #528, #453)", () =
     serve({ commands: ["approve", "reject", "revise"].map((n) => ({ ...cmd(n), allowed: false, reason: NOT_OWNER })) });
     mount("/app/items/wi_g");
     await found('button[data-action="approve"]');
-    for (const name of ["Approve", "Revise"]) expect((screen.getByRole("button", { name }) as HTMLButtonElement).disabled, name).toBe(true);
-    // Reject is in the "…" menu, disabled with its reason in its label.
-    fireEvent.click(screen.getByRole("button", { name: "More commands" }));
-    const reject = screen.getByRole("menuitem", { name: /^Reject/ }) as HTMLButtonElement;
-    expect(reject.disabled).toBe(true);
-    expect(reject.textContent).toContain("only the owner may send this command (not_owner)");
-    for (const name of ["approve", "revise"]) {
+    for (const name of ["Approve", "Revise", "Reject"]) expect((screen.getByRole("button", { name }) as HTMLButtonElement).disabled, name).toBe(true);
+    for (const name of ["approve", "revise", "reject"]) {
       expect(document.querySelector(`[data-outcome-of="${name}"]`)!.textContent).toContain("only the owner may send this command (not_owner)");
     }
     expect(document.querySelector("[data-decide]")!.textContent).not.toContain("`");

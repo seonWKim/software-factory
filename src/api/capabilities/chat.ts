@@ -83,7 +83,7 @@ const SUGGESTION_ROWS = (SUGGESTIONS.find((c) => c.id === "suggestions.list")!.o
 /**
  * The suggestion rows the turn's suggestions.list reads returned (design 04-chat-agent): `call` passes every call_feature
  * read through and keeps each answered suggestions.list read's rows, one per id, the first read's order; and the items
- * its overview.brief and items.list reads returned, which the turn's item cards choose from (itemCards).
+ * its overview.brief, items.list and items.get reads returned, which the turn's item cards choose from (itemCards).
  */
 function rowsRead(call: (id: string, input: unknown) => Promise<{ status: number; value: unknown }>) {
   const rows = new Map<string, Record<string, unknown>>();
@@ -92,12 +92,13 @@ function rowsRead(call: (id: string, input: unknown) => Promise<{ status: number
     call: async (id: string, input: unknown) => {
       const r = await call(id, input);
       if (r.status === 200) {
-        const v = r.value as { needs_you?: Record<"now" | "later", { items: BriefRow[] }>; items?: ListRow[] };
+        const v = r.value as { needs_you?: Record<"now" | "later", { items: BriefRow[] }>; items?: ListRow[]; item?: ListRow & { why?: { next_actor?: unknown } } };
         const keep = (x: BriefRow | ListRow, merge: boolean, needs: boolean) => {
           const key = shortOf(x.id);
           if (!items.has(key)) items.set(key, { id: x.id, title: x.title, merge, needs });
         };
         if (id === "overview.brief") for (const x of [...(v.needs_you?.now.items ?? []), ...(v.needs_you?.later.items ?? [])]) keep(x, x.can_merge, true);
+        if (id === "items.get" && v.item) keep(v.item, v.item.merge?.enabled === true, v.item.why?.next_actor === "human");
         if (id === "items.list") for (const x of v.items ?? []) keep(x, x.merge?.enabled === true, x.blocked_on === "human");
       }
       const read = id === "suggestions.list" && r.status === 200 ? (r.value as { suggestions?: Record<string, unknown>[] }).suggestions : undefined;
@@ -359,7 +360,7 @@ export const CHAT: readonly Declared[] = [
     id: "chat.decision", area: "chat",
     description: "The Needs-you decision of one item (?item=<id>), as the chat shows it: waiting (the owner is next), the item's title, its why (the question), "
       + "In short and the newest factory message (the evidence), its commands (one button each, with the viewer's allowed and reason) and its pending proposals "
-      + "(each with its typed lines). advice is what the owner is advised to do (merge, approve_plan, start_run, allow_files, retry, retry_tests or revise; null: the why says it), "
+      + "(each with its typed lines). advice is what the owner is advised to do (merge, close_plan, approve_plan, start_run, allow_files, retry, retry_tests or revise; null: the why says it), "
       + "main_action the command the one main button sends (null when no command the item takes now does what the advice says) and failure the error code the advice is about. "
       + "They are the item's own decision (items.get), so the item page and the chat say the same. An unknown item is a 404.",
     permission: "owner", method: "GET", path: "/api/v1/chat/decision",

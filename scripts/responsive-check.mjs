@@ -164,6 +164,8 @@ async function main() {
     { name: "item", path: `items/${enc(fixture.pages.item)}` },
     // A long plan waiting for approval: its Approve stays inside the window (item-primary-top).
     { name: "item-plan", path: `items/${enc(fixture.pages.plan)}` },
+    // A plan that changes no file here: Reject is the main button (design 09-dashboard-item-commands).
+    { name: "item-plan-nothing", path: `items/${enc(fixture.pages.nothing)}` },
     { name: "item-phases", path: `items/${enc(fixture.pages.parent)}` },
     // The Tasks page's Work tab: the work tree, its state filters and the Coordinator card (in WebKit too, below).
     { name: "tasks-work", path: "tasks?tab=work" },

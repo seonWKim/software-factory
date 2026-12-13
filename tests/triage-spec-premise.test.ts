@@ -3,6 +3,7 @@ import { NO_FILES_REFUSAL, RECHECK_PATHS_REFUSAL, parseComment, refusalText } fr
 import { RECHECK_AFTER_MS } from "../src/controller/units/commands/premise-recheck.js";
 import { githubCommand } from "../src/core/command-inbox.js";
 import { runLocalCli } from "../src/core/local-cli.js";
+import { type DecisionCommand, primaryOf } from "../src/shared/item-decision.js";
 import { parseTriage } from "../src/shared/outputs.js";
 import type { UserId, WorkItem } from "../src/shared/types.js";
 import { HealthMonitor } from "../src/ui/health.js";
@@ -11,6 +12,7 @@ import { newCsrfToken } from "../src/ui/settings-api.js";
 import { alice, cleanScanner, settingsWith, triageSpec } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
+import { plainRefusal } from "../web/src/api/item-commands.js";
 import { addedContext } from "../src/shared/stores/attachments.js";
 
 // A spec's premise (design 04-spec-gate-commands, 2026-11-20): a spec whose files_to_change is empty changes no file
@@ -102,6 +104,31 @@ describe("a spec that changes no file in this repo", () => {
     await f.controller.tickCommands();
     expect(await f.shape(it0)).toEqual(before);
     expect(f.refusals(it0).map((c) => c.body)).toEqual([refusalText("/approve", NO_FILES_REFUSAL)]);
+  });
+
+  it("no read offers Approve: the item, its Needs you row and the chat's decision advise Reject, the same rule for all; a plan that changes a file keeps Approve", async () => {
+    const read = async (spec: Record<string, unknown>) => {
+      const f = await gate(spec);
+      const it0 = await f.submit();
+      await f.step();
+      const d: UiDeps = {
+        store: f.store, scanner: cleanScanner, clock: f.clock, lease_ms: 60_000, health: new HealthMonitor(async () => [], f.clock),
+        commands: { actor: "github:1" as UserId, source: "config", token: newCsrfToken(), allowed: async () => ({ allow: true }) },
+      };
+      const get = async (url: string) => JSON.parse((await respond(d, { method: "GET", url, host: "127.0.0.1:4310" })).body);
+      const id = encodeURIComponent(it0.id);
+      const [page, list, chat] = [await get(`/api/v1/items/${id}`), await get("/api/v1/items"), await get(`/api/v1/chat/decision?item=${id}`)];
+      const rows = [page.commands, list.items[0].commands, chat.commands] as DecisionCommand[][];
+      return { names: rows.map((r) => r.map((c) => c.name).filter((n) => ["approve", "reject", "revise"].includes(n)).sort()), primary: rows.map((r) => primaryOf(r)?.name), decisions: [page.decision, { advice: chat.advice, main_action: chat.main_action, failure: chat.failure }] };
+    };
+    const close = { advice: "close_plan", main_action: "reject", failure: null };
+    expect(await read(NO_FILES)).toEqual({ names: Array(3).fill(["reject", "revise"]), primary: Array(3).fill("reject"), decisions: [close, close] });
+    const approve = { advice: "approve_plan", main_action: "approve", failure: null };
+    expect(await read(triageSpec)).toEqual({ names: Array(3).fill(["approve", "reject", "revise"]), primary: Array(3).fill("approve"), decisions: [approve, approve] });
+  });
+
+  it("a page says the refusal in plain words: no command, no field name", () => {
+    expect(plainRefusal(refusalText("/approve", NO_FILES_REFUSAL))).toBe("This plan changes nothing here, so there is nothing to build. Reject it to close it, or revise it to get a different plan.");
   });
 
   it("the dashboard's approve is refused while the request is handled, with the same text, and nothing changes", async () => {
