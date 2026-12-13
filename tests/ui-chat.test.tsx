@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { QueryClient } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { en } from "../web/src/i18n/en.js";
 import { App, ChatPage, RunnersTab, SLOW, AT, ITEM, REPLY, TOKEN, fake, json, item, wrap, page, field, sendButton, ask, said, png, b64, picker } from "./ui-chat-fake.js";
 
@@ -354,23 +354,27 @@ describe("sending a message", () => {
   });
 });
 
-describe("Jump to latest", () => {
-  /** The page inside a `data-scroll-root` of 1000px content in a 500px window; a send answers only once `answer()` is called. */
+describe.each([["beside the recent chats, its own box scrolls", 1280], ["below 1024px, the app's column scrolls", 820]])("Jump to latest: %s", (_name, width) => {
+  beforeEach(() => void (window.innerWidth = width));
+  afterEach(() => void (window.innerWidth = 1024));
+  /** The page with 1000px content in a 500px scrolling box; a send answers only once `answer()` is called. */
   const withRoot = () => {
-    const root = document.createElement("div");
-    root.setAttribute("data-scroll-root", "");
-    document.body.appendChild(root);
-    let top = 0;
-    Object.defineProperty(root, "scrollHeight", { configurable: true, get: () => 1000 });
-    Object.defineProperty(root, "clientHeight", { configurable: true, get: () => 500 });
-    Object.defineProperty(root, "scrollTop", { configurable: true, get: () => top, set: (v: number) => { top = v; } });
+    const app = document.createElement("div");
+    app.setAttribute("data-scroll-root", "");
+    document.body.appendChild(app);
     let answer = () => {};
     const gate = new Promise<void>((r) => { answer = r; });
     const real = fetch;
     vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
       new URL(url, "http://127.0.0.1").pathname === "/api/v1/chat/send" ? gate.then(() => real(url, init)) : real(url, init));
     history.replaceState(null, "", "/app/chat");
-    render(wrap(createElement(ChatPage)), { container: root });
+    render(wrap(createElement(ChatPage)), { container: app });
+    const root = document.querySelector<HTMLElement>("[data-chat-scroll]") ?? app;
+    expect(root === app).toBe(width < 1024);
+    let top = 0;
+    Object.defineProperty(root, "scrollHeight", { configurable: true, get: () => 1000 });
+    Object.defineProperty(root, "clientHeight", { configurable: true, get: () => 500 });
+    Object.defineProperty(root, "scrollTop", { configurable: true, get: () => top, set: (v: number) => { top = v; } });
     return { root, answer, scrollTo: (v: number) => { top = v; fireEvent.scroll(root); } };
   };
   const jump = () => screen.queryByRole("button", { name: "Jump to latest" });
@@ -386,7 +390,7 @@ describe("Jump to latest", () => {
     fireEvent.click(jump()!);
     expect(root.scrollTop).toBe(1000);
     expect(jump()).toBeNull();
-    root.remove();
+    document.querySelector("[data-scroll-root]")!.remove();
   });
 
   it("hides when you scroll back to within 80px of the end, and never shows when you stayed at the end", async () => {
@@ -397,7 +401,7 @@ describe("Jump to latest", () => {
     await waitFor(() => expect(jump()).not.toBeNull(), SLOW);
     scrollTo(480);
     expect(jump()).toBeNull();
-    root.remove();
+    document.querySelector("[data-scroll-root]")!.remove();
   });
 
   it("is not shown when the reply lands at the end of the column", async () => {
@@ -406,7 +410,7 @@ describe("Jump to latest", () => {
     answer();
     await screen.findByText("This is a build task.", {}, SLOW);
     expect(jump()).toBeNull();
-    root.remove();
+    document.querySelector("[data-scroll-root]")!.remove();
   });
 });
 

@@ -98,9 +98,13 @@ export function ChatPage() {
   const hint = useId();
   const drop = useImageDrop(composer.add);
 
-  // The app's content column scrolls (App.tsx `data-scroll-root`): follow new messages only while it is read to its end.
+  // From 1024px up the conversation scrolls in its own box beside the recent chats; below, the app's content column
+  // scrolls (App.tsx `data-scroll-root`). Follow new messages only while it is read to its end.
+  const wide = useWide(LG_PX);
+  const box = useRef<HTMLDivElement>(null);
+  const scroller = () => box.current ?? document.querySelector("[data-scroll-root]");
   useEffect(() => {
-    const root = document.querySelector("[data-scroll-root]");
+    const root = scroller();
     if (!root) return;
     const onScroll = () => {
       follow.current = root.scrollHeight - root.scrollTop - root.clientHeight < NEAR_END;
@@ -108,16 +112,16 @@ export function ChatPage() {
     };
     root.addEventListener("scroll", onScroll, { passive: true });
     return () => root.removeEventListener("scroll", onScroll);
-  }, []);
+  }, [wide]);
   useEffect(() => {
-    const root = document.querySelector("[data-scroll-root]");
+    const root = scroller();
     // To the very end: the newest message then sits just above the composer, not under it.
     if (root && follow.current) root.scrollTop = root.scrollHeight;
     else if (root) setMissed(true);
   }, [chat.key, chat.said.length, chat.pending]);
 
   const jumpToLatest = () => {
-    const root = document.querySelector("[data-scroll-root]");
+    const root = scroller();
     if (root) root.scrollTop = root.scrollHeight;
     follow.current = true;
     setMissed(false);
@@ -234,7 +238,6 @@ export function ChatPage() {
 
   const empty = chat.said.length === 0;
   const setup = useChatMode();
-  const wide = useWide(LG_PX);
   const [listOpen, setListOpen] = useState(false);
   const listButton = useRef<HTMLButtonElement>(null);
   const [, setItem] = useUrlParam("item");
@@ -269,7 +272,7 @@ export function ChatPage() {
     />
   );
   const column = (
-    <div className="relative mx-auto flex max-w-[48rem] min-w-0 flex-1 flex-col">
+    <div className="relative mx-auto flex w-full max-w-[48rem] min-w-0 flex-1 flex-col">
       {/* No visible title (owner, 2026-11-28): the sidebar already says Chat. The h1 stays for screen readers. */}
       <h1 className="sr-only">{t("page.chat")}</h1>
       {/* The page's own action row at the top right, in the place of a header's actions, with no title beside it. */}
@@ -434,16 +437,21 @@ export function ChatPage() {
       </form>
     </div>
   );
+  if (wide) {
+    return (
+      <div data-page-fill className="relative flex-1">
+        {/* The whole content area, over <main>'s padding: each column scrolls by itself, so both stay in view. */}
+        <div className="absolute -inset-4 flex">
+          <div ref={box} data-chat-scroll className="flex min-w-0 flex-1 flex-col overflow-y-auto p-4">{column}</div>
+          <nav aria-label={t("chats.title")} className="flex w-72 shrink-0 flex-col border-l border-border p-4 pb-0">{recent}</nav>
+        </div>
+      </div>
+    );
+  }
   return (
-    <div data-page-fill className="flex w-full min-w-0 flex-1 gap-6">
+    <div data-page-fill className="flex w-full min-w-0 flex-1">
       {column}
-      {/* Window-high less the top bar and the page's padding, and it stays in view: the list scrolls by itself while the conversation scrolls. */}
-      {wide && (
-        <nav aria-label={t("chats.title")} className="w-64 shrink-0 border-l border-border pl-4">
-          <div className="sticky top-16 flex h-[calc(100dvh-5.25rem)] flex-col">{recent}</div>
-        </nav>
-      )}
-      {!wide && listOpen && (
+      {listOpen && (
         <ModalPanel title={t("chats.title")} size="md" onClose={() => setListOpen(false)} returnFocusTo={listButton}>
           {recent}
         </ModalPanel>
