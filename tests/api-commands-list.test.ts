@@ -3,6 +3,7 @@
 // does (call_feature), so the registry's schemas and Withholder apply, over the SQLite store in memory.
 
 import { describe, expect, it } from "vitest";
+import { localWithOffset } from "../src/shared/plain-words.js";
 import { REGISTRY } from "../src/api/index.js";
 import { buildRegistry, callCapability, declare, type Registry } from "../src/api/registry.js";
 import { object, string } from "../src/api/schema.js";
@@ -17,6 +18,7 @@ import { newStore } from "./helpers/store.js";
 
 const SECRET = `ghp_${"Ab3".repeat(12)}`;
 
+const read_at = localWithOffset("2026-12-14T09:00:00.000Z");
 async function setup(api_registry?: Registry) {
   const clock = new FakeClock("2026-12-14T09:00:00.000Z");
   const { store } = await newStore(clock);
@@ -26,7 +28,7 @@ async function setup(api_registry?: Registry) {
     const r = await respond(d, { method: "GET", url, host: "127.0.0.1:4310" });
     return { status: r.status, value: JSON.parse(r.body) as unknown };
   };
-  const chat = callFeatureTool((id, input) => callCapability(api_registry ?? REGISTRY, d, id, input, new Withholder(scanner)));
+  const chat = callFeatureTool((id, input) => callCapability(api_registry ?? REGISTRY, d, id, input, new Withholder(scanner)), () => clock.now());
   return { store, get, chat };
 }
 
@@ -51,7 +53,7 @@ describe("commands.list", () => {
     const { chat } = await setup();
     const r = await chat.call({ id: "commands.list", fields: ["id"] });
     const first = REGISTRY.capabilities.slice(0, 20).map((c) => ({ id: c.id }));
-    expect(r).toEqual({ ok: true, content: { id: "commands.list", result: { capabilities: first }, trimmed: [{ field: "capabilities", shown: 20, total: REGISTRY.capabilities.length }] } });
+    expect(r).toEqual({ ok: true, content: { id: "commands.list", read_at, result: { capabilities: first }, trimmed: [{ field: "capabilities", shown: 20, total: REGISTRY.capabilities.length }] } });
   });
 });
 
@@ -67,6 +69,6 @@ describe("projects.list", () => {
     expect(await get("/api/v1/projects?archived=false")).toEqual({ status: 200, value: active });
     expect(await get("/api/v1/projects?archived=true")).toEqual({ status: 200, value: { projects: [{ slug: "old-site", name: "Old site" }] } });
     expect((await get("/api/v1/projects?archived=maybe")).status).toBe(400);
-    expect(await chat.call({ id: "projects.list" })).toEqual({ ok: true, content: { id: "projects.list", result: active } });
+    expect(await chat.call({ id: "projects.list" })).toEqual({ ok: true, content: { id: "projects.list", read_at, result: active } });
   });
 });

@@ -3,18 +3,25 @@ import { authorizeWrite, CHAT_CALL_WRITE, permissionGate } from "../src/core/aut
 import type { PermissionMode } from "../src/shared/stores/permission-mode.js";
 
 const MODES: PermissionMode[] = ["ask_all", "ask_irreversible", "full"];
-const gate = (mode: PermissionMode, capability: string, reversible = true) =>
-  permissionGate({ mode, reversible, origin: "agent", in_chat_turn: true, command: CHAT_CALL_WRITE.command, chat_tool: CHAT_CALL_WRITE.tool, capability }).outcome;
+const gate = (mode: PermissionMode, capability: string, reversible = true, without_asking?: boolean) =>
+  permissionGate({
+    mode, reversible, origin: "agent", in_chat_turn: true, command: CHAT_CALL_WRITE.command, chat_tool: CHAT_CALL_WRITE.tool, capability,
+    ...(without_asking !== undefined && { without_asking }),
+  }).outcome;
 
 describe("chat call_write of schedules.*", () => {
   it.each(["add", "edit", "pause", "resume", "enable", "run", "delete"])("holds schedules.%s in every mode", (name) => {
-    for (const mode of MODES) expect(gate(mode, `schedules.${name}`)).toBe("hold");
+    for (const mode of MODES) {
+      expect(gate(mode, `schedules.${name}`)).toBe("hold");
+      expect(gate(mode, `schedules.${name}`, true, true)).toBe("hold");
+    }
   });
   it.each(["draft", "improve"])("runs schedules.%s in every mode", (name) => {
     for (const mode of MODES) expect(gate(mode, `schedules.${name}`, false)).toBe("run");
   });
   it("keeps the mode rule for another capability", () => {
-    expect(gate("full", "items.list")).toBe("run");
+    expect(gate("full", "items.list", true, true)).toBe("run");
+    expect(gate("full", "items.list")).toBe("hold");
     expect(gate("ask_all", "items.list")).toBe("hold");
   });
   it("stores no row for draft and improve, and one for another run write", async () => {

@@ -20,6 +20,15 @@ export async function recordMergeEvaluation(tx: SqlExecutor, item: WorkItem, mer
   return n > 0;
 }
 
+/** Stores the audit sample of `merge_sha` once: a repeat inserts nothing. True when it inserted. */
+export async function recordAuditSample(db: SqlExecutor, s: { merge_sha: string; work_item_id: WorkItemId; at: Timestamp }): Promise<boolean> {
+  const n = await db.run(
+    "INSERT INTO controller_audit_samples (merge_sha, work_item_id, sampled_at) VALUES (?, ?, ?) ON CONFLICT (merge_sha) DO NOTHING",
+    [s.merge_sha, s.work_item_id, s.at],
+  );
+  return n > 0;
+}
+
 /** Records the merge when this transition made it: the item moved to CLOSED, completed, with a merge commit. */
 export async function onMergeTransition(tx: SqlExecutor, before: WorkItem, after: WorkItem, merged_by: string, at: Timestamp): Promise<void> {
   const merged = after.stage === "CLOSED" && after.close_reason === "completed" && after.merge_sha !== null;
@@ -34,7 +43,7 @@ export async function listMergeEvaluations(db: SqlExecutor, since: Timestamp | n
   const where = since === null ? "" : " WHERE e.merged_at >= ?";
   const params: SqlValue[] = since === null ? [] : [since];
   const rows = await db.all(
-    `SELECT e.*, w.project, w.title FROM controller_merge_evaluations e JOIN controller_work_items w ON w.id = e.work_item_id
+    `SELECT e.*, w.project, w.title, EXISTS (SELECT 1 FROM controller_audit_samples a WHERE a.merge_sha = e.merge_sha) AS audited FROM controller_merge_evaluations e JOIN controller_work_items w ON w.id = e.work_item_id
      ${where} ORDER BY e.merged_at, e.work_item_id`,
     params,
   );
@@ -70,6 +79,7 @@ export async function listMergeEvaluations(db: SqlExecutor, since: Timestamp | n
       merged_at: String(r.merged_at) as Timestamp, token_cost: Number(r.token_cost),
       title: r.title == null ? null : String(r.title),
       reverted: count(id, "reverted"), fixed_forward: count(id, "fixed_forward"), verdicts: kinds, explicit, critical,
+      audited: Number(r.audited) === 1,
     };
   });
 }
