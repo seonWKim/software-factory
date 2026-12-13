@@ -55,6 +55,7 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 - [alarms](design/05-alarms.md): repeat errors.
 - [holds](design/05-alarm-holds.md): by alarms.
 - [sandbox](design/05-sandbox.md): run folders, tools.
+- [guards](design/05-tool-guards.md): tools, writes.
 - [pool](design/05-sandbox-pool.md): sandboxes.
 - [conflict](design/05-merge-conflict.md): `/resolve`.
 - [CI](design/05-ci-gate.md): gate.
