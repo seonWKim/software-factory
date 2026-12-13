@@ -34,10 +34,11 @@ const inGraph = (p: string) => GRAPH_ROOTS.some((r) => p.startsWith(r));
 
 /**
  * The relative import specifiers git grep matches: `from "./x"`, `import "./x"`, `import("./x")`, `require("./x")`,
- * `vi.mock("./x")` and `vi.importActual<...>("./x")`. POSIX ERE, so no `\s`; SPECIFIERS is the same in JS.
+ * `vi.mock("./x")` and `vi.importActual<...>("./x")`; also `const X = "./x"`, the path of an `import(X)` (decided
+ * 2026-12-14: wider, never narrower). POSIX ERE, so no `\s`; SPECIFIERS is the same in JS.
  */
-const GREP_PATTERN = `(from|import|require|vi\\.mock|vi\\.importActual)(<[^>]*>)?[[:space:]]*\\(?[[:space:]]*["']\\.\\.?/[^"']*["']`;
-const SPECIFIERS = /(?:from|import|require|vi\.mock|vi\.importActual)(?:<[^>]*>)?\s*\(?\s*["'](\.\.?\/[^"']*)["']/g;
+const GREP_PATTERN = `(from|import|require|vi\\.mock|vi\\.importActual|const[[:space:]]+[A-Za-z_$][A-Za-z0-9_$]*[[:space:]]*=)(<[^>]*>)?[[:space:]]*\\(?[[:space:]]*["']\\.\\.?/[^"']*["']`;
+const SPECIFIERS = /(?:from|import|require|vi\.mock|vi\.importActual|const\s+[A-Za-z_$][\w$]*\s*=)(?:<[^>]*>)?\s*\(?\s*["'](\.\.?\/[^"']*)["']/g;
 /** A type-only statement (`import type`, `export type`): no runtime edge. The full typecheck covers it (RFC 0023 §3). */
 const TYPE_ONLY = /^\s*(?:import|export)\s+type\b/;
 
