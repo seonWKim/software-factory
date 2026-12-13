@@ -63,6 +63,9 @@ function rank(it: BriefItem): number {
   return (order < 0 ? 8 : order) * 10_000 + (it.item_phase === "queued" ? Math.min(Number(it.run?.position ?? 9_999), 9_999) : 0);
 }
 
+/** A run in progress is running work, whatever the item's phase (the status answer counts it the same way). */
+const isRunning = (it: BriefItem): boolean => it.run?.status === "running" || it.item_phase === "running";
+
 /** The outlook of the open `items` (items.list's rows) with their `plans` by full id. */
 export function queueOutlook({ as_of, items, plans }: { as_of: string; items: readonly BriefItem[]; plans: ReadonlyMap<string, PlanTexts> }) {
   const ids = new Set(items.map((it) => it.id));
@@ -73,15 +76,15 @@ export function queueOutlook({ as_of, items, plans }: { as_of: string; items: re
     const title = titles.get(id)!, said = changeOf(title, plans.get(id) ?? { in_short: null, request: null });
     return { n: i + 1, id: shortItemId(id), group: groupFor(title, said ?? ""), changes: said ?? `${title} (no plan written yet)` };
   });
-  const of = (...phases: string[]) => items.filter((it) => phases.includes(it.item_phase)).length;
-  const owner = ordered.filter((it) => groupOf(it.item_phase) === "needs");
-  const running = of("running"), queued = of("queued"), held = of("held"), blocked = of("blocked_by_task");
+  const of = (...phases: string[]) => items.filter((it) => !isRunning(it) && phases.includes(it.item_phase)).length;
+  const owner = ordered.filter((it) => !isRunning(it) && groupOf(it.item_phase) === "needs");
+  const running = items.filter(isRunning).length, queued = of("queued"), held = of("held"), blocked = of("blocked_by_task");
   const rest = items.length - owner.length - running - queued - held - blocked;
   const answer = (shown: number, width: number) => {
     const rows = changes.slice(0, shown), left = changes.length - shown;
     return {
       as_of: whenText(as_of, new Date(as_of)),
-      says: `${count(items.length, "open item makes", "open items make")} ${count(changes.length, "change")} once everything is merged; a plan built in phases is one change. n is a change's place in the queue.`,
+      says: `${count(items.length, "open item makes", "open items make")} ${count(changes.length, "change")} once everything is merged; a plan built in phases is one change.`,
       total: items.length,
       changes_total: changes.length,
       groups: [...new Set(changes.map((c) => c.group))].map((group) => ({
