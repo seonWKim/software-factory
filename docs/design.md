@@ -26,6 +26,7 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 - [gate](design/04-gate-commands.md): human commands.
 - [inbox](design/04-app-requests.md): app requests.
 - [spec](design/04-spec-gate-commands.md): answers.
+- [answers](design/04-spec-answers.md): `+paths`.
 - [chat](design/04-chat-commands.md): commands.
 - [agent](design/04-chat-agent.md): turns.
 - [list](design/04-chat-list.md): owner's chats.
