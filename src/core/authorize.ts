@@ -112,9 +112,10 @@ export const AGENT_WRITE_IN_CHAT = "agent_write_in_chat";
  * computer_goal tool, the write `computer run` (computer.goal), and its call_write tool, the write `call write` (any
  * POST capability by its id, its words the id and its input as JSON; reversible as the capability declares it, else
  * irreversible). Each goes through the mode like any agent write, but `computer run` is held in every mode, full too
- * (ALWAYS_HELD, design 05-computer-use), a call_write is held in `full` unless its capability declares
- * `without_asking` (design 08-permissions), and call_write of a capability on CHAT_DENIED is refused in every mode;
- * every other write from a chat turn is refused.
+ * (ALWAYS_HELD, design 05-computer-use), so is call_write of a schedules.* write (not draft or improve, which store
+ * nothing and run in every mode), a call_write is held in `full` unless its capability declares `without_asking`
+ * (design 08-permissions), and call_write of a capability on CHAT_DENIED is refused in every mode; every other write
+ * from a chat turn is refused.
  */
 export const CHAT_ADD_TASK = { tool: "add_task", command: "task add" } as const;
 export const CHAT_PLUGINS_IMPORT = { tool: "plugins_import", command: "plugins import" } as const;
@@ -153,7 +154,9 @@ export type GateDecision = { outcome: "run" } | { outcome: "hold" } | { outcome:
  * `call write`: CHAT_WRITES); call_write of no capability or of one on CHAT_DENIED is refused in every mode; any other
  * agent write, and those, is held in `ask_all`, held when it cannot be undone in `ask_irreversible` (a command or
  * capability that declares no `reversible` counts as irreversible), and runs in `full`; an ALWAYS_HELD command is held
- * in every mode, and a call_write is held in `full` unless its capability declares `without_asking`.
+ * in every mode, and so is a call_write of any schedules.* capability but schedules.draft and schedules.improve, which
+ * store nothing and run in every mode; any other call_write is held in `full` unless its capability declares
+ * `without_asking`.
  */
 export function permissionGate(i: {
   mode: PermissionMode; reversible: boolean | undefined; origin: WriteOrigin; in_chat_turn: boolean; command?: string; chat_tool?: string; capability?: string;
@@ -163,9 +166,17 @@ export function permissionGate(i: {
   const chatWrite = CHAT_WRITES.some((w) => i.chat_tool === w.tool && i.command === w.command);
   if (i.in_chat_turn && !chatWrite) return { outcome: "refuse", reason: AGENT_WRITE_IN_CHAT };
   if (i.command === CHAT_CALL_WRITE.command && (i.capability === undefined || CHAT_DENIED.includes(i.capability))) return { outcome: "refuse", reason: CHAT_WRITE_DENIED };
+  if (storesNothing(i.command, i.capability)) return { outcome: "run" };
   const hold = i.mode === "ask_all" || (i.mode === "ask_irreversible" && i.reversible !== true) || (i.command !== undefined && ALWAYS_HELD.includes(i.command))
+    || (i.command === CHAT_CALL_WRITE.command && i.capability !== undefined && i.capability.startsWith("schedules."))
     || (i.mode === "full" && i.command === CHAT_CALL_WRITE.command && i.without_asking !== true);
   return { outcome: hold ? "hold" : "run" };
+}
+
+/** The schedule capabilities that store nothing (a draft and an improvement only answer): call_write runs them in every mode, with no stored row. */
+const SCHEDULE_NO_STORE: readonly string[] = ["schedules.draft", "schedules.improve"];
+function storesNothing(command: string | undefined, capability: string | undefined): boolean {
+  return command === CHAT_CALL_WRITE.command && capability !== undefined && SCHEDULE_NO_STORE.includes(capability);
 }
 
 /** The mode in force, read from the store's overrides at each write (never a process cache); none, or a bad one, is the default. */
@@ -228,7 +239,7 @@ export async function authorizeWrite(d: WriteGateDeps, w: WriteRequest): Promise
       : "an agent may not write from a chat turn; type the command instead");
   }
   const row = { key: w.key, command: w.command, args: w.args, actor: w.actor, mode };
-  if (gate.outcome === "run" && w.origin === "agent") await d.store.recordAgentWrite(row);
+  if (gate.outcome === "run" && w.origin === "agent" && !storesNothing(w.command, w.capability)) await d.store.recordAgentWrite(row);
   if (gate.outcome === "run") return { outcome: "run", mode };
   const { write } = await d.store.holdWrite(row);
   return { outcome: "held", mode: write.mode, id: write.id, reply: `\`${w.command}\` is held under permission_mode ${write.mode}: confirm it with \`confirm ${write.id}\`` };
