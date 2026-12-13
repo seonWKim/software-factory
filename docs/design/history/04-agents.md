@@ -1,5 +1,6 @@
 ## History
 
+- **Every built-differently line with no reason sent the item back to implement** (decision changed 2026-12-13, wi_89a0a193, 04-review "A departure the owner has not answered asks the owner"). Before: the reviewer never sees a builder's notes, so a departure recorded with a good reason was still a `code` finding and cost a full implement and review round (wi_f173baff, wi_e16717dd, both departures right); `/approve` never applied in REVIEW.
 - **Every code span was a given value** (decision changed 2026-12-11, "Given values: file references and IDs are context"). Before: `givenValues` returned every code span of the request, so a plan that rephrased or dropped a file reference (`src/x.ts:42`) or an item or run ID waited for `/approve` even in auto mode: 166 of 295 plans held in 14 days, 96 of them for no other reason.
 - **AGENTS.md listed the code files over 40 KB** (decision changed 2026-12-06, "Context budget"). Before: `npm run gen:large-files` (`scripts/gen-large-files.mjs`) wrote every `src/` and `tests/` file over 40 KB into AGENTS.md, so agents read them by range. Removed: the implement prompt's 400-line rule and the 6,000-token Read cap already cover any large file, and the list was a merge hotspot every agent read.
 

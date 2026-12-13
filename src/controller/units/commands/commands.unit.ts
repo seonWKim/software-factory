@@ -18,7 +18,7 @@ import { type Decision, type Refusal, type Widening, NO_WIDENING, type CommandEv
 import type { Ctx } from "../context.js";
 import { controllerUnit } from "../context.js";
 import { answerPlain, appProposal, confirmHeldWrite, confirmProposal, storeProposals } from "./proposals.js"; import { AGENT_ORIGIN, inboxApplies, writeGateDeps } from "./held-writes.js"; import { RUN_NEXT_COMMAND, runNext } from "./run-next.js";
-import { FEEDBACK_REQUIRED, applyQueued, applyQueuedOnRelease, queueRevise, replyQueued } from "./queued-revise.js"; import { scanClean } from "./scan.js"; import { recheckRetry } from "./premise-recheck.js"; import { commandText, pathsCommand } from "./paths.js"; import { noteCommand, noteOnSource } from "./note.js";
+import { FEEDBACK_REQUIRED, applyQueued, applyQueuedOnRelease, queueRevise, replyQueued } from "./queued-revise.js"; import { scanClean } from "./scan.js"; import { recheckRetry } from "./premise-recheck.js"; import { commandText, pathsCommand } from "./paths.js"; import { approveDepartures } from "./departures.js"; import { waitsOnDeparture } from "../../../shared/phase.js"; import { noteCommand, noteOnSource } from "./note.js";
 import { PR_REVISE, type PrFeedbackDeps, handlePrReview, itemOfPr, prFeedback } from "./pr-feedback.js"; import { RETRY, answerCheckpoint } from "./checkpoint.js"; import { type InfoSay, handleInfo, handleLink } from "./replies.js";
 
 type AppSender = { user_id: UserId } | null;
@@ -294,9 +294,9 @@ export class CommandsUnit {
         return r;
       }
       if (e.kind === "budget_continue") return it.stage === "CLOSED" ? CLOSED_REFUSAL : "the work item is not at a budget checkpoint";
-      // `/approve` while implementing: lifts a coordination-cost hold on the queued implement run (design §5).
+      const departures = await approveDepartures(this.c, it, e, actor, note, paths, tag); if (departures !== undefined) return departures; // the review's departures (design 04-review)
+      // `/approve` while implementing: lifts a coordination-cost hold on the queued implement run (design §5), queued with its paths, which `+paths` does not change (issue #280).
       if (e.kind === "spec_approved" && approvesHold(it)) {
-        // The held run is already queued with its paths; `+paths` does not change them (issue #280).
         if (paths.length > 0) return HOLD_PATHS;
         const r = await this.approveHold(it, actor);
         if (r === RETRY) continue;
@@ -415,7 +415,7 @@ export class CommandsUnit {
       return resolveCommand(e, it, actor, (await this.askedBy(it)) === "resolve", await this.c.unit("local-merge").conflicting(it), note, this.widen(it, paths));
     }
     // On the PR, in a Slack thread with a PR, or on a local item with no PR at the merge wait (its local branch, issue #563).
-    const asFeedback = e.kind === "revise_requested" && (it.source.type === "slack_thread" ? appliesOnPr : appliesLocally)(commandSpec("revise"), commandState(it));
+    const asFeedback = e.kind === "revise_requested" && (waitsOnDeparture(it) ? () => true : it.source.type === "slack_thread" ? appliesOnPr : appliesLocally)(commandSpec("revise"), commandState(it));
     if (e.kind === "revise_requested" && (e.pr || asFeedback)) {
       return prFeedback(this.c, PR_DEPS, it, { text: e.feedback, actor, reason: PR_REVISE, change_ref: e.pr?.change_ref ?? it.change_ref, key: { comment_id: e.comment_id } });
     }

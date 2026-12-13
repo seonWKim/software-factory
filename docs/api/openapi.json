@@ -2273,7 +2273,7 @@
     "/api/v1/chat/decision": {
       "get": {
         "operationId": "chat.decision",
-        "summary": "The Needs-you decision of one item (?item=<id>), as the chat shows it: waiting (the owner is next), the item's title, its why (the question), In short and the newest factory message (the evidence), its commands (one button each, with the viewer's allowed and reason) and its pending proposals (each with its typed lines). advice is what the owner is advised to do (merge, close_plan, approve_plan, start_run, allow_files, retry, retry_tests or revise; null: the why says it), main_action the command the one main button sends (null when no command the item takes now does what the advice says) and failure the error code the advice is about. They are the item's own decision (items.get), so the item page and the chat say the same. An unknown item is a 404.",
+        "summary": "The Needs-you decision of one item (?item=<id>), as the chat shows it: waiting (the owner is next), the item's title, its why (the question), In short and the newest factory message (the evidence), its commands (one button each, with the viewer's allowed and reason) and its pending proposals (each with its typed lines). advice is what the owner is advised to do (merge, close_plan, approve_plan, start_run, allow_files, retry, retry_tests or revise; null: the why says it), main_action the command the one main button sends (null when no command the item takes now does what the advice says) and failure the error code the advice is about. They are the item's own decision (items.get), so the item page and the chat say the same. stage is the item's stage and merge its merge readiness (items.get's merge: enabled, or the reason it is not; reason \"not waiting for a merge\" means the build is not ready, null: no merge readiness); has_changes whether items.changes has a branch to show. An unknown item is a 404.",
         "tags": [
           "chat"
         ],
@@ -2389,6 +2389,49 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "stage": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "merge": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "enabled": {
+                              "type": "boolean"
+                            },
+                            "reason": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "enabled",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "has_changes": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -2401,7 +2444,10 @@
                     "proposals",
                     "advice",
                     "main_action",
-                    "failure"
+                    "failure",
+                    "stage",
+                    "merge",
+                    "has_changes"
                   ],
                   "additionalProperties": false
                 }
@@ -3527,7 +3573,7 @@
     "/api/v1/chat/starters": {
       "get": {
         "operationId": "chat.starters",
-        "summary": "What the empty chat offers to start from, at most 6 rows in this order: up to 2 items that need the owner (as items.list ranks them), up to 2 new suggestions (newest first) and up to 2 other open items (the last changed first). Each row gives its kind (item or suggestion), id, title and state (an item's item_phase, or new). A source with nothing to offer adds no row; only the store is read.",
+        "summary": "What the empty chat offers to start from, at most 6 rows in this order: up to 2 that need the owner (system needs first: the missing model credential, an open alarm, a pause, as the overview counts them, then items that need the owner as items.list ranks them), up to 2 new suggestions (newest first) and up to 2 other open items (the last changed first). Each row gives its kind (item, suggestion or system), id (a system row: its action code), title and state (an item's item_phase, a system row's code, or new); an item row also gives reason_code (why it waits, or null). A source with nothing to offer adds no row; only the store is read.",
         "tags": [
           "chat"
         ],
@@ -3550,7 +3596,8 @@
                             "type": "string",
                             "enum": [
                               "item",
-                              "suggestion"
+                              "suggestion",
+                              "system"
                             ]
                           },
                           "id": {
@@ -3561,6 +3608,16 @@
                           },
                           "state": {
                             "type": "string"
+                          },
+                          "reason_code": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [

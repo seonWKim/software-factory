@@ -12,6 +12,7 @@ import { promisify } from "node:util";
 import type { AlertPattern, FactoryStore } from "../interfaces/factory-store.js";
 import { MIGRATION_PENDING } from "../shared/updater.js";
 import { type Check, TOKEN_WARN_DAYS } from "../core/health-check.js";
+import type { ApiDeps } from "./api.js";
 import type { FactoryStatus } from "./factory-status.js";
 import { type AutoStopNote, type ChatCheckResult, alarmCommand, alarmDetail, alarmFullText, alarmUntil, chatCheckResult, lastAutoStop, openAlarms, redMainDetail } from "./alarms.js";
 import type { ResumablePause } from "../resume-cmd.js";
@@ -170,6 +171,11 @@ export function parseRevision(raw: string | null): string | null {
 }
 
 const short = (rev: string) => rev.slice(0, 7);
+
+/** The overview's inputs for systemActions, read from the API's deps; the overview and chat.starters both call it. */
+export async function systemActionsOf(d: ApiDeps, now: Date, status: FactoryStatus | null | undefined, rev: string | null): Promise<SystemAction[]> {
+  return systemActions({ store: d.store, factory: status, deps: d, now, dashboardRev: rev });
+}
 
 export interface SystemInput {
   store: FactoryStore;

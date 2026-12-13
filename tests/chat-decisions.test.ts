@@ -140,6 +140,15 @@ describe("chat.decision", () => {
   });
 });
 
+describe("chat.decision carries the build's state", () => {
+  const base = { thread: [], commands: [], spec: null, proposals: [], decision: { advice: null, main_action: null, failure: null } };
+  it("gives the item's stage and its merge readiness, null when the item has none", () => {
+    const why = { next_actor: "human" };
+    expect(decisionOf({ ...base, item: { id: "wi_t", title: "T", why, stage: "REVIEW", merge: { enabled: false, reason: "merge check running" }, has_changes: true } })).toMatchObject({ stage: "REVIEW", merge: { enabled: false, reason: "merge check running" }, has_changes: true });
+    expect(decisionOf({ ...base, item: { id: "wi_t", title: "T", why } })).toMatchObject({ stage: null, merge: null, has_changes: false });
+  });
+});
+
 describe("chat.command", () => {
   it("a button press sends the typed command's request: the item changes exactly as the item page's Approve changes it", async () => {
     const h = await setup();

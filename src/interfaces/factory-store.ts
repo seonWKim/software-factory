@@ -322,7 +322,7 @@ export type StartSessionResult =
   /** A running implement-type or interactive run of another item shares `paths` at `cost` >= `max_cost` (sessionHold: files_to_change, else allowed_paths). */
   | { ok: false; reason: "overlap"; work_item_id: WorkItemId; run_id: RunId; paths: string[]; cost: number; max_cost: number };
 /** What `session note`, `--tokens`, `--transcript` and `finish` write (scanned by the caller). `note` is appended, the rest replace. */
-export interface SessionUpdate { note?: string; tokens?: number; transcript_url?: string; last_finish?: Omit<SessionFinish, "at"> }
+export interface SessionUpdate { note?: string; /** The note is a departure from the spec. */ departure?: true; tokens?: number; transcript_url?: string; last_finish?: Omit<SessionFinish, "at"> }
 /** `applied`: the highest migration recorded in the database (0 when none). `latest`: the highest this code has. */
 export interface SchemaVersion { applied: number; latest: number }
 /** The golden gate's record per entity id (design 06-measurement; null: never evaluated): its last verdict, and its base (last passing fingerprint and pass rate), which a `pass` moves and a `regression` keeps. */

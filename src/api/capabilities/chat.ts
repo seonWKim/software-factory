@@ -120,17 +120,13 @@ function causes(err: unknown): unknown[] {
 
 /** The most rows of the bulk card, and the most cards beside it, of one reply: the rest stay in the reply's words. */
 const CARDS_MAX = 8;
-
 /** The id fields of an overview.brief row (a short id, whether the owner may merge it now) and of an items.list row (the full id). */
 interface BriefRow { id: string; title: string | null; can_merge: boolean }
 interface ListRow { id: string; title: string | null; blocked_on?: unknown; merge?: { enabled?: unknown } | null }
-
 /** An item a turn's read returned: its id as the read gave it, its title and whether the owner may merge it now. */
 export interface ReadItem { id: string; title: string | null; merge: boolean; /** The read says the owner is next. */ needs: boolean }
-
 /** The 8 characters an item is named by; overview.brief gives them, items.list the full id, so ids are compared by them. */
 const shortOf = (id: string): string => id.replace(/^wi_/, "").slice(0, 8);
-
 const CARD = object({
   id: string(), title: nullable(string()), why: jsonObject(), in_short: nullable(string()), evidence: nullable(string()), commands: array(jsonObject()),
 });
@@ -366,13 +362,15 @@ export const CHAT: readonly Declared[] = [
       + "In short and the newest factory message (the evidence), its commands (one button each, with the viewer's allowed and reason) and its pending proposals "
       + "(each with its typed lines). advice is what the owner is advised to do (merge, close_plan, approve_plan, start_run, allow_files, retry, retry_tests or revise; null: the why says it), "
       + "main_action the command the one main button sends (null when no command the item takes now does what the advice says) and failure the error code the advice is about. "
-      + "They are the item's own decision (items.get), so the item page and the chat say the same. An unknown item is a 404.",
+      + "They are the item's own decision (items.get), so the item page and the chat say the same. stage is the item's stage and merge its merge readiness "
+      + "(items.get's merge: enabled, or the reason it is not; reason \"not waiting for a merge\" means the build is not ready, null: no merge readiness); has_changes whether items.changes has a branch to show. An unknown item is a 404.",
     permission: "owner", method: "GET", path: "/api/v1/chat/decision",
     input: object({ item: string() }),
     output: object({
       waiting: boolean(), title: nullable(string()), why: jsonObject(), in_short: nullable(string()), evidence: nullable(string()),
       commands: array(jsonObject()), proposals: array(object({ id: string(), lines: array(string()) })),
       advice: nullable(string()), main_action: nullable(string()), failure: nullable(string()),
+      stage: nullable(string()), merge: nullable(object({ enabled: boolean(), reason: nullable(string()) })), has_changes: boolean(),
     }),
     run: async (c, i) => {
       const detail = await itemDetail(c, i.item);
@@ -455,11 +453,12 @@ export const CHAT: readonly Declared[] = [
   }),
   declare({
     id: "chat.starters", area: "chat",
-    description: "What the empty chat offers to start from, at most 6 rows in this order: up to 2 items that need the owner (as items.list ranks them), up to 2 new suggestions (newest first) "
-      + "and up to 2 other open items (the last changed first). Each row gives its kind (item or suggestion), id, title and state (an item's item_phase, or new). "
+    description: "What the empty chat offers to start from, at most 6 rows in this order: up to 2 that need the owner (system needs first: the missing model credential, an open alarm, a pause, as the overview counts them, "
+      + "then items that need the owner as items.list ranks them), up to 2 new suggestions (newest first) and up to 2 other open items (the last changed first). "
+      + "Each row gives its kind (item, suggestion or system), id (a system row: its action code), title and state (an item's item_phase, a system row's code, or new); an item row also gives reason_code (why it waits, or null). "
       + "A source with nothing to offer adds no row; only the store is read.",
     permission: "owner", method: "GET", path: "/api/v1/chat/starters",
-    input: object({}), output: object({ starters: array(object({ kind: oneOf(["item", "suggestion"] as const), id: string(), title: string(), state: string() })) }),
+    input: object({}), output: object({ starters: array(object({ kind: oneOf(["item", "suggestion", "system"] as const), id: string(), title: string(), state: string(), reason_code: optional(nullable(string())) })) }),
     run: async (c) => {
       const { answerOf, listItems } = await import("../../ui/api.js");
       const list = answerOf<{ items: readonly StarterItem[] }>(await listItems(c.d, new URLSearchParams()));
@@ -468,10 +467,14 @@ export const CHAT: readonly Declared[] = [
       const needs = open.filter((i) => i.blocked_on === "human");
       const recent = open.filter((i) => i.blocked_on !== "human").sort((a, b) => b.updated_at.localeCompare(a.updated_at));
       const suggested = (await c.d.store.listSuggestions(SUGGESTIONS_READ)).filter((s) => s.state === "new");
-      const item = (i: StarterItem) => ({ kind: "item" as const, id: i.id, title: i.title!, state: i.item_phase });
+      const item = (i: StarterItem) => ({ kind: "item" as const, id: i.id, title: i.title!, state: i.item_phase, reason_code: i.reason_code ?? null });
+      const [{ systemActionsOf }, { Withholder }] = await Promise.all([import("../../ui/system-actions.js"), import("../../ui/withhold.js")]);
+      const w = new Withholder(c.d.scanner);
+      const acts = await systemActionsOf(c.d, c.d.clock.now(), c.d.factoryStatus ? await c.d.factoryStatus() : undefined, null);
+      const system = await Promise.all(acts.map(async (a) => ({ kind: "system" as const, id: a.code, title: (await w.plain(a.text, {})).text, state: a.code })));
       return {
         starters: [
-          ...needs.slice(0, STARTERS_EACH).map(item),
+          ...[...system, ...needs.map(item)].slice(0, STARTERS_EACH),
           ...suggested.slice(0, STARTERS_EACH).map((s) => ({ kind: "suggestion" as const, id: s.id, title: s.title, state: s.state })),
           ...recent.slice(0, STARTERS_EACH).map(item),
         ],
@@ -479,7 +482,6 @@ export const CHAT: readonly Declared[] = [
     },
   }),
 ];
-
 /** chat.send to the coordinator (design 05-coordinator): the owner's line is stored in the Factory thread; the controller's coordinator answers it there. */
 async function sendToCoordinator(c: Ctx, text: string) {
   const [{ randomUUID }, { FACTORY_THREAD, postToThread }] = await Promise.all([import("node:crypto"), import("../../core/chat-agent.js")]);
@@ -489,13 +491,10 @@ async function sendToCoordinator(c: Ctx, text: string) {
   return { turn_id: `ct_${randomUUID()}`, session_id: FACTORY_THREAD, outcome: "answered" as const };
 }
 
-/** chat.starters: at most this many rows of each source. */
-const STARTERS_EACH = 2;
-/** The newest suggestions chat.starters looks through for new ones. */
-const SUGGESTIONS_READ = 100;
-
+/** chat.starters: at most STARTERS_EACH rows of each source; it looks through the SUGGESTIONS_READ newest suggestions. */
+const STARTERS_EACH = 2, SUGGESTIONS_READ = 100;
 /** The items.list row fields chat.starters reads (src/ui/api.ts items). */
-interface StarterItem { id: string; title: string | null; item_phase: string; blocked_on: string | null; updated_at: string }
+interface StarterItem { id: string; title: string | null; item_phase: string; blocked_on: string | null; updated_at: string; reason_code?: string | null }
 
 /**
  * The Ask model's name as the config file gives it to the one selected Model plugin: the plugin's own models, else the
@@ -513,7 +512,7 @@ async function askModel(c: Ctx): Promise<string | null> {
 
 /** The item detail fields chat.decision reads (src/ui/api.ts item). */
 export interface ChatItemDetail {
-  item: { id: string; title: string | null; why: { next_actor?: string } & Record<string, unknown>; merge?: { enabled: boolean } | null };
+  item: { id: string; title: string | null; why: { next_actor?: string } & Record<string, unknown>; stage?: string; merge?: { enabled: boolean; reason?: string | null } | null; has_changes?: boolean };
   thread: readonly { role: string; kind: string; body: string }[];
   commands: readonly Record<string, unknown>[];
   spec: { in_short: string | null } | null;
@@ -595,5 +594,6 @@ export function decisionOf(d: ChatItemDetail) {
     waiting: d.item.why.next_actor === "human", title: d.item.title, why: { ...d.item.why }, in_short: d.spec?.in_short ?? null, evidence: latest?.body ?? null,
     commands: [...(d.item.merge?.enabled === true ? [{ name: "merge", allowed: true, reason: null }] : []), ...d.commands.map((x) => ({ ...x }))], proposals: d.proposals.map((p) => ({ id: p.id, lines: p.commands.map((x) => x.line) })),
     ...d.decision,
+    stage: d.item.stage ?? null, merge: d.item.merge ? { enabled: d.item.merge.enabled, reason: d.item.merge.reason ?? null } : null, has_changes: d.item.has_changes === true,
   };
 }
