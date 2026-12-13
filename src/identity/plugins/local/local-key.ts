@@ -2,14 +2,21 @@
 // with mode 0600 and denied to agents (compose's deny_paths). Every process on this machine (CLI, UI, controller,
 // worker) signs and verifies with it. Enterprise replicas take a shared key from the SecretStore instead.
 // Phase 1 of moving the key into the secret file (design 08-permissions): the passport key step keeps the secret
-// file's line and the key file in step; identity still reads the key file.
+// file's line and the key file in step; identity still reads the key file. Factories on one computer share the secret
+// file but each has its own key file: a factory whose key differs keeps it, recorded in its own state folder.
 
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { link, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { SecretProvider } from "../../passport/keys.js";
 
 export const LOCAL_KEY_FILE = "passport.key";
+
+/**
+ * Beside the key file: a SHA-256 of this factory's key and the secret file's value, written by `npm run migrate` when
+ * they differ (another factory's key is in the shared secret file). While it matches, the two sources are in step.
+ */
+export const OWN_KEY_FILE = "passport.key.own";
 
 /** The passport key step's name in `migrate --status --json`'s pending list. */
 export const PASSPORT_KEY_STEP = "passport key";
@@ -22,7 +29,15 @@ export interface KeySources {
   secretFile: boolean;
   key: string | null;
   secret: string | null;
+  /** Both hold a key, they differ, and this factory's own-key record names this pair. */
+  own: boolean;
 }
+
+/** The two sources agree: the same key, or this factory keeps its own beside another factory's shared one. */
+const inStep = (s: KeySources): boolean => s.key !== null && (s.key === s.secret || s.own);
+
+/** The own-key record's text for a pair of different keys: a hash, never a key. */
+const ownRecord = (key: string, secret: string): string => createHash("sha256").update(`${key}\n${secret}`).digest("hex");
 
 /**
  * The passport key step between the key file and the secret file's `name=` line. Nothing it prints holds a key.
@@ -31,14 +46,14 @@ export interface PassportKeyStep {
   /** PASSPORT_KEY_STEP: its name in the pending list. */
   readonly name: string;
   read(): Promise<KeySources>;
-  /** True when the secret file exists and the two sources do not hold the same non-empty value. */
+  /** True when the secret file exists and the two sources are not in step (the same key, or a recorded own key). */
   pending(): Promise<boolean>;
   /** Writes `value` to the key file: created whole and linked into place (mode 0600), never over a key. */
   writeKeyFile(value: string): Promise<void>;
   /**
    * `npm run migrate`: copies the missing side (a new key when neither holds one), reads the copy back and exits 0
-   * only when both hold the same value. Different values: exit 1, nothing written. `status` and `dry-run` write
-   * nothing. No secret file: off.
+   * only when both hold the same value. Different values (another factory's key in the shared secret file): neither
+   * key changes; the own-key record is written and read back. `status` and `dry-run` write nothing. No secret file: off.
    */
   run(mode: "status" | "dry-run" | "apply", print: (line: string) => void): Promise<number>;
 }
@@ -115,9 +130,13 @@ export function localKeyFile(path: string, name: string): LocalKeyFile {
 }
 
 function passportKeyStep(path: string, name: string, secretsFile: string): PassportKeyStep {
+  const ownFile = join(dirname(path), OWN_KEY_FILE);
   const read = async (): Promise<KeySources> => {
     const text = await readOrNull(secretsFile);
-    return { secretFile: text !== null, key: (await readOrNull(path)) || null, secret: text === null ? null : secretValue(text, name) };
+    const key = (await readOrNull(path)) || null;
+    const secret = text === null ? null : secretValue(text, name);
+    const own = key !== null && secret !== null && key !== secret && (await readOrNull(ownFile)) === ownRecord(key, secret);
+    return { secretFile: text !== null, key, secret, own };
   };
   const writeKeyFile = async (value: string): Promise<void> => {
     // An empty key file holds no key: it is replaced; a non-empty one never is.
@@ -129,7 +148,7 @@ function passportKeyStep(path: string, name: string, secretsFile: string): Passp
     read,
     async pending() {
       const s = await read();
-      return s.secretFile && !(s.key !== null && s.key === s.secret);
+      return s.secretFile && !inStep(s);
     },
     writeKeyFile,
     async run(mode, print) {
@@ -138,13 +157,26 @@ function passportKeyStep(path: string, name: string, secretsFile: string): Passp
         print(`${PASSPORT_KEY_STEP}: off (no secret file at ${secretsFile}; run npm run setup)`);
         return 0;
       }
+      if (inStep(s)) {
+        print(`${PASSPORT_KEY_STEP}: ${s.own ? `this factory keeps its own ${LOCAL_KEY_FILE}; ${name} holds another factory's key` : `${LOCAL_KEY_FILE} and ${name} hold the same key`}`);
+        return 0;
+      }
       if (s.key !== null && s.secret !== null) {
-        if (s.key === s.secret) {
-          print(`${PASSPORT_KEY_STEP}: ${LOCAL_KEY_FILE} and ${name} hold the same key`);
+        // Another factory on this computer put its key in the shared secret file: both keys stay as they are.
+        const keep = `keep this factory's own ${LOCAL_KEY_FILE} (${name} holds another factory's key; neither is changed)`;
+        if (mode !== "apply") {
+          print(`${PASSPORT_KEY_STEP}: pending: ${mode === "dry-run" ? "would " : ""}${keep}`);
           return 0;
         }
-        print(`${PASSPORT_KEY_STEP}: refused: ${LOCAL_KEY_FILE} and ${name} hold different keys; nothing changed. The factory signs with ${LOCAL_KEY_FILE}: empty the ${name}= line in ${secretsFile}, then run npm run migrate again`);
-        return 1;
+        const tmp = `${ownFile}.tmp-${process.pid}`;
+        await writeFile(tmp, `${ownRecord(s.key, s.secret)}\n`, { mode: 0o600 });
+        await rename(tmp, ownFile);
+        if (!(await read()).own) {
+          print(`${PASSPORT_KEY_STEP}: read-back failed: ${OWN_KEY_FILE} does not name this pair of keys; run npm run migrate again`);
+          return 1;
+        }
+        print(`${PASSPORT_KEY_STEP}: done: ${keep}`);
+        return 0;
       }
       const what = s.key !== null ? `copy ${LOCAL_KEY_FILE} into ${name}` : s.secret !== null ? `write ${LOCAL_KEY_FILE} from ${name}` : `make a new key in ${name} and ${LOCAL_KEY_FILE}`;
       if (mode !== "apply") {
@@ -175,10 +207,11 @@ export interface KeyPlaces {
 export const statePassportKeyStep = (at: KeyPlaces, name: string): PassportKeyStep =>
   localKeyFile(join(at.stateDir, LOCAL_KEY_FILE), name).step(at.secretsFile);
 
-/** Doctor's one `name` line: ok when it and passport.key hold the same key. Never prints a value. */
+/** Doctor's one `name` line: ok when it and passport.key are in step. Never prints a value. */
 export async function passportKeyCheck(at: KeyPlaces, name: string): Promise<{ ok: boolean; msg: string; fix?: string }> {
-  const { key, secret } = await statePassportKeyStep(at, name).read();
-  return key !== null && key === secret
+  const s = await statePassportKeyStep(at, name).read();
+  if (s.own) return { ok: true, msg: `${LOCAL_KEY_FILE} is this factory's own key; ${name} holds another factory's` };
+  return inStep(s)
     ? { ok: true, msg: `${name} and ${LOCAL_KEY_FILE} hold the same key` }
     : { ok: false, msg: `${name} and ${LOCAL_KEY_FILE} do not hold the same key`, fix: "run npm run migrate" };
 }
@@ -192,9 +225,10 @@ export async function ensurePassportKey(
   at: KeyPlaces, name: string, setSecret: (value: string) => Promise<void>, print: (line: string) => void,
 ): Promise<void> {
   const step = statePassportKeyStep(at, name);
-  const { key, secret } = await step.read();
+  const s = await step.read();
+  const { key, secret } = s;
   if (key !== null) {
-    if (key !== secret) print(`   ${LOCAL_KEY_FILE} is not in ${name} yet: run npm run migrate`);
+    if (!inStep(s)) print(`   ${LOCAL_KEY_FILE} is not in step with ${name} yet: run npm run migrate`);
     return;
   }
   const value = secret ?? newPassportKey();

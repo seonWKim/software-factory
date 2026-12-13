@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import migrate from "../src/cli/handlers/migrate/migrate.command.js";
 import type { CommandContext } from "../src/cli/command.js";
 import { PASSPORT_KEY } from "../src/identity/index.js";
-import { PASSPORT_KEY_STEP, passportKeyCheck, statePassportKeyStep } from "../src/identity/plugins/local/local-key.js";
+import { OWN_KEY_FILE, PASSPORT_KEY_STEP, passportKeyCheck, statePassportKeyStep } from "../src/identity/plugins/local/local-key.js";
 import { type Loaded, loadConfig } from "../src/load-config.js";
 import { Plugins } from "../src/plugin-set.js";
 import { declaredSecretNames } from "../src/plugins.js";
@@ -138,14 +138,37 @@ describe("the migrate passport key step", () => {
     expect(statSync(f.keyFile).mode & 0o777).toBe(0o600);
   });
 
-  it("refuses when the two hold different values: exit 1, no file changed, no value printed", async () => {
+  it("different values: pending until migrate, which keeps both keys, records its own key and exits 0", async () => {
     const f = await fixture(`SF_PASSPORT_KEY=${KEY_B}\n`, KEY_A);
     const before = f.snapshot();
+    const dry = await runMigrate(f.loaded, ["--dry-run"]);
+    expect(dry.code).toBe(0);
+    expect(dry.out.some((l) => l.startsWith(`${PASSPORT_KEY_STEP}: pending: would keep this factory's own passport.key`))).toBe(true);
+    expect(existsSync(join(f.loaded.stateDir, OWN_KEY_FILE))).toBe(false);
+    expect(await statePassportKeyStep(f.loaded, PASSPORT_KEY).pending()).toBe(true);
     const r = await runMigrate(f.loaded, ["--no-drain"]);
-    expect(r.code).toBe(1);
+    expect(r.code).toBe(0);
     expect(f.snapshot()).toEqual(before);
-    expect(r.out.some((l) => l.startsWith(`${PASSPORT_KEY_STEP}: refused`))).toBe(true);
-    noKeyIn(r.out, KEY_A, KEY_B);
+    expect(statSync(join(f.loaded.stateDir, OWN_KEY_FILE)).mode & 0o777).toBe(0o600);
+    expect(await statePassportKeyStep(f.loaded, PASSPORT_KEY).pending()).toBe(false);
+    noKeyIn([...dry.out, ...r.out, readFileSync(join(f.loaded.stateDir, OWN_KEY_FILE), "utf8")], KEY_A, KEY_B);
+    // A changed passport.key is not the recorded pair: pending again.
+    writeFileSync(f.keyFile, `${"c".repeat(64)}\n`);
+    expect(await statePassportKeyStep(f.loaded, PASSPORT_KEY).pending()).toBe(true);
+  });
+
+  it("two factories with their own passport.key and one shared secret file both migrate, and neither stays pending", async () => {
+    const first = await fixture("SF_PASSPORT_KEY=\n", KEY_A);
+    const other = await fixture("", KEY_B);
+    const second = { ...other.loaded, secretsFile: first.loaded.secretsFile };
+    expect((await runMigrate(first.loaded, ["--no-drain"])).code).toBe(0);
+    expect((await runMigrate(second, ["--no-drain"])).code).toBe(0);
+    for (const loaded of [first.loaded, second]) {
+      const status = await runMigrate(loaded, ["--status", "--json"]);
+      expect((JSON.parse(status.out[0]!) as { pending: string[] }).pending).not.toContain(PASSPORT_KEY_STEP);
+      expect(await passportKeyCheck(loaded, PASSPORT_KEY)).toMatchObject({ ok: true });
+    }
+    expect([first.keyValue(), other.keyValue(), first.secretValue()]).toEqual([KEY_A, KEY_B, KEY_A]);
   });
 
   it("no secret file: the step is off, not pending, and holds no update", async () => {
@@ -184,6 +207,10 @@ describe("the declared name, setup's prompt and doctor", () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({ ok: false, fix: "run npm run migrate" });
     noKeyIn(checks.map((c) => c.msg), KEY_A, KEY_B);
+    await runMigrate(f.loaded, ["--no-drain"]);
+    const kept = await passportKeyCheck(f.loaded, PASSPORT_KEY);
+    expect(kept.ok).toBe(true);
+    noKeyIn([kept.msg], KEY_A, KEY_B);
     writeFileSync(f.loaded.secretsFile, `SF_PASSPORT_KEY=${KEY_A}\n`);
     expect(await passportKeyCheck(f.loaded, PASSPORT_KEY)).toMatchObject({ ok: true, msg: "SF_PASSPORT_KEY and passport.key hold the same key" });
   });

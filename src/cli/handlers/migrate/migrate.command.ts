@@ -16,7 +16,9 @@ export default defineCommand({
                --dry-run prints what would run and each row it would change, --rehearse runs them on a
                copy and checks no row was lost, no flag applies them (back up first) and then runs VACUUM,
                printing the bytes it freed. Last, the passport key step copies passport.key or
-               SF_PASSPORT_KEY to the side that lacks it and reads it back (refuses when they differ). The other commands
+               SF_PASSPORT_KEY to the side that lacks it and reads it back; when they differ (another
+               factory's key in the shared secret file) it changes neither and records this factory's own key
+               in passport.key.own. The other commands
                refuse to start while steps or owner/name rows remain. --contract is your approval (the
                capability migrate.contract): it copies each legacy_* row missing from its current table,
                archives their rows to db/backups, then drops the legacy_* tables, at any age once the
