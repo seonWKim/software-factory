@@ -83,7 +83,7 @@ const SUGGESTION_ROWS = (SUGGESTIONS.find((c) => c.id === "suggestions.list")!.o
 /**
  * The suggestion rows the turn's suggestions.list reads returned (design 04-chat-agent): `call` passes every call_feature
  * read through and keeps each answered suggestions.list read's rows, one per id, the first read's order; and the items
- * its overview.brief and items.list reads returned, which the turn's item cards choose from (itemCards).
+ * its overview.brief, items.list and items.get reads returned, which the turn's item cards choose from (itemCards).
  */
 function rowsRead(call: (id: string, input: unknown) => Promise<{ status: number; value: unknown }>) {
   const rows = new Map<string, Record<string, unknown>>();
@@ -92,12 +92,13 @@ function rowsRead(call: (id: string, input: unknown) => Promise<{ status: number
     call: async (id: string, input: unknown) => {
       const r = await call(id, input);
       if (r.status === 200) {
-        const v = r.value as { needs_you?: Record<"now" | "later", { items: BriefRow[] }>; items?: ListRow[] };
+        const v = r.value as { needs_you?: Record<"now" | "later", { items: BriefRow[] }>; items?: ListRow[]; item?: ListRow & { why?: { next_actor?: unknown } } };
         const keep = (x: BriefRow | ListRow, merge: boolean, needs: boolean) => {
           const key = shortOf(x.id);
           if (!items.has(key)) items.set(key, { id: x.id, title: x.title, merge, needs });
         };
         if (id === "overview.brief") for (const x of [...(v.needs_you?.now.items ?? []), ...(v.needs_you?.later.items ?? [])]) keep(x, x.can_merge, true);
+        if (id === "items.get" && v.item) keep(v.item, v.item.merge?.enabled === true, v.item.why?.next_actor === "human");
         if (id === "items.list") for (const x of v.items ?? []) keep(x, x.merge?.enabled === true, x.blocked_on === "human");
       }
       const read = id === "suggestions.list" && r.status === 200 ? (r.value as { suggestions?: Record<string, unknown>[] }).suggestions : undefined;
@@ -247,8 +248,9 @@ export const CHAT: readonly Declared[] = [
       + "A withheld turn answers no reply; a failed model call answers the provider's own words in detail; a missing model credential answers reason setup_missing with no detail. "
       + "replace_last_turn true (the page's Edit) replaces the session's newest owner message and its reply: the turn runs without them, and only an answered turn removes them "
       + "and their images, in the same write that stores it; a refused or failed turn removes nothing. It needs a session_id whose session has an owner message (400 otherwise, nothing stored); spend rows are kept. "
+      + "A session_id of a chat the owner removed (chats.remove) is a 409: nothing is stored and no model is called. "
       + "With stream true it answers newline-delimited events (application/x-ndjson): text events with the reply as it is written, after the leak scan, "
-      + "then one done event whose answer is this output; the refusals before the turn (503, 400) stay plain JSON, and a scan finding ends the text and answers refused. "
+      + "then one done event whose answer is this output; the refusals before the turn (503, 409, 400) stay plain JSON, and a scan finding ends the text and answers refused. "
       + "A streamed send whose client disconnects before the reply ends is stopped: no further model call, outcome failed, reason stopped, no message stored (its spend row is kept). "
       + "A plain JSON send runs to its end whether or not the client stays. "
       + "target coordinator (or a message that starts with \"Coordinator,\" in the Factory thread, session_id cs_factory) stores the message in the Factory thread and runs no Ask model: "
@@ -269,6 +271,7 @@ export const CHAT: readonly Declared[] = [
       const { FACTORY_THREAD, COORDINATOR_ADDRESS } = await import("../../core/chat-agent.js");
       if (i.target === "coordinator" || (i.session_id === FACTORY_THREAD && COORDINATOR_ADDRESS.test(i.text))) return sendToCoordinator(c, i.text);
       if (i.session_id === FACTORY_THREAD) return refuse(400, "The Factory thread is the coordinator's: start the message with \"Coordinator,\" or choose the Coordinator target.");
+      if (i.session_id !== undefined && (await c.d.store.isChatRemoved(i.session_id))) return refuse(409, "This chat was removed. Start a new chat.");
       const llm = c.d.settings?.ask?.llm ?? null;
       if (llm === null) return refuse(503, NO_MODEL);
       const [{ randomUUID }, { chatTurn, lastUserMessage }, { chatImages }, { ANONYMOUS_USER }] = await Promise.all([
@@ -310,7 +313,7 @@ export const CHAT: readonly Declared[] = [
         return refuse(409, "Nothing was continued: only a turn that stopped on too_many_steps or model_cut_off continues.");
       }
       const trajectory = stopped.trajectory;
-      if (trajectory === null) return refuse(409, "Nothing was continued: this turn kept no messages (its message carried images, or it ran before they were kept).");
+      if (trajectory === null) return refuse(409, "Nothing was continued: this turn kept no messages (its message carried images, it ran before they were kept, or its chat was removed).");
       const { session_id, turn_id } = stopped;
       const history = await store.listChatMessages(session_id);
       if (laterOwnerMessage(history, trajectory.messages[0]?.seq ?? 0)) return refuse(409, "Nothing was continued: the session has a later message of yours.");

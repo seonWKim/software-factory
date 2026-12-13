@@ -98,6 +98,11 @@ CREATE TABLE controller_chat_messages (
     PRIMARY KEY (session_id, seq)
   );
 
+CREATE TABLE controller_chat_removals (
+    session_id  TEXT NOT NULL PRIMARY KEY,
+    removed_at  TEXT NOT NULL
+  );
+
 CREATE TABLE controller_chat_spend (
     turn_id     TEXT NOT NULL PRIMARY KEY,
     session_id  TEXT NOT NULL,

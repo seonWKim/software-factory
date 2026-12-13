@@ -141,9 +141,9 @@ const ALWAYS_HELD: readonly string[] = [CHAT_COMPUTER_GOAL.command];
  * The capabilities a call_write holds for the owner's confirm in every mode, full too: an item command (approve,
  * merge, retry) counts as the owner's only from the owner's click on the held card (RFC 0028 open question 2,
  * design 04-chat-agent), and so does a change of the folders the chat reads, which a text it read could ask for
- * (design 08-contexts).
+ * (design 08-contexts), and removing a chat, which cannot be undone (design 04-chat-agent).
  */
-const ALWAYS_HELD_CAPABILITIES: readonly string[] = ["items.command", "contexts.set", "projects.folder"];
+const ALWAYS_HELD_CAPABILITIES: readonly string[] = ["items.command", "contexts.set", "projects.folder", "chats.remove"];
 
 /** What the gate decides: run the write, hold it for the owner's confirm, or refuse it. */
 export type GateDecision = { outcome: "run" } | { outcome: "hold" } | { outcome: "refuse"; reason: typeof AGENT_WRITE_IN_CHAT | typeof CHAT_WRITE_DENIED };
