@@ -197,6 +197,8 @@ export const shell = {
   "loading.suggestions": "Suggestions",
   "loading.timeline": "Run timeline",
   "loading.graph": "Item graph",
+  "loading.chats": "Recent chats",
+  "loading.chat": "This chat",
   "loading.projectFiles": "Project files",
   "loading.file": "File",
 } as const;

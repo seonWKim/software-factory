@@ -1,5 +1,11 @@
 # 4. Agents: the chat turn
 
+**`chats.recent` lists the owner's chats, one row per session, and only real conversations** (decision added 2026-12-13, wi_596843be phase 1; current; replaces "a list of chats is made from `chat.turns`", see History; the page: [09-dashboard-chat.md](09-dashboard-chat.md)). `GET /api/v1/chats/recent` (`src/api/capabilities/chats.ts`), `limit` 20, at most 100: `chats` (`session_id`, `preview`, `last_at`) and `total`, which counts all. Store: `listChatSessions`, `countChatSessions`.
+
+- **Left out, and not counted.** A chat whose first message has no words, the Factory thread (`cs_factory`: `chat.send` refuses to continue it) and an automated check's chat: `check_` starts its session id (`.claude/agents/chat-vs-session.md`).
+- **Order.** `last_at` is the owner's newest message, not the session's: a notice the factory appends (09-notifications) moves no chat.
+- **Title.** The first question, scanned whole, then cut by `previewOf`. Tests: `tests/api-chats-recent.test.ts`.
+
 **A status answer is right because the code says it: every number in the digest comes with a sentence that explains it, and a question on a setting or on today's schedules is sent with that read** (decision changed 2026-12-13, replaces wi_21686919, wi_c3e3331c and wi_5740a88d; current; replaces "open items by stage and by block" and "a setting question gets no read", see History). The chat got 3 of 10 everyday questions right: it added numbers itself, missed items, quoted design documents.
 
 - **The digest's parts.** `needs_you` (`now`, `later` with its time, `alarms`; `tasks_page_count` is the page's number), `merging.passed_review` (newest review passed, no build since, a conflict too), `main`, `load`, `running`, `open` (each item once), `problems`, `next` (the queue in order, then what waits and for what, by title), `merged_today`. Each `says` is true as written. Owner's words and local times (`src/shared/plain-words.ts`), no store words.
@@ -107,15 +113,7 @@
 - **The guard.** Before any model call each image's text (`imageText`) passes the egress scanner (`ui`); a flagged image is not sent and not stored, and `images_withheld` names it. Text drawn in the pixels is not read (02-attachments).
 - **Stored with the turn.** An answered turn writes its images in the transaction of its messages (`appendChatMessages`), as `controller_attachments` rows naming the user message (`chat_session_id`, `chat_seq`). A failed or withheld turn stores none.
 
-**The daily chat check waits for a model credential, and its Needs-you row keeps the plain sentence, links Health and holds the raw error under Details** (decision changed 2026-11-29, wi_93e440cd, issue #915; current; replaces "each poll the unit claims the UTC day" of the schedule decision and "points to `npm run eval:chat`" of the alert decision below, see History).
-
-- **The gate.** Before it claims the day, the chat-eval unit asks `credentialSaved` (compose's `modelCredentialCheck`, as the WorkerPool). While it answers no, the unit claims nothing and stores no alert, so the first poll after a credential is saved runs the day; Needs you holds one entry, "Add a model credential".
-
-**A daily chat check that fails raises one Needs-you alert for its UTC day, open until the owner dismisses it** (decision changed 2026-11-27, wi_94ad6bab; current; replaces "its result is logged" as the only output of the daily run, see History). The pass bar (`CHAT_EVAL_PASS_BAR`, 8), the eval questions and the daily schedule are unchanged.
-
-- **The alert.** A daily run that fails or throws raises `chat_eval_failed:<UTC day>` (`chatEvalFailedAlert`, `src/core/alarms.ts`), deduped for one day, committed through the kernel's `alert` write; Needs you keeps it open until dismissed. The bullets in full: History.
-
-**The eval suite runs daily against main, and the chat passes at 8 or more passing questions; `npm run eval:chat` can replay each question and compare head against base** (decision changed 2026-11-27, local-task-tk_eea9af6d phase 3 of 3, and 2026-12-05, wi_67410d52; replaces "each question runs once", see History; current, with the alert above). `src/core/chat-eval.ts` holds the run and its pass rule; it reads no file and builds no provider: its callers hand them in.
+**The eval suite runs daily against main, and the chat passes at 8 or more passing questions; `npm run eval:chat` can replay each question and compare head against base** (decision changed 2026-11-27, local-task-tk_eea9af6d phase 3 of 3, and 2026-12-05, wi_67410d52; replaces "each question runs once", see History; current). `src/core/chat-eval.ts` holds the run and its pass rule; it reads no file and builds no provider: its callers hand them in.
 
 - **The pass rule.** A replay passes only when its turn answered, called every tool the question's `tools` lists, and the judge (the same `LLMProvider`, `model_class: "standard"`, fixed `JUDGE_SYSTEM`, given the question, its `judged_answer` and the reply) answers starting "yes". A failed turn or missed tool skips the judge.
 - **Replays and compare.** `--replays <n>` (1 to 10, default 1): a question passes when over half pass. `--json <file>` writes rates and tokens; `--compare <base.json>` exits 1 on a drop over `--margin` (0.05). In full: History. Tests: `tests/chat-eval-replays.test.ts`.
@@ -137,4 +135,4 @@
 - **Storing the session: an answered turn is never lost to another writer** (decision changed 2026-12-13, wi_b1e9c8e6, see History). A finished turn's messages go in one `appendChatMessages` batch at the session's next free seqs, found inside the write (`ChatAppendNext`), so a notice, another tab or worker never refuses or splits it. The same message stored since the turn began is the same turn sent twice: `seq_taken`, stored once. Only the coordinator's `[run]` claim names its seq. Tests: `tests/chat-lost-turn.test.ts`.
 - **Spend, kind `chat`.** Every turn that called the model, withheld and failed ones too, stores one `controller_chat_spend` row (migration `20261126T1300-state-chat-spend`) keyed by its own `turn_id` (`newTurnId`), never a message seq, which a failed turn does not take: session, UTC day, summed `cost_usd` (null when any call reported none) and tokens. `readSpend` adds a `chat` total and `GET /api/v1/spend` answers it (design 06-spend).
 
-- Replaced decisions of this topic: [history/04-chat-agent.md](history/04-chat-agent.md). The bullets on reading images back, the added task's reply line, the `add_task` prompt and the `items.list` `blocked_on` filter are there too.
+- Replaced decisions of this topic: [history/04-chat-agent.md](history/04-chat-agent.md). The daily check's credential gate and its failed-day alert, the bullets on reading images back, the added task's reply line, the `add_task` prompt and the `items.list` `blocked_on` filter are there too.

@@ -4,6 +4,7 @@
 import { activity } from "./en/activity.js";
 import { calendar } from "./en/calendar.js";
 import { chat } from "./en/chat.js";
+import { chats } from "./en/chats.js";
 import { data } from "./en/data.js";
 import { evals } from "./en/evals.js";
 import { health } from "./en/health.js";
@@ -30,6 +31,7 @@ export const en = {
   ...activity,
   ...calendar,
   ...chat,
+  ...chats,
   ...data,
   ...evals,
   ...health,

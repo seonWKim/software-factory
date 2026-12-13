@@ -128,6 +128,14 @@ const CHAT_ERROR = `(async () => {
   await wait(() => document.querySelector("[role=alert]"));
   await new Promise((r) => setTimeout(r, 150));
 })()`;
+/** Opens the list of recent chats in its panel, where the window is too narrow for the Chat page's column (below 1024px). */
+const RECENT_CHATS = `(async () => {
+  const wait = async (find) => { for (const end = Date.now() + 3000; Date.now() < end; await new Promise((r) => setTimeout(r, 50))) { const el = find(); if (el) return el; } return null; };
+  await wait(() => document.querySelector("textarea"));
+  if (!document.querySelector("dialog[open]")) document.querySelector('[data-chat-actions] [aria-haspopup="dialog"]')?.click();
+  await wait(() => document.querySelector("[data-chat-list] li"));
+  await new Promise((r) => setTimeout(r, 150));
+})()`;
 const OPEN_DETAILS =`document.querySelectorAll("details").forEach((d) => (d.open = true))`;
 
 async function main() {
@@ -170,9 +178,12 @@ async function main() {
     { name: "dialog-new-event", path: "calendar" },
     { name: "chat-error", path: "chat" },
     // The Chat page opened on an item waiting for the owner: its Needs-you decision above the conversation (09-dashboard-chat).
+    // A stored chat opened by its address, beside the list of recent chats that marks it; and the list in its panel.
+    { name: "chat-session", path: `chat?session=${enc(fixture.pages.chat)}` },
+    { name: "popover-recent-chats", path: "chat" },
     { name: "chat-decision", path: `chat?item=${enc(fixture.pages.item)}` },
   ].filter((p) => only === null || p.name === only);
-  const prepare = { ...PREPARE, evals: openEvals(fixture.pages.skill), "chat-error": CHAT_ERROR };
+  const prepare = { ...PREPARE, evals: openEvals(fixture.pages.skill), "chat-error": CHAT_ERROR, "popover-recent-chats": RECENT_CHATS };
 
   await rm(SHOTS, { recursive: true, force: true });
   await mkdir(SHOTS, { recursive: true });

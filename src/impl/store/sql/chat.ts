@@ -10,7 +10,7 @@
 import type { Timestamp } from "../../../shared/types.js";
 import type { ChatSpend } from "../../../core/spend.js";
 import { CHAT_TURN_PHASES, CONTINUABLE_REASONS, type ChatMessageRecord, type ChatTrajectory, type ChatTurnWithTrajectory, type ChatSpendKind, type ChatTurnPhase, type ChatTurnRecord, type ChatTurnStatus, type NewChatMessage } from "../../../interfaces/factory-store.js";
-import type { ChatAppendNext } from "../../../shared/stores/chat.js";
+import { CHECK_SESSION_PREFIX, FACTORY_THREAD, type ChatAppendNext, type ChatSessionRecord } from "../../../shared/stores/chat.js";
 import type { LLMToolCall } from "../../../shared/llm-provider.js";
 import type { Row, SqlDriver, SqlExecutor } from "../../../state/index.js";
 import { insertChatImages, listChatImages } from "./attachments.js";
@@ -160,4 +160,23 @@ function turnRecord(r: Row): Omit<ChatTurnRecord, "preview"> {
     created_at: String(r.created_at) as Timestamp, finished_at: r.finished_at == null ? null : (String(r.finished_at) as Timestamp),
     item_ids: r.item_ids == null ? null : (JSON.parse(String(r.item_ids)) as string[]),
   };
+}
+
+/**
+ * The owner's chats (ChatSessionReads): each session's first user message (`q`) and the time of its newest one, where
+ * that first message has words. The list and the count read the same rows. Placeholders: OWNED_ARGS.
+ */
+const OWNED = `FROM (SELECT session_id, MIN(seq) AS first_seq, MAX(created_at) AS last_at FROM controller_chat_messages WHERE role = 'user' GROUP BY session_id) s
+  JOIN controller_chat_messages q ON q.session_id = s.session_id AND q.seq = s.first_seq
+  WHERE s.session_id <> ? AND SUBSTR(s.session_id, 1, ${CHECK_SESSION_PREFIX.length}) <> ? AND TRIM(REPLACE(REPLACE(REPLACE(q.content, ?, ''), ?, ''), ?, '')) <> ''`;
+const OWNED_ARGS = [FACTORY_THREAD, CHECK_SESSION_PREFIX, "\n", "\r", "\t"];
+
+export async function listChatSessions(db: SqlDriver, limit: number): Promise<ChatSessionRecord[]> {
+  const rows = await db.all(`SELECT s.session_id, s.last_at, q.content AS question ${OWNED} ORDER BY s.last_at DESC, s.session_id LIMIT ?`, [...OWNED_ARGS, Math.max(0, Math.floor(limit))]);
+  return rows.map((r) => ({ session_id: String(r.session_id), question: String(r.question), last_at: String(r.last_at) as Timestamp }));
+}
+
+export async function countChatSessions(db: SqlDriver): Promise<number> {
+  const [r] = await db.all(`SELECT COUNT(*) AS n ${OWNED}`, OWNED_ARGS);
+  return Number(r?.n ?? 0);
 }

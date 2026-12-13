@@ -1,5 +1,12 @@
 ## History
 
+- **A list of chats was made from `chat.turns`** (until 2026-12-13, wi_596843be). It lists turns, so a chat with many turns filled the list, it had no total, and automated checks' chats stood among the owner's. Replaced by `chats.recent`; `chat.turns` is unchanged and still serves the Runners tab's Chat Card and Continue your last chat.
+- **Two decisions moved here for the byte cap; not changed, both still hold** (2026-12-13, wi_596843be). "**The daily chat check waits for a model credential, and its Needs-you row keeps the plain sentence, links Health and holds the raw error under Details** (decision changed 2026-11-29, wi_93e440cd, issue #915; current; replaces "each poll the unit claims the UTC day" of the schedule decision and "points to `npm run eval:chat`" of the alert decision below, see History).
+
+- **The gate.** Before it claims the day, the chat-eval unit asks `credentialSaved` (compose's `modelCredentialCheck`, as the WorkerPool). While it answers no, the unit claims nothing and stores no alert, so the first poll after a credential is saved runs the day; Needs you holds one entry, "Add a model credential"." and "**A daily chat check that fails raises one Needs-you alert for its UTC day, open until the owner dismisses it** (decision changed 2026-11-27, wi_94ad6bab; current; replaces "its result is logged" as the only output of the daily run, see History). The pass bar (`CHAT_EVAL_PASS_BAR`, 8), the eval questions and the daily schedule are unchanged.
+
+- **The alert.** A daily run that fails or throws raises `chat_eval_failed:<UTC day>` (`chatEvalFailedAlert`, `src/core/alarms.ts`), deduped for one day, committed through the kernel's `alert` write; Needs you keeps it open until dismissed. The bullets in full: History."
+
 - **`items.plans` counted running by phase only** (until 2026-12-13): an item whose run was running but whose phase was blocked_by_task or held was missed, and the says sentence ended with an internal hint about `n`. Replaced: a run in progress counts as running whatever the phase, and the hint is gone.
 
 - **`system.load` answered the programs by name only** (until 2026-12-13, wi_0e12bbe4): every vitest process showed as "node". Replaced by kind and checkout folder (see the topic file).
