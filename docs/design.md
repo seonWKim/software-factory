@@ -107,6 +107,7 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 
 ## 9. Status page
 - [status](design/09-status-page.md): page.
+- [asks](design/09-needs-you.md): rank, count.
 - [Health](design/09-health.md): panel.
 - [app](design/09-dashboard-app.md): dashboard index.
 - [shell](design/09-dashboard-shell.md): sidebar.
