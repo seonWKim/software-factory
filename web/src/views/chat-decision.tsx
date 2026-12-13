@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
-import { type ChatCommandInput, type ChatSendOutput, chatCommand, chatDecision, chatMode } from "../api/generated.js";
+import { type ChatCommandInput, type ChatSendOutput, chatCommand, chatDecision, chatMode, itemsChanges } from "../api/generated.js";
 import { type ItemCommand, plainRefusal } from "../api/item-commands.js";
-import type { Why } from "../api/items.js";
+import { type Why, showsMerge } from "../api/items.js";
 import { Badge } from "../components/ui/badge.js";
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
@@ -10,7 +10,7 @@ import { Clamp } from "../components/ui/clamp.js";
 import { ROW_LINK_CLASS } from "../components/ui/link-style.js";
 import { Markdown } from "../components/ui/markdown.js";
 import { Notice } from "../components/ui/notice.js";
-import { CHAT_BLOCK, CHAT_ITEM } from "../components/ui/parts.js";
+import { CHAT_BLOCK, CHAT_ITEM, INSET_ROW, FILL_2 } from "../components/ui/parts.js";
 import { Textarea } from "../components/ui/textarea.js";
 import { cn } from "../lib/cn.js";
 import { type MessageKey } from "../i18n/en.js";
@@ -139,7 +139,8 @@ export function ChatDecision({ item, token }: { item: string; token: string | un
     await client.invalidateQueries({ queryKey: decisionKey(item) });
   };
 
-  const { primary, ordered } = buttonsOf(data.commands);
+  const ready = showsMerge(data.merge);
+  const { primary, ordered } = buttonsOf(ready ? withBuildButtons(data.commands, data.merge) : data.commands);
   const blocked = ordered.find((c) => !c.allowed && c.reason);
   const text = reply.trim();
   return (
@@ -148,7 +149,9 @@ export function ChatDecision({ item, token }: { item: string; token: string | un
       <div data-decision-question className="min-w-0 break-words">
         <Markdown text={questionOf(data)} />
       </div>
+      {data.stage ? <p data-build-state className="text-xs text-text-2">{ready ? t("chat.build.ready") : t("chat.build.state", { stage: data.stage })}</p> : null}
       <Evidence data={data} />
+      {ready && data.has_changes ? <BuildChanges item={item} /> : null}
       {ordered.length > 0 ? (
         <ButtonRow data-decision-actions>
           {ordered.map((c) => (
@@ -165,7 +168,7 @@ export function ChatDecision({ item, token }: { item: string; token: string | un
                 else void send({ command: c.name, note: text }, true);
               }}
             >
-              {commandLabel(c.name)}
+              {ready && c.name === "revise" ? t("chat.build.change") : ready && c.name === "merge" ? t("chat.build.merge") : commandLabel(c.name)}
             </Button>
           ))}
         </ButtonRow>
@@ -202,6 +205,51 @@ export function ChatDecision({ item, token }: { item: string; token: string | un
           onSend={(note) => void send({ command: asking, note }).then(() => setAsking(null))} onClose={() => setAsking(null)} />
       )}
     </section>
+  );
+}
+
+/** The commands of a build that is ready: Merge (disabled with its reason when the item does not take it) and Change something (revise) are always among them. */
+function withBuildButtons(all: readonly Record<string, unknown>[], merge: { enabled: boolean; reason: string | null } | null): Record<string, unknown>[] {
+  const has = (name: string) => all.some((c) => c.name === name);
+  return [...all, ...(has("merge") ? [] : [{ name: "merge", allowed: false, reason: merge?.reason ?? null }]), ...(has("revise") ? [] : [{ name: "revise", allowed: true, reason: null }])];
+}
+
+type ChangedFile = { path: string; added: number | null; removed: number | null };
+
+/** The build's changed files with their counts, and a file's diff once the owner opens it: read with items.changes, only while the build is ready and has a branch to show (this is mounted for such a build only). */
+function BuildChanges({ item }: { item: string }) {
+  const [picked, pick] = useState<string | null>(null);
+  const list = useQuery({ queryKey: ["chat", "changes", item], queryFn: () => itemsChanges({ id: item }), retry: false });
+  const diff = useQuery({ queryKey: ["chat", "changes", item, picked], queryFn: () => itemsChanges({ id: item, ...(picked && { path: picked }) }), enabled: picked !== null, retry: false });
+  if (list.isError) return <Notice tone="bad">{t("chat.build.failed")}</Notice>;
+  if (!list.data) return <p className="text-xs text-text-2">{t("chat.build.loading")}</p>;
+  const files = (list.data.files ?? []) as ChangedFile[];
+  const file = diff.data?.file as { diff: string; withheld: boolean; truncated: boolean } | undefined;
+  return (
+    <div data-build-changes className="min-w-0 space-y-2">
+      {files.length === 0 ? <p className="text-xs text-text-2">{t("chat.build.none")}</p> : (
+        <ul aria-label={t("chat.build.files")} className={`divide-y divide-border border border-border ${INSET_ROW}`}>
+          {files.map((f) => (
+            <li key={f.path} data-file={f.path} className="flex min-w-0 items-center justify-between gap-2 px-2 py-1 text-sm">
+              <Button variant="ghost" aria-pressed={picked === f.path} className="min-w-0 break-all font-mono" onClick={() => pick(picked === f.path ? null : f.path)}>{f.path}</Button>
+              {f.added === null || f.removed === null ? <span>{t("item.binary")}</span> : (
+                <span className="tabular-nums"><span className="text-pill-ok-fg">+{f.added}</span> <span className="text-pill-bad-fg">−{f.removed}</span></span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {files.length > 0 && picked === null ? <p className="text-xs text-text-2">{t("chat.build.pick")}</p> : null}
+      {picked !== null ? (
+        diff.isError ? <Notice tone="bad">{t("chat.build.failed")}</Notice> : !file ? <p className="text-xs text-text-2">{t("chat.build.loading")}</p> : (
+          <div className="space-y-1">
+            <p className="text-xs text-text-2 break-all">{t("chat.build.diff", { path: picked })}</p>
+            <pre data-diff className={`max-h-80 overflow-auto border border-border p-2 font-mono text-xs whitespace-pre ${INSET_ROW} ${FILL_2}`}>{file.diff}</pre>
+            {file.truncated ? <p className="text-xs text-text-2">{t("item.truncated")}</p> : null}
+          </div>
+        )
+      ) : null}
+    </div>
   );
 }
 
