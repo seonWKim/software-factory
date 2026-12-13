@@ -1,92 +1,110 @@
 // @vitest-environment jsdom
-// The two side columns collapse (web/src/shell/side-column.tsx): the sidebar to icons (design 09-dashboard-shell), the
+// The two side columns collapse (web/src/shell/side-column.tsx): the tabs of Tasks and Settings (design 09-dashboard-shell), the
 // Chat page's recent chats to their toggle (design 09-dashboard-chat). Each choice is kept in this browser.
 
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { RESPONSES, installShellFixtures, mount, overview, waitBadge } from "./ui-shell-fixtures.js";
+import { installShellFixtures, mount } from "./ui-shell-fixtures.js";
 
 installShellFixtures();
 beforeEach(() => void (window.innerWidth = 1024));
 afterEach(() => void (window.innerWidth = 1024));
 
-const sidebar = () => screen.getByRole("complementary", { name: "Sidebar" });
-const toggle = () => within(sidebar()).getByRole("button", { name: "Sidebar" });
-const isIcons = () => sidebar().hasAttribute("data-collapsed");
+const column = (page: string) => screen.getByRole("navigation", { name: `${page} sections` });
+const toggle = (page = "Tasks") => within(column(page)).getByRole("button", { name: `${page} sections` });
+const links = (page: string) => within(column(page)).getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("aria-current")]);
+const commandB = (at: Element = document.body) => fireEvent.keyDown(at, { key: "b", metaKey: true });
+const at = (path: string) => {
+  history.replaceState(null, "", path);
+  mount();
+};
 const reload = () => {
   cleanup();
   mount();
 };
 
-describe("the sidebar", () => {
-  it("collapses to icons and back; the toggle keeps the focus and names what it controls", () => {
-    mount();
-    const b = toggle();
-    expect([b.getAttribute("aria-expanded"), isIcons()]).toEqual(["true", false]);
-    expect(document.getElementById(b.getAttribute("aria-controls")!)).toBe(sidebar());
-    b.focus();
-    fireEvent.click(b);
-    expect([b.getAttribute("aria-expanded"), b.title, isIcons()]).toEqual(["false", "Expand the sidebar (⌘B)", true]);
-    expect(document.activeElement).toBe(b);
-    fireEvent.click(b);
-    expect([b.getAttribute("aria-expanded"), isIcons()]).toEqual(["true", false]);
+describe("the second column", () => {
+  it("lists the Tasks page's tabs and marks the open one; the page has no tab bar of its own; a tab switches in place", async () => {
+    at("/app/tasks");
+    expect(links("Tasks")).toEqual([["Tasks", "/app/tasks", "page"], ["Work", "/app/tasks?tab=work", null]]);
+    expect(screen.queryByRole("radiogroup", { name: "Page" })).toBeNull();
+    const work = within(column("Tasks")).getByRole("link", { name: "Work" });
+    work.focus();
+    fireEvent.click(work);
+    expect(location.pathname + location.search).toBe("/app/tasks?tab=work");
+    expect(links("Tasks").map((l) => l[2])).toEqual([null, "page"]);
+    expect(document.activeElement).toBe(work);
+    expect(await screen.findByRole("tablist", { name: "Filter by state" })).toBeTruthy();
+    expect(screen.queryByRole("radiogroup", { name: "Page" })).toBeNull();
   });
 
-  it("collapsed, the links keep their names, tooltips and count, also after a reload, from the first frame", async () => {
-    mount();
-    fireEvent.click(toggle());
-    reload();
-    expect(isIcons()).toBe(true);
-    expect(toggle().getAttribute("aria-expanded")).toBe("false");
-    await waitBadge();
-    expect(screen.getByRole("link", { name: "Calendar" }).title).toBe("Calendar");
+  it("lists the Settings page's tabs from the first frame, before the settings are read", () => {
+    at("/app/settings");
+    expect(links("Settings")).toEqual([
+      ["General", "/app/settings?tab=general", "page"], ["Integrations", "/app/settings?tab=integrations", null], ["Advanced", "/app/settings?tab=advanced", null],
+    ]);
+    expect(screen.queryByRole("tablist", { name: "Settings section" })).toBeNull();
   });
 
-  it("a dot on Tasks' icon stands for the count in the icon sidebar, and only while something needs you", async () => {
-    const dots = () => [...sidebar().querySelectorAll("[data-count-dot]")].map((d) => d.closest("a")!.title);
-    mount();
-    await waitBadge();
-    expect(dots()).toEqual(["Tasks"]);
-    // Drawn only with icons; with labels the count itself shows.
-    expect(sidebar().querySelector("[data-count-dot]")!.className.split(" ")).toEqual(expect.arrayContaining(["hidden", "icon-side:block"]));
-    const was = RESPONSES["/api/v1/overview"];
-    RESPONSES["/api/v1/overview"] = { ...overview, needs_you: 0 };
-    try {
-      reload();
-      await waitFor(() => expect(document.title).not.toContain("("));
-      expect(await screen.findByRole("link", { name: "Tasks" })).toBeTruthy();
-      expect(dots()).toEqual([]);
-    } finally {
-      RESPONSES["/api/v1/overview"] = was;
+  it("a page with nothing to list has none", () => {
+    for (const page of ["chat", "calendar", "health", "rules", "plugins", "data", "proposals", "items/wi_1"]) {
+      at(`/app/${page}`);
+      expect(document.querySelector("[data-second-column]"), page).toBeNull();
+      cleanup();
     }
   });
 
-  it("⌘B toggles it, from nowhere but a field, and the shortcut list says so", () => {
-    mount();
-    fireEvent.keyDown(document.body, { key: "b" });
-    expect(isIcons()).toBe(false);
-    fireEvent.keyDown(document.body, { key: "b", metaKey: true });
-    expect(isIcons()).toBe(true);
-    fireEvent.keyDown(document.body, { key: "b", metaKey: true });
-    expect(isIcons()).toBe(false);
-    fireEvent.keyDown(document.body, { key: "?" });
-    expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" }).textContent).toContain("Collapse or expand the sidebar");
+  it("collapses to its toggle, which keeps the focus, and the page shows its own tab bar; one choice for both pages, kept over a reload", async () => {
+    at("/app/tasks");
+    const b = toggle();
+    const list = document.getElementById(b.getAttribute("aria-controls")!)!;
+    expect([b.getAttribute("aria-expanded"), list.hidden]).toEqual(["true", false]);
+    act(() => b.focus());
+    expect(screen.getByRole("tooltip").textContent).toBe("Hide this list⌘B");
+    fireEvent.click(b);
+    expect([b.getAttribute("aria-expanded"), list.hidden]).toEqual(["false", true]);
+    expect(document.activeElement).toBe(b);
+    expect(screen.getByRole("tooltip").textContent).toBe("Show the Tasks list⌘B");
+    expect(screen.getByRole("radiogroup", { name: "Page" })).toBeTruthy();
+    reload();
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    cleanup();
+    at("/app/settings");
+    expect(toggle("Settings").getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle("Settings"));
+    expect(links("Settings")).toHaveLength(3);
   });
 
-  it("below 1024px it has no toggle and ⌘B does not change the choice for a wider window", () => {
-    window.innerWidth = 1023;
-    mount();
-    expect(within(sidebar()).queryByRole("button", { name: "Sidebar" })).toBeNull();
-    fireEvent.keyDown(document.body, { key: "b", metaKey: true });
-    window.innerWidth = 1024;
-    reload();
-    expect(isIcons()).toBe(false);
+  it("⌘B presses the toggle, from a field too; the focus of a hidden tab goes to the toggle; the shortcut list says so", async () => {
+    at("/app/tasks");
+    fireEvent.keyDown(document.body, { key: "b" });
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    within(column("Tasks")).getByRole("link", { name: "Work" }).focus();
+    commandB();
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(toggle());
+    commandB(await waitFor(() => document.querySelector("[data-quick-add]")!));
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    fireEvent.keyDown(document.body, { key: "?" });
+    expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" }).textContent).toContain("Show or hide the list beside the page");
+  });
+
+  it("below 820px there is none, ⌘B changes no choice, and the page shows its own tab bar", () => {
+    window.innerWidth = 819;
+    at("/app/tasks");
+    expect(document.querySelector("[data-second-column]")).toBeNull();
+    expect(screen.getByRole("radiogroup", { name: "Page" })).toBeTruthy();
+    commandB();
+    cleanup();
+    window.innerWidth = 820;
+    at("/app/tasks");
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
   });
 });
 
 describe("the recent chats column", () => {
-  const column = () => within(screen.getByRole("navigation", { name: "Recent chats" }));
-  const button = () => column().getByRole("button", { name: "Recent chats" });
+  const chats = () => within(screen.getByRole("navigation", { name: "Recent chats" }));
+  const button = () => chats().getByRole("button", { name: "Recent chats" });
   const list = () => document.querySelector<HTMLElement>("[data-chat-list]")!;
 
   it("collapses to its toggle, which keeps the focus; New chat moves above the conversation", async () => {
@@ -96,9 +114,9 @@ describe("the recent chats column", () => {
     expect(document.getElementById(b.getAttribute("aria-controls")!)).toBe(list());
     b.focus();
     fireEvent.click(b);
-    expect([b.getAttribute("aria-expanded"), b.title, list().hidden]).toEqual(["false", "Show the recent chats", true]);
+    expect([b.getAttribute("aria-expanded"), screen.getByRole("tooltip").textContent, list().hidden]).toEqual(["false", "Show the recent chats⌘B", true]);
     expect(document.activeElement).toBe(b);
-    expect(column().getAllByRole("button")).toEqual([b]);
+    expect(chats().getAllByRole("button")).toEqual([b]);
     const actions = within(document.querySelector<HTMLElement>("[data-chat-actions]")!);
     expect(actions.getAllByRole("button").map((x) => x.textContent)).toEqual(["New chat"]);
     fireEvent.click(b);
@@ -106,14 +124,14 @@ describe("the recent chats column", () => {
     await waitFor(() => expect(actions.queryAllByRole("button")).toEqual([]));
   });
 
-  it("stays collapsed after a reload, apart from the sidebar's choice; below 1024px the panel opens the whole list", async () => {
+  it("stays collapsed after a reload, apart from the second column's choice; below 1024px the panel opens the whole list", async () => {
     history.replaceState(null, "", "/app/chat");
     mount();
     fireEvent.click(button());
     reload();
     expect(list().hidden).toBe(true);
     expect(button().getAttribute("aria-expanded")).toBe("false");
-    expect(isIcons()).toBe(false);
+    expect(localStorage.getItem("sf.shell.column")).toBeNull();
     cleanup();
     window.innerWidth = 800;
     mount();
@@ -122,5 +140,18 @@ describe("the recent chats column", () => {
     expect(list().hidden).toBe(false);
     expect(panel.getByRole("button", { name: "New chat" })).toBeTruthy();
     expect(panel.queryByRole("button", { name: "Recent chats" })).toBeNull();
+  });
+
+  it("⌘B hides and shows it while the message box has the focus, where the plain keys still type", () => {
+    history.replaceState(null, "", "/app/chat");
+    mount();
+    const box = document.querySelector("main textarea")!;
+    commandB(box);
+    expect(list().hidden).toBe(true);
+    commandB(box);
+    expect(list().hidden).toBe(false);
+    fireEvent.keyDown(box, { key: "g" });
+    fireEvent.keyDown(box, { key: "t" });
+    expect(location.pathname).toBe("/app/chat");
   });
 });

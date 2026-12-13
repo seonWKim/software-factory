@@ -105,9 +105,7 @@ describe("app pages", () => {
     expect(setup.querySelector("p")).toBeNull();
     expect(tasks.compareDocumentPosition(system) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(system.compareDocumentPosition(setup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    for (const nav of [system, setup]) {
-      expect(nav.closest("div")!.className.split(" ")).toEqual(expect.arrayContaining(["border-t", "pt-3"]));
-    }
+    expect(document.querySelectorAll("aside .bg-border")).toHaveLength(2);
     expect(setup.closest("aside > div")!.className.split(" ")).toContain("mt-auto");
     for (const name of ["Rules", "Plugins"]) {
       expect(within(setup).getByRole("link", { name })).toBeTruthy();
@@ -240,7 +238,7 @@ describe("app pages", () => {
     // The breadcrumb back to the list, the Tasks page's Work tab (the sidebar's Tasks entry is the current page).
     fireEvent.click(screen.getByRole("link", { name: "Work", current: false }));
     expect(location.pathname + location.search).toBe("/app/tasks?tab=work");
-    expect(await screen.findByRole("radio", { name: "Work", checked: true })).toBeTruthy();
+    expect((await screen.findByRole("navigation", { name: "Tasks sections" })).querySelector("[aria-current]")!.textContent).toBe("Work");
   });
 
   it("the Work tab, in the List view, filters by state through the API's state parameter, with no Needs you filter (the Tasks tab lists those)", async () => {
@@ -318,7 +316,8 @@ describe("app pages", () => {
 describe("Work as a tab of Tasks", () => {
   const read = (url: string) => url.split("?")[0];
 
-  it("the Tasks page opens on its Tasks tab, with a Tasks | Work switch before the project tabs; Work is ?tab=work and switching back drops it", async () => {
+  it("the Tasks page opens on its Tasks tab, with a Tasks | Work switch before the project tabs where there is no second column; Work is ?tab=work and switching back drops it", async () => {
+    vi.stubGlobal("innerWidth", 819);
     history.replaceState(null, "", "/app/tasks");
     mount();
     const page = await screen.findByRole("radiogroup", { name: "Page" });
@@ -366,7 +365,7 @@ describe("Work as a tab of Tasks", () => {
     mount();
     await vi.waitFor(() => expect(location.pathname + location.search).toBe("/app/tasks?tab=work&ids=wi_1"));
     expect(await screen.findByText("Showing 1 items from Failures.")).toBeTruthy();
-    expect(screen.getByRole("radio", { name: "Work" }).getAttribute("aria-checked")).toBe("true");
+    expect(within(screen.getByRole("navigation", { name: "Tasks sections" })).getByRole("link", { name: "Work" }).getAttribute("aria-current")).toBe("page");
     cleanup();
     history.replaceState(null, "", "/app/items/wi_1");
     mount();

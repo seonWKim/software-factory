@@ -274,7 +274,7 @@ describe("the Needs you count is its rows (design 09-status-page)", () => {
     list = items;
     mount();
     const badgeEl = await waitFor(() => {
-      const el = document.querySelector('aside a[href="/app/tasks"] span.ml-auto');
+      const el = document.querySelector('aside a[href="/app/tasks"] [role=img]');
       if (!el) throw new Error("no badge yet");
       return el;
     });

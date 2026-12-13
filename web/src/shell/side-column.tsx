@@ -1,9 +1,12 @@
 import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
+import { useRef } from "react";
 import { Button } from "../components/ui/button.js";
+import { Tooltip } from "../components/ui/menu.js";
+import { useColumnKey } from "../keys.js";
 import { useStoredChoice } from "../lib/stored-choice.js";
 
-// A column at the window's side that its owner can collapse from 1024px up: the sidebar (design 09-dashboard-shell) and
-// the Chat page's recent chats (design 09-dashboard-chat). The page decides what a collapsed column still shows.
+// A column beside the page that its owner can collapse: the second column of Tasks and Settings (design
+// 09-dashboard-shell) and the Chat page's recent chats (design 09-dashboard-chat). A page has one at most, so ⌘B is its.
 
 export interface SideColumn {
   collapsed: boolean;
@@ -21,22 +24,29 @@ const ICONS = { left: [PanelLeftClose, PanelLeftOpen], right: [PanelRightClose, 
 
 /**
  * The column's toggle, at its own top edge. Render the one Button in both states, so the focus stays on it. Its name is
- * the column's, the same in both (`aria-expanded` says which); `title` says what a press does.
+ * the column's, the same in both (`aria-expanded` says which); `title`, its tooltip with ⌘B, says what a press does. While
+ * it is on the page ⌘B presses it. A collapse takes the focus out of the column it hides, to the toggle.
  */
-export function SideToggle({ side, column, name, title, controls, shortcut, className }: {
+export function SideToggle({ side, column, name, title, controls }: {
   side: keyof typeof ICONS;
   column: SideColumn;
   name: string;
   title: string;
   /** The id of what collapses; it stays in the page while collapsed. */
   controls: string;
-  shortcut?: string;
-  className?: string;
 }) {
   const Icon = ICONS[side][column.collapsed ? 1 : 0];
+  const button = useRef<HTMLButtonElement>(null);
+  const toggle = () => {
+    if (document.getElementById(controls)?.contains(document.activeElement)) button.current?.focus();
+    column.toggle();
+  };
+  useColumnKey(toggle);
   return (
-    <Button variant="ghost" size="icon" aria-label={name} title={title} aria-expanded={!column.collapsed} aria-controls={controls} aria-keyshortcuts={shortcut} onClick={column.toggle} className={className}>
-      <Icon aria-hidden className="size-4" />
-    </Button>
+    <Tooltip text={title} shortcut="⌘B" placement="bottom" align={(side === "left") === column.collapsed ? "start" : "end"} className="ml-auto shrink-0">
+      <Button ref={button} variant="ghost" size="icon" aria-label={name} aria-expanded={!column.collapsed} aria-controls={controls} aria-keyshortcuts="Meta+B" onClick={toggle}>
+        <Icon aria-hidden className="size-4" />
+      </Button>
+    </Tooltip>
   );
 }

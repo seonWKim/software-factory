@@ -16,7 +16,8 @@ import { type QuickAddKey, isUndo } from "../keys.js";
 import { NeedsYou } from "./task-work.js";
 import { needGroup, needsYou } from "./common.js";
 import { Link } from "../nav.js";
-import { itemPath } from "../pages.js";
+import { BASE, WORK_PATH, itemPath } from "../pages.js";
+import { SecondColumn, useSecondColumn } from "../shell/sidebar.js";
 import { LINK_CLASS } from "../components/ui/link-style.js";
 import { shortSource } from "../lib/format.js";
 import { ProjectFiles } from "./project-files.js";
@@ -176,9 +177,12 @@ export function TasksPage() {
   const [param, setParam] = useUrlParam("tab", (v) => v === "work");
   const tab: Tab = param === "work" ? "work" : "tasks";
   const choose = (id: Tab) => setParam(id === "work" ? id : null);
-  const switcher = <SegmentedControl label={t("tasks.tabs")} options={TABS} value={tab} onChange={choose} className="self-start" />;
+  // The tabs stand in the second column while it is open, else above the page.
+  const column = useSecondColumn();
+  const switcher = (column === null || column.collapsed) && <SegmentedControl label={t("tasks.tabs")} options={TABS} value={tab} onChange={choose} className="self-start" />;
   return (
     <>
+      {column && <SecondColumn column={column} page={t("page.tasks")} tabs={TABS} value={tab} onChange={choose} hrefOf={(id) => (id === "work" ? WORK_PATH : `${BASE}tasks`)} />}
       <PageHeader title={t("page.tasks")} description={t(tab === "work" ? "work.pageDescription" : "tasks.pageDescription")} />
       {tab === "work" ? <WorkTab switcher={switcher} toTasks={() => choose("tasks")} /> : <TasksTab switcher={switcher} />}
     </>
