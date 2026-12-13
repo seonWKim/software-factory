@@ -122,8 +122,10 @@ export const CHAT_SUGGESTION_ANSWER = { tool: "suggestion_answer", command: "sug
 export const CHAT_COMPUTER_GOAL = { tool: "computer_goal", command: "computer run" } as const;
 /** The chat's appearance_set tool, the write `appearance set` (appearance.write; no command table entry, so it counts as irreversible). */
 export const CHAT_APPEARANCE = { tool: "appearance_set", command: "appearance set" } as const;
+/** The chat's remember_rule tool, the write `rules remember` (rules.remember files a rule candidate; the call passes capability rules.remember as reversible, so ask_irreversible runs it). */
+export const CHAT_REMEMBER = { tool: "remember_rule", command: "rules remember" } as const;
 export const CHAT_CALL_WRITE = { tool: "call_write", command: "call write" } as const;
-export const CHAT_WRITES: readonly { tool: string; command: string }[] = [CHAT_ADD_TASK, CHAT_PLUGINS_IMPORT, CHAT_SUGGESTION_ANSWER, CHAT_COMPUTER_GOAL, CHAT_APPEARANCE, CHAT_CALL_WRITE];
+export const CHAT_WRITES: readonly { tool: string; command: string }[] = [CHAT_ADD_TASK, CHAT_PLUGINS_IMPORT, CHAT_SUGGESTION_ANSWER, CHAT_COMPUTER_GOAL, CHAT_APPEARANCE, CHAT_REMEMBER, CHAT_CALL_WRITE];
 /**
  * The capabilities call_write never runs from a chat turn, in any mode (design 08-permissions): the model credential,
  * the pack approvals and every setting (permission_mode and the guards among them) stay owner-typed, a project file

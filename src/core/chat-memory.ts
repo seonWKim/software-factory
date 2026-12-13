@@ -40,3 +40,9 @@ export function buildChatMemory(rules: readonly MemoryRule[], decisions: readonl
   }
   return r.length === 0 && d.length === 0 ? "" : text();
 }
+
+/** The block of a turn: the promoted rules from a rules.list call (never a file) and the owner's last decisions from the store. */
+export async function readChatMemory(listRules: () => Promise<{ status: number; value: unknown }>, decisions: (n: number) => Promise<MemoryDecision[]>): Promise<string> {
+  const [listed, last] = await Promise.all([listRules(), decisions(CHAT_MEMORY_DECISIONS)]);
+  return buildChatMemory(listed.status === 200 ? rulesOfList(listed.value) : [], last);
+}

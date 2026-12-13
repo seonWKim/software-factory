@@ -53,9 +53,12 @@ export function ChatPage() {
   const follow = useRef(true);
   const itemId = itemOf();
   const composer = useComposerImages();
+  // The memory chip: on by default, so each turn gets the factory's rules and the owner's last decisions (chat.send memory).
+  const [memory, setMemory] = useState(true);
   const { chat, update, kept, continuable, continueLast, openChat, openKept, newChat, removeChat, send, continueTurn, stop, mineBefore, keptSend, startEdit, regenerate, answerHeld, answerItem } = useChatConversation({
     token,
     itemId,
+    memory,
     onSend: () => {
       follow.current = true;
     },
@@ -439,7 +442,7 @@ export function ChatPage() {
             </Button>
           </div>
         )}
-        <ComposerFooter project={setup?.project} model={setup?.model} hint={hint} />
+        <ComposerFooter project={setup?.project} model={setup?.model} hint={hint} memory={{ on: memory, toggle: () => setMemory((m) => !m) }} />
       </form>
     </div>
   );

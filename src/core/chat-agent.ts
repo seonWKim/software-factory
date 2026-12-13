@@ -50,7 +50,7 @@ import { imageText } from "./attachments.js";
 import { type ChatImage } from "../shared/stores/attachments.js";
 import { FACTORY_THREAD } from "../shared/stores/chat.js";
 import {
-  type ChatWriteTool, type PluginImport, type SuggestionAnswerer, type WriteCaller, addTaskTool, callWriteTool, canAddTask, canGate, chatCallContext, computerGoalTool, pluginsImportTool,
+  type ChatWriteTool, type PluginImport, type RuleRememberer, type SuggestionAnswerer, type WriteCaller, addTaskTool, callWriteTool, canAddTask, canGate, chatCallContext, computerGoalTool, pluginsImportTool, rememberRuleTool,
   suggestionAnswerTool,
 } from "./chat-agent-tools.js";
 import { type AppearanceSetter, appearanceSetTool } from "./chat-appearance.js";
@@ -58,7 +58,7 @@ import { digestMessages, namingMergedTotal } from "./chat-digest.js";
 import { windowHistory } from "./chat-history.js";
 import { redactDeep, redactMessage, redactText } from "./secret-guard.js";
 import { utcDay } from "./spend.js";
-import { CHAT_PLUGINS_IMPORT, CHAT_SUGGESTION_ANSWER } from "./authorize.js";
+import { CHAT_PLUGINS_IMPORT, CHAT_REMEMBER, CHAT_SUGGESTION_ANSWER } from "./authorize.js";
 
 /** The most model calls one turn makes; a turn still asking for tools after them stores nothing. */
 export const CHAT_MAX_STEPS = 6;
@@ -89,6 +89,7 @@ export const CHAT_SYSTEM = [
   "When the owner asks to import skills or MCP servers from Claude Code or Codex, call plugins_import with dry_run true first, then import what the owner named, and say each result.",
   "When the owner asks to accept or dismiss a suggestion, call suggestion_answer with its id, accept or dismiss, and the owner's reason when given, and say the result, also when it was already answered.",
   "When the owner asks for something done on their desktop, call computer_goal once with the goal (and caps the owner names): it only holds the goal for the owner's Confirm.",
+  "When the owner says \"remember this\", call remember_rule with the owner's words and say the result: it files a rule candidate that waits for the owner's verdict on the Rules page.",
   "When the owner asks to change how the dashboard looks (such as \"use Nord\", dark or light, see-through panels), call appearance_set with what they named and say the result.",
   "When the owner asks to change something no other tool changes (such as adding a context folder with contexts.set), find its POST feature and input with the feature map, "
     + "then call call_write with its id and input, and say the result or the refusal.",
@@ -121,6 +122,10 @@ export interface ChatDeps {
   plugins?: PluginImport;
   /** The suggestion answerer (chat.send binds suggestions.answer as the owner); with a store that backs the gate, the turn offers suggestion_answer. */
   suggestions?: SuggestionAnswerer;
+  /** The rule rememberer (chat.send binds rules.remember as the owner); with a store that backs the gate, the turn offers remember_rule. */
+  remember?: RuleRememberer;
+  /** The memory block (chat.send binds it when the turn's memory flag is on, chat-memory.ts): added to the system prompt of each model call. Absent: no block, nothing read. */
+  memory?: () => Promise<string>;
   /** The appearance setter (chat.send binds appearance.write as the owner); with a store that backs the gate, the turn offers appearance_set. */
   appearance?: AppearanceSetter;
   /** The POST capabilities (chat.send binds the registry's as the owner); with a store that backs the gate, the turn offers call_write. */
@@ -379,8 +384,12 @@ async function runSteps(
   const look = d.appearance && canGate(d.store) ? appearanceSetTool(gate(d.store), d.appearance, turn_id) : null;
   const call = d.writes && canGate(d.store) ? callWriteTool(gate(d.store), d.writes, turn_id) : null;
   const build = d.writes && canGate(d.store) ? buildNowTool(gate(d.store), d.writes, turn_id) : null;
-  const writes = [add, plugins, answer, goal, look, call, build].filter((w): w is ChatWriteTool => w !== null);
+  const remembered = d.remember && canGate(d.store) ? rememberRuleTool(gate(d.store), d.remember, turn_id, made(CHAT_REMEMBER.tool)) : null;
+  const writes = [add, plugins, answer, goal, look, call, build, remembered].filter((w): w is ChatWriteTool => w !== null);
   const tools = [...offered, ...writes.map((w) => w.descriptor)].map((t) => ({ name: t.name, description: t.description, parameters: t.input_schema }));
+  // The memory block, read once per turn; a block the scanner flags is left out.
+  const block = d.memory ? await d.memory() : "";
+  const system = block !== "" && (await clean(d.scanner, "tool_result", block)) ? `${CHAT_SYSTEM}\n\n${block}` : CHAT_SYSTEM;
   const ctx = chatCallContext(session_id);
   // The phase on the turn's row (chat.turns): a fixed word, written only while the row runs; chat.send clears it at the end.
   const phase = async (p: ChatTurnPhase | null): Promise<void> => {
@@ -413,7 +422,7 @@ async function runSteps(
     const messages = windowed.messages;
     let r: LLMResponse;
     try {
-      r = await d.llm.complete({ model_class: CHAT_MODEL_CLASS, system: CHAT_SYSTEM, messages, tools, max_tokens: CHAT_MAX_TOKENS, effort: "low", data_env: "test", ...(onText && { onText }), ...(signal && { signal }) });
+      r = await d.llm.complete({ model_class: CHAT_MODEL_CLASS, system, messages, tools, max_tokens: CHAT_MAX_TOKENS, effort: "low", data_env: "test", ...(onText && { onText }), ...(signal && { signal }) });
     } catch (err) {
       // An aborted call throws: the abort is the turn's result, not its error. It reported no usage, so the
       // turn's cost is unknown (null), as for any call that reports none.

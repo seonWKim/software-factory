@@ -1,5 +1,13 @@
 # 4. Agents: the chat turn
 
+**The chat has a memory block: the promoted rules and the owner's last decisions, and "remember this" files a rule candidate** (decision added 2026-12-13, RFC 0028 P8, wi_7be91ace; current; replaces "each chat starts empty", see History). Before this the model got `CHAT_SYSTEM` and the history only.
+
+- **The block.** `buildChatMemory(rules, decisions)` (`src/core/chat-memory.ts`): the promoted rules first, then the decisions, at most 1,500 estimated tokens (characters / 4, as `chat-history.ts`). Over it, the oldest decisions go first, then the oldest rules. `chatTurn` adds it to the system prompt of each model call when `ChatDeps.memory` is set; the scanner checks it first.
+- **Where it comes from.** Rules: the `rules.list` capability (`applied.rules`), so the ledger plugin is the only code that opens the agents home; the chat reads no file there. Decisions: `store.recentDecisions(10)`, the owner's `inbound_commands` rows (`write_origin` `human_command`, origin not `agent`), newest first, with the `note` or `text` argument and the item.
+- **The flag.** `chat.send` takes `memory` (default true). False: `deps.memory` is not set, so no block is added and neither source is read. The composer's Memory chip sends it ([09-dashboard-chat.md](09-dashboard-chat.md)).
+- **Remember this.** The `remember_rule` tool is the write `rules remember` (`CHAT_REMEMBER`, key `rm_<turn id>_<n>`), calling `rules.remember`: the ledger's `capture` with session `chat_<turn id>`, the owner's words as the pushback, an empty proposal. It declares itself reversible: held in `ask_all`, run in `ask_irreversible` and `full`. A confirm of the held write runs it through `HELD_CAPABILITIES`. The result is a candidate on the Rules page; it promotes nothing.
+- Tests: `tests/chat-memory.test.ts`.
+
 **"Build it now" is a held card (added 2026-12-13; current).** `build_now`, not reversible: `items.command` `retry` on a queued item, `tasks.build` on a task. A timed window ("Keep going for an hour", 08-permissions) widens only this chat's writes, never a run agent's: the owner sees the chat. Tests: `chat-build-now`, `chat-build-window`.
 
 **A status answer is right because the code says it: every number in the digest comes with a sentence that explains it, and a question on a setting or on today's schedules is sent with that read** (decision changed 2026-12-13, replaces wi_21686919, wi_c3e3331c and wi_5740a88d; current; replaces "open items by stage and by block" and "a setting question gets no read", see History). The chat got 3 of 10 everyday questions right: it added numbers itself, missed items, quoted design documents.
