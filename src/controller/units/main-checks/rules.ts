@@ -28,13 +28,14 @@ export function mainState(runs: readonly MainRun[], branch: string, now: number)
     parts.push(redText(red, runs));
     at = Date.parse(newest.finished_at!);
   }
-  // F: when the newest finished run finished. Stale once F is 3 hours old and a commit was pushed after F.
-  if (newest) {
-    const f = Date.parse(newest.finished_at!);
-    const after = runs.find((r) => Date.parse(r.pushed_at) > f);
-    if (after && now - f >= STALE_MS) {
-      parts.push(`no run has finished on ${branch} for 3 hours while new commits arrive; the newest is commit ${short(runs[0]!.sha)}`);
-      at = Math.max(at, f + STALE_MS, Date.parse(runs[0]!.pushed_at));
+  // The commits pushed after the newest finished one that have checks; the wait starts at the oldest of them, so the
+  // first push after a quiet night does not alarm while its own run is still going.
+  const waiting = runs.slice(0, newest ? runs.indexOf(newest) : runs.length).filter((r) => r.state !== "none");
+  if (waiting.length > 0) {
+    const since = Math.max(Date.parse(waiting.at(-1)!.pushed_at), ...finished.map((r) => Date.parse(r.finished_at!)));
+    if (now - since >= STALE_MS) {
+      parts.push(`no run has finished on ${branch} for 3 hours while new commits arrive; the newest is commit ${short(waiting[0]!.sha)}`);
+      at = Math.max(at, since + STALE_MS, Date.parse(waiting[0]!.pushed_at));
     }
   }
   if (parts.length > 0) return { kind: "alarm", detail: parts.join("; also "), count: Math.max(1, red.length), at };
