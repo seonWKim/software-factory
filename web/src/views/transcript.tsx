@@ -4,7 +4,7 @@ import { API, POLL_MS, type StepFilter, type TranscriptPage, type TranscriptStep
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
 import { PageHeader, PageToolbar, EmptyState } from "../components/ui/notice.js";
-import { ErrorNote, Loading } from "../components/ui/parts.js";
+import { ErrorNote, FILL_2, INSET_ROW, Loading } from "../components/ui/parts.js";
 import { LINK_CLASS } from "../components/ui/link-style.js";
 import { cn } from "../lib/cn.js";
 import type { MessageKey } from "../i18n/en.js";
@@ -87,7 +87,7 @@ function ToolResult({ step }: { step: TranscriptStep }) {
       <Toggle open={open} onClick={() => setOpen(!open)}>
         {open ? t("transcript.hideResult") : t(lines === 1 ? "transcript.showResultOne" : "transcript.showResult", { n: lines })}
       </Toggle>
-      {open && <pre className={cn(PRE, "mt-1 rounded-control bg-bg p-2")}>{step.text}</pre>}
+      {open && <pre className={cn(PRE, INSET_ROW, "mt-1 bg-bg p-2")}>{step.text}</pre>}
     </>
   );
 }
@@ -119,7 +119,7 @@ function StepView({ step }: { step: TranscriptStep }) {
       data-step={step.kind}
       data-error={step.is_error ? "true" : undefined}
       className={cn(
-        "min-w-0 rounded-control border px-3 py-2",
+        INSET_ROW, "min-w-0 border px-3 py-2",
         step.is_error ? "border-pill-bad-fg bg-pill-bad-bg text-pill-bad-fg" : "border-border",
       )}
     >
@@ -141,8 +141,8 @@ function Outcome({ run, now }: { run: TranscriptPage["run"]; now: number }) {
     <div
       role="status"
       aria-label={t("transcript.outcome")}
-      data-run-outcome className={cn("mt-3 rounded-control px-3 py-2 text-sm break-words [overflow-wrap:anywhere]",
-        failed ? "bg-pill-bad-bg text-pill-bad-fg" : o ? "bg-pill-ok-bg text-pill-ok-fg" : "bg-surface-2",
+      data-run-outcome className={cn(INSET_ROW, "mt-3 px-3 py-2 text-sm break-words [overflow-wrap:anywhere]",
+        failed ? "bg-pill-bad-bg text-pill-bad-fg" : o ? "bg-pill-ok-bg text-pill-ok-fg" : FILL_2,
       )}
     >
       <p className="font-medium">
