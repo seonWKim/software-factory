@@ -111,6 +111,7 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 - [app](design/09-dashboard-app.md): dashboard index.
 - [shell](design/09-dashboard-shell.md): sidebar.
 - [shared](design/09-dashboard-components.md): pieces.
+- [dialogs](design/09-dashboard-dialogs.md): menus, toasts.
 - [search](design/09-dashboard-search.md): `⌘K`.
 - [API](design/09-dashboard-api.md): serving.
 - [registry](design/09-api-registry.md): capabilities, OpenAPI.

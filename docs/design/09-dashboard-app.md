@@ -4,6 +4,7 @@ This file is an index. Each dashboard page keeps its decisions in its own topic 
 
 - [09-dashboard-shell.md](09-dashboard-shell.md): sidebar, top bar, theme, mode, menu names.
 - [09-dashboard-components.md](09-dashboard-components.md): shared page pieces, dialogs, plain words, `t()`, the i18n catalog.
+- [09-dashboard-dialogs.md](09-dashboard-dialogs.md): menus, dialogs, disclosures, popovers, toasts.
 - [09-dashboard-search.md](09-dashboard-search.md): the `⌘K` search, the `?` help.
 - [09-dashboard-api.md](09-dashboard-api.md): JSON API, serving `/app/`, build stamp, responsive check.
 - [09-dashboard-activity.md](09-dashboard-activity.md): the Activity page.
