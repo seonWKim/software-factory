@@ -7,7 +7,11 @@
 // is skipped with a line saying so; in CI (`CI` set) a missing WebKit fails the check instead.
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { limit } from "./cdp.mjs";
 import { LIMITS, checkLayout } from "./rules.mjs";
+
+/** How long one script may run in a page; Playwright limits its own steps but not an evaluate. */
+const SCRIPT_MS = 60_000;
 
 export const WEBKIT_VIEWPORTS = [
   { width: 1280, height: 800 },
@@ -50,16 +54,17 @@ export async function webkitPass({ url, pages, prepare, openDetails, shots }) {
       for (const theme of ["light", "dark"]) {
         await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
         for (const vp of WEBKIT_VIEWPORTS) {
+          const where = `${p.name} ${vp.width}x${vp.height} ${theme} webkit`;
+          const run = (script) => limit(page.evaluate(script), SCRIPT_MS, `${where}: a page script`);
           await page.setViewportSize(vp);
           await page.goto(`${url}/app/${p.path}`);
           await page.waitForLoadState("networkidle").catch(() => {});
-          if (prepare(p.name)) await page.evaluate(prepare(p.name));
-          await page.evaluate(openDetails);
+          if (prepare(p.name)) await run(prepare(p.name));
+          await run(openDetails);
           await page.waitForTimeout(150);
-          const { failures: found } = await page.evaluate(`(${checkLayout.toString()})(${JSON.stringify(LIMITS)})`);
+          const { failures: found } = await run(`(${checkLayout.toString()})(${JSON.stringify(LIMITS)})`);
           checks++;
           if (found.length === 0) continue;
-          const where = `${p.name} ${vp.width}x${vp.height} ${theme} webkit`;
           const shot = join(shots, `${p.name}-${vp.width}x${vp.height}-${theme}-webkit.png`);
           await writeFile(shot, await page.screenshot());
           for (const f of found) (f.warn ? warnings : failures).push(`${where}  ${f.rule}  ${f.selector}  (${f.detail})  ${shot}`);
