@@ -140,7 +140,7 @@ export type CalendarSyncOutput = { [key: string]: unknown };
 export const calendarSync = (token: string, input: CalendarSyncInput, signal?: AbortSignal) => postJson<CalendarSyncOutput & { error?: string }>("/api/v1/calendar/sync", token, input, signal);
 
 export type ChatCommandInput = { "item": string; "command": string; "note"?: string; "proposal"?: string };
-export type ChatCommandOutput = { "seq": number; "command": string; "outcome"?: string; "refusal"?: string | null; "state"?: { [key: string]: unknown } };
+export type ChatCommandOutput = { "seq": number; "command": string; "outcome"?: string; "refusal"?: string | null; "refusal_code"?: string | null; "state"?: { [key: string]: unknown } };
 /** Send one item command from the chat: a decision's button (command, with the reply box's words as note when it takes one), a reply as a sentence (command sentence, its words as note: the controller reads it into pending proposals), or a proposal's Confirm all (proposal_confirm) or Cancel (proposal_cancel) with the proposal's id. It is the item commands route's own request, with the same owner check: Approve and Merge answer their outcome and the item's state. (POST /api/v1/chat/command, permission owner) */
 export const chatCommand = (token: string, input: ChatCommandInput, signal?: AbortSignal) => postJson<ChatCommandOutput & { error?: string }>("/api/v1/chat/command", token, input, signal);
 
@@ -352,7 +352,7 @@ export type ItemsChangesOutput = { [key: string]: unknown };
 export const itemsChanges = (input: ItemsChangesInput): Promise<ItemsChangesOutput> => { const { id: _id, ...rest } = input; return getJson<ItemsChangesOutput>(`/api/v1/items/${encodeURIComponent(input.id)}/changes` + query(rest)); };
 
 export type ItemsCommandInput = { "id": string; "command": string; "note"?: string; "proposal"?: string };
-export type ItemsCommandOutput = { "request_id": string; "seq": number; "command": string; "work_item_id": string; "outcome"?: "applied" | "already_done" | "refused" | "queued"; "state"?: { [key: string]: unknown }; "refusal"?: string | null };
+export type ItemsCommandOutput = { "request_id": string; "seq": number; "command": string; "work_item_id": string; "outcome"?: "applied" | "already_done" | "refused" | "queued"; "state"?: { [key: string]: unknown }; "refusal"?: string | null; "refusal_code"?: string | null };
 /** Send one item command from the dashboard: an item command with its note (approve, reject, revise, retry, merge, restart and the others), a sentence (its words as note, for the controller's plain-words reader), or a proposal's Confirm all (proposal_confirm) or Cancel (proposal_cancel) with the proposal's id. Recorded as one app command request; Approve and Merge also answer their outcome, the item's state and the refusal, if any. (POST /api/v1/items/:id/commands, permission owner) */
 export const itemsCommand = (token: string, input: ItemsCommandInput, signal?: AbortSignal) => { const { id: _id, ...rest } = input; return postJson<ItemsCommandOutput & { error?: string }>(`/api/v1/items/${encodeURIComponent(input.id)}/commands`, token, rest, signal); };
 
