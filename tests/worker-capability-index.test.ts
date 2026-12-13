@@ -23,7 +23,7 @@ import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, config, issueRef, prompts, silent, triageSpec, cleanScanner } from "./helpers/fakes/config.js";
 import { tempDir } from "./helpers/temp-dir.js";
-
+import { requestThenTick } from "./helpers/request-then-tick.js";
 const RESULTS: Capability[] = [
   { id: "docs/plugins.md", kind: "doc", name: "Plugins", summary: "Every interface has named plugins." },
   { id: "skills/tdd/SKILL.md", kind: "skill", name: "TDD", summary: "Write the failing test first." },
@@ -57,7 +57,7 @@ async function flow(capability?: CapabilitySearch, extra: Partial<WorkerDeps> = 
   });
   const step = async () => {
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   const src = issueRef(5);
