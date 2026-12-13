@@ -26,6 +26,17 @@ describe("importersOf", () => {
     ].join("\n");
     expect([...importersOf(grep, known).keys()].sort()).toEqual(["src/b.ts", "src/c.ts"]);
   });
+
+  it("a const holding a relative path links that file, for a page or fixture loaded by `import(NAME)`; a const path that names no tracked file links nothing", () => {
+    const known = new Set(["web/src/views/tasks.tsx", "tests/ui-shell-fixtures.tsx", "tests/t.test.ts"]);
+    const grep = [
+      'tests/t.test.ts\0const FIXTURES = "./ui-shell-fixtures.js";', 'tests/ui-shell-fixtures.tsx\0  const PAGE_MODULE = "../web/src/views/tasks.js";',
+      'tests/t.test.ts\0const DIR = "../nowhere";',
+    ].join("\n");
+    expect([...importersOf(grep, known)].map(([to, from]) => [to, ...from])).toEqual([
+      ["tests/ui-shell-fixtures.tsx", "tests/t.test.ts"], ["web/src/views/tasks.tsx", "tests/ui-shell-fixtures.tsx"],
+    ]);
+  });
 });
 
 describe("readersOf", () => {
