@@ -23,6 +23,7 @@ export interface HeldWrite { id: string; tool: string; summary?: string; state?:
 const WHAT: Readonly<Record<string, MessageKey>> = {
   computer_goal: "chat.held.computer_goal",
   add_task: "chat.held.add_task",
+  build_change: "chat.held.build_change",
   plugins_import: "chat.held.plugins_import",
 };
 
@@ -81,7 +82,7 @@ function HeldRow({ h, token, onAnswered }: { h: HeldWrite; token: string | undef
       {h.state ? (
         <>
           {h.state === "confirmed"
-            ? <Confirmed id={h.id} text={h.tool === "add_task" && summary !== undefined ? t("chat.held.added", { summary }) : t(DONE.confirmed)} />
+            ? <Confirmed id={h.id} text={summary !== undefined && h.tool === "add_task" ? t("chat.held.added", { summary }) : summary !== undefined && h.tool === "build_change" ? t("chat.held.building", { summary }) : t(DONE.confirmed)} />
             : <OutcomeText outcome={{ tone: "status", text: t(DONE[h.state]) }} />}
           {h.tool === "computer_goal" && h.state !== "cancelled" && <DesktopRunProgress held_id={h.id} />}
         </>
@@ -89,7 +90,7 @@ function HeldRow({ h, token, onAnswered }: { h: HeldWrite; token: string | undef
         <>
           <ButtonRow>
             <Button variant="secondary" data-action="held_cancel" disabled={busy || token === undefined} onClick={() => void answer("cancel")}>{t("common.cancel")}</Button>
-            <Button variant="primary" data-action="held_confirm" disabled={busy || token === undefined} onClick={() => void answer("confirm")}>{t("chat.held.confirm")}</Button>
+            <Button variant="primary" data-action="held_confirm" disabled={busy || token === undefined} onClick={() => void answer("confirm")}>{t(h.tool === "build_change" ? "chat.held.build" : "chat.held.confirm")}</Button>
           </ButtonRow>
           {error !== null && <OutcomeText outcome={{ tone: "error", text: error }} />}
         </>

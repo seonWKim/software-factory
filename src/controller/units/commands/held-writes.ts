@@ -128,6 +128,14 @@ export const HELD_CAPABILITIES: Readonly<Record<string, HeldCapability>> = {
       return refusalOf("tasks.create", await post({ id: h.key, words, ...(body !== "" && { body }), ...(images.length > 0 && { chat_image_ids: images }) }));
     },
   },
+  // The words are the title, then the body; the key is the work item's source ID `local-chat-<turn id>`, so a second confirm adds nothing.
+  "chat build": {
+    capability: "tasks.chat-build",
+    run: async (post, h) => {
+      const [title = "", body = ""] = h.args;
+      return refusalOf("tasks.chat-build", await post({ id: h.key, title, body }));
+    },
+  },
   "plugins import": { capability: "plugins.import", run: runImport },
   "suggestions answer": {
     capability: "suggestions.answer",
