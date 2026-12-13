@@ -51,8 +51,14 @@ function TitleRow({ as: Heading, title, count, badge, action, live }: { as: "h2"
  */
 export const CARD_GRID = "grid gap-4 *:mt-0 lg:grid-cols-2";
 
-/** Facts sit at the foot. On a phone of 384px or more the first column is a little wider, so "Weekly on Mon at 09:00" fits. */
-const FACTS = "mt-auto min-[24rem]:max-sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]";
+/**
+ * Facts sit at the foot. On a phone a long value wraps, as no Card is beside it to stay level with and there is no
+ * hover for its tooltip; from 384px the first column is a little wider, so "Weekly on Mon at 09:00" fits its line.
+ */
+const FACTS = "mt-auto max-sm:[&_dd]:h-auto max-sm:[&_dd]:whitespace-normal min-[24rem]:max-sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]";
+
+/** A compact Card's long fact wraps up to `xl`: its two columns on a tablet are as narrow as a phone. */
+const COMPACT_FACTS = "max-xl:[&_dd]:h-auto max-xl:[&_dd]:whitespace-normal";
 
 /** What pressing a Card's title does: the Card's `selected` state, and the button's name. */
 interface CardSelect {
@@ -70,18 +76,39 @@ const SELECT_TITLE = `inline-flex min-h-8 max-w-full items-center rounded-contro
  * the badge, however wide the action is.
  */
 const HEAD =
-  "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 sm:[grid-template-areas:'title_badge_action'_'text_text_text']";
+  "mb-4 grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 sm:[grid-template-areas:'title_badge_action'_'text_text_text']";
+
+/**
+ * A compact Card's head: the title, the badge after it and the action on one line at every width, then the description
+ * over the whole width. The title wraps, and the badge drops under it, before the action moves.
+ */
+const COMPACT_HEAD = "mb-2 grid grid-cols-[minmax(0,1fr)_auto] gap-x-2";
 
 function CardHead({ title, href, select, description, badge, action, compact }: { title: string; href: string | undefined; select: CardSelect | undefined; description: ReactNode; badge: ReactNode; action: ReactNode; compact: boolean }) {
+  const heading = (
+    <h2 className={cn(CARD_TITLE, "flex min-w-0 items-center wrap-anywhere", !compact && "min-h-8 [grid-area:title]")}>
+      {select ? (
+        <button type="button" aria-pressed={select.selected} aria-label={select.label} title={title} className={SELECT_TITLE} onClick={select.onSelect}>
+          <span className="truncate">{title}</span>
+        </button>
+      ) : href !== undefined ? <Link href={href} className="py-0.5 underline">{title}</Link> : title}
+    </h2>
+  );
+  if (compact) {
+    return (
+      <div className={COMPACT_HEAD}>
+        <div className="flex min-h-8 min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          {heading}
+          {badge && <div className="flex items-center gap-1 xl:ml-auto">{badge}</div>}
+        </div>
+        <div className="flex min-h-8 items-center gap-2 self-start">{action}</div>
+        {description && <div data-description className="col-span-2 min-w-0 text-xs text-text-2">{description}</div>}
+      </div>
+    );
+  }
   return (
-    <div className={cn(HEAD, badge ? "[grid-template-areas:'title_title_badge'_'text_action_action']" : "[grid-template-areas:'title_title_title'_'text_action_action']", compact ? "mb-3" : "mb-4")}>
-      <h2 className={cn(CARD_TITLE, "flex min-h-8 min-w-0 items-center [grid-area:title] wrap-anywhere")}>
-        {select ? (
-          <button type="button" aria-pressed={select.selected} aria-label={select.label} title={title} className={SELECT_TITLE} onClick={select.onSelect}>
-            <span className="truncate">{title}</span>
-          </button>
-        ) : href !== undefined ? <Link href={href} className="py-0.5 underline">{title}</Link> : title}
-      </h2>
+    <div className={cn(HEAD, badge ? "[grid-template-areas:'title_title_badge'_'text_action_action']" : "[grid-template-areas:'title_title_title'_'text_action_action']")}>
+      {heading}
       {badge && <div className="flex items-center gap-1 justify-self-end [grid-area:badge]">{badge}</div>}
       {action && <div className="flex min-h-8 items-center gap-2 self-start justify-self-end [grid-area:action]">{action}</div>}
       {description && <div data-description className="mt-1 min-w-0 text-xs text-text-2 [grid-area:text]">{description}</div>}
@@ -97,12 +124,12 @@ function CardHead({ title, href, select, description, badge, action, compact }: 
  *
  * A Card that stands for one thing has a `description` under its title (CardHead). `select` makes its title the button
  * that selects it: the selected Card is `aria-current` with the `selected` fill and an accent outline, drawn over the
- * border so nothing moves; `href` makes the title a link. `compact` is for a long grid: 16px of padding at every width.
+ * border so nothing moves; `href` makes the title a link. `compact` is for a long grid (COMPACT_HEAD): 16px of padding at every width.
  */
 export function Card({ title, label, count, badge, action, description, select, href, compact = false, facts, id, live, children }: {
   title?: string; label?: string; count?: number | undefined; badge?: ReactNode; action?: ReactNode; description?: ReactNode; select?: CardSelect; href?: string | undefined; compact?: boolean; facts?: KeyValueItem[]; id?: string; live?: boolean; children?: ReactNode;
 }) {
-  const one = title !== undefined && (description !== undefined || select !== undefined || href !== undefined);
+  const one = title !== undefined && (compact || description !== undefined || select !== undefined || href !== undefined);
   return (
     <section
       id={id}
@@ -111,7 +138,7 @@ export function Card({ title, label, count, badge, action, description, select, 
       className={cn("mt-6 min-w-0 first:mt-0", select?.selected ? "rounded-card border border-accent bg-selected ring-1 ring-accent" : "rounded-card border border-border bg-surface", facts && "flex flex-col", compact ? "p-4" : CARD_PAD)}
     >
       {one ? <CardHead title={title} href={href} select={select} description={description} badge={badge} action={action} compact={compact} /> : <TitleRow as="h2" title={title} count={count} badge={badge} action={action} live={live} />}
-      {facts && <KeyValue columns={2} items={facts} className={FACTS} />}
+      {facts && <KeyValue columns={2} items={facts} className={cn(FACTS, compact && COMPACT_FACTS)} />}
       {facts && children ? <div className={compact ? "mt-2" : "mt-4"}>{children}</div> : children}
     </section>
   );

@@ -5,6 +5,7 @@ import { Clamp } from "../../components/ui/clamp.js";
 import { type Column, DataTable } from "../../components/ui/data-table.js";
 import { ErrorNote, Loading } from "../../components/ui/parts.js";
 import { t } from "../../i18n/index.js";
+import { usd } from "../spend.js";
 import { groupedInteger } from "../../lib/format.js";
 import { repeatsText } from "../../lib/repeats.js";
 import { ACTION_ABOUT, ACTION_TEXT, MISSED_TEXT, SUGGESTION_STATE_TEXT, missedOf } from "./labels.js";
@@ -26,7 +27,7 @@ export const shortWhen = (at: string) => new Date(at).toLocaleString(undefined, 
 export const nextText = (s: ScheduleRow, time = when): string => (s.trigger === "merge" ? t("schedules.onMerge") : isPaused(s) || s.next_due_at === null ? t("schedules.nextPaused") : time(s.next_due_at));
 
 /** A Check a page schedule's cap in USD, or "No cap". */
-export const capText = (usd: number | null) => (usd === null ? t("schedules.detail.noCap") : `$${usd}`);
+export const capText = (cap: number | null) => (cap === null ? t("schedules.detail.noCap") : usd(cap));
 
 /** A schedule's token limit, or the default it runs under. */
 export const tokenCapText = (cap: number | null) => (cap === null ? t("schedules.detail.tokenCapDefault", { n: groupedInteger(DEFAULT_TOKEN_CAP) }) : groupedInteger(cap));

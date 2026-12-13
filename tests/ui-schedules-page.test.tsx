@@ -419,11 +419,12 @@ describe("Schedules page", () => {
     expect(title.className.split(/\s+/)).toContain("max-w-full");
   });
 
-  it("a long Repeats is cut on its line, whole in its tooltip, so the facts of Cards side by side stay level", async () => {
+  it("a long Repeats is cut on its line, whole in its tooltip, so the facts of Cards side by side stay level, and wraps on a phone", async () => {
     schedules.push(schedule("sch_two_days", "Pricing check", { cadence: { kind: "weekly", spec: "mon,thu 09:00" } }));
     show();
     const cell = [...(await row("Pricing check")).querySelectorAll("dd")].find((dd) => dd.textContent === "Weekly on Mon and Thu at 09:00")!;
     expect([cell.title, cell.className.split(/\s+/).includes("truncate")]).toEqual(["Weekly on Mon and Thu at 09:00", true]);
+    expect(cell.closest("dl")!.className.split(/\s+/)).toEqual(expect.arrayContaining(["max-sm:[&_dd]:h-auto", "max-sm:[&_dd]:whitespace-normal"]));
   });
 
   it("selecting a schedule shows what it does above its runs: its whole text behind Show more, the action, repeats, zone, busy rule, token limit, last and next run", async () => {
@@ -801,7 +802,7 @@ describe("Schedules page, Check a page", () => {
     show();
     await ready();
     const r = await row("Paused page");
-    expect(facts(r)).toMatchObject({ "Next run": "Paused", "Run cap": "$0.5" });
+    expect(facts(r)).toMatchObject({ "Next run": "Paused", "Run cap": "$0.50" });
     expect(r.querySelector("[data-level]")!.textContent).toBe("Paused");
     expect(within(r).getByRole("switch").getAttribute("aria-checked")).toBe("false");
     fireEvent.click(within(r).getByRole("button", { name: "More for Paused page" }));

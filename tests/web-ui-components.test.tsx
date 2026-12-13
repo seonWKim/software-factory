@@ -459,6 +459,22 @@ describe("status and message pieces", () => {
     expect(section().className.split(" ").filter((c) => !before.includes(c)).sort()).toEqual(["bg-selected", "border-accent", "ring-1", "ring-accent"]);
   });
 
+  it("a compact Card keeps its action on the title's line at every width and gives the description the whole width; a long name wraps, whole", () => {
+    const name = "firebase-security-rules-auditor";
+    const { container } = render(<Card compact title={name} href="/x" description="Checks rules." badge={<Badge>Changed</Badge>} action={<button>Evals</button>} />);
+    const head = container.querySelector("section")!.firstElementChild!;
+    const [first, action, description] = [...head.children] as HTMLElement[];
+    expect(head.className.split(" ")).toContain("grid-cols-[minmax(0,1fr)_auto]");
+    expect([first!.textContent, action!.textContent, description!.textContent]).toEqual([`${name}Changed`, "Evals", "Checks rules."]);
+    expect(description!.className.split(" ")).toContain("col-span-2");
+    expect([first!.className.includes("flex-wrap"), first!.innerHTML.includes("truncate")]).toEqual([true, false]);
+    // Two columns on a tablet are narrow and it has no hover for a tooltip: a long fact wraps there too.
+    cleanup();
+    const facts = [{ key: "a", term: "Read-only", value: "Can change things · not given to any agent" }];
+    const wraps = (compact: boolean) => render(<Card compact={compact} title="x" facts={facts} />).container.querySelector("dl")!.className.split(" ").includes("max-xl:[&_dd]:whitespace-normal");
+    expect([wraps(true), wraps(false)]).toEqual([true, false]);
+  });
+
   it("below sm the action never narrows the title: it takes the whole first line but the badge, and all of it without one", () => {
     const head = (badge?: React.JSX.Element) => {
       const { container, unmount } = render(<Card title="review-change" description="Reviews a change." action={<button>Evals</button>} {...(badge ? { badge } : {})} />);

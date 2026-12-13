@@ -75,6 +75,8 @@ export const plugins = {
   "plugins.close": "Close",
   "plugins.new": "New",
   "plugins.colPath": "Path",
+  "plugins.skillUsed": "Used {time}",
+  "plugins.skillRoles": "Roles: {roles}",
   "plugins.sourceFolder": "Folder",
   "plugins.stateMissing": "File missing; not offered to agents",
   "plugins.stateChanged": "Changed since import; refresh it",

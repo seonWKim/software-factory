@@ -355,22 +355,42 @@ describe("Plugins page", () => {
     show();
     const rows = rowsOf(await screen.findByRole("region", { name: "Skills" }));
     expect(screen.queryByRole("table")).toBeNull();
-    for (const c of rows) expect(Object.keys(facts(c))).toEqual(["Roles", "Last used"]);
+    // Only what exists: no Roles or Last used without a value, so no dash on any Card.
+    for (const c of rows) expect([facts(c), /—|Roles|Used/.test(c.textContent!)]).toEqual([{}, false]);
+    // No description leaves no empty box under the name.
+    expect(rows.map((c) => c.querySelector("[data-description]") !== null)).toEqual([true, false, false, false, false]);
     // The file's state is a short Badge at the top right, so the name keeps its room; the whole sentence is in the Card.
     expect(rows.map((c) => c.querySelector("[data-level]")?.textContent ?? null)).toEqual([null, null, "Missing", "Changed", null]);
     // A skill with no SKILL.md path shows its folder on the Path line; a long path is cut in the middle, in full in its Copy button.
     expect(rows[0]!.textContent).toContain("/home/me/.claude/skills");
     expect(rows[4]!.textContent).toMatch(/…s\/long-skill-name\/SKILL\.md/);
     expect(within(rows[4]!).getByRole("button", { name: "Copy Path" })).toBeTruthy();
-    // Empty Roles and Last used are a muted dash with their reason as its name.
-    expect(within(rows[1]!).getByLabelText("Not used by any agent").textContent).toBe("—");
-    expect(within(rows[1]!).getByLabelText("Not in recent runs").textContent).toBe("—");
     expect(rows[1]!.textContent).toContain("Claude Code");
     expect(rows[1]!.textContent).toContain("/home/me/.claude/skills/review/SKILL.md");
     expect(rows[2]!.textContent).toContain("Codex");
     expect(rows[2]!.textContent).toContain("File missing");
     expect(rows[3]!.textContent).toContain("Changed since import");
     expect(rows[1]!.textContent).not.toMatch(/missing|Changed/);
+  });
+
+  it("a skill's Card says when it was used and by which roles on one line, each only when there is one", async () => {
+    const used = (name: string, roles: string[], last_used: string | null) => ({ name, folder: "skills", description: null, roles, last_used });
+    const ago = new Date(Date.now() - 3 * 3_600_000).toISOString();
+    view = { ...FULL, skills: [used("both", ["implement", "review"], ago), used("roles-only", ["review"], null), used("used-only", [], ago), used("neither", [], null)] };
+    history.replaceState(null, "", "/app/plugins?tab=skills");
+    show();
+    const rows = rowsOf(await screen.findByRole("region", { name: "Skills" }));
+    expect(rows.map((c) => c.querySelector("[data-skill-facts]")!.textContent)).toEqual(["Folder · Used 3h ago · Roles: implement, review", "Folder · Roles: review", "Folder · Used 3h ago", "Folder"]);
+  });
+
+  it("MCP, Skills and Tools are two columns from md", async () => {
+    history.replaceState(null, "", "/app/plugins?tab=skills");
+    show();
+    for (const name of ["Skills", "Tools", "MCP"]) {
+      fireEvent.click(screen.getByRole("tab", { name }));
+      const grid = rowsOf(await screen.findByRole("region", { name }))[0]!.parentElement!;
+      expect(grid.className.split(" ")).toContain("md:grid-cols-2");
+    }
   });
 
   it("at phone width a Skills Card's path wraps with Copy beside it; the full path is in its tooltip and its Copy value", async () => {

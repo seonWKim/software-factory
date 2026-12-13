@@ -49,8 +49,8 @@ import { CARD_GRID, Card, SUB_TITLE } from "../components/ui/card.js";
 //   Codex); an imported one shows its SKILL.md path and, when its file is missing or changed, that state. A row with a
 //   SKILL.md path has Evals, which opens the Evals content (plugins-evals.tsx) for that path in a modal panel; closing it
 //   returns focus to that row's button. An imported row adds a ⋯ menu after it: Refresh (changed only) and Remove, which
-//   asks first. A Card's last line is its source and its SKILL.md path (else the folder), cut in the middle, with the full
-//   value in a tooltip and a Copy button. Empty Roles and Last used show a muted dash with a tooltip on this tab.
+//   asks first. Under its name a Card says its source, when it was used and by which roles (each only when there is one), then
+//   its SKILL.md path (else the folder), cut in the middle, with the full value in a tooltip and a Copy button.
 // - An action's notice (approve, revoke, add, import, skill refresh or remove, skill folder edit) shows on the tab it came from, in plain words;
 //   changing tab clears it and the New marks, and the next action replaces both.
 // - Add on MCP and Tools: a pack folder or one descriptor file (`add`), as `factory pack add`. Add on Skills, and
@@ -125,14 +125,8 @@ const NewBadge = () => <span data-new=""><Badge level="running">{t("plugins.new"
 /** A row's description, clamped, or nothing. */
 const about = (description: string | null) => description && <Clamp className="text-xs">{description}</Clamp>;
 
-/** An empty value as a muted dash that says why in its tooltip (and its accessible name). */
-const EmptyDash = ({ why }: { why: string }) => <span role="img" title={why} aria-label={why} className="text-text-2">—</span>;
-
-/** A skill is often used by no agent and not lately: there `dash` shows the muted dash, not a sentence on every Card. */
-const rolesValue = (roles: readonly string[], dash = false): ReactNode =>
-  roles.length > 0 ? roles.join(", ") : dash ? <EmptyDash why={t("plugins.noRole")} /> : t("plugins.noRole");
-const lastUsedValue = (at: string | null, now: number, dash = false): ReactNode =>
-  at ? <When at={at} now={now} /> : dash ? <EmptyDash why={t("plugins.never")} /> : t("plugins.never");
+/** Two columns from `md`, not `lg`: dozens of short Cards, and a tablet has the room. */
+const GRID = cn(CARD_GRID, "md:grid-cols-2");
 
 const PATH_KEEP = { head: 14, tail: 26 } as const;
 
@@ -405,7 +399,7 @@ function TabList<Row extends { name: string; description: string | null }>(
         {empty && <p className="text-sm text-pretty text-text-2">{t(how)}</p>}
         <Actions view={view} tab={tab} report={report} />
       </div>
-      {!empty && (shown.length === 0 ? <EmptyState title={t("plugins.noMatch", { query: query.trim() })} /> : <div className={CARD_GRID}>{shown.map(card)}</div>)}
+      {!empty && (shown.length === 0 ? <EmptyState title={t("plugins.noMatch", { query: query.trim() })} /> : <div className={GRID}>{shown.map(card)}</div>)}
     </section>
   );
 }
@@ -561,13 +555,13 @@ function SkillsTab({ view, query, now, report, fresh }: { view: PluginsView; que
             {r.source !== undefined && r.path !== undefined && <SkillMenu token={view.csrf_token} name={r.name} skill={{ source: r.source, path: r.path }} changed={r.state === "changed"} report={report} />}
           </>
         }
-        facts={[
-          { key: "roles", term: t("plugins.colRoles"), value: rolesValue(r.roles, true) },
-          { key: "last_used", term: t("plugins.colLastUsed"), value: lastUsedValue(r.last_used, now, true) },
-        ]}
       >
-        <div className="flex min-w-0 flex-col gap-x-2 text-xs sm:flex-row sm:items-center">
-          <span className="shrink-0 text-text-2">{t(r.source ? SOURCE[r.source] : "plugins.sourceFolder")}</span>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs">
+          <span data-skill-facts className="text-text-2">
+            {t(r.source ? SOURCE[r.source] : "plugins.sourceFolder")}
+            {r.last_used && <> · <When at={r.last_used} now={now} label="plugins.skillUsed" /></>}
+            {r.roles.length > 0 && ` · ${t("plugins.skillRoles", { roles: r.roles.join(", ") })}`}
+          </span>
           <PathText value={r.path ?? r.folder} />
         </div>
         {state && <p className="mt-1 text-xs text-pill-bad-fg">{t(state.why)}</p>}
@@ -611,8 +605,8 @@ function ToolsTab({ view, query, now, report }: { view: PluginsView; query: stri
             facts={[
               { key: "origin", term: t("plugins.colOrigin"), value: t(ORIGIN[r.origin] ?? "plugins.originBroker") },
               { key: "read_only", term: t("plugins.colReadOnly"), value: r.read_only ? t("plugins.readOnly") : t("plugins.writes") },
-              { key: "roles", term: t("plugins.colRoles"), value: rolesValue(r.roles) },
-              { key: "last_used", term: t("plugins.colLastUsed"), value: lastUsedValue(r.last_used, now) },
+              { key: "roles", term: t("plugins.colRoles"), value: r.roles.length > 0 ? r.roles.join(", ") : t("plugins.noRole") },
+              { key: "last_used", term: t("plugins.colLastUsed"), value: r.last_used ? <When at={r.last_used} now={now} /> : t("plugins.never") },
             ]}
           />
         );
