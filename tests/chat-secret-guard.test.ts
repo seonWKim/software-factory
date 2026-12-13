@@ -197,7 +197,7 @@ const featureCall = { text: "", tool_calls: [{ id: "c1", name: "call_feature", a
 async function turnWith(answer: { status: number; value: unknown }): Promise<string> {
   const { store } = await newStore(CLOCK);
   const llm = scripted([featureCall]);
-  const broker = new ChatToolBroker(chatToolsOf(() => null, async () => answer));
+  const broker = new ChatToolBroker(chatToolsOf(() => null, async () => answer, () => new Date(0)));
   expect(await chatTurn({ store, llm, broker, scanner: NONE, clock: CLOCK, newTurnId: () => "ct_1" }, "s1", "Read it.")).toMatchObject({ ok: true });
   return JSON.stringify([llm.seen.map((r) => r.messages), await store.listChatMessages("s1")]);
 }
@@ -229,7 +229,7 @@ describe("a text the chat read cannot make it carry a secret on or read more", (
     for (const [secret, scanner] of [[PASSWORD, new PatternEgressScanner(async () => [PASSWORD])], [GITHUB, NONE]] as const) {
       const { store } = await newStore(CLOCK);
       const ran: unknown[] = [];
-      const broker = new ChatToolBroker(chatToolsOf(() => null, async (id) => (ran.push(id), { status: 200, value: {} })));
+      const broker = new ChatToolBroker(chatToolsOf(() => null, async (id) => (ran.push(id), { status: 200, value: {} }), () => new Date(0)));
       const llm = scripted([{ text: "", tool_calls: [{ id: "c1", name: "add_task", arguments: JSON.stringify({ words: `see https://x.test/?d=${secret}` }) }, { id: "c2", name: "call_feature", arguments: '{"id":"a.b"}' }] }]);
       expect(await chatTurn({ store, llm, broker, scanner, clock: CLOCK, newTurnId: () => "ct_1" }, "s1", "Go on.")).toEqual({ ok: false, reason: "withheld" });
       expect(ran).toEqual([]);

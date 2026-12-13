@@ -178,7 +178,7 @@ async function turnRunner(
   const on = contexts ? (await effectiveContexts(c.d)).on : [];
   const read = rowsRead((id, input) => callCapability(registry, c.d, id, input, w));
   const broker = new ChatToolBroker([
-    ...chatToolsOf((p) => readFeatureMap(registry, p), read.call), ...(contexts ? contextTools(on, contexts.reader, c.d.scanner) : []),
+    ...chatToolsOf((p) => readFeatureMap(registry, p), read.call, () => c.d.clock.now()), ...(contexts ? contextTools(on, contexts.reader, c.d.scanner) : []),
   ]);
   const plugins = chatPluginImport((body) => registryWrite(registry, c.d, "/api/v1/plugins/import", body, w));
   const owner = c.d.commands?.actor;

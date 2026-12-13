@@ -23,7 +23,7 @@ async function setup(mode: PermissionMode) {
     declared: (id) => (["items.command", "tasks.build"].includes(id) ? { reversible: true } : null),
     call: async (id, input) => (calls.push([id, input]), { status: 200, value: { ok: true } }),
   };
-  return { store, calls, tool: buildNowTool({ store, scanner }, w, "bn_turn") };
+  return { store, calls, tool: buildNowTool({ store, scanner, now: () => new Date("2026-11-28T09:00:00.000Z") }, w, "bn_turn") };
 }
 
 describe("build_now, the chat's \"Build it now\"", () => {

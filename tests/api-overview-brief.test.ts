@@ -212,7 +212,7 @@ describe("the digest's numbers explain themselves", () => {
 
 describe("at a real store's size (CHAT_EVAL_FIXTURE_LARGE)", () => {
   const call = async (args: unknown) => {
-    const r = await callFeatureTool(chatEvalCaller).call(args);
+    const r = await callFeatureTool(chatEvalCaller, () => new Date("2026-11-27T00:05:00.000Z")).call(args);
     expect(r.ok).toBe(true);
     return (r.ok ? r.content : null) as { result: Record<string, unknown>; trimmed?: { field: string; shown: number; total: number }[] };
   };

@@ -49,10 +49,11 @@ import type { ToolBroker, ToolDescriptor } from "../shared/tool-broker.js";
 import { imageText } from "./attachments.js";
 import { type ChatImage } from "../shared/stores/attachments.js";
 import {
-  CHAT_ACTOR, type ChatGateStore, type ChatWriteTool, type PluginImport, type SuggestionAnswerer, type WriteCaller, addTaskTool, callWriteTool, canAddTask, canGate, chatCallContext, computerGoalTool, pluginsImportTool,
+  CHAT_ACTOR, type ChatGateStore, type ChatWriteTool, type PluginImport, type SuggestionAnswerer, type WriteCaller, addTaskTool, callWriteTool, canAddTask, canGate, chatCallContext, pluginsImportTool,
   suggestionAnswerTool,
 } from "./chat-agent-tools.js";
 import { type AppearanceSetter, appearanceSetTool } from "./chat-appearance.js";
+import { computerGoalTool } from "./chat-computer-goal.js";
 import { digestMessages, namingMergedTotal } from "./chat-digest.js";
 import { windowHistory } from "./chat-history.js";
 import { addedIn, contextFile, namingAdded, namingRefused, namingSources, resultsOf } from "./chat-reply.js";

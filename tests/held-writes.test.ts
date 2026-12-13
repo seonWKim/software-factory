@@ -13,7 +13,8 @@ import { callWrite } from "../src/api/registry.js";
 import { HELD_CAPABILITIES, selectionOfWords } from "../src/controller/units/commands/held-writes.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { GOAL_TOOL } from "../src/computer/computer-run.js";
-import { type PluginSelectionInput, addTaskTool, callWriteTool, computerGoalTool, pluginsImportTool } from "../src/core/chat-agent-tools.js";
+import { type PluginSelectionInput, addTaskTool, callWriteTool, pluginsImportTool } from "../src/core/chat-agent-tools.js";
+import { computerGoalTool } from "../src/core/chat-computer-goal.js";
 import { chatPluginImport } from "../src/import/import-plugins.js";
 import { type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
 import type { UserId } from "../src/shared/types.js";
@@ -210,7 +211,7 @@ describe("confirm <id> runs a held chat write through its capability", () => {
       declared: (id: string) => (REGISTRY.capabilities.some((c) => c.id === id && c.method === "POST") ? { reversible: false } : null),
       call: async () => { throw new Error("a held call_write runs nothing in the turn"); },
     };
-    const r = await callWriteTool({ store: h.store, scanner: cleanScanner }, caller, "turn00000005").call({ id: "projects.create", input: { id: "pj_cw000001", name: "Garden" } });
+    const r = await callWriteTool({ store: h.store, scanner: cleanScanner, now: () => h.clock.now() }, caller, "turn00000005").call({ id: "projects.create", input: { id: "pj_cw000001", name: "Garden" } });
     const id = (r as { content: { held_write: string } }).content.held_write;
     expect(await h.store.getProjectBySlug("garden")).toBeNull();
     await h.confirm(id);
@@ -249,7 +250,7 @@ describe("confirm <id> runs a held chat write through its capability", () => {
       declared: (id: string) => (REGISTRY.capabilities.some((c) => c.id === id && c.method === "POST") ? { reversible: false } : null),
       call: async () => { throw new Error("a held call_write runs nothing in the turn"); },
     };
-    const r = await callWriteTool({ store: h.store, scanner: cleanScanner }, caller, "turn00000006").call({ id: "items.command", input: { id: item.id, command: "retry" } });
+    const r = await callWriteTool({ store: h.store, scanner: cleanScanner, now: () => h.clock.now() }, caller, "turn00000006").call({ id: "items.command", input: { id: item.id, command: "retry" } });
     expect(r).toMatchObject({ ok: true, content: { outcome: "held", mode: "full" } });
     const id = (r as { content: { held_write: string } }).content.held_write;
     const sent = async () => (await h.store.listAppCommandRequestsForItem(item.id, 10)).map((q) => [q.command, q.actor]);
