@@ -5,7 +5,7 @@ import { Button } from "../components/ui/button.js";
 import { Card, CardSection } from "../components/ui/card.js";
 import { ListRow, ROW_TITLE } from "../components/ui/list-row.js";
 import { EmptyState, Notice } from "../components/ui/notice.js";
-import { ErrorNote, Loading } from "../components/ui/parts.js";
+import { CODE_BLOCK, ErrorNote, IMAGE_FRAME, LIST_BOX, Loading } from "../components/ui/parts.js";
 import { ALERT } from "./tasks/shared.js";
 import { t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
@@ -33,7 +33,7 @@ function FileDiff({ id, path }: { id: string; path: string }) {
     <Card title={t("item.fileChanges", { path })}>
       {q.isError ? <ErrorNote error={q.error} /> : !file ? <Loading rows={4} label="loading.fileDiff" onRetry={() => void q.refetch()} /> : (
         <div className="space-y-2">
-          <pre data-diff data-withheld={file.withheld || undefined} className="max-h-[70vh] overflow-auto rounded-control border border-border bg-surface-2 p-2 font-mono text-xs">
+          <pre data-diff data-withheld={file.withheld || undefined} className={cn(CODE_BLOCK, "max-h-[70vh] overflow-auto border border-border p-2")}>
             {file.withheld ? file.diff : file.diff.split("\n").map((l, i) => <span key={i} className={cn("block whitespace-pre", lineClass(l))}>{l || " "}</span>)}
           </pre>
           {file.truncated && <p data-truncated className="text-xs text-text-2">{t("item.truncated")}</p>}
@@ -54,12 +54,12 @@ export function ItemChangesTab({ id }: { id: string }) {
     <>
       <Card title={t("item.changedFiles")} count={files.length}>
         {files.length === 0 ? <EmptyState title={t("item.noChanges")} /> : (
-          <ul aria-label={t("item.changedFiles")} className="divide-y divide-border rounded-control border border-border">
+          <ul aria-label={t("item.changedFiles")} className={cn("divide-y divide-border overflow-hidden", LIST_BOX)}>
             {files.map((f) => (
               <ListRow
                 key={f.path}
                 data-file={f.path}
-                className={cn(picked === f.path && "bg-surface-2")}
+                className={cn(picked === f.path && "bg-selected")}
                 title={
                   // The path stays the row's title text; the shared 28px Button lies over it, full width and centred on the title, so the row keeps its height.
                   <p title={f.path} className={cn(ROW_TITLE, "relative font-mono hover:underline")}>
@@ -196,7 +196,7 @@ function Shot({ itemId, runId, page, width, theme }: { itemId: string; runId: st
         {t("changes.width", { width })} · {themeLabel(theme)}
       </figcaption>
       {img.data ? (
-        <img src={img.data.data_url} alt={alt} loading="lazy" className="h-auto w-full rounded-control border border-border" />
+        <img src={img.data.data_url} alt={alt} loading="lazy" className={cn(IMAGE_FRAME, "h-auto w-full")} />
       ) : img.isError ? (
         <p className="text-sm text-text-2">{t("changes.imageMissing")}</p>
       ) : (
