@@ -176,10 +176,17 @@ describe("no run finishes on main", () => {
     expect(await c.open()).toEqual([]);
   });
 
-  it("the first push after a quiet night raises nothing while its own run is going", async () => {
+  it("counts the 3 hours from the last finished run, not from the push after it", async () => {
     const c = await controller();
     c.gh.push("evening", START - 10 * HOUR, [c.gh.check("test", "success", START - 10 * HOUR + 20 * MIN)]);
     c.gh.push("morning", START - MIN, [c.gh.check("test", null, 0)]);
+    await c.poll();
+    expect((await c.alerts()).map((a) => a.detail)).toEqual(["no run has finished on main for 3 hours while new commits arrive; the newest is commit morning"]);
+  });
+
+  it("raises nothing when no commit was pushed after the last finished run", async () => {
+    const c = await controller();
+    c.gh.push("evening", START - 10 * HOUR, [c.gh.check("test", "success", START - 10 * HOUR + 20 * MIN)]);
     await c.poll();
     expect(await c.alerts()).toEqual([]);
   });
