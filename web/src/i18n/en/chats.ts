@@ -10,6 +10,5 @@ export const chats = {
   "chats.unanswered": "Not answered",
   "chats.untitled": "Chat with no text",
   "chats.hidden": "Title hidden: it may hold a password or key",
-  "chats.reading": "This chat",
   "chats.this": "this chat",
 } as const;

@@ -297,7 +297,7 @@ export function ChatPage() {
       {chat.reading !== undefined ? (
         <div className="flex-1">
           {chat.reading === "reading"
-            ? <Loading label="chats.reading" onRetry={retryOpen} />
+            ? <Loading label="loading.chat" onRetry={retryOpen} />
             : <ErrorNote error={t("chats.this")} onRetry={retryOpen} />}
         </div>
       ) : empty ? (

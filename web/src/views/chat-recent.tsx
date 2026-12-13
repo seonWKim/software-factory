@@ -111,7 +111,7 @@ export function RecentChats({ open, kept, onNew, onOpen, onOpenKept }: {
       </Button>
       <div data-chat-list className="-mx-1 min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-1 pb-4">
         {q.isError && <ErrorNote error={q.error} onRetry={() => void q.refetch()} />}
-        {q.isPending && <Loading label="chats.title" rows={6} onRetry={() => void q.refetch()} />}
+        {q.isPending && <Loading label="loading.chats" rows={6} onRetry={() => void q.refetch()} />}
         {q.data && rows.length === 0 && <EmptyState title={t("chats.none")} />}
         {/* The days are counted from the last read, which comes again when the window gets the focus. */}
         {byDay(rows, Math.max(q.dataUpdatedAt, open.sentAt ?? 0) || Date.now()).map((g) => (
