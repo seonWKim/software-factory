@@ -9,6 +9,7 @@ export const start = {
   "start.failed": "Failed, needs a look",
   "start.stuck": "Stopped, nothing moves it",
   "start.running": "Building now",
+  "start.system": "Needs your action",
   "start.queued": "Waiting its turn",
   "start.held": "On hold",
   "start.blocked": "Waiting for another task",

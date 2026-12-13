@@ -455,11 +455,12 @@ export const CHAT: readonly Declared[] = [
   }),
   declare({
     id: "chat.starters", area: "chat",
-    description: "What the empty chat offers to start from, at most 6 rows in this order: up to 2 items that need the owner (as items.list ranks them), up to 2 new suggestions (newest first) "
-      + "and up to 2 other open items (the last changed first). Each row gives its kind (item or suggestion), id, title and state (an item's item_phase, or new). "
+    description: "What the empty chat offers to start from, at most 6 rows in this order: up to 2 that need the owner (system needs first: the missing model credential, an open alarm, a pause, as the overview counts them, "
+      + "then items that need the owner as items.list ranks them), up to 2 new suggestions (newest first) and up to 2 other open items (the last changed first). "
+      + "Each row gives its kind (item, suggestion or system), id (a system row: its action code), title and state (an item's item_phase, a system row's code, or new); an item row also gives reason_code (why it waits, or null). "
       + "A source with nothing to offer adds no row; only the store is read.",
     permission: "owner", method: "GET", path: "/api/v1/chat/starters",
-    input: object({}), output: object({ starters: array(object({ kind: oneOf(["item", "suggestion"] as const), id: string(), title: string(), state: string() })) }),
+    input: object({}), output: object({ starters: array(object({ kind: oneOf(["item", "suggestion", "system"] as const), id: string(), title: string(), state: string(), reason_code: optional(nullable(string())) })) }),
     run: async (c) => {
       const { answerOf, listItems } = await import("../../ui/api.js");
       const list = answerOf<{ items: readonly StarterItem[] }>(await listItems(c.d, new URLSearchParams()));
@@ -468,10 +469,14 @@ export const CHAT: readonly Declared[] = [
       const needs = open.filter((i) => i.blocked_on === "human");
       const recent = open.filter((i) => i.blocked_on !== "human").sort((a, b) => b.updated_at.localeCompare(a.updated_at));
       const suggested = (await c.d.store.listSuggestions(SUGGESTIONS_READ)).filter((s) => s.state === "new");
-      const item = (i: StarterItem) => ({ kind: "item" as const, id: i.id, title: i.title!, state: i.item_phase });
+      const item = (i: StarterItem) => ({ kind: "item" as const, id: i.id, title: i.title!, state: i.item_phase, reason_code: i.reason_code ?? null });
+      const [{ systemActionsOf }, { Withholder }] = await Promise.all([import("../../ui/system-actions.js"), import("../../ui/withhold.js")]);
+      const w = new Withholder(c.d.scanner);
+      const status = c.d.factoryStatus ? await c.d.factoryStatus() : undefined;
+      const system = await Promise.all((await systemActionsOf(c.d, c.d.clock.now(), status, null)).map(async (a) => ({ kind: "system" as const, id: a.code, title: (await w.plain(a.text, {})).text, state: a.code })));
       return {
         starters: [
-          ...needs.slice(0, STARTERS_EACH).map(item),
+          ...[...system, ...needs.map(item)].slice(0, STARTERS_EACH),
           ...suggested.slice(0, STARTERS_EACH).map((s) => ({ kind: "suggestion" as const, id: s.id, title: s.title, state: s.state })),
           ...recent.slice(0, STARTERS_EACH).map(item),
         ],
@@ -494,7 +499,7 @@ const STARTERS_EACH = 2;
 const SUGGESTIONS_READ = 100;
 
 /** The items.list row fields chat.starters reads (src/ui/api.ts items). */
-interface StarterItem { id: string; title: string | null; item_phase: string; blocked_on: string | null; updated_at: string }
+interface StarterItem { id: string; title: string | null; item_phase: string; blocked_on: string | null; updated_at: string; reason_code?: string | null }
 
 /**
  * The Ask model's name as the config file gives it to the one selected Model plugin: the plugin's own models, else the
