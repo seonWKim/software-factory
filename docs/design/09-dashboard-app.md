@@ -3,6 +3,7 @@
 This file is an index. Each dashboard page keeps its decisions in its own topic file, so a UI change edits only the file for the page it touches. Each topic file states its current decision first and links its replaced decisions in `history/`.
 
 - [09-dashboard-shell.md](09-dashboard-shell.md): sidebar, top bar, theme, mode, menu names.
+- [09-dashboard-top-bar.md](09-dashboard-top-bar.md): the top bar: mode, Stop all agents, More menu, update note.
 - [09-dashboard-components.md](09-dashboard-components.md): shared page pieces, dialogs, plain words, `t()`, the i18n catalog.
 - [09-dashboard-dialogs.md](09-dashboard-dialogs.md): menus, dialogs, disclosures, popovers, toasts.
 - [09-dashboard-search.md](09-dashboard-search.md): the `⌘K` search, the `?` help.

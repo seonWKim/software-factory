@@ -53,7 +53,7 @@ A registry or wiring file that a feature must also change carries one comment li
 
 A change to `web/` reads `design-system/components.md`, `patterns.md`, `writing.md` (also for text the server writes for a page) and the last 40 active lines of `design-system/learnings.md` (skip a line a later `supersedes` line names). It composes from `web/src/components/ui/` and follows `design-system/dx.md` for build steps, checks and the PR checklist. Design tokens: `design-system/tokens.json` is the source; `web/src/tokens.css` is generated (`npm run build:tokens`, design `09-brand-and-tokens.md`).
 
-It edits only the page's own design file: `docs/design/09-dashboard-<page>.md` and its history file (the item page: `09-dashboard-item.md` and its `-about`, `-runs`, `-thread`, `-actions` files; the sidebar and top bar: `09-dashboard-shell.md`; shared components: `09-dashboard-components.md`; menus and dialogs: `09-dashboard-dialogs.md`). `09-dashboard-app.md` is an index: no decisions in it.
+It edits only the page's own design file: `docs/design/09-dashboard-<page>.md` and its history file (the item page: `09-dashboard-item.md` and its `-about`, `-runs`, `-thread`, `-actions` files; the sidebar: `09-dashboard-shell.md`; the top bar: `09-dashboard-top-bar.md`; shared components: `09-dashboard-components.md`; menus and dialogs: `09-dashboard-dialogs.md`). `09-dashboard-app.md` is an index: no decisions in it.
 
 ## Rules for agents working on this repo
 
