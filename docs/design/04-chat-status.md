@@ -1,5 +1,9 @@
 # 4. Agents: the chat's answers to status questions
 
+**What the chat reads is made right by code before the model sees it** (decision changed 2026-12-14; current; replaces "each read passes its answer on as stored", see History). Four wrong facts came from right data the model had to look up, finish or convert itself.
+
+- **A read takes the short ID.** The registry's `serve` makes a short item ID full (`src/api/item-id.ts`, through the CLI's `resolveItem`, 05-sources) before any GET capability of one item runs: a path under `/api/v1/items/:id`, or an input field `item` or `work_item_id`. So no capability looks for itself. An ID of several items is a 400 that lists them; of none, the capability's own 404. Writes still take the full ID. Test: `tests/api-item-short-id.test.ts`.
+
 **A status answer is right because the code says it: every number in the digest comes with a sentence that explains it, and a question on a setting or on today's schedules is sent with that read** (decision changed 2026-12-13, replaces wi_21686919, wi_c3e3331c and wi_5740a88d; current; replaces "open items by stage and by block" and "a setting question gets no read", see History). The chat got 3 of 10 everyday questions right: it added numbers itself, missed items, quoted design documents.
 
 - **The digest's parts.** `needs_you` (`now`, `later` with its time, `alarms`; `tasks_page_count` is the page's number), `merging.passed_review` (newest review passed, no build since, a conflict too), `main`, `load`, `running`, `open` (each item once), `problems`, `next` (the queue in order, then what waits and for what, by title), `merged_today`. Each `says` is true as written. Owner's words and local times (`src/shared/plain-words.ts`), no store words.
