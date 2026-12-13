@@ -646,26 +646,13 @@ export class Worker {
     const s = this.scratch.get(run);
     if (!this.cfg.toolchain || !s || s.warmed || !WARM_KINDS.includes(run.kind)) return;
     const warm = this.cfg.toolchain.warm_command;
-    if (await this.depsStillKept(handle)) {
-      this.d.log.info("warm step skipped: the slot's node_modules matches the lock file", { run_id: run.id, lock_hash: handle.kept_deps });
-      s.warmed = true;
-      return;
-    }
-    const install =() => runChecks({ sandbox: this.d.sandbox, handle, commands: [warm], env: { ...this.d.toolEnv, ...this.slotEnv() }, timeout_ms: this.cfg.run_timeout_ms, signal, redact: [] });
+    const lock = handle.kept_deps === undefined ? null : await this.d.sandbox.exec(handle, ["cat", "--", LOCK_FILE], { env: this.d.toolEnv }).catch(() => null); // the slot's kept node_modules matches the lock file: nothing to restore
+    if (lock?.exit_code === 0 && depsKept(handle, lock.stdout)) { this.d.log.info("warm step skipped: the slot's node_modules matches the lock file", { run_id: run.id, lock_hash: handle.kept_deps }); s.warmed = true; return; }
+    const install = () => runChecks({ sandbox: this.d.sandbox, handle, commands: [warm], env: { ...this.d.toolEnv, ...this.slotEnv() }, timeout_ms: this.cfg.run_timeout_ms, signal, redact: [] });
     const round = await cachedInstall(this, handle, install, warm);
     if (signal.aborted) throw new RunFailure("lease_lost", "run aborted", true);
-    const f = round?.failed;
-    if (f) {
-      throw new RunFailure(WARM_FAILED, `toolchain warm_command \`${commandText(f.command)}\` ${f.how}; no agent started`, true, f.tail ? { output_tail: f.tail } : {});
-    }
+    const f = round?.failed; if (f) throw new RunFailure(WARM_FAILED, `toolchain warm_command \`${commandText(f.command)}\` ${f.how}; no agent started`, true, f.tail ? { output_tail: f.tail } : {});
     s.warmed = true;
-  }
-
-  /** Whether a pooled folder's kept node_modules (`handle.kept_deps`) matches the lock file now in the folder: then the warm step has nothing to restore. */
-  private async depsStillKept(handle: SandboxHandle): Promise<boolean> {
-    if (handle.kept_deps === undefined) return false;
-    const lock = await this.d.sandbox.exec(handle, ["cat", "--", LOCK_FILE], { env: this.d.toolEnv }).catch(() => null);
-    return lock?.exit_code === 0 && depsKept(handle, lock.stdout);
   }
 
   async agent(
