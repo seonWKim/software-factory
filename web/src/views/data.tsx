@@ -3,14 +3,14 @@ import { type FormEvent, useState } from "react";
 import { API, type DataAskResult, type DataAutonomy, type DataCell, type DataPageBody, type DataTableInfo, type DataTables, postDataAsk, useManualApi } from "../api.js";
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
-import { FOCUS } from "../components/ui/control.js";
+import { FOCUS, FOCUS_SHAPE } from "../components/ui/control.js";
 import { DataTable } from "../components/ui/data-table.js";
 import { Disclosure } from "../components/ui/disclosure.js";
 import { Field } from "../components/ui/field.js";
 import { Input } from "../components/ui/input.js";
 import { Tooltip } from "../components/ui/menu.js";
 import { Notice, PageHeader, EmptyState } from "../components/ui/notice.js";
-import { ErrorNote, Loading } from "../components/ui/parts.js";
+import { CODE_BLOCK, ErrorNote, Loading } from "../components/ui/parts.js";
 import { LINK_CLASS } from "../components/ui/link-style.js";
 import { Select } from "../components/ui/select.js";
 import { Textarea } from "../components/ui/textarea.js";
@@ -101,7 +101,7 @@ function AutonomyLine() {
         <span className="font-medium">{t("data.autonomy")}</span>:{" "}
         {a.autonomy === null ? <span className="text-text-3">{t("data.notEnough")}</span> : (
           <Tooltip text={t("data.autonomyRatio", { ratio: a.autonomy.toFixed(2) })}>
-            <span tabIndex={0} className={cn("rounded-control tabular-nums", FOCUS)}>{t("data.autonomyValue", { ...counts, percent: Math.round(a.autonomy * 100) })}</span>
+            <span tabIndex={0} className={cn(FOCUS_SHAPE, "tabular-nums", FOCUS)}>{t("data.autonomyValue", { ...counts, percent: Math.round(a.autonomy * 100) })}</span>
           </Tooltip>
         )}
       </p>
@@ -274,7 +274,7 @@ function AskAnswer({ result }: { result: DataAskResult }) {
       {result.sql !== null && (
         <div>
           <h3 className={SUB_TITLE}>{t("data.ask.query")}</h3>
-          <pre className="mt-1 overflow-x-auto rounded-control border border-border bg-surface-2 px-3 py-2 font-mono text-xs whitespace-pre-wrap break-words" data-testid="data-ask-sql">
+          <pre className={cn(CODE_BLOCK, "mt-1 overflow-x-auto border border-border px-3 py-2 whitespace-pre-wrap break-words")} data-testid="data-ask-sql">
             {result.sql}
           </pre>
         </div>

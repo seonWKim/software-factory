@@ -81,6 +81,34 @@ describe("design tokens", () => {
     expect(read("pages")).toMatch(/data-testid="worker-process" className="rounded-row border/);
   });
 
+  describe("the view rule: a view takes its radius and neutral fill from components/ui", () => {
+    // Every form counts, hover: and aria-expanded: too. rounded-pill is a shape, not a radius, so it stays in views.
+    const BANNED = /\b(?:rounded-(?:control|box|card|row)|bg-surface-2)\b/g;
+    /** Views that still write these classes: move one onto components/ui, then delete its line. */
+    const EXEMPT = ["chat-picker.tsx", "chat-recent.tsx", "failures.tsx", "pages.tsx", "rules-shared.tsx", "task-work.tsx"];
+
+    it("matches every banned class in any form, and no pill", () => {
+      for (const c of ["rounded-control", "rounded-box", "rounded-card!", "rounded-row", "bg-surface-2", "hover:bg-surface-2", "aria-expanded:bg-surface-2"]) expect(c.match(BANNED), c).not.toBeNull();
+      for (const c of ["rounded-pill", "rounded-pill!", "bg-surface", "bg-selected"]) expect(c.match(BANNED), c).toBeNull();
+    });
+
+    it("no view writes one, but the exempt", () => {
+      const dir = join(WEB_SRC, "views");
+      const found = files(dir).flatMap((f) => {
+        const classes = readFileSync(f, "utf8").match(BANNED);
+        return classes === null ? [] : [{ view: f.slice(dir.length + 1), classes }];
+      });
+      expect(found.filter((f) => !EXEMPT.includes(f.view))).toEqual([]);
+      expect(found.map((f) => f.view).sort()).toEqual(EXEMPT);
+    });
+  });
+
+  it("every code block takes CODE_BLOCK", () => {
+    for (const f of ["views/alarm-dialogs", "views/item-checks", "views/system-banner", "views/item-changes", "views/data", "components/ui/key-value", "components/ui/markdown"]) {
+      expect(readFileSync(join(WEB_SRC, `${f}.tsx`), "utf8"), f).toMatch(/<pre [^\n]*className=\{cn\(CODE_BLOCK, /);
+    }
+  });
+
   it("the current row and a pressed Button share the selected fill with accent text; a checked segment does not", () => {
     const ui = (name: string) => readFileSync(join(WEB_SRC, "components", "ui", name), "utf8");
     for (const name of ["CURRENT_TR", "CURRENT_LI"]) {
@@ -91,6 +119,11 @@ describe("design tokens", () => {
     expect(ui("button.tsx")).toContain('"aria-pressed:bg-selected aria-pressed:text-accent aria-checked:bg-surface-2"');
     // Without it the variant's enabled:hover fill wins and accent text sits on surface-2 (4.3:1 in Nord dark).
     expect(ui("button.tsx")).toContain('"aria-pressed:enabled:hover:bg-selected"');
+  });
+
+  it("the Button laid over a changed file's path stays clear when pressed, so the picked row shows its path", () => {
+    const over = /aria-pressed=\{picked === f\.path\}[\s\S]*?className="([^"]*)"/.exec(readFileSync(join(WEB_SRC, "views", "item-changes.tsx"), "utf8"))![1]!;
+    expect(over.split(" ")).toEqual(expect.arrayContaining(["absolute", "aria-pressed:bg-transparent!", "enabled:hover:bg-transparent!"]));
   });
 
   it("index.css maps every type step to text-<step> and both shadows to shadow-sm and shadow-lg", () => {

@@ -68,6 +68,14 @@ describe("a step with no answer", () => {
     const answer = page.eval("1");
     ws.onclose!();
     await expect(answer).rejects.toThrow("Chrome closed the connection");
+    await expect(page.eval("2")).rejects.toThrow("Chrome closed the connection");
+  });
+
+  it("fails at once when only the tab crashed", async () => {
+    const { page, ws } = hiddenTab(false);
+    const answer = page.eval("1");
+    ws.onmessage!({ data: JSON.stringify({ method: "Inspector.targetCrashed", params: {} }) });
+    await expect(answer).rejects.toThrow("the tab crashed");
   });
 });
 

@@ -42,6 +42,9 @@ const PROFILE_PREFIX = "sf-responsive-chrome-";
 
 class Late extends Error {}
 
+/** Chrome, or the tab in it, died: nothing more can be asked of this Page. */
+export class Gone extends Error {}
+
 /** `promise`, or after `ms` an error saying that `what` did not answer. */
 export async function limit(promise, ms, what) {
   let timer;
@@ -261,6 +264,8 @@ export class Page {
   where = "about:blank";
   #step_ms;
   #ws;
+  /** Rejects once Chrome closed the connection or the tab crashed; every wait is raced with it. */
+  #gone;
   #seq = 0;
   #pending = new Map();
   #listeners = new Map();
@@ -279,17 +284,18 @@ export class Page {
     const page = new Page(ws);
     // A tab behind another one is "hidden" and draws no frame, so a requestAnimationFrame never runs (2026-12-13). With
     // focus emulation it counts as shown and focused whatever is over it.
-    await Promise.all([page.send("Emulation.setFocusEmulationEnabled", { enabled: true }), page.send("Page.enable"), page.send("Runtime.enable"), page.send("Network.enable"), page.send("Log.enable")]);
+    await Promise.all([page.send("Emulation.setFocusEmulationEnabled", { enabled: true }), page.send("Page.enable"), page.send("Inspector.enable"), page.send("Runtime.enable"), page.send("Network.enable"), page.send("Log.enable")]);
     return page;
   }
 
   constructor(ws, { step_ms = STEP_MS } = {}) {
     this.#ws = ws;
     this.#step_ms = step_ms;
-    ws.onclose = () => {
-      for (const p of this.#pending.values()) p.reject(new Error(`${this.where}: Chrome closed the connection during ${p.method}`));
-      this.#pending.clear();
-    };
+    this.#gone = new Promise((_, reject) => {
+      ws.onclose = () => reject(new Gone("Chrome closed the connection"));
+      this.on("Inspector.targetCrashed", () => reject(new Gone("the tab crashed")));
+    });
+    this.#gone.catch(() => {}); // with nothing waiting, its end is no error
     ws.onmessage = (m) => {
       const msg = JSON.parse(m.data);
       if (msg.id !== undefined) {
@@ -334,8 +340,9 @@ export class Page {
    * `step`'s answer within the limit. The step is not sent a second time: a hidden tab goes on with it once it is woken,
    * and a script that clicks must not run twice.
    */
-  async #answered(step, what) {
+  async #answered(answer, what) {
     const where = this.where;
+    const step = Promise.race([answer, this.#gone.catch((e) => Promise.reject(new Gone(`${where}: ${e.message} during ${what}`)))]);
     try {
       return await limit(step, this.#step_ms, what);
     } catch (e) {

@@ -1,7 +1,8 @@
 import { API, type Failures, type SystemAction, useApi } from "../api.js";
 import { Dialog } from "../components/ui/dialog.js";
-import { ErrorNote, Loading } from "../components/ui/parts.js";
+import { CODE_BLOCK, ErrorNote, Loading } from "../components/ui/parts.js";
 import { t } from "../i18n/index.js";
+import { cn } from "../lib/cn.js";
 import { useNow } from "./common.js";
 import { FailureGroupView, useItemTitles } from "./failures.js";
 
@@ -34,7 +35,7 @@ export function WhatFailedDialog({ output, onClose }: { output: CheckOutput; onC
         ) : (
           <>
             <p className="font-medium">{t("needs.whatFailedOutput")}</p>
-            <pre data-output-tail className="max-h-64 overflow-auto rounded-control bg-surface-2 p-2 font-mono text-xs whitespace-pre-wrap wrap-anywhere">{tail}</pre>
+            <pre data-output-tail className={cn(CODE_BLOCK, "max-h-64 overflow-auto p-2 whitespace-pre-wrap wrap-anywhere")}>{tail}</pre>
           </>
         )}
       </div>
