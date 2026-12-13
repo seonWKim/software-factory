@@ -161,8 +161,8 @@ describe("the chat adds a context folder with call_write (design 04-chat-agent, 
     { stop_reason: "end", text: "Added.", usage: USAGE },
   ];
 
-  it("contexts.set is declared reversible", () => {
-    expect(CONTEXTS.find((c) => c.id === "contexts.set")!.reversible).toBe(true);
+  it("contexts.set is not declared reversible", () => {
+    expect(CONTEXTS.find((c) => c.id === "contexts.set")!.reversible).toBeUndefined();
     expect(CONTEXTS.find((c) => c.id === "contexts.list")!.reversible).toBeUndefined();
   });
 

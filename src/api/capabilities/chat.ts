@@ -177,7 +177,8 @@ async function turnRunner(
     owner,
     declared: (id: string) => {
       const cap = registry.capabilities.find((x) => x.id === id && x.method === "POST");
-      return cap ? { reversible: cap.reversible === true } : null;
+      // A permission "source" route is the machine's, never the chat's: it answers as no such feature.
+      return cap && cap.permission !== "source" ? { reversible: cap.reversible === true, without_asking: cap.without_asking === true } : null;
     },
     // A credential file reads as missing here too (projects.read-file takes a path).
     call: async (id: string, input: Record<string, unknown>) =>

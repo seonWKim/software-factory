@@ -432,7 +432,7 @@ export interface FactoryStore extends HostSampleStore, LearnedSettingsStore, Com
   /** Runs in `status` (of `kinds` when given), by finish time (`updated_at` on rows with none). Read-only. */
   listRunsFinishedSince(q: { status: RunStatus; kinds?: readonly RunKind[]; since: Timestamp | null }): Promise<Run[]>;
   /** Stored per-merge evaluations merged at or after `since` (null: all; `within_ms`: of the store's clock), oldest first (design 06-measurement). Read-only. */
-  listMergeEvaluations(since: MergeWindow): Promise<MergeEvaluation[]>;
+  listMergeEvaluations(since: MergeWindow): Promise<MergeEvaluation[]>; /** Stores a merge's audit sample once per merge_sha; true when it inserted (design 06-measurement). */ recordAuditSample(sample: { merge_sha: string; work_item_id: WorkItemId; at: Timestamp }): Promise<boolean>;
 
   // Budget checkpoints (design §6)
 

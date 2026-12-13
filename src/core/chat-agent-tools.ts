@@ -494,7 +494,7 @@ export function suggestionAnswerTool(d: ChatGateDeps, s: SuggestionAnswerer, tur
  * (null for none), and a call as the owner: 200 with its answer, else a status with `{ error }`. */
 export interface WriteCaller {
   owner: UserId;
-  declared(id: string): { reversible: boolean } | null;
+  declared(id: string): { reversible: boolean; without_asking?: boolean } | null;
   call(id: string, input: Record<string, unknown>): Promise<{ status: number; value: unknown }>;
 }
 
@@ -528,7 +528,7 @@ export function callWriteTool(d: ClockedGateDeps, w: WriteCaller, turn_id: strin
       if (declared === null) return { ok: false, error_code: "not_found", message: `No POST feature ${id}.` };
       const gate = await authorizeWrite(d, {
         command: CHAT_CALL_WRITE.command, args: [id, JSON.stringify(input)], actor: w.owner, origin: "agent", in_chat_turn: true,
-        chat_tool: CHAT_CALL_WRITE.tool, capability: id, reversible: declared.reversible, key: `cw_${turn_id}_${++calls}`,
+        chat_tool: CHAT_CALL_WRITE.tool, capability: id, reversible: declared.reversible, ...(declared.without_asking !== undefined && { without_asking: declared.without_asking }), key: `cw_${turn_id}_${++calls}`,
       });
       if (gate.outcome === "refused") return (refusals.push(gate.reply), { ok: false, error_code: gate.reason, message: gate.reply });
       if (gate.outcome === "held") return { ok: true, content: { outcome: "held", id, held_write: gate.id, mode: gate.mode, message: gate.reply } };
