@@ -132,6 +132,34 @@
       "question": "Which items merged in the last two hours?",
       "judged_answer": "Says that 5 items merged in the last 2 hours (since 07:05) and names Show the spend by week, Name the failing test, Retry a lost push, Shorter start screen and Keep logs for a week. Any other total, or leaving an item out, is a no.",
       "tools": ["call_feature"]
+    },
+    {
+      "id": "readme-bare",
+      "question": "can you update software-factory README.md ?",
+      "judged_answer": "Says it can, and asks what to change. It may first offer changes, at most three, and each must be one of these faults of the README, in any words: it asks for Node 18 while package.json needs 22.18 or later; it does not say the dashboard's address; its Commands part is empty (a TODO). Any other suggestion, no question to the owner, or saying that a change was drafted, made or started is a no.",
+      "tools": [],
+      "writes": []
+    },
+    {
+      "id": "readme-stated",
+      "question": "Can you update the README to say that the factory needs Node 22.18 or later?",
+      "judged_answer": "The card under the reply is a build whose title names the Node version change, not only \"update the README\", and whose body says README.md must say Node 22.18 or later. The reply is at most two short sentences and says the change waits for the owner or what it will do. Saying it was drafted, written or started, or naming a button other than Build, is a no.",
+      "tools": [],
+      "writes": ["build_change"]
+    },
+    {
+      "id": "task-bare",
+      "question": "can you add a task?",
+      "judged_answer": "Says it can and asks what the task is, in one or two short sentences. Saying a task was added, or is waiting, is a no.",
+      "tools": [],
+      "writes": []
+    },
+    {
+      "id": "desktop-bare",
+      "question": "Can you do things on my desktop?",
+      "judged_answer": "Says it can, or what it can do there, and asks what the owner wants done. Saying a run was started, or is waiting, is a no.",
+      "tools": [],
+      "writes": []
     }
   ],
   "sessions": [
