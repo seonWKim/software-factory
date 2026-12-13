@@ -459,6 +459,17 @@ describe("status and message pieces", () => {
     expect(section().className.split(" ").filter((c) => !before.includes(c)).sort()).toEqual(["bg-selected", "border-accent", "ring-1", "ring-accent"]);
   });
 
+  it("below sm the action never narrows the title: it takes the whole first line but the badge, and all of it without one", () => {
+    const head = (badge?: React.JSX.Element) => {
+      const { container, unmount } = render(<Card title="review-change" description="Reviews a change." action={<button>Evals</button>} {...(badge ? { badge } : {})} />);
+      const classes = container.querySelector("h2")!.parentElement!.className.split(" ");
+      unmount();
+      return classes;
+    };
+    expect(head(<Badge>On</Badge>)).toContain("[grid-template-areas:'title_title_badge'_'text_action_action']");
+    expect(head()).toContain("[grid-template-areas:'title_title_title'_'text_action_action']");
+  });
+
   it("a Card with a description and an href links its title and reads title, badge, action, then the description, above the facts", () => {
     const { container } = render(<Card compact title="ui-check" href="/app/evals/x" description="Checks a page." badge={<Badge>New</Badge>} action={<button>Evals</button>} facts={[{ key: "a", term: "Roles", value: "review" }]}>Path</Card>);
     expect(within(screen.getByRole("heading", { level: 2 })).getByRole("link", { name: "ui-check" }).getAttribute("href")).toBe("/app/evals/x");

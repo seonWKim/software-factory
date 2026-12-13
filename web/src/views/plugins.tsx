@@ -566,7 +566,7 @@ function SkillsTab({ view, query, now, report, fresh }: { view: PluginsView; que
           { key: "last_used", term: t("plugins.colLastUsed"), value: lastUsedValue(r.last_used, now, true) },
         ]}
       >
-        <div className="flex min-w-0 items-center gap-2 text-xs">
+        <div className="flex min-w-0 flex-col gap-x-2 text-xs sm:flex-row sm:items-center">
           <span className="shrink-0 text-text-2">{t(r.source ? SOURCE[r.source] : "plugins.sourceFolder")}</span>
           <PathText value={r.path ?? r.folder} />
         </div>

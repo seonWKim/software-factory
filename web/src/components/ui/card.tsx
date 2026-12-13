@@ -66,15 +66,15 @@ const SELECT_TITLE = `inline-flex min-h-8 max-w-full items-center rounded-contro
 
 /**
  * The head of a Card that stands for one thing: the title, the badge at the top right, then the action, and the
- * description under them. Below `sm` the action sits on the description's line, so the title has the first line to
- * itself and the badge.
+ * description under them. Below `sm` the action sits on the description's line and the title's line is its own but for
+ * the badge, however wide the action is.
  */
 const HEAD =
-  "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 [grid-template-areas:'title_badge'_'text_action'] sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:[grid-template-areas:'title_badge_action'_'text_text_text']";
+  "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 sm:[grid-template-areas:'title_badge_action'_'text_text_text']";
 
 function CardHead({ title, href, select, description, badge, action, compact }: { title: string; href: string | undefined; select: CardSelect | undefined; description: ReactNode; badge: ReactNode; action: ReactNode; compact: boolean }) {
   return (
-    <div className={cn(HEAD, compact ? "mb-3" : "mb-4")}>
+    <div className={cn(HEAD, badge ? "[grid-template-areas:'title_title_badge'_'text_action_action']" : "[grid-template-areas:'title_title_title'_'text_action_action']", compact ? "mb-3" : "mb-4")}>
       <h2 className={cn(CARD_TITLE, "flex min-h-8 min-w-0 items-center [grid-area:title] wrap-anywhere")}>
         {select ? (
           <button type="button" aria-pressed={select.selected} aria-label={select.label} title={title} className={SELECT_TITLE} onClick={select.onSelect}>
@@ -108,7 +108,7 @@ export function Card({ title, label, count, badge, action, description, select, 
       id={id}
       aria-label={label ?? title}
       aria-current={select?.selected ? "true" : undefined}
-      className={cn("mt-6 min-w-0 rounded-card border first:mt-0", select?.selected ? "border-accent bg-selected ring-1 ring-accent" : "border-border bg-surface", facts && "flex flex-col", compact ? "p-4" : CARD_PAD)}
+      className={cn("mt-6 min-w-0 first:mt-0", select?.selected ? "rounded-card border border-accent bg-selected ring-1 ring-accent" : "rounded-card border border-border bg-surface", facts && "flex flex-col", compact ? "p-4" : CARD_PAD)}
     >
       {one ? <CardHead title={title} href={href} select={select} description={description} badge={badge} action={action} compact={compact} /> : <TitleRow as="h2" title={title} count={count} badge={badge} action={action} live={live} />}
       {facts && <KeyValue columns={2} items={facts} className={FACTS} />}
