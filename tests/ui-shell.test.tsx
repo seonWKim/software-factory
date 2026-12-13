@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Dashboard shell tests: app shell, sidebar, icon-only sidebar and top bar. Shared setup is in ui-shell-fixtures.tsx.
+// Dashboard shell tests: app shell, the icon rail (more in ui-shell-rail.test.tsx) and top bar. Shared setup is in ui-shell-fixtures.tsx.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { POLL_MS } from "../web/src/api.js";
@@ -28,13 +28,12 @@ describe("app shell", () => {
     expect(state.fetched.every((u) => u.startsWith("/api/v1/"))).toBe(true);
   });
 
-  it("the sidebar top shows the mark and the wordmark Gongbang", async () => {
+  it("the rail top shows the mark alone, no wordmark", async () => {
     mount();
     await waitBadge();
     const sidebar = screen.getByRole("complementary", { name: "Sidebar" });
-    const brand = sidebar.querySelector("p")!;
-    expect(brand.textContent).toBe("Gongbang");
-    const mark = within(brand).getByTestId("brand-mark");
+    expect(sidebar.textContent).not.toContain("Gongbang");
+    const mark = within(sidebar).getByTestId("brand-mark");
     expect(mark.getAttribute("aria-hidden")).toBe("true");
     expect(mark.querySelector("path")!.getAttribute("fill-rule")).toBe("evenodd");
     const ember = mark.querySelector("circle")!;
@@ -312,10 +311,10 @@ describe("sidebar", () => {
     expect(links("System")).toEqual(["Health"]);
     expect(links("Setup")).toEqual(["Rules", "Plugins", "Settings"]);
     expect(document.querySelector("aside details, aside summary, aside [data-chevron]")).toBeNull();
-    expect(screen.getByRole("navigation", { name: "System" }).closest("div")!.className.split(" ")).toEqual(expect.arrayContaining(["mt-3", "border-t", "pt-3"]));
+    expect(side.querySelectorAll(".bg-border")).toHaveLength(2);
   });
 
-  it("Settings is a row at the bottom of the sidebar, selected while open, and no longer a top-bar link", async () => {
+  it("Settings is an icon at the bottom of the rail, selected while open, and no longer a top-bar link", async () => {
     mount();
     await waitBadge();
     expect(within(document.querySelector("header")!).queryByRole("link", { name: "Settings" })).toBeNull();
@@ -329,32 +328,10 @@ describe("sidebar", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();
     const open = within(side).getByRole("link", { name: "Settings" });
     expect(open.getAttribute("aria-current")).toBe("page");
-    expect(open.className.split(" ")).toEqual(expect.arrayContaining(["bg-sidebar-active", "font-medium"]));
+    expect(open.className.split(" ")).toEqual(expect.arrayContaining(["bg-selected", "text-accent"]));
   });
 });
 
-
-describe("sidebar in the icon-only layout", () => {
-  it("each link has a title and an accessible name, though its label is hidden", async () => {
-    const wide = window.innerWidth;
-    Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
-    try {
-      mount();
-      await waitBadge();
-      for (const nav of [screen.getByRole("navigation", { name: "Tasks" }), screen.getByRole("navigation", { name: "System" })]) {
-        const links = [...nav.querySelectorAll("a")];
-        expect(links.length).toBeGreaterThan(0);
-        for (const a of links) {
-          const label = a.querySelector("span")!.textContent!;
-          expect(a.getAttribute("title")).toBe(label);
-          expect(within(nav).getByRole("link", { name: label === "Tasks" ? "Tasks, 4 need you" : label })).toBe(a);
-        }
-      }
-    } finally {
-      Object.defineProperty(window, "innerWidth", { configurable: true, value: wide });
-    }
-  });
-});
 
 describe("top bar", () => {
   // jsdom has no layout, so this checks the classes that keep the bar inside a 390px screen (checked by screenshot).

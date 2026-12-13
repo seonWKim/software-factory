@@ -125,7 +125,7 @@ A 16 px radio circle drawn from the tokens with its label (the radio's accessibl
 
 ## OverflowMenu
 
-A "more" button (a `ghost` Button at size `icon`, `surface-2` while open) that opens a menu in the look of a native macOS menu. Entries (`MenuEntry`): items `{ label, onSelect, icon?, shortcut?, checked?, danger?, disabled?, action?, item? }`, separators `{ separator: true }` and group labels `{ group }`.
+A "more" button (a `ghost` Button at size `icon`, `surface-2` while open) that opens a menu in the look of a native macOS menu. Entries (`MenuEntry`): items `{ label, onSelect, icon?, shortcut?, checked?, danger?, disabled?, action?, item? }`, separators `{ separator: true }` and group labels `{ group }`. `footer` is one line of text under the entries (`text-xs` `text-2` over a line), not an item: the keys pass over it (the top bar's More menu shows the running revision there).
 
 - **Panel** (`MENU_PANEL`): `surface` at 95% with a background blur, 1 px `border`, radius `box`, `shadow-lg`, 4 px inside, at least 192 px wide and never wider than the viewport less 16 px; 4 px from the button. Opened by the pointer it grows out of the button (180 ms); opened from the keyboard it is there at once.
 - **Item** (`MENU_ITEM`): 28 px high, 8 px side padding, `text-sm`, one line cut with an ellipsis (a label over 40 characters carries it whole in `title`); hover and keyboard focus show one highlight pill (radius `row`, `surface-2`; a `danger` item's is `pill-bad-bg` on `pill-bad-fg` text); the shared `FOCUS` ring for the keyboard and `DISABLED` look.
@@ -150,7 +150,7 @@ A keyboard key as text, such as Esc: a chip at least 20 px wide, centred, `text-
 
 ## Tooltip
 
-A short hint on hover and keyboard focus, hidden by Esc or leaving. It fades in (150 ms) under the pointer and is there at once on keyboard focus. Variants (`placement`): `top` (default), `bottom`, `beside` (level with the trigger's top, right of it for `align` `start`, left for `end`; for a trigger inside a scroller). States: hidden, shown.
+A short hint on hover and keyboard focus, hidden by Esc or leaving. It fades in (150 ms) under the pointer and is there at once on keyboard focus. Variants (`placement`): `top` (default), `bottom`, `beside` (right of the trigger, centred on its height for `align` `center`, as a rail icon's name, or level with its top for `start`; left of it for `end`; for a trigger inside a scroller). `shortcut` shows the key after the text, one `Kbd` per key of a sequence. States: hidden, shown.
 
 ## Button
 
@@ -255,10 +255,6 @@ A mermaid code block as a picture (`diagram.tsx`, drawn by `web/src/lib/diagram.
 ## DrawDiagrams
 
 The switch around a view whose mermaid blocks are drawn (`diagram.tsx`, a React context, false by default). It draws nothing itself.
-
-## Brand
-
-The mark and the wordmark at the top of the sidebar; below `sm` only the mark.
 
 ## BrandMark
 
