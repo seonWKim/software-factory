@@ -47,7 +47,7 @@ Read an index first, then only the topic files your change touches. A topic file
 
 ## Companion annotations
 
-A registry or wiring file that a feature must also change carries one comment line: `@companion-of <glob or kind>: <what to add here>`. A token with `/` or `*` is a glob over tracked paths: the file is a companion of each changed file it matches. Any other token is a kind (lowercase words with hyphens): the file is a companion when triage names the kind in `change_kinds`. Triage adds the file to `allowed_paths`; a gate file still waits for the owner's merge. `path_companions` in `factory.config.json` is deprecated. Design: `docs/design/04-triage.md`.
+A registry or wiring file that a feature must also change carries one comment line: `@companion-of <glob or kind>: <what to add here>`. A token with `/` or `*` is a glob over tracked paths: the file is a companion of each changed file it matches. Any other token is a kind (lowercase words with hyphens): the file is a companion when triage names the kind in `change_kinds`. Triage adds the file to `allowed_paths`; a gate file still waits for the owner's merge. `path_companions` in `factory.config.json` is deprecated. Design: `docs/design/04-companions.md`.
 
 ## UI changes
 

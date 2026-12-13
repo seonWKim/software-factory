@@ -38,6 +38,7 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 - [merge](design/04-pre-push-merge-gates.md): merge-side gates.
 - [tests](design/04-pre-push-tests.md): and checks.
 - [triage](design/04-triage.md): answer checks.
+- [path](design/04-companions.md): companions.
 - [split](design/04-split-specs.md): size, phases.
 - [goals](design/04-goal-splits.md): judge.
 - [shots](design/04-screenshots.md): UI screenshots.
