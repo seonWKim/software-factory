@@ -69,6 +69,11 @@ describe("a test whose read calls name only variables", () => {
     expect((await pick(ANY)).files).toEqual([ANY, "tests/arch/"]);
   });
 
+  it("a test that only calls a function whose name ends like a read call is not always picked", async () => {
+    const files = { ...FILES, "tests/named.test.ts": "const t = fakereadFile(name);\n" };
+    expect((await pick("docs/notes.md", files)).files).toEqual([ANY, "tests/arch/"]);
+  });
+
   it("a test with one read call that names a path is picked by that path only, whatever its other literals name", async () => {
     const files = { ...FILES, "tests/mixed.test.ts": 'readFileSync("docs/notes.md");\nreadFileSync(file);\nconst other = "src/other.ts";\n' };
     expect((await pick("docs/notes.md", files)).files).toContain("tests/mixed.test.ts");

@@ -232,12 +232,14 @@ export function readersOf(grep: string, known: ReadonlySet<string>): Readers {
 const LITERAL = /(["'`])(?=([^"'`\\$]+)\1)/g;
 
 /**
- * The test files whose every read call names no path the scan can work out (a helper's parameter, a variable): each is
- * linked in `by` to the tracked files and folders its string literals name. Returns the ones with no such literal,
- * which may read anything.
+ * The test files that make a read call and whose every read call names no path the scan can work out (a helper's
+ * parameter, a variable): each is linked in `by` to the tracked files and folders its string literals name. Returns
+ * the ones with no such literal, which may read anything.
  */
 async function linkLiteralReads(git: TrustedGit, grep: string, known: ReadonlySet<string>, by: Readers): Promise<string[]> {
-  const unresolved = [...linesByFile(grep)].filter(([file, text]) => isTest(file) && readPaths(text, file).length === 0).map(([file]) => file);
+  const unresolved = [...linesByFile(grep)]
+    .filter(([file, text]) => isTest(file) && text.some((line) => line.search(READ_CALL) !== -1) && readPaths(text, file).length === 0)
+    .map(([file]) => file);
   if (unresolved.length === 0) return [];
   const quoted = linesByFile(await grepOrNone(git, ["-z", "-I", "-E", "[\"'`]", "--", ...unresolved]));
   return unresolved.filter((file) => {
