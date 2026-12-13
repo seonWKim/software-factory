@@ -39,7 +39,8 @@ import { ApprovalsSection } from "./standing.js";
 // a dialog, rules-verdict.tsx), and whose details line has a pill only when held (2026-11-27: nothing "runs" while it
 // waits) and up to two lines of gist: a proposal's change with its file name and what it adds (`gist` of the read), a
 // candidate's draft rule when it says more than its title. What
-// promoting does sits in a closed "How promoting works" at the card's end. Its before and after lines,
+// promoting does sits in a closed "How promoting works" at the card's end. The card starts with a link to the Proposals
+// page, with its count, while a suggestion waits there (it is not in the header's badge). Its before and after lines,
 // why and where sit behind "Why and where" (rules-detail.tsx); a promoted prose proposal links its task to build it
 // (`task`, 2026-11-20). With none waiting an EmptyState gives the next step.
 // Details: the improve report link (Health's Improve tab), standing rules that are off, decided entries, the pushbacks
@@ -278,8 +279,11 @@ function DetailsPart({ title, children, ...rest }: { title: string; children: Re
 export function RulesPage() {
   const rules = useApi<RulesView>(API.rules);
   const standing = useApi<StandingView>(API.standing);
-  // The skill drafts waiting for a verdict, from the proposals list; a failed read shows none.
-  const skills = waitingSkills(useApi<ProposalsView>(PROPOSALS_API.list).data?.skills);
+  // The skill drafts waiting for a verdict, and how many suggestions wait on the Proposals page, from the proposals list;
+  // a failed read shows none.
+  const suggested = useApi<ProposalsView>(PROPOSALS_API.list).data;
+  const skills = waitingSkills(suggested?.skills);
+  const suggestions = (suggested?.proposals ?? []).filter((p) => p.state === "pending" || p.state === "held").length;
   // The applied-rules search, in the toolbar's second row (the page's one filter).
   const [query, setQuery] = useState("");
   // Each Suggest press is a new round of reads in the applied rules; 0 until the first press.
@@ -337,7 +341,12 @@ export function RulesPage() {
       </Notice>}
       {v.error !== null && <Notice tone="bad">{v.error}</Notice>}
       <Card title={t("rules.waitingForYou")}>
-        {waiting.length + skills.length === 0 && v.error === null && <EmptyState icon={ScrollText} title={t("rules.emptyTitle")} description={t("rules.empty")} />}
+        {suggestions > 0 && (
+          <p className="text-sm">
+            <Link href={`${BASE}proposals`} data-proposals-link className={LINK_CLASS}>{t("rules.proposalsLink", { count: suggestions })}</Link>
+          </p>
+        )}
+        {waiting.length + skills.length + suggestions === 0 && v.error === null && <EmptyState icon={ScrollText} title={t("rules.emptyTitle")} description={t("rules.empty")} />}
         <SkillDrafts rows={skills} token={token} />
         {GROUPS.map((g) => {
           const entries = waiting.filter((e) => isClass(e.id) === g.classes);
