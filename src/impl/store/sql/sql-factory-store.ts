@@ -27,7 +27,7 @@ import { countLegacyProjectRows, legacyRowsMessage } from "../project-keys.js";
 import { changeAssignments, changeFields } from "./change-fields.js";
 import { diffPatch, newId, newWorkItem, rowToBudgetCheckpoint, rowToRun, rowToRunAttempt, rowToStateChange, rowToVerdict, rowToWorkItem, withApprovalSource, workItemInsert } from "./rows.js";
 import * as filed from "./filed-patterns.js";
-import * as settingsSql from "./settings.js";
+import * as settingsSql from "./settings.js"; import { approvedDecision, carryApproval } from "./takeover-approval.js";
 import { PAUSE_END_INSERT, PAUSE_INSERT_ROW, pauseAt, placeholders, pruneDeliveredOutbox, pruneHandledCommands, pruneHistory } from "./retention.js";
 import { insertActivity, leaseExpiryActivity, migrateWithActivity, prunedWithActivity } from "./activity.js";
 import * as signals from "./signals.js";
@@ -939,10 +939,10 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
       const open = own.find((r) => r.kind === INTERACTIVE && r.status === "running");
       if (open) return { ok: false, reason: "session_open", run_id: open.id as RunId };
       const writes = (r: Row) => (IMPLEMENT_KINDS as readonly string[]).includes(r.kind as string), writer = own.find((r) => writes(r) && r.status === "running");
-      if (writer) return { ok: false, reason: "implement_run", run_id: writer.id as RunId };
+      if (writer) return { ok: false, reason: "implement_run", run_id: writer.id as RunId }; const approved = await approvedDecision(tx, own.filter((r) => r.status === "queued" && writes(r)).map((r) => r.id as string));
       // Running work of another item refuses only at the workers' cost (sessionHold, design 05-dependencies 2026-11-21).
       const s = input.coordination ?? DEFAULT_COORDINATION, mine = { ...current, files_to_change: input.patch.files_to_change ?? current.files_to_change, allowed_paths: input.patch.allowed_paths ?? current.allowed_paths };
-      const hold = sessionHold(mine, await this.runningItems(tx, [...IMPLEMENT_KINDS, INTERACTIVE]), await this.projectConflicts(tx, current.project, s), s);
+      const hold = sessionHold(mine, await this.runningItems(tx, approved ? [INTERACTIVE] : [...IMPLEMENT_KINDS, INTERACTIVE]), await this.projectConflicts(tx, current.project, s), s);
       if (hold) return { ok: false, reason: "overlap", work_item_id: hold.holder.work_item_id as WorkItemId, run_id: hold.run_id as RunId, paths: hold.shared.map((p) => p.path), cost: hold.cost, max_cost: s.max_cost };
       const runId = newId("run") as RunId;
       const now = this.now();
@@ -964,7 +964,7 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
       const [taken_over, cancelled]: [RunId[], RunId[]] = [[], []];
       for (const r of own.filter((x) => x.status === "queued" && (writes(x) || x.kind === "triage")))
         if (await this.cancelRun(tx, r.id as RunId, "queued", now, writes(r) ? TAKEOVER_OUTCOME : null)) (writes(r) ? taken_over : cancelled).push(r.id as RunId);
-      await endReservations(tx, input.id);
+      if (approved) await carryApproval(tx, approved, runId, input.actor.id, now); await endReservations(tx, input.id);
       const state_change = await this.insertStateChange(tx, input.id, version, input.actor, input.reason, changes,
         { ...input.detail, run_id: runId, ...(taken_over.length > 0 ? { taken_over: taken_over.join(",") } : {}) });
       return { ok: true, item: (await this.selectItem(tx, input.id))!, run: (await this.selectRun(tx, runId))!, state_change, cancelled, taken_over };
