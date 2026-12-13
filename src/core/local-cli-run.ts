@@ -151,7 +151,7 @@ export async function runLocalCli(d: LocalCliDeps, a: CliAction): Promise<CliRes
       return orRefused(fail, async () => {
         const task = await d.store.addTask({ ...a.task, id: newTaskId(d), created_by: user });
         await claim();
-        return { code: 0, lines: [taskLine(task)] };
+        return { code: 0, lines: [taskLine(task), ...(a.unread?.length ? [`Not understood, kept in the title: ${a.unread.join(", ")}`] : [])] };
       });
     case "done": {
       const t = await resolveTask(d.store, a.id);
