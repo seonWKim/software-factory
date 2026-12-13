@@ -40,7 +40,7 @@ describe("Card padding and intro", () => {
     render(<Card title="Spend">x</Card>);
     expect(screen.getByRole("region", { name: "Spend" }).className).toContain(CARD_PAD);
     const decision = readFileSync("web/src/views/decision-card.tsx", "utf8");
-    expect(decision).toMatch(/"[^"]*rounded-card[^"]*", CARD_PAD\)/);
+    expect(decision).toMatch(/className=\{cn\([^\n]*\bDECISION_CARD, CARD_PAD\)/);
   });
 
   it("is the one card intro: Settings, Host sleeps and Evals use it", () => {

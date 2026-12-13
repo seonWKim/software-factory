@@ -2,6 +2,7 @@ import type { ProposalView } from "../api.js";
 import { Button } from "../components/ui/button.js";
 import { t } from "../i18n/index.js";
 import { ButtonRow } from "../components/ui/button-row.js";
+import { CHAT_ITEM } from "../components/ui/parts.js";
 import { cn } from "../lib/cn.js";
 
 // The item page's pending proposals (design 09-dashboard-app). The note box sends the owner's words as one
@@ -43,7 +44,7 @@ export function PendingProposals({
   return (
     <ul aria-label={t("command.proposals")} className="mt-3 space-y-2">
       {proposals.map((p) => (
-        <li key={p.id} data-proposal={p.id} className="max-w-xl min-w-0 rounded-control border border-border-strong p-2">
+        <li key={p.id} data-proposal={p.id} className={cn(CHAT_ITEM, "max-w-xl min-w-0 p-2")}>
           <p className="text-xs text-text-1">{t("command.pending")}</p>
           <ul className="my-1 space-y-0.5">
             {p.commands.map((c) => (
