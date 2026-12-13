@@ -25,7 +25,7 @@ export const ITEMS: readonly Declared[] = [
     output: ITEMS_OUTPUT,
     run: async (c, i) => {
       const { answerOf, listItems } = await import("../../ui/api.js");
-      const params = new URLSearchParams(Object.entries(i).flatMap(([k, v]) => (v === undefined ? [] : [[k, String(v)]])));
+      const params = new URLSearchParams(Object.entries(i).flatMap(([k, v]): [string, string][] => (v === undefined ? [] : [[k, String(v)]])));
       return answerOf(await listItems(c.d, params));
     },
   }),
