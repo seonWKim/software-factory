@@ -11,6 +11,7 @@ export const CHAT_NOTIFY_TYPE = "chat";
 
 /** What the target needs of the chat's store. */
 export interface ChatPoster {
+  getWorkItem(id: string): Promise<{ blocked_on: string } | null>;
   listChatSessions(limit: number): Promise<readonly { session_id: string }[]>;
   appendChatMessages(session_id: string, messages: readonly { seq: number; role: "assistant"; content: string }[], next: object): Promise<boolean>;
 }
@@ -29,9 +30,16 @@ export function chatLine(row: ActionRow): string {
 export function chatNotifyTarget(chat: ChatPoster | null | undefined): DeliveryTarget {
   const post = async (rows: readonly ActionRow[]) => {
     if (!chat || rows.length === 0) return;
+    // A notice waits up to 60 s in the queue: leave out an item decided meanwhile (a row with no item stays).
+    const kept: ActionRow[] = [];
+    for (const row of rows) {
+      const item = row.work_item_id ? await chat.getWorkItem(row.work_item_id) : null;
+      if (!row.work_item_id || item?.blocked_on === "human") kept.push(row);
+    }
+    if (kept.length === 0) return;
     const session = (await chat.listChatSessions(1))[0]?.session_id;
     if (session === undefined) throw new Error("no chat session yet; the notice waits for the first chat");
-    const line = { seq: 0, role: "assistant" as const, content: rows.map(chatLine).join("\n") };
+    const line = { seq: 0, role: "assistant" as const, content: kept.map(chatLine).join("\n") };
     if (!(await chat.appendChatMessages(session, [line], {}))) throw new Error("the chat was removed meanwhile; the notice goes to the next one");
   };
   return {

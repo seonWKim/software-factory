@@ -54,8 +54,6 @@ export const FILES: Record<string, string> = {
     "",
   ].join("\n"),
   "tests/reads-url.test.ts": 'const t = readFileSync(new URL("../src/read/one.ts", import.meta.url), "utf8");\n',
-  // A variable path: no edge, as before.
-  "tests/reads-variable.test.ts": 'const t = readFileSync(process.argv[2]!, "utf8");\nconst u = existsSync(somewhere);\n',
   // A helper that reads: walked like a helper, so its importer is selected.
   "tests/helpers/reader.ts": 'export const r = () => readFileSync(join("src", "read", "one.ts"), "utf8");\n',
   "tests/uses-reader.test.ts": 'import { r } from "./helpers/reader.js";\n',

@@ -79,6 +79,13 @@ describe("the list", () => {
     expect(current()).toEqual([]);
   });
 
+  it("marks each title as its row's line and does not centre the row, so Remove is level with the title, not the time", async () => {
+    open();
+    const title = await row("Chat A?");
+    expect(title.hasAttribute("data-row-title")).toBe(true);
+    expect(title.closest("li")!.className).not.toMatch(/(^|\s)items-center/);
+  });
+
   it("with no chats says so in one sentence, with New chat above it", async () => {
     fake.recent = { chats: [], total: 0 };
     open();
