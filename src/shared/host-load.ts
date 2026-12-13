@@ -11,8 +11,8 @@ import { basename, isAbsolute, join } from "node:path";
 export type HostKind = "test run" | "run" | "factory" | "other";
 /** One process: its program name, CPU, kind, checkout folder name and that checkout's branch (null when unknown). Never its arguments or environment. */
 export interface HostProcess { name: string; cpu_percent: number; kind: HostKind; folder: string | null; branch: string | null }
-/** One program of one kind: its processes, their CPU percent together (100 is one whole core), the checkout folder names, sorted, and the items running there. */
-export interface HostProgram { name: string; kind: HostKind; processes: number; cpu_percent: number; folders: string[]; items: string[] }
+/** One program of one kind: its processes, their CPU percent together (100 is one whole core), the checkout folder names, sorted, the items running there, and the places the words name: "for <item title>" for a checkout on an item's branch, else "in <folder>", sorted. */
+export interface HostProgram { name: string; kind: HostKind; processes: number; cpu_percent: number; folders: string[]; items: string[]; places: string[] }
 export interface HostLoad { load_1m: number; load_5m: number; load_15m: number; cores: number; top: HostProgram[] }
 /** Where the process list comes from: rows already classified; arguments never leave the reader. */
 export type ProcessReader = () => Promise<HostProcess[]>;
@@ -135,9 +135,11 @@ export async function readHostLoad(read: ProcessReader = psReader, avg: () => nu
   const programs = new Map<string, HostProgram>();
   for (const p of await read()) {
     const key = `${p.kind}\0${p.name}`;
-    const row = programs.get(key) ?? { name: p.name, kind: p.kind, processes: 0, cpu_percent: 0, folders: [], items: [] };
+    const row = programs.get(key) ?? { name: p.name, kind: p.kind, processes: 0, cpu_percent: 0, folders: [], items: [], places: [] };
     const title = p.branch === null ? undefined : item(p.branch);
+    const place = title !== undefined ? `for ${title}` : p.folder !== null ? `in ${p.folder}` : undefined;
     programs.set(key, {
+      places: place === undefined || row.places.includes(place) ? row.places : [...row.places, place].sort(),
       ...row, processes: row.processes + 1, cpu_percent: Math.round((row.cpu_percent + p.cpu_percent) * 10) / 10,
       folders: p.folder === null || row.folders.includes(p.folder) ? row.folders : [...row.folders, p.folder].sort(),
       items: title === undefined || row.items.includes(title) ? row.items : [...row.items, title].sort(),
@@ -150,8 +152,14 @@ export async function readHostLoad(read: ProcessReader = psReader, avg: () => nu
 const HEAVY_PERCENT = 100;
 const LABEL: Record<HostKind, string> = { "test run": "test runs", run: "runs", factory: "the factory", other: "not the factory's" };
 
+/** `places` as words: the "for" parts, then the "in" parts, each led by its word once ("for A, B, in x, y"). */
+function placeWords(places: readonly string[]): string {
+  return ["for", "in"].map((w) => [w, places.filter((s) => s.startsWith(`${w} `)).map((s) => s.slice(w.length + 1))] as const)
+    .filter(([, names]) => names.length > 0).map(([w, names]) => `${w} ${names.join(", ")}`).join(", ");
+}
+
 function heavyWords(p: HostProgram): string {
-  const where = p.items.length > 0 ? ` for ${p.items.join(", ")}` : p.folders.length > 0 ? ` in ${p.folders.join(", ")}` : "";
+  const where = p.places.length > 0 ? ` ${placeWords(p.places)}` : "";
   return `${p.processes} ${p.name} (${LABEL[p.kind]}${where}) ${Math.round(p.cpu_percent)}%`;
 }
 

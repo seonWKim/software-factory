@@ -13,18 +13,24 @@ describe("readHostLoad", () => {
     const r = await readHostLoad(read, () => [42, 30, 20], 10);
     expect([r.load_1m, r.load_5m, r.load_15m]).toEqual([42, 30, 20]);
     expect(r.top.map((p) => p.cpu_percent)).toEqual([115, 10, 4, 3, 2]);
-    expect(r.top[0]).toEqual({ name: "node", kind: "other", processes: 2, cpu_percent: 115, folders: [], items: [] });
+    expect(r.top[0]).toEqual({ name: "node", kind: "other", processes: 2, cpu_percent: 115, folders: [], items: [], places: [] });
     expect(r.cores).toBe(10);
   });
   it("names both folders of two test runs, labels them, and names the item of a folder a run holds", async () => {
     const read = async () => [row("node", 100, "test run", "slot-0", "factory/wi_0e12"), row("node", 100, "test run", "ci-green", "ci-green"), row("node", 100, "test run", "slot-0", "factory/wi_0e12"), row("node", 20, "other")];
     const r = await readHostLoad(read, () => [14.7, 10, 8], 10, itemLookup([{ id: "wi_0e12", title: "Fix the load answer", head_branch: null }]));
-    expect(r.top[0]).toEqual({ name: "node", kind: "test run", processes: 3, cpu_percent: 300, folders: ["ci-green", "slot-0"], items: ["Fix the load answer"] });
+    expect(r.top[0]).toEqual({ name: "node", kind: "test run", processes: 3, cpu_percent: 300, folders: ["ci-green", "slot-0"], items: ["Fix the load answer"], places: ["for Fix the load answer", "in ci-green"] });
     expect(r.top[1]!.kind).toBe("other");
     const words = loadWords(r, null);
-    expect(words).toContain("3 node (test runs for Fix the load answer) 300%");
+    expect(words).toContain("3 node (test runs for Fix the load answer, in ci-green) 300%");
     const plain = await readHostLoad(read, () => [14.7, 10, 8], 10);
     expect(loadWords(plain, null)).toContain("3 node (test runs in ci-green, slot-0) 300%");
+  });
+  it("names the item only for its own checkout: one run on an item's branch, one in a detached checkout", async () => {
+    const read = async () => [row("node", 100, "test run", "slot-1", "factory/wi_0e12"), row("node", 100, "test run", "slot-0", null)];
+    const r = await readHostLoad(read, () => [1, 1, 1], 10, itemLookup([{ id: "wi_0e12", title: "Fix the load answer", head_branch: null }]));
+    expect(r.top[0]!.places).toEqual(["for Fix the load answer", "in slot-0"]);
+    expect(loadWords(r, null)).toContain("2 node (test runs for Fix the load answer, in slot-0) 200%");
   });
 });
 
