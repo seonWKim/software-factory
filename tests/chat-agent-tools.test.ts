@@ -14,7 +14,8 @@ import { AGENT_WRITE_IN_CHAT, CHAT_DENIED, CHAT_WRITE_DENIED, CHAT_WRITES, permi
 import type { UserId } from "../src/shared/types.js";
 import { PERMISSION_MODES } from "../src/shared/stores/permission-mode.js";
 import { newStore } from "./helpers/store.js";
-import { type ChatDeps, CHAT_SYSTEM, chatTools, chatTurn } from "../src/core/chat-agent.js";
+import { type ChatDeps, chatTools, chatTurn } from "../src/core/chat-agent.js";
+import { CHAT_SYSTEM } from "../src/core/chat-system.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";

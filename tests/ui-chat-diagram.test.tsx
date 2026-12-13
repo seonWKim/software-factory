@@ -4,7 +4,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { type FunctionComponent, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CHAT_SYSTEM } from "../src/core/chat-agent.js";
+import { CHAT_SYSTEM } from "../src/core/chat-system.js";
 
 // mermaid needs a browser's text measuring, so a fake draws here: it keeps what it was given and refuses "broken".
 const fake = vi.hoisted(() => ({ settings: [] as Record<string, unknown>[], drawn: [] as string[] }));

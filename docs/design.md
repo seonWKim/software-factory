@@ -29,6 +29,7 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 - [answers](design/04-spec-answers.md): `+paths`.
 - [chat](design/04-chat-commands.md): commands.
 - [agent](design/04-chat-agent.md): turns.
+- [status](design/04-chat-status.md): status answers.
 - [list](design/04-chat-list.md): owner's chats.
 - [eval](design/04-chat-eval.md): chat suite.
 - [verdict](design/04-verdicts.md): `/verdict`.
