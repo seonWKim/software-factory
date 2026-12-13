@@ -107,7 +107,7 @@ const SECRET_COMMANDS: readonly string[] = [];
 export const AGENT_WRITE_IN_CHAT = "agent_write_in_chat";
 /**
  * The writes a chat turn may make (design 08-permissions, 04-chat-agent): the chat's add_task tool, which is the
- * table's `task add`, its plugins_import tool, the table's `plugins import`, and its suggestion_answer tool, the
+ * table's `task add` (personal to-dos), its build_change tool, the write `chat build` (a code or doc change as one local work item, tasks.chat-build), its plugins_import tool, the table's `plugins import`, and its suggestion_answer tool, the
  * write `suggestions answer` (suggestions.answer; no command table entry, so it counts as irreversible), and its
  * computer_goal tool, the write `computer run` (computer.goal), and its call_write tool, the write `call write` (any
  * POST capability by its id, its words the id and its input as JSON; reversible as the capability declares it, else
@@ -122,8 +122,10 @@ export const CHAT_SUGGESTION_ANSWER = { tool: "suggestion_answer", command: "sug
 export const CHAT_COMPUTER_GOAL = { tool: "computer_goal", command: "computer run" } as const;
 /** The chat's appearance_set tool, the write `appearance set` (appearance.write; no command table entry, so it counts as irreversible). */
 export const CHAT_APPEARANCE = { tool: "appearance_set", command: "appearance set" } as const;
+/** The chat's build_change tool, the write `chat build` (tasks.chat-build; no command table entry, so it counts as irreversible: held in ask_all and ask_irreversible). Its work item's source ID is `local-chat-<turn id>`. */
+export const CHAT_BUILD = { tool: "build_change", command: "chat build" } as const;
 export const CHAT_CALL_WRITE = { tool: "call_write", command: "call write" } as const;
-export const CHAT_WRITES: readonly { tool: string; command: string }[] = [CHAT_ADD_TASK, CHAT_PLUGINS_IMPORT, CHAT_SUGGESTION_ANSWER, CHAT_COMPUTER_GOAL, CHAT_APPEARANCE, CHAT_CALL_WRITE];
+export const CHAT_WRITES: readonly { tool: string; command: string }[] = [CHAT_ADD_TASK, CHAT_PLUGINS_IMPORT, CHAT_SUGGESTION_ANSWER, CHAT_COMPUTER_GOAL, CHAT_APPEARANCE, CHAT_BUILD, CHAT_CALL_WRITE];
 /**
  * The capabilities call_write never runs from a chat turn, in any mode (design 08-permissions): the model credential,
  * the pack approvals and every setting (permission_mode and the guards among them) stay owner-typed, a project file
@@ -131,7 +133,7 @@ export const CHAT_WRITES: readonly { tool: string; command: string }[] = [CHAT_A
  * value in pieces no scan knows), and the chat's own writes go through their own tools.
  */
 export const CHAT_DENIED: readonly string[] = [
-  "model.credential-write", "packs.approvals", "tasks.create", "plugins.import", "suggestions.answer", "computer.goal", "projects.write-file", "settings.write", "data.ask",
+  "model.credential-write", "packs.approvals", "tasks.create", "plugins.import", "suggestions.answer", "computer.goal", "projects.write-file", "settings.write", "data.ask", "tasks.chat-build",
   "chat.held", "chat.command", "chat.send", "chat.continue",
 ];
 /** The gate's refusal: call_write of a capability on CHAT_DENIED, or of none. */

@@ -45,8 +45,8 @@ export interface SystemAction {
   calendar?: string;
   /** On a claim pause: the pause's name, which the row's Resume now posts (`text` is its plain name). */
   pause?: string;
-  /** On a contract checkpoint: what its row shows under Details only. */
-  contract?: { id: string; tables: { table: string; rows: number }[]; window_end: string; window_days: number; command: string };
+  /** On the contract checkpoint: every pending migration it covers, shown under the row's Details only. */
+  contracts?: { id: string; tables: { table: string; rows: number }[]; window_end: string; window_days: number }[];
 }
 
 /** A failed daily chat check's result, read from its stored alert: Health's Chat check card shows it. */

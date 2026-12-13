@@ -25,6 +25,13 @@ describe("the held card", () => {
     expect(document.body.textContent).toContain("Add this task? “Fix login”");
   });
 
+  it("names the change a held build_change builds, with a Build button", () => {
+    card({ tool: "build_change", summary: "Update the README to say X" });
+    expect(document.body.textContent).toContain("Build this change? “Update the README to say X”");
+    expect(screen.getByRole("button", { name: "Build" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull();
+  });
+
   it("shows the goal of a held computer_goal", () => {
     card({ tool: "computer_goal", summary: "Open Notes and list the files" });
     expect(document.body.textContent).toContain("Run this on your desktop? “Open Notes and list the files”");
