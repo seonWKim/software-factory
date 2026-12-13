@@ -294,9 +294,10 @@ export class Sessions {
   }
 
   /**
-   * The finish's checks, the full test command under a host test slot (round `interactive`, as the worker's runs take
-   * one): waits on the store's poll, prints one wait line, renews the slot each heartbeat and frees it at the end,
-   * also on a failure. `run` gets the slot's env, also for a narrowed command, which takes no slot. An abort while it waits ends with no results; the caller reads the signal.
+   * The finish's checks, the full test command or one narrowed to more than 100 test files under a host test slot
+   * (round `interactive`, as the worker's runs take one): waits on the store's poll, prints one wait line, renews the
+   * slot each heartbeat and frees it at the end, also on a failure. `run` gets the slot's env, also for a smaller
+   * narrowed command, which takes no slot. An abort while it waits ends with no results; the caller reads the signal.
    */
   private async checkUnderSlot<R>(run_id: RunId, commands: GateEntry[], signal: AbortSignal, progress: ((line: string) => void) | undefined, run: (cs: readonly GateEntry[], sig: AbortSignal, env: FinishSlot["env"]) => Promise<{ results: R[]; failed: R | null }>): Promise<{ results: R[]; failed: R | null }> {
     const { clock, config } = this.d;
