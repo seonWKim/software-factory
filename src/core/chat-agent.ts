@@ -55,12 +55,12 @@ import {
 import { type AppearanceSetter, appearanceSetTool } from "./chat-appearance.js";
 import { digestMessages, namingMergedTotal } from "./chat-digest.js";
 import { windowHistory } from "./chat-history.js";
-import { type Added, addedIn, addedOf, contextFile, namingAdded, namingRefused, namingSources, resultsOf } from "./chat-reply.js";
+import { addedIn, contextFile, namingAdded, namingRefused, namingSources, resultsOf } from "./chat-reply.js";
 import { CHAT_SYSTEM } from "./chat-system.js";
 import { redactDeep, redactMessage, redactText } from "./secret-guard.js";
 import { utcDay } from "./spend.js";
 import { CHAT_BUILD, CHAT_PLUGINS_IMPORT, CHAT_SUGGESTION_ANSWER } from "./authorize.js";
-import { buildChangeTool } from "./chat-build.js";
+import { REVISE_BUILD, buildChangeTool, buildNowTool, openBuild, reviseBuildTool } from "./chat-build.js";
 
 /** The most model calls one turn makes; a turn still asking for tools after them stores nothing. */
 export const CHAT_MAX_STEPS = 6;
@@ -181,13 +181,6 @@ async function runTool(broker: ToolBroker, allowed: ReadonlySet<string>, ctx: To
   } catch {
     return JSON.stringify({ error: `${call.name} failed.` });
   }
-}
-
-/** The session's open build: the newest build_change item in its history that is in the `item_ids` of an answered turn of this session, or null. */
-async function openBuild(store: ChatDeps["store"], session_id: string, history: readonly LLMMessage[]): Promise<string | null> {
-  if (!store.listChatTurns) return null;
-  const answered = new Set((await store.listChatTurns(500)).filter((t) => t.session_id === session_id && t.status === "answered").flatMap((t) => t.item_ids ?? []));
-  return resultsOf(history).flatMap(({ call, content }) => { const a = addedOf(call, content); return a?.built && answered.has(a.id) ? [a.id] : []; }).at(-1) ?? null;
 }
 
 /** A stored message as the model gets it: its images as image input (type and bytes only). */
@@ -388,56 +381,4 @@ async function runSteps(
   await d.store.recordChatSpend({ turn_id: spend_key, session_id, day: utcDay(d.clock.now().getTime()), cost_usd: usage.cost_usd, tokens: usage.tokens });
   if (result.ok || (result.reason !== "too_many_steps" && result.reason !== "model_cut_off") || continues === null) return result;
   return { ...result, trajectory: { messages: turn.map(({ images: _images, ...m }) => m), continues } };
-}
-
-/**
- * build_now for turn `turn_id` ("Build it now", design 04-chat-agent): `items.command` with `retry` for a queued item, or
- * `tasks.build` for a task with no work item yet, through call_write's gate as a write that cannot be undone: held in
- * ask_all and ask_irreversible (items.command in every mode), run as the owner on Confirm.
- */
-export function buildNowTool(d: Parameters<typeof callWriteTool>[0], w: WriteCaller, turn_id: string): ChatWriteTool {
-  const inner = callWriteTool(d, { ...w, declared: (id) => (w.declared(id) === null ? null : { reversible: false }) }, `bn_${turn_id}`);
-  return {
-    descriptor: {
-      name: "build_now",
-      read_only: false,
-      description: "Asks for a queued work item or a task to be built now by the next free worker, as one held card the owner confirms. Give item_id for a queued work item, or task_id for a task that has no work item yet.",
-      input_schema: { type: "object", additionalProperties: false, properties: {
-        item_id: { type: "string", description: "The queued work item's ID." },
-        task_id: { type: "string", description: "The task's ID, when it has no work item yet." },
-      } },
-    },
-    async call(args) {
-      const field = (k: string) => { const v = (args as Record<string, unknown> | null)?.[k]; return typeof v === "string" && v.trim() !== "" ? v.trim() : null; };
-      const [item, task] = [field("item_id"), field("task_id")];
-      if ((item === null) === (task === null)) return { ok: false, error_code: "bad_args", message: "give exactly one of item_id and task_id" };
-      const r = await inner.call(item !== null ? { id: "items.command", input: { id: item, command: "retry" } } : { id: "tasks.build", input: { id: task } });
-      return r.ok && typeof r.content === "object" && r.content !== null ? { ...r, content: { ...r.content, summary: `Build ${item ?? task} now` } } : r;
-    },
-  };
-}
-
-export const REVISE_BUILD = "revise_build";
-
-/** revise_build (design 04-chat-agent): `items.command` revise on `item_id`, the session's open build, held through call_write's gate. The model gives only the feedback. */
-export function reviseBuildTool(d: Parameters<typeof callWriteTool>[0], w: WriteCaller, turn_id: string, item_id: string): ChatWriteTool & { revised(): Added | null } {
-  const inner = callWriteTool(d, { ...w, declared: (id) => (w.declared(id) === null ? null : { reversible: false }) }, `rb_${turn_id}`);
-  let revised: Added | null = null;
-  return {
-    descriptor: {
-      name: REVISE_BUILD,
-      read_only: false,
-      description: "Sends the owner's feedback on the change you built in this chat as a revision of the same build, held as one card for the owner's click. Give the feedback in the owner's words.",
-      input_schema: { type: "object", required: ["feedback"], additionalProperties: false, properties: { feedback: { type: "string", description: "What the owner wants changed in the build." } } },
-    },
-    async call(args) {
-      const note = String((args as Record<string, unknown> | null)?.feedback ?? "").trim();
-      if (note === "") return { ok: false, error_code: "bad_args", message: "give the feedback" };
-      const r = await inner.call({ id: "items.command", input: { id: item_id, command: "revise", note } });
-      const outcome = r.ok ? (r.content as { outcome?: unknown } | null)?.outcome : undefined;
-      if (outcome === "held" || outcome === "ran") revised = { id: item_id, title: note, revised: outcome === "held" ? "held" : "sent" };
-      return r.ok && outcome === "held" ? { ...r, content: { ...(r.content as object), summary: `Revise ${item_id}`, body: note } } : r;
-    },
-    revised: () => revised,
-  };
 }

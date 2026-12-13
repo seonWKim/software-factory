@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type WriteCaller } from "../src/core/chat-agent-tools.js";
-import { buildNowTool } from "../src/core/chat-agent.js";
+import { buildNowTool } from "../src/core/chat-build.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { PermissionMode } from "../src/shared/stores/permission-mode.js";
