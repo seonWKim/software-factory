@@ -9,11 +9,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // The held card (web/src/views/chat-held.tsx): what the chat holds, in the owner's words (design 09-dashboard-chat).
 const MODULE = "../web/src/views/chat-held.js";
 const { ChatHeld } = (await import(/* @vite-ignore */ MODULE)) as {
-  ChatHeld: FunctionComponent<{ held: { id: string; tool: string; summary?: string; state?: "confirmed" | "cancelled" | "answered" }[]; token: string | undefined; onAnswered: (id: string, s: string) => void }>;
+  ChatHeld: FunctionComponent<{ held: { id: string; tool: string; summary?: string; body?: string; state?: "confirmed" | "cancelled" | "answered" }[]; token: string | undefined; onAnswered: (id: string, s: string) => void }>;
 };
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
-const card = (h: { tool: string; summary?: string; state?: "confirmed" }) =>
+const card = (h: { tool: string; summary?: string; body?: string; state?: "confirmed" }) =>
   render(createElement(ChatHeld, { held: [{ id: "hw_1", ...h }], token: "tok", onAnswered: () => {} }));
 
 const client = new QueryClient();
@@ -30,6 +30,18 @@ describe("the held card", () => {
     expect(document.body.textContent).toContain("Build this change? “Update the README to say X”");
     expect(screen.getByRole("button", { name: "Build" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull();
+  });
+
+  it("shows what the change is under its title, as the plain text it is", () => {
+    card({ tool: "build_change", summary: "Name the port", body: "Add **4310** to <b>README.md</b>.\nUnder Start." });
+    const body = document.querySelector("[data-held-body]")!;
+    expect(body.textContent).toBe("Add **4310** to <b>README.md</b>.\nUnder Start.");
+    expect(body.children).toHaveLength(0);
+  });
+
+  it("draws no empty body", () => {
+    card({ tool: "add_task", summary: "Fix login", body: "" });
+    expect(document.querySelector("[data-held-body]")).toBeNull();
   });
 
   it("shows the goal of a held computer_goal", () => {

@@ -336,6 +336,7 @@ async function seed(store, storage, dir) {
   await store.pauseClaims(new Date(Date.now() + 3_600_000).toISOString(), "model_stall");
 
   const chat = await seedChats(store.db);
+  await seedHeld(store, chat);
   await seedStanding(store);
   const skill = await seedSkill(store, dir);
   await seedSchedules(store);
@@ -572,6 +573,24 @@ async function seedChats(db) {
     await appendChatMessages(db, `cs_responsive_${i}`, [{ seq: 0, role: "user", content: question }, { seq: 1, role: "assistant", content: answer }], at(days, minutes), {});
   }
   return "cs_responsive_0";
+}
+
+/** One more turn of the opened chat, which held a change with a long body, one with a short body and a task with none: their cards, drawn from the store. */
+async function seedHeld(store, session_id) {
+  const turn_id = "ct_00000001";
+  const hold = (key, command, args) => store.holdWrite({ key: `${key}${turn_id}`, command, args, actor: OWNER, mode: "ask_all" });
+  const call = (n, name) => ({ id: `c_${n}`, name, arguments: "{}" });
+  const calls = [call(1, "build_change"), call(2, "build_change"), call(3, "add_task")];
+  await store.startChatTurn(turn_id, session_id);
+  await hold("local-chat-", "chat build", ["Say Node 22.18 and the dashboard's address in the README", `README.md asks for Node 18, but package.json needs 22.18 or later. Change step 1 of Start to "Install Node 22.18 or later".\n\nStep 3 says to open the dashboard but not where: add its address, http://127.0.0.1:4310/app.\n\nLeave the rest as it is. The owner could not start the factory on a new Mac with these steps; the error was ${LONG_WORD}.`]);
+  await hold("local-chat-b_", "chat build", ["Rename Save to Store", "Rename the Save button in Settings to Store."]);
+  await hold("tk_", "task add", ["call the bank tomorrow 09:00"]);
+  await store.appendChatMessages(session_id, [
+    { seq: 0, role: "user", content: "Do the first two, and remind me to call the bank" }, { seq: 1, role: "assistant", content: "", tool_calls: calls },
+    ...calls.map((c, i) => ({ seq: 2 + i, role: "tool", content: JSON.stringify({ outcome: "held" }), tool_call_id: c.id })),
+    { seq: 5, role: "assistant", content: "If you agree, the README and the button change and the call is on your list." },
+  ], {});
+  await store.finishChatTurn(turn_id, "answered", null);
 }
 
 /**

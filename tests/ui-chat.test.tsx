@@ -659,6 +659,24 @@ describe("Continue your last chat", () => {
     expect(fake.sends[0]?.body.session_id).toBe("cs_ok");
   });
 
+  it("draws the card a stored reply held, with its body and its buttons, and an answered one without them", async () => {
+    const base = fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>;
+    const card = { tool: "build_change", body: "Add port 4310 under Start." };
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => new URL(url, "http://127.0.0.1").pathname !== "/api/v1/chat/transcript" ? base(url, init) : json(200, {
+      messages: [{ seq: 0, role: "user", content: "Do it" }, { seq: 3, role: "assistant", content: "First." }, { seq: 4, role: "user", content: "And" }, { seq: 7, role: "assistant", content: "Second." }],
+      held: [{ ...card, seq: 3, id: "hw_1", summary: "Old change", state: "cancelled" }, { ...card, seq: 7, id: "hw_2", summary: "Name the port" }],
+    })));
+    page();
+    fireEvent.click(await screen.findByRole("button", { name: "Continue your last chat" }, SLOW));
+    await screen.findByText("Second.", {}, SLOW);
+    const [old, waiting] = [...document.querySelectorAll("[data-chat-held]")] as [HTMLElement, HTMLElement];
+    expect(old.textContent).toContain("Cancelled. Nothing ran.");
+    expect(within(old).queryByRole("button", { name: "Build" })).toBeNull();
+    expect(waiting.textContent).toContain("Name the port");
+    expect(within(waiting).getByText("Add port 4310 under Start.")).toBeTruthy();
+    expect(within(waiting).getByRole("button", { name: "Build" })).toBeTruthy();
+  });
+
   it("shows no button without a stored session or when the newest chat has no title", async () => {
     fake.recent = { chats: [], total: 0 };
     page();
