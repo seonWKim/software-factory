@@ -11,6 +11,7 @@ This file is an index. Each dashboard page keeps its decisions in its own topic 
 - [09-dashboard-activity.md](09-dashboard-activity.md): the Activity page.
 - [09-dashboard-runners.md](09-dashboard-runners.md): the Runners page, Migrate now, Start and Restart now.
 - [09-dashboard-tasks.md](09-dashboard-tasks.md): the Tasks list, row.
+- [09-dashboard-task-rows.md](09-dashboard-task-rows.md): `ItemRow` and the parts of a Tasks or Work row.
 - [09-dashboard-tasks-needs.md](09-dashboard-tasks-needs.md): Needs you, claim pauses, alarms, Factory work.
 - [09-dashboard-tasks-quick-add.md](09-dashboard-tasks-quick-add.md): Tasks quick add and its preview.
 - [09-dashboard-tasks-calendar.md](09-dashboard-tasks-calendar.md): the Calendar page.

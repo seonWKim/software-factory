@@ -125,6 +125,7 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 - [decision](design/09-dashboard-chat-decision.md): Needs you, permission mode.
 - [card](design/09-dashboard-chat-card.md): Chat Card.
 - [Tasks](design/09-dashboard-tasks.md): list.
+- [rows](design/09-dashboard-task-rows.md): `ItemRow`.
 - [Needs](design/09-dashboard-tasks-needs.md): you.
 - [add](design/09-dashboard-tasks-quick-add.md): Quick add.
 - [Calendar](design/09-dashboard-tasks-calendar.md): page.
