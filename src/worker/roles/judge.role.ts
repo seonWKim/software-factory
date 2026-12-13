@@ -1,4 +1,4 @@
-// The judge (design 04-split-specs): one run per goal phase that closed completed with a merge sha, that reads the
+// The judge (design 04-goal-splits): one run per goal phase that closed completed with a merge sha, that reads the
 // goal lines, the phase and the base the phase merged into, and proposes a verdict (next, fix, done, ask). Read-only
 // tools; the controller applies the verdict, so it approves nothing. Pinned to the strong class by the runner.
 
