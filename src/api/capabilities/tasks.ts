@@ -115,6 +115,14 @@ export const TASKS: readonly Declared[] = [
     run: async (c, i) => answer((await handlers()).writeTaskBuild(c.d, i)),
   }),
   declare({
+    id: "tasks.chat-build", area: "tasks",
+    description: "Build a change the chat asked for (the chat's build_change, on the owner's Build): one local work item from title and body, its source ID `id`, which starts `local-chat-`, "
+      + "so a retry answers the same item and created is false. 503 with no actor; 400 for an ID that does not start so; 409 for no stored project key.",
+    permission: "owner", method: "POST", path: "/api/v1/tasks/chat-build",
+    input: object({ id: string(), title: string(), body: string() }), output: object({ work_item_id: string(), created: boolean() }),
+    run: async (c, i) => answer((await handlers()).writeChatBuild(c.d, i)),
+  }),
+  declare({
     id: "tasks.create-in-project", area: "tasks",
     description: "Add a task to a task project and build it at once, as `factory task create --project`: a local work item whose problem holds body, under the caller's id, "
       + "so a retry answers the same item. 409 for an unknown or archived project or no stored project key.",

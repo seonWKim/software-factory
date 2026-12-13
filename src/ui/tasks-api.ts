@@ -15,7 +15,7 @@
 // write. TASK_WRITES holds the task projects' hand-wired routes (projects-api.ts).
 import { readCalendar } from "../calendar/index.js";
 import { needsDueDate, parseQuickAdd, parseQuickEdit } from "../core/quick-add.js";
-import { NO_PROJECT_KEY, buildTask, buildTaskWithImages, createProjectTask } from "../core/task-build.js";
+import { CHAT_BUILD_SOURCE, NO_PROJECT_KEY, buildTask, buildTaskWithImages, createLocalItem, createProjectTask } from "../core/task-build.js";
 import { chatImageIdsRefusal } from "../shared/attachments.js";
 import { isProjectSlug } from "../core/projects.js";
 import { MAX_TASK_BODY, ProjectRefused, doneWindow, dueDate, projectRefusal, taskBody, taskViews } from "../core/tasks.js";
@@ -224,6 +224,26 @@ export async function writeTaskCreate(d: UiDeps, body: unknown): Promise<ApiResu
   const r = await createProjectTask(d.store, { task_id: b.id, title: b.title.trim(), body: b.body.trim(), slug: b.project, project, user: actor });
   if (!r.ok) return refused(409, r.reason);
   return { status: 200, value: { task_id: r.task.id, work_item_id: r.item.id, created: r.created } };
+}
+
+/**
+ * POST /api/v1/tasks/chat-build with `{ id, title, body }` (the chat's build_change, run on the owner's Build or in full mode):
+ * one local work item (createLocalItem) whose source ID is `id`, which must start `local-chat-` (CHAT_BUILD_SOURCE), so a retry
+ * answers the same item. 400 for a body that is not one; 503 with no actor; 409 for no stored project key (nothing written).
+ */
+export async function writeChatBuild(d: UiDeps, body: unknown): Promise<ApiResult> {
+  const actor = d.commands?.actor ?? null;
+  if (actor === null) return OFF;
+  const b = typeof body === "object" && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
+  if (b === null || Object.keys(b).some((k) => !["id", "title", "body"].includes(k))) return refused(400, "the body must be { id, title, body }");
+  const { id, title, body: text } = b;
+  if (typeof id !== "string" || !id.startsWith(CHAT_BUILD_SOURCE) || id.length > MAX_ID) return refused(400, `id must start ${CHAT_BUILD_SOURCE} and be at most ${MAX_ID} characters`);
+  const titleError = fieldError("title", title, false) ?? fieldError("body", text, false);
+  if (titleError !== null) return refused(400, titleError);
+  const project = (await d.settings?.resolveProject())?.key ?? null;
+  if (project === null) return refused(409, NO_PROJECT_KEY);
+  const r = await createLocalItem(d.store, { source_id: id, title: (title as string).trim(), body: (text as string).trim(), project, user: actor });
+  return { status: 200, value: { work_item_id: r.item.id, created: r.created } };
 }
 
 type Field = "id" | "words" | "parent" | "title" | "body" | "project";

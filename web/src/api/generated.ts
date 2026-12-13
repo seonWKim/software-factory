@@ -741,6 +741,11 @@ export type TasksBuildOutput = { "task_id": string; "work_item_id": string; "cre
 /** Build a task (Build this, as `factory task build`): a work item from its title and description; created is false when the task already had one. 503 with no actor; 409 for a done or unknown task or no stored project key. (POST /api/v1/tasks/build, permission owner) */
 export const tasksBuild = (token: string, input: TasksBuildInput, signal?: AbortSignal) => postJson<TasksBuildOutput & { error?: string }>("/api/v1/tasks/build", token, input, signal);
 
+export type TasksChatBuildInput = { "id": string; "title": string; "body": string };
+export type TasksChatBuildOutput = { "work_item_id": string; "created": boolean };
+/** Build a change the chat asked for (the chat's build_change, on the owner's Build): one local work item from title and body, its source ID `id`, which starts `local-chat-`, so a retry answers the same item and created is false. 503 with no actor; 400 for an ID that does not start so; 409 for no stored project key. (POST /api/v1/tasks/chat-build, permission owner) */
+export const tasksChatBuild = (token: string, input: TasksChatBuildInput, signal?: AbortSignal) => postJson<TasksChatBuildOutput & { error?: string }>("/api/v1/tasks/chat-build", token, input, signal);
+
 export type TasksCreateInput = { "id": string; "words": string; "project"?: string; "body"?: string; "chat_image_ids"?: Array<string> };
 export type TasksCreateOutput = { "task": { [key: string]: unknown } };
 /** Add one plain task from quick-add words (today, tomorrow or YYYY-MM-DD, HH:MM, !1 to !3, #list, +project, every day/week/month; the rest is its title) under the caller's id (tk_ and 8 to 64 characters), so a retry adds one task; project is the page's tab unless the words name one. body is the task's text. chat_image_ids (the IDs of stored chat images, at most 5) build the task into a work item at once, as tasks.build does, and copy those images onto it as its attachments, under new ids (the chat keeps its own); 409 for an unknown image or no stored project key. (POST /api/v1/tasks, permission owner) */

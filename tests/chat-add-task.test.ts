@@ -82,10 +82,11 @@ describe("add a task: <words> in the chat", () => {
 
 describe("the chat's system prompt", () => {
   // core/ is forge-neutral (tests/boundaries.test.ts): the forge is GitHub when the GitHub plugin is on.
-  it("offers adding a task for work, never filing a GitHub (forge) or factory issue", () => {
-    expect(CHAT_SYSTEM).toMatch(/offer to add a task, never to file an issue, on the forge or in the factory/);
-    expect(CHAT_SYSTEM).toContain("add_task");
-    expect(CHAT_SYSTEM.replace(/never to file an issue, on the forge or in the factory/, "")).not.toMatch(/\bissue\b/i);
+  it("sends a code or doc change to build_change, keeps add_task for personal to-dos, and never files an issue", () => {
+    expect(CHAT_SYSTEM).not.toMatch(/offer to add a task/);
+    expect(CHAT_SYSTEM).toMatch(/change code or docs[^.]*calls build_change with a title and a body, never add_task and never an issue on the forge or in the factory/);
+    expect(CHAT_SYSTEM).toMatch(/Keep add_task for the owner's personal to-dos/);
+    expect(CHAT_SYSTEM.replace(/never an issue on the forge or in the factory/, "")).not.toMatch(/\bissue\b/i);
   });
 });
 
