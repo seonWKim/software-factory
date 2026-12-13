@@ -18,6 +18,7 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 
 ## 3. Risk
 - [risk](design/03-risk.md): tier, safety ratchet.
+- [main](design/03-main-checks.md): red main, suite.
 
 ## 4. Agents
 - [agents](design/04-agents.md): roles, models.
