@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { type FunctionComponent, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProposalRow, ProposalsView } from "../web/src/api.js";
+import { proposals } from "../web/src/i18n/en/proposals.js";
 import { PAGES, routeFor } from "../web/src/pages.js";
 
 // tsconfig.test.json checks this file without JSX, so the page is built with createElement and its .tsx module is
@@ -13,8 +14,8 @@ import { PAGES, routeFor } from "../web/src/pages.js";
 const PAGE_MODULE = "../web/src/views/proposals.js";
 const { ProposalsPage } = (await import(/* @vite-ignore */ PAGE_MODULE)) as { ProposalsPage: FunctionComponent };
 
-// The Proposals page (design 09-dashboard-proposals, issue #496): each proposal with its golden evidence (catch and
-// false-alarm rates before and after, the cases replayed) and its change behind "Show the change"; a waiting one shows
+// The Proposals page (design 09-dashboard-proposals, issue #496): each proposal with one verdict line over its golden
+// evidence (catch and false-alarm rates before and after); its file, case count and change behind "Details"; a waiting one shows
 // Promote and has Promote, Hold and Reject in its menu. Promote and Reject ask first in a dialog; each verdict is
 // POST /api/v1/proposals/verdict with the CSRF token. Its state is unchanged until then.
 
@@ -84,9 +85,7 @@ describe("Proposals page", () => {
     expect(within(waiting).getAllByRole("listitem").map((li) => li.dataset.proposal)).toEqual(["prop_1"]);
     expect(item("prop_1").hasAttribute("data-list-row")).toBe(true);
     const evidence = item("prop_1").querySelector("[data-evidence]")!;
-    expect(evidence.textContent).toContain("Problems caught0% before, 100% after");
-    expect(evidence.textContent).toContain("False alarms0% before, 0% after");
-    expect(within(item("prop_1")).getByText("Show the change")).toBeTruthy();
+    expect(evidence.textContent).toBe("Real problems it caught0% before, 100% afterWrong warnings0% before, 0% after");
     // One visible action, and it is not the page's primary button: every row has one.
     const promote = within(item("prop_1")).getByRole("button", { name: "Promote" });
     expect(promote.className).not.toContain("bg-accent");
@@ -95,6 +94,46 @@ describe("Proposals page", () => {
     // A watching proposal is listed without a verdict.
     expect(within(item("prop_2")).queryAllByRole("button")).toEqual([]);
     expect(item("prop_2").textContent).toContain("too few to suggest a change yet");
+  });
+
+  it("the texts name no file and no replay", () => {
+    expect(proposals["proposals.title"]).toBe("Reviewer misses “{failure}” — suggested fix after it failed {count} times");
+    expect(proposals["proposals.caseCount"]).toBe("{count} cases, run before and after");
+    for (const key of ["title", "catch", "falseAlarm", "cases", "caseCount"] as const) expect(proposals[`proposals.${key}`]).not.toMatch(/\{file\}|replayed/);
+  });
+
+  it("the file, the case count and the change are only in Details, closed at first", async () => {
+    show();
+    await screen.findByRole("list", { name: "Waiting for you" }, SLOW);
+    for (const id of ["prop_1", "prop_2"]) expect(item(id).querySelector("details")!.open).toBe(false);
+    const details = item("prop_1").querySelector("details")!;
+    expect(details.querySelector("summary")!.textContent).toBe("Details");
+    expect(details.textContent).toContain("Fileprompts/review.md");
+    expect(details.textContent).toContain("Test cases2 cases, run before and after");
+    expect(details.querySelector("pre")!.textContent).toContain("+Check the tests.");
+    // A row with no evidence and no change still names its file there.
+    expect(item("prop_2").querySelector("details")!.textContent).toBe("DetailsFileprompts/review.md");
+    for (const d of document.querySelectorAll("details")) d.remove();
+    expect(document.body.innerHTML).not.toMatch(/prompts\/review\.md|cases, run/);
+  });
+
+  it.each([
+    ["Better: catches 10 points more problems, no more false alarms", [0.6, 0.1], [0.7, 0.1]],
+    ["Better: catches 10 points more problems, fewer false alarms", [0.6, 0.2], [0.7, 0.1]],
+    ["Worse: more false alarms", [0.6, 0.1], [0.9, 0.2]],
+    ["Worse: catches fewer problems", [0.6, 0.2], [0.5, 0.1]],
+    ["Same: no change in problems caught or false alarms", [0.6, 0.1], [0.6, 0.1]],
+    // Compared as the whole percents the row shows, so a hidden fraction is no change.
+    ["Same: no change in problems caught or false alarms", [0.601, 0.101], [0.604, 0.104]],
+    ["Not measured yet", [0.6, null], [0.7, 0.1]],
+    ["Not measured yet", [0.6, 0.1], [null, 0.1]],
+  ] as const)("one verdict line above the numbers: %s", async (verdict, b, a) => {
+    const evidence = ([catch_rate, false_alarm_rate]: readonly [number | null, number | null]) => ({ cases: cases("bug"), catch_rate, false_alarm_rate });
+    current = { ...current, proposals: [row({ before: evidence(b), after: evidence(a) }), row({ id: "prop_2", before: null, after: null })] };
+    show();
+    await screen.findByRole("list", { name: "Waiting for you" }, SLOW);
+    expect(item("prop_1").querySelector("[data-evidence]")!.previousElementSibling!.textContent).toBe(verdict);
+    expect(item("prop_2").textContent).not.toMatch(/Better:|Worse:|Same:|Not measured/);
   });
 
   it("a held proposal does not offer Hold", async () => {
@@ -120,7 +159,7 @@ describe("Proposals page", () => {
     show();
     await screen.findByRole("list", { name: "Waiting for you" }, SLOW);
     open();
-    expect(dialog().querySelector("h2")!.textContent).toBe(`${label}: Change prompts/review.md after “Project checks failed” failed 3 times`);
+    expect(dialog().querySelector("h2")!.textContent).toBe(`${label}: Reviewer misses “Project checks failed” — suggested fix after it failed 3 times`);
     expect(dialog().querySelector("[data-dialog-consequence]")!.textContent).toContain("You cannot undo this.");
     expect(posts).toEqual([]);
     fireEvent.click(within(dialog()).getByRole("button", { name: label }));
