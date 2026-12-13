@@ -217,9 +217,9 @@ function ModelCredentialRow({ action }: { action: SystemAction }) {
  * command, and Reconnect, the Calendar page's own button; how the sign-in goes shows on a line below (C-050).
  */
 function CalendarReconnectRow({ source }: { source: string }) {
-  const { button, note } = useReconnect(source, { button: { size: "sm", className: NEED_BUTTON } });
+  const { button, note, label } = useReconnect(source, { button: { size: "sm", className: NEED_BUTTON } });
   return (
-    <ItemRow layout="ask" variant="comfortable" data-check="calendar_reconnect" title={t("calendarPage.signInExpired")} why={t("calendar.reconnectWhy")} action={button}>
+    <ItemRow layout="ask" variant="comfortable" data-check="calendar_reconnect" title={t("calendarPage.signInExpired", { name: label })} why={t("calendar.reconnectWhy")} action={button}>
       {note}
     </ItemRow>
   );
