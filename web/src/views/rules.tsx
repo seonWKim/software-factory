@@ -223,7 +223,7 @@ function LedgerOff({ view }: { view: RulesView }) {
         }
         description={canTurnOn ? t("rules.turnOnHint") : toolsMissing ? t("rules.ledgerOff") : undefined}
       />
-      {view.home !== null && <AgentsHomePicker home={view.home} />}
+      {view.home !== null && !toolsMissing && <AgentsHomePicker home={view.home} />}
       {view.judge !== null && <Notice tone="warn">{view.judge}</Notice>}
       {error !== null && <Notice tone="bad">{error}</Notice>}
     </div>
