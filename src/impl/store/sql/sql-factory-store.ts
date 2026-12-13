@@ -940,9 +940,13 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
       if (open) return { ok: false, reason: "session_open", run_id: open.id as RunId };
       const writes = (r: Row) => (IMPLEMENT_KINDS as readonly string[]).includes(r.kind as string), writer = own.find((r) => writes(r) && r.status === "running");
       if (writer) return { ok: false, reason: "implement_run", run_id: writer.id as RunId };
+      // A queued implement-type run whose hold `/approve` lifted: the takeover passes the cost hold of running implement work as the claim does (05-interactive-sessions, 2026-12-13); another open session still refuses.
+      const queuedWrites = own.filter((r) => r.status === "queued" && writes(r)).map((r) => r.id as string);
+      const approved = queuedWrites.length === 0 ? undefined
+        : (await tx.all(`SELECT * FROM controller_claim_decisions WHERE approved_by IS NOT NULL AND run_id IN (${placeholders(queuedWrites.length)}) ORDER BY at DESC`, queuedWrites))[0];
       // Running work of another item refuses only at the workers' cost (sessionHold, design 05-dependencies 2026-11-21).
       const s = input.coordination ?? DEFAULT_COORDINATION, mine = { ...current, files_to_change: input.patch.files_to_change ?? current.files_to_change, allowed_paths: input.patch.allowed_paths ?? current.allowed_paths };
-      const hold = sessionHold(mine, await this.runningItems(tx, [...IMPLEMENT_KINDS, INTERACTIVE]), await this.projectConflicts(tx, current.project, s), s);
+      const hold = sessionHold(mine, await this.runningItems(tx, approved ? [INTERACTIVE] : [...IMPLEMENT_KINDS, INTERACTIVE]), await this.projectConflicts(tx, current.project, s), s);
       if (hold) return { ok: false, reason: "overlap", work_item_id: hold.holder.work_item_id as WorkItemId, run_id: hold.run_id as RunId, paths: hold.shared.map((p) => p.path), cost: hold.cost, max_cost: s.max_cost };
       const runId = newId("run") as RunId;
       const now = this.now();
@@ -964,6 +968,14 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
       const [taken_over, cancelled]: [RunId[], RunId[]] = [[], []];
       for (const r of own.filter((x) => x.status === "queued" && (writes(x) || x.kind === "triage")))
         if (await this.cancelRun(tx, r.id as RunId, "queued", now, writes(r) ? TAKEOVER_OUTCOME : null)) (writes(r) ? taken_over : cancelled).push(r.id as RunId);
+      // The approval carries over: the interactive run's claim decision is the approved run's, `approved` by the starting owner.
+      if (approved) {
+        await tx.run(
+          `INSERT INTO controller_claim_decisions (run_id, work_item_id, decision, holder_work_item_id, holder_ref, holder_kind, shared, cost, threshold, fallback, held_since, approved_by, at)
+           SELECT ?, work_item_id, 'approved', holder_work_item_id, holder_ref, holder_kind, shared, cost, threshold, fallback, held_since, ?, ? FROM controller_claim_decisions WHERE run_id = ?`,
+          [runId, input.actor.id, now, approved.run_id as string],
+        );
+      }
       await endReservations(tx, input.id);
       const state_change = await this.insertStateChange(tx, input.id, version, input.actor, input.reason, changes,
         { ...input.detail, run_id: runId, ...(taken_over.length > 0 ? { taken_over: taken_over.join(",") } : {}) });
