@@ -164,4 +164,16 @@ describe("merge evaluations: the read, from store data only", () => {
     expect(await ids({ within_ms: 50 * 86_400_000 })).toEqual([old.id, recent.id]);
     expect(await ids(null)).toEqual([old.id, recent.id]);
   });
+
+  it("an audit sample is stored once per merge_sha and marks the merge audited", async () => {
+    const { store } = await newStore(new FakeClock("2026-10-01T00:00:00.000Z"));
+    const a = await merge(store, await item(store, 1), "sha-a");
+    await merge(store, await item(store, 2), "sha-b");
+    expect((await store.listMergeEvaluations(null)).map((e) => e.audited)).toEqual([false, false]);
+    const sample = { merge_sha: "sha-a", work_item_id: a.id, at: "2026-10-02T00:00:00.000Z" as Timestamp };
+    expect(await store.recordAuditSample(sample)).toBe(true);
+    expect(await store.recordAuditSample({ ...sample, at: "2026-10-03T00:00:00.000Z" as Timestamp })).toBe(false);
+    const audited = Object.fromEntries((await store.listMergeEvaluations(null)).map((e) => [e.merge_sha, e.audited]));
+    expect(audited).toEqual({ "sha-a": true, "sha-b": false });
+  });
 });
