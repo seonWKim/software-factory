@@ -48,6 +48,28 @@ const OUTCOME_WORDS: Record<ScheduleRun["outcome"], string> = {
   checkpoint: "held: over its token limit, waits for the owner's approval", rejected: "did not run: the owner rejected it",
 };
 const OUTPUT_MAX = 300;
+const FILED_NAMED_MAX = 20;
+const UNFILED_WORDS: Record<string, string> = {
+  over_cap: "over the cap", no_evidence: "no evidence", no_title: "no title", withheld: "withheld by the leak scanner", already_open: "already open on another item",
+};
+
+/** A feedback run's stored output ({ filed, unfiled }, feedback-action.ts) in plain words, or null when the text is not that JSON. */
+function feedbackWords(text: string, shortId: (id: string) => string): string | null {
+  let o: unknown;
+  try { o = JSON.parse(text); } catch { return null; }
+  const { filed, unfiled } = (o ?? {}) as { filed?: unknown; unfiled?: unknown };
+  if (!Array.isArray(filed) || !Array.isArray(unfiled)) return null;
+  const f = filed as { id: string; title: string; created: boolean }[];
+  const named = f.slice(0, FILED_NAMED_MAX).map((t) => `${shortId(String(t.id))} "${t.title}"${t.created === false ? " (already filed)" : ""}`);
+  const more = f.length > FILED_NAMED_MAX ? `; and ${f.length - FILED_NAMED_MAX} more` : "";
+  const parts = [f.length === 0 ? "Filed no tasks." : `Filed ${f.length} ${f.length === 1 ? "task" : "tasks"}: ${named.join("; ")}${more}.`];
+  if (unfiled.length > 0) {
+    const counts = new Map<string, number>();
+    for (const u of unfiled as { reason: string }[]) counts.set(u.reason, (counts.get(u.reason) ?? 0) + 1);
+    parts.push(`Left out ${unfiled.length}: ${[...counts].map(([r, n]) => `${n} ${UNFILED_WORDS[r] ?? r}`).join(", ")}.`);
+  }
+  return parts.join(" ");
+}
 
 /**
  * GET /api/v1/schedules/today: every schedule, Check a page ones too, with what it repeats on, its next time and its runs
@@ -56,6 +78,14 @@ const OUTPUT_MAX = 300;
 export async function readSchedulesToday(d: Pick<UiDeps, "store" | "clock" | "scanner">): Promise<ApiResult> {
   const { Withholder } = await import("./withhold.js"); // inside the read, as readScheduleRuns loads its module
   const w = new Withholder(d.scanner);
+  const { shortItemId } = await import("../core/local-cli-run.js");
+  // Scanned whole first; a feedback run's JSON is then said in words, any other output is cut.
+  const did = async (output: string): Promise<string> => {
+    const scanned = await w.plain(output);
+    if (scanned.withheld) return scanned.text;
+    const t = scanned.text;
+    return feedbackWords(t, shortItemId) ?? (t.length > OUTPUT_MAX ? `${t.slice(0, OUTPUT_MAX)}…` : t);
+  };
   const now = d.clock.now();
   const midnight = new Date(now);
   midnight.setHours(0, 0, 0, 0);
@@ -66,7 +96,7 @@ export async function readSchedulesToday(d: Pick<UiDeps, "store" | "clock" | "sc
       // The output is scanned whole, then cut, so a cut never hides a secret from the scan.
       ran_today: await Promise.all(runs.map(async (r) => ({
         at: whenText(r.recorded_at, now), result: OUTCOME_WORDS[r.outcome],
-        ...(r.outcome === "fired" && { did: r.output === undefined ? "No result is stored yet." : (await w.plain(r.output, { max: OUTPUT_MAX })).text }),
+        ...(r.outcome === "fired" && { did: r.output === undefined ? "No result is stored yet." : await did(r.output) }),
       }))),
     };
   }));
