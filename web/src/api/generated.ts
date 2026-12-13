@@ -521,6 +521,11 @@ export type ProjectsFolderOutput = { [key: string]: unknown };
 /** Set a task project's base folder (project: its slug, folder: the path). 400 for an archived project or a folder the rules refuse, 404 for an unknown project. (POST /api/v1/projects/folder, permission owner) */
 export const projectsFolder = (token: string, input: ProjectsFolderInput, signal?: AbortSignal) => postJson<ProjectsFolderOutput & { error?: string }>("/api/v1/projects/folder", token, input, signal);
 
+export type ProjectsListInput = { "archived"?: boolean };
+export type ProjectsListOutput = { "projects": Array<{ "slug": string; "name": string }> };
+/** The active task projects by slug, each with its slug and name; with archived true, the archived ones instead. (GET /api/v1/projects, permission read) */
+export const projectsList = (input: ProjectsListInput): Promise<ProjectsListOutput> => getJson<ProjectsListOutput>("/api/v1/projects" + query(input));
+
 export type ProjectsReadFileInput = { "project": string; "path": string };
 export type ProjectsReadFileOutput = { [key: string]: unknown };
 /** Read one text file of a task project's base folder (project: its slug, path: the file under it). 400 for a path outside the folder or a file that is not text, 409 for a project with no base folder. (POST /api/v1/projects/files/read, permission owner) */

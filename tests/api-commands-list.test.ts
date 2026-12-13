@@ -54,3 +54,19 @@ describe("commands.list", () => {
     expect(r).toEqual({ ok: true, content: { id: "commands.list", result: { capabilities: first }, trimmed: [{ field: "capabilities", shown: 20, total: REGISTRY.capabilities.length }] } });
   });
 });
+
+describe("projects.list", () => {
+  it("answers the active projects as slug and name, or the archived ones, to the page and the chat", async () => {
+    const { store, get, chat } = await setup();
+    for (const [id, name] of [["pj_00000001", "Menu app"], ["pj_00000002", "Old site"]] as const) {
+      expect(await store.createProject({ id, name, created_by: "anonymous" as never })).toMatchObject({ ok: true });
+    }
+    await store.archiveProject("pj_00000002");
+    const active = { projects: [{ slug: "menu-app", name: "Menu app" }] };
+    expect(await get("/api/v1/projects")).toEqual({ status: 200, value: active });
+    expect(await get("/api/v1/projects?archived=false")).toEqual({ status: 200, value: active });
+    expect(await get("/api/v1/projects?archived=true")).toEqual({ status: 200, value: { projects: [{ slug: "old-site", name: "Old site" }] } });
+    expect((await get("/api/v1/projects?archived=maybe")).status).toBe(400);
+    expect(await chat.call({ id: "projects.list" })).toEqual({ ok: true, content: { id: "projects.list", result: active } });
+  });
+});
