@@ -167,6 +167,7 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 ## 11. Packs, ledger
 - [packs](design/11-packs.md): layers.
 - [import](design/11-plugin-import.md): `plugins import`.
+- [page](design/11-import-page.md): import dialog.
 - [ledger](design/11-signal-ledger.md): signals.
 
 ## 12. Channels

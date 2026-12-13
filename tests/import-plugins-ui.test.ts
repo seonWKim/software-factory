@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 /// <reference lib="dom.iterable" />
-// The Plugins page's import (design 11-plugin-import, 2026-11-15, phase 2): GET /api/v1/plugins/import lists what the
+// The Plugins page's import (design 11-import-page, 2026-11-15, phase 2): GET /api/v1/plugins/import lists what the
 // user-level Claude Code and Codex configs hold, with an imported flag, and writes nothing; POST stores the selected
 // items as `factory plugins import` does, as the page's factory user. Both pass the dashboard's request guards first,
 // and no env or header value reaches a response body or a store row. The page's Import button on each tab opens a
