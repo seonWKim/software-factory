@@ -1,24 +1,35 @@
 // `/paths +<path>...` and `factory task paths` (design 05-interactive-sessions): the owner widens a running item's allowed
 // paths in place. The commands unit runs it as a gate command (owner check, egress scan, `widen`), with these two steps.
 
-import { type Actor, type CommandEvent, type Decision, type Refusal, type Widening, type WorkItem, commandPhase, phaseLabel } from "../support.js";
+import { withoutCommandWord } from "../../../shared/command-paths.js";
+import { COMMAND, type Actor, type CommandEvent, type Decision, type Refusal, type Widening, type WorkItem, commandPhase, phaseLabel } from "../support.js";
 
 type PathsEvent = Extract<CommandEvent, { kind: "paths_requested" }>;
 
 /**
  * A command's text as commandNote reads it: `/paths +a +b` as `+paths a b` (so parseCommandPaths' rules hold: at most
- * 10, no empty, absolute, `..` or glob path), the note on the lines below; the text of an `/approve`, `/retry` or
- * `/resolve` as it is; null for a command that takes no note or paths. A `/paths`
- * with no path, or a first-line word without its `+` (so `-<path>` too: no form removes a path), is refused quoting
- * nothing, since the text is not scanned yet.
+ * 10, no empty, absolute, `..` or glob path), the note on the lines below; an `/approve` text as it is; a `/retry` or
+ * `/resolve` text without its own command word (a copied line, design 04-gate-commands), refused when a `+paths` follows
+ * other words on its first line; null for a command that takes no note or paths. A `/paths` with no path, or a
+ * first-line word without its `+` (so `-<path>` too: no form removes a path), is refused. A refusal quotes nothing of
+ * the text, since it is not scanned yet.
  */
 export function commandText(e: CommandEvent): string | undefined | null | Refusal {
-  if (e.kind !== "paths_requested") return e.kind === "resolve_requested" ? e.notes : e.kind === "spec_approved" || e.kind === "retry_requested" ? e.note : null;
+  if (e.kind === "retry_requested" || e.kind === "resolve_requested") return copiedLine(e.kind === "retry_requested" ? e.note : e.notes, COMMAND[e.kind]);
+  if (e.kind !== "paths_requested") return e.kind === "spec_approved" ? e.note : null;
   const [first = "", ...rest] = (e.note ?? "").trim().split(/\r?\n/);
   const words = first.trim().split(/\s+/).filter((w) => w !== "");
   if (words.length === 0) return { refuse: "`/paths` needs at least one path with `+` before it, e.g. `/paths +src/x.ts`" };
   if (words.some((w) => !w.startsWith("+"))) return { refuse: "each path after `/paths` starts with `+`, e.g. `/paths +src/x.ts +tests/x.test.ts`; a note goes on the lines below" };
   return [`+paths ${words.map((w) => w.slice(1)).join(" ")}`, ...rest].join("\n");
+}
+
+function copiedLine(typed: string | undefined, command: string): string | undefined | Refusal {
+  if (typed === undefined) return undefined;
+  const text = withoutCommandWord(typed, command);
+  const [, ...later] = text.trim().split(/\r?\n/)[0]!.split(/\s+/);
+  if (later.includes("+paths")) return { refuse: `\`+paths\` comes first, so nothing changed; the usage is \`${command} +paths <path>...\`, with the note on the lines below` };
+  return text;
 }
 
 /**
