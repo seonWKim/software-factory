@@ -10,5 +10,12 @@ export const chats = {
   "chats.unanswered": "Not answered",
   "chats.untitled": "Chat with no text",
   "chats.hidden": "Title hidden: it may hold a password or key",
+  "chats.remove": "Remove chat “{title}”",
+  "chats.removeTip": "Remove this chat",
+  "chats.removeAnswering": "It is answering. Remove it after the answer.",
+  "chats.removeTitle": "Remove “{title}”",
+  "chats.removeConsequence": "Its messages and pictures are deleted, and anything it still asks you to confirm is cancelled. This cannot be undone. Tasks it added stay.",
+  "chats.removeConfirm": "Remove",
+  "chats.removeFailed": "The chat was not removed. Check the connection, then try again.",
   "chats.this": "this chat",
 } as const;

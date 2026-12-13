@@ -52,7 +52,7 @@ export function ChatPage() {
   const follow = useRef(true);
   const itemId = itemOf();
   const composer = useComposerImages();
-  const { chat, update, kept, continuable, continueLast, openChat, openKept, newChat, send, continueTurn, stop, mineBefore, keptSend, startEdit, regenerate, answerHeld, answerItem } = useChatConversation({
+  const { chat, update, kept, continuable, continueLast, openChat, openKept, newChat, removeChat, send, continueTurn, stop, mineBefore, keptSend, startEdit, regenerate, answerHeld, answerItem } = useChatConversation({
     token,
     itemId,
     onSend: () => {
@@ -269,6 +269,7 @@ export function ChatPage() {
         openKept(key);
         readyToType();
       }}
+      onRemove={removeChat}
     />
   );
   const column = (
