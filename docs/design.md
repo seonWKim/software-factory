@@ -100,6 +100,7 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 - [cleanup](design/08-cleanup.md): closed leftovers.
 - [schedules](design/08-schedules.md): and runs.
 - [actions](design/08-schedules-actions.md): schedules.
+- [steps](design/08-automation.md): automation.
 - [manage](design/08-schedules-manage.md): writes.
 - [suggest](design/08-suggestions.md): suggestions.
 
