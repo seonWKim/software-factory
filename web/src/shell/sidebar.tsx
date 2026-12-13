@@ -28,6 +28,8 @@ export function SideLinks({ label, pages, current, badges = {} }: { label: strin
             >
               <p.icon aria-hidden className="size-4 shrink-0" />
               <span className="icon-side:sr-only">{pageLabel(p)}</span>
+              {/* Icons only: no room for the count, so a dot in its colour on the icon's corner says there is one. */}
+              {!!badges[p.path] && <span aria-hidden data-count-dot className="absolute top-1 left-5 hidden size-2 rounded-pill bg-pill-bad-fg icon-side:block" />}
               {!!badges[p.path] && <span role="img" aria-label={t("nav.needYou", { count: badges[p.path]! })} className="ml-auto rounded-pill bg-pill-bad-bg px-1.5 text-xs font-medium text-pill-bad-fg tabular-nums icon-side:sr-only">{badges[p.path]}</span>}
             </Link>
           </li>

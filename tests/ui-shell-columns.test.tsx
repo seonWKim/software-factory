@@ -4,7 +4,7 @@
 
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { installShellFixtures, mount, waitBadge } from "./ui-shell-fixtures.js";
+import { RESPONSES, installShellFixtures, mount, overview, waitBadge } from "./ui-shell-fixtures.js";
 
 installShellFixtures();
 beforeEach(() => void (window.innerWidth = 1024));
@@ -40,6 +40,25 @@ describe("the sidebar", () => {
     expect(toggle().getAttribute("aria-expanded")).toBe("false");
     await waitBadge();
     expect(screen.getByRole("link", { name: "Calendar" }).title).toBe("Calendar");
+  });
+
+  it("a dot on Tasks' icon stands for the count in the icon sidebar, and only while something needs you", async () => {
+    const dots = () => [...sidebar().querySelectorAll("[data-count-dot]")].map((d) => d.closest("a")!.title);
+    mount();
+    await waitBadge();
+    expect(dots()).toEqual(["Tasks"]);
+    // Drawn only with icons; with labels the count itself shows.
+    expect(sidebar().querySelector("[data-count-dot]")!.className.split(" ")).toEqual(expect.arrayContaining(["hidden", "icon-side:block"]));
+    const was = RESPONSES["/api/v1/overview"];
+    RESPONSES["/api/v1/overview"] = { ...overview, needs_you: 0 };
+    try {
+      reload();
+      await waitFor(() => expect(document.title).not.toContain("("));
+      expect(await screen.findByRole("link", { name: "Tasks" })).toBeTruthy();
+      expect(dots()).toEqual([]);
+    } finally {
+      RESPONSES["/api/v1/overview"] = was;
+    }
   });
 
   it("⌘B toggles it, from nowhere but a field, and the shortcut list says so", () => {
