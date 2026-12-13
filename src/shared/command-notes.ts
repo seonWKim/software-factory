@@ -1,4 +1,4 @@
-// Answers to a spec's decisions in an approval note (issue #526, design 04-gate-commands). One parser for every
+// Answers to a spec's decisions in an approval note (issue #526, design 04-spec-answers). One parser for every
 // approval source: a comment, a chat thread, the dashboard and the CLI all reach the controller's `/approve` with a
 // note, and `N: <answer>` lines in it answer decision N. Pure; imports nothing outside src/shared/, so it defines
 // its own input types instead of the triage output's.

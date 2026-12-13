@@ -69,7 +69,7 @@
 //   row-align       in a row (a table body's <tr>, [data-row], [data-list-row], [data-item-row], [role=row], a table
 //                   card's <li>), a control or badge (button, link, input, select, switch, checkbox, combobox,
 //                   [data-level], [data-status]) that sits on the row's first text line has its vertical centre more
-//                   than `rowAlignPx` (3px) from that line's centre. The line is the row's title ([data-row-title], also
+//                   than `rowAlignPx` (2.5px) from that line's centre. The line is the row's title ([data-row-title], also
 //                   when it is a link), else its first painted text outside a control or badge; a control on a later line (a details line) is not compared, and a nested row's
 //                   controls belong to the nested row. A control that wraps onto lines of its own is measured by its
 //                   first line. A 28px button in a top-aligned table cell is 5px low; a 32px "⋯" is 7px low.
@@ -106,7 +106,9 @@ export const LIMITS = {
   maxProseChars: 75,
   proseMinLines: 2,
   minTarget: 24,
-  rowAlignPx: 3,
+  // 2.5, not 3: the same page measures up to 0.5px more or less in another font (the text's painted height is an odd or an
+  // even number of pixels), so a 3px slip passed on a Mac and failed on CI's Linux fonts (Health > Cost, 2026-12-12).
+  rowAlignPx: 2.5,
   rowEndPx: 1,
   itemPrimaryTopPx: 600,
   minPanelBodyPx: 60,

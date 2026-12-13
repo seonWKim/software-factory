@@ -27,6 +27,7 @@ import { readProjectLabel, readStoredProject, saveProjectLabel } from "../core/p
 import { PR_ONLY_KEYS, SETTABLE_DEFAULTS, type GlobalSettableKey, type SettingsBase, effectiveSetting, isGateSettableKey, isProjectSettableKey, resolveSettings } from "../core/settings.js"; import { PROJECT_SETTABLE_KEYS, SETTABLE_KEYS, type SettableKey, type SettableValues, type SettingSource } from "../shared/settings-keys.js"; import { type LearnedSettingsSource, settingsFor } from "../shared/settings-values.js";
 import type { RunId, Timestamp, UserId, WorkItemId } from "../shared/types.js";
 import { ConfigFileChangesSql } from "../impl/store/sql/config-file-changes.js";
+import { whenText } from "../shared/plain-words.js";
 import { storeSql } from "../impl/store/sql/store-sql.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { Sandbox } from "../shared/sandbox.js";
@@ -292,12 +293,31 @@ async function historyRows(d: UiDeps, text: (v: string) => Promise<string>, labe
   return history;
 }
 
-/** The change history alone (settings.history), newest first, with an optional key filter. */
+/** Who made a change, for the owner: a person's change is the owner's (one owner), any other the factory's own. */
+const byWords = (actor: string): string => (actor.startsWith("system:") ? "the factory" : "the owner");
+
+/** The change history alone (settings.history), newest first, with an optional key filter; with the key of a setting, also its value in force, as the Settings page shows it. */
 export async function readSettingsHistory(d: UiDeps, key?: string) {
   const w = new Withholder(d.scanner);
   const labels = new Map<string, string>();
-  return historyRows(d, async (v) => (await w.plain(v)).text, (p) => labels.get(p) ?? p, labels, key);
+  const now = d.clock.now();
+  const history = (await historyRows(d, async (v) => (await w.plain(v)).text, (p) => labels.get(p) ?? p, labels, key))
+    .map((h) => ({ ...h, by: byWords(h.actor), when: whenText(h.at, now) }));
+  const row = key === undefined || d.settings === undefined ? undefined : (await readSettings(d, d.settings)).keys.find((k) => k.key === key);
+  if (row === undefined) return { history };
+  // The last change of the value for every project, when a stored value is in force; a project's own change is not it.
+  const last = row.source === "override" ? history.find((h) => h.project === null) : undefined;
+  const stored = history.length === 0 ? "; never changed in Settings" : "; no change made in Settings is in force now";
+  const from = last ? `, set by ${last.by} ${last.when}${last.old_value === null ? "" : ` (${last.old_value} before)`}` : `, from ${row.source === "default" ? "the factory's default" : "the factory's config file"}${stored}`;
+  return {
+    setting: {
+      key: row.key, says: `${row.key} is ${row.value} now${from}. ${history.length >= SETTINGS_HISTORY ? "At least " : ""}${count(history.length, "change")} recorded.`,
+      value: row.value, default_value: row.default_value, description: row.description, projects: row.projects,
+    },
+    history,
+  };
 }
+const count = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /** GET /api/v1/settings. */
 export async function readSettings(d: UiDeps, s: UiSettings) {

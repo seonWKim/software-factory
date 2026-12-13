@@ -1,4 +1,4 @@
-// A running run's last model output time (design 05-restarts): `worker_runs.last_output_at`, written by the worker
+// A running run's last model output time (design 05-run-failures): `worker_runs.last_output_at`, written by the worker
 // that holds the run's lease, read by the controller's stall step. SqlFactoryStore extends this class, so these
 // methods add no line to that file's budget.
 

@@ -308,6 +308,8 @@ export interface ItemCommandRow {
   out_of_scope?: true;
   /** The item stopped the same way REPEATED_STOP times or more (stopCount): the page's main action is Revise or Reject, not Retry. Absent otherwise. */
   repeated_stop?: true;
+  /** The plan at the gate changes no file here (noFilesRefusal): no row is an Approve, which could only be refused, and the main action is Reject. Absent otherwise. */
+  changes_nothing?: true;
   /**
    * Approve only, on an item over its size caps (overCap, design 04-split-specs): the size, the caps in force and the
    * proposed one-time cap the controller's refusal names (overCapNoteRequired), so the page asks for the note first. Absent otherwise.
@@ -377,13 +379,15 @@ async function askedPaths(it: WorkItem, runs: readonly Run[], text: (v: string) 
  * commands that take `+paths`, an out_of_scope resolve failure's on resolve (askedPaths). A merged item gets `restart` (the Restart app button) when the server
  * offers it (`grant.restart`), with the same grant as the item commands. With the project's `caps` (projectCaps), an
  * Approve over the item's caps carries `over_cap` (overCapRow); without them, or not over, the row is as it was.
+ * A plan at the gate that changes no file here has no Approve, and its rows carry `changes_nothing`.
  */
 export async function itemCommands(
   it: WorkItem, runs: readonly Run[], grant: ActorGrant, text: (v: string) => Promise<string | null>, caps: SplitLimits | null = null,
 ): Promise<ItemCommandRow[]> {
   const reason = grant.allow ? null : await text(grant.reason);
   const asked = await askedPaths(it, runs, text);
-  const cmds = commandsFor(itemCommandState(it, runs)).filter((c) => APP_COMMANDS.includes(c.name));
+  const nothing = noFilesRefusal(it, runs) !== null;
+  const cmds = commandsFor(itemCommandState(it, runs)).filter((c) => APP_COMMANDS.includes(c.name) && !(nothing && c.name === "approve"));
   // Its state changes say how often the item stopped with its current blocked_reason, and hold its one-time cap (none read when neither is asked).
   const changes = (it.blocked_reason !== null || caps) && grant.changes ? await grant.changes(it.id) : [];
   const stops = it.blocked_reason !== null ? stopCount(it, changes) : 0;
@@ -391,6 +395,7 @@ export async function itemCommands(
     name: c.name, usage: c.usage, description: c.description, allowed: grant.allow, reason,
     ...(asked.paths.length > 0 && asked.on.includes(c.name) ? { paths: asked.paths, ...(asked.scope ? { out_of_scope: true as const } : {}) } : {}),
     ...(stops >= REPEATED_STOP ? { repeated_stop: true as const } : {}),
+    ...(nothing ? { changes_nothing: true as const } : {}),
   }));
   const over = caps && rows.some((r) => r.name === "approve") ? overCapRow(it, runs, changes, caps) : null;
   if (over) for (const r of rows) if (r.name === "approve") r.over_cap = over;

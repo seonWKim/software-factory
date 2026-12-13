@@ -5,6 +5,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readFor } from "../src/core/chat-digest.js";
 import {
   CHAT_EVAL_PASS_BAR, CHAT_EVAL_QUESTIONS, type ChatEvalDeps, type ChatEvalQuestion, chatEvalJson, chatEvalLines, compareChatEval, parseChatEvalArgs,
   parseChatEvalQuestions, runChatEval,
@@ -19,7 +20,8 @@ const QUESTIONS_TEXT = readFileSync(join(ROOT, CHAT_EVAL_QUESTIONS), "utf8");
 const QUESTIONS = parseChatEvalQuestions(QUESTIONS_TEXT);
 // The questions alone: the file's sessions have their own tests, with a fake simulator.
 const QUESTIONS_ONLY = JSON.stringify({ questions: QUESTIONS });
-const ARGS: Record<string, string> = { call_feature: '{"id":"items.list","input":{}}', list_features: '{"area":"chat"}', get_feature: '{"id":"chat.send"}', get_feature_schema: '{"id":"chat.send"}' };
+const callsOf = (q: ChatEvalQuestion) => [...q.tools, ...(q.writes ?? [])];
+const ARGS: Record<string, string> = { build_change: '{"title":"Say Node 22","body":"README.md must say Node 22."}', call_feature: '{"id":"items.list","input":{}}', list_features: '{"area":"chat"}', get_feature: '{"id":"chat.send"}', get_feature_schema: '{"id":"chat.send"}' };
 /** Each Ask call reports 3 input and 4 output tokens; each judge call 100 and 100 (never counted). */
 const ASK_USAGE = { input_tokens: 3, output_tokens: 4, cost_usd: 0 };
 const JUDGE_USAGE = { input_tokens: 100, output_tokens: 100, cost_usd: 0 };
@@ -32,8 +34,8 @@ function fakeAsk(questions: readonly ChatEvalQuestion[]) {
     async complete(req): Promise<LLMResponse> {
       seen.push(req);
       const q = questions.find((x) => x.question === req.messages[0]!.content)!;
-      if (req.messages.at(-1)!.role === "user" && q.tools.length > 0) {
-        return { text: "", tool_calls: q.tools.map((name, i) => ({ id: `${q.id}_${i}`, name, arguments: ARGS[name] ?? "{}" })), stop_reason: "end", usage: ASK_USAGE };
+      if (req.messages.at(-1)!.role === "user" && callsOf(q).length > 0) {
+        return { text: "", tool_calls: callsOf(q).map((name, i) => ({ id: `${q.id}_${i}`, name, arguments: ARGS[name] ?? "{}" })), stop_reason: "end", usage: ASK_USAGE };
       }
       const n = replies.get(q.id) ?? 0;
       replies.set(q.id, n + 1);
@@ -61,8 +63,8 @@ function deps(llm: LLMProvider, judge: LLMProvider): ChatEvalDeps {
   return { llm, judge, read: () => null, scanner: new PatternEgressScanner(async () => []), clock: { now: () => new Date("2026-12-05T09:00:00Z") }, newId: () => `id${n++}` };
 }
 
-/** Ask calls of one turn: one for the tool calls when the question lists tools, then the reply. */
-const callsPerTurn = (q: ChatEvalQuestion) => (q.tools.length > 0 ? 2 : 1);
+/** Ask calls of one turn: one for the tool calls when the question lists tools and is sent with no read, then the reply. */
+const callsPerTurn = (q: ChatEvalQuestion) => (callsOf(q).length > 0 && readFor(q.question) === null ? 2 : 1);
 const turnTokens = (q: ChatEvalQuestion) => callsPerTurn(q) * (ASK_USAGE.input_tokens + ASK_USAGE.output_tokens);
 
 const tmp = () => tempDir("chat-eval-");

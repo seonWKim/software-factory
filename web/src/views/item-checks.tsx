@@ -1,8 +1,10 @@
 import type { ItemCheck } from "../api.js";
 import { Badge } from "../components/ui/badge.js";
 import { Disclosure } from "../components/ui/disclosure.js";
+import { CODE_BLOCK } from "../components/ui/parts.js";
 import type { MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
+import { cn } from "../lib/cn.js";
 
 // The About card's done-when checks (docs/design/09-dashboard-item.md): each line with its check in plain words and
 // its latest result as a Badge before the line; a failed line's output tail sits behind a closed Disclosure. A withheld text shows the
@@ -34,7 +36,7 @@ function CheckRow({ row }: { row: ItemCheck }) {
         <p className="mt-0.5 text-xs text-pretty text-text-2 wrap-anywhere">{t(HOW[row.check.kind], { check: shown(row.check.text) })}</p>
         {tail !== null && (
           <Disclosure data-check-output className="mt-1" summary={t("item.checkOutput")}>
-            <pre className="mt-1 max-h-64 overflow-auto rounded-control bg-surface-2 p-2 font-mono text-xs whitespace-pre-wrap wrap-anywhere">{tail}</pre>
+            <pre className={cn(CODE_BLOCK, "mt-1 max-h-64 overflow-auto p-2 whitespace-pre-wrap wrap-anywhere")}>{tail}</pre>
           </Disclosure>
         )}
       </div>

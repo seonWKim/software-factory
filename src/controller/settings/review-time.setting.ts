@@ -1,4 +1,4 @@
-// Design 09-status-page: the local time before which non-urgent Needs-you asks are held (not counted, read "Held
+// Design 09-needs-you: the local time before which non-urgent Needs-you asks are held (not counted, read "Held
 // until <review_time>"). Settable at runtime (`factory settings set`, POST /api/v1/settings).
 
 import { defineSetting } from "../../shared/setting.js";

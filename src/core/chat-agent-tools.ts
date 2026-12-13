@@ -222,6 +222,7 @@ export class ChatToolBroker implements ToolBroker {
 
 /** The store methods the chat's writes go through the permission gate with: its mode and rows. */
 export type ChatGateStore = Pick<FactoryStore, "listSettingOverrides" | "holdWrite" | "recordAgentWrite">;
+export type ChatGateDeps<S extends ChatGateStore = ChatGateStore> = { store: S; scanner: Pick<EgressScanner, "scan">; now?: () => Date }; // `now` (the chat's clock) applies the permission window: only chat writes pass it (08-permissions)
 /** The store methods add_task needs: the task write and the permission gate's. */
 export type ChatTaskStore = ChatGateStore & Pick<FactoryStore, "addTask">;
 const GATE_METHODS = ["listSettingOverrides", "holdWrite", "recordAgentWrite"] as const;
@@ -257,7 +258,7 @@ export const taskAddArgs = (words: string, body: string, image_ids: readonly str
  * (`image_ids`), tasks.create files it as a work item with them (`file`; design 04-chat-agent); held, the write keeps the IDs.
  * A second call in the turn, or the turn sent again, stores nothing new.
  */
-export function addTaskTool(d: { store: ChatTaskStore; scanner: Pick<EgressScanner, "scan"> }, turn_id: string, image_ids: readonly string[] = [], file?: WriteCaller["call"]): AddTaskTool {
+export function addTaskTool(d: ChatGateDeps<ChatTaskStore>, turn_id: string, image_ids: readonly string[] = [], file?: WriteCaller["call"]): AddTaskTool {
   const id = `tk_${turn_id}`;
   let added: AddedTask | null = null;
   return {
@@ -290,7 +291,7 @@ export function addTaskTool(d: { store: ChatTaskStore; scanner: Pick<EgressScann
         command: CHAT_ADD_TASK.command, args: taskAddArgs(words, body.body ?? "", ids), actor: CHAT_ACTOR, origin: "agent", in_chat_turn: true, chat_tool: CHAT_ADD_TASK.tool, key: id,
       });
       if (gate.outcome === "refused") return { ok: false, error_code: gate.reason, message: gate.reply };
-      if (gate.outcome === "held") return { ok: true, content: { outcome: "held", held_write: gate.id, mode: gate.mode, message: gate.reply, ...(parsed.task.title.trim() === "" ? {} : { summary: parsed.task.title }) } };
+      if (gate.outcome === "held") return { ok: true, content: { outcome: "held", held_write: gate.id, mode: gate.mode, message: gate.reply, ...(parsed.task.title.trim() === "" ? {} : { summary: parsed.task.title }), ...(body.body !== null && { body: body.body }) } };
       try {
         if (ids.length > 0) {
           if (!file) return { ok: false, error_code: "unavailable", message: "this chat cannot file images" };
@@ -369,7 +370,7 @@ const selectionWords = (sel: PluginSelectionInput): string[] => [
  * `confirm <id>` and stores nothing; run, it stores the found items through `plugins.store` and answers each result,
  * with the named items not found as not_found.
  */
-export function pluginsImportTool(d: { store: ChatGateStore; scanner: Pick<EgressScanner, "scan"> }, plugins: PluginImport, turn_id: string, start = 0): ChatWriteTool {
+export function pluginsImportTool(d: ChatGateDeps, plugins: PluginImport, turn_id: string, start = 0): ChatWriteTool {
   let calls = start;
   return {
     descriptor: {
@@ -439,7 +440,7 @@ export interface SuggestionAnswerer {
  * nothing; run, suggestions.answer through `s.answer`: the stored suggestion, `already_answered` when it kept its first
  * answer, or the capability's refusal (an unknown id: "No such suggestion.") as the error.
  */
-export function suggestionAnswerTool(d: { store: ChatGateStore; scanner: Pick<EgressScanner, "scan"> }, s: SuggestionAnswerer, turn_id: string, start = 0): ChatWriteTool {
+export function suggestionAnswerTool(d: ChatGateDeps, s: SuggestionAnswerer, turn_id: string, start = 0): ChatWriteTool {
   let calls = start;
   return {
     descriptor: {
@@ -504,7 +505,7 @@ export interface CallWriteTool extends ChatWriteTool {
 /** call_write for turn `turn_id`: the agent's `call write <id> <input JSON>`, keyed `cw_<turn_id>_<n>`, through
  * authorizeWrite. Refused, `refused` keeps the reply; held, it answers `confirm <id>`; run, the answer, cut as
  * call_feature's. An id that is no POST capability writes nothing. */
-export function callWriteTool(d: { store: ChatGateStore; scanner: Pick<EgressScanner, "scan"> }, w: WriteCaller, turn_id: string): CallWriteTool {
+export function callWriteTool(d: ChatGateDeps, w: WriteCaller, turn_id: string): CallWriteTool {
   let calls = 0;
   const refusals: string[] = [];
   return {
@@ -555,7 +556,7 @@ const capArg = (args: unknown, field: "steps" | "minutes"): number | null => {
  * gate holds it in every mode, so it answers the held write's `confirm <id>` and runs nothing; no input confirms it.
  * One goal per turn: a second call stores nothing and answers the goal already held.
  */
-export function computerGoalTool(d: { store: ChatGateStore; scanner: Pick<EgressScanner, "scan"> }, turn_id: string): ChatWriteTool {
+export function computerGoalTool(d: ChatGateDeps, turn_id: string): ChatWriteTool {
   let first: ToolResult | null = null;
   return {
     descriptor: {

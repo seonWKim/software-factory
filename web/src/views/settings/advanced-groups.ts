@@ -27,7 +27,7 @@ export const GROUP_KEYS: Readonly<Record<AdvancedGroupId, readonly string[]>> = 
   cost: ["spend.daily_budget_usd", "spend.weekly_budget_usd", "spend.coordinator_daily_usd", "models", "model_by"],
   safety: [
     // How far the factory goes on its own.
-    "mode", "auto_merge_max_tier", "permission_mode", "hold_policy", "phases_auto_approve", "coordinator", "standing_approvals.threshold",
+    "mode", "auto_merge_max_tier", "permission_mode", "permission_window", "hold_policy", "phases_auto_approve", "coordinator", "standing_approvals.threshold",
     // How big a change may be and what a run may touch; which issues it takes.
     "max_diff_lines", "max_diff_files", "auto_grant_test_paths", "test_globs", "tool_grants", "intake_label",
   ],

@@ -92,7 +92,7 @@ Owner decision (2026-11-26): "Visibility is also important for this autonomous t
 Seven short rules from the owner's review of 2026-11-15. Each can be checked on a page or in a diff; a reviewer names a broken rule by its number ("breaks decision rule 2"). Rule 1 puts the primary action first; `components.md` (`ButtonRow`, the `Dialog` footer) still shows it last until a follow-up issue aligns them.
 
 1. **One decision = one action row. Primary action first, the rest in the same row or in the "…" menu. No wrapping into stacked rows at desktop width.**
-   - Good: the item page shows Approve, then Revise, in one `ButtonRow`, with Reject in the `OverflowMenu`.
+   - Good: a plan waiting for approval shows Approve, Revise and Reject in one row, with the rare Verdict in the `OverflowMenu`.
    - Bad: Approve on one row, Revise and Reject on a second row under it, and a third row for Retry, all for the same decision.
 2. **Only collapse what is long (more than ~3 lines or a list). Never put a single value behind a disclosure.**
    - Good: Health shows "Merged by you (github:69591622)" as plain text, and a list of twelve runs behind "Show runs".

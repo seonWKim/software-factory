@@ -6,6 +6,7 @@ import { getJson } from "../api.js";
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
 import { Kbd } from "../components/ui/notice.js";
+import { FLOAT_BOX, INSET_ROW } from "../components/ui/parts.js";
 import { type MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
@@ -360,7 +361,7 @@ function PickerList({ id, trigger, query, groups, active, idOf, loading, failed,
       ref={box}
       data-chat-picker={trigger}
       style={{ maxHeight: height }}
-      className="absolute inset-x-0 bottom-full z-20 mb-2 flex flex-col overflow-hidden rounded-box border border-border bg-surface shadow-lg"
+      className={cn("absolute inset-x-0 bottom-full z-20 mb-2 flex flex-col overflow-hidden border border-border shadow-lg", FLOAT_BOX)}
       // The focus stays in the message box, so a click picks and typing goes on.
       onMouseDown={(e) => e.preventDefault()}
     >
@@ -384,7 +385,7 @@ function PickerList({ id, trigger, query, groups, active, idOf, loading, failed,
                   title={"command" in o.pick ? o.detail : (o.also ?? o.detail)}
                   onMouseMove={() => o.off === undefined && !on && setAt(o.key)}
                   onClick={() => o.off === undefined && pick(o)}
-                  className={cn("flex h-8 cursor-default items-center gap-2 rounded-row px-2 text-sm max-sm:h-10", on && "bg-selected", o.off !== undefined && "opacity-60")}
+                  className={cn("flex h-8 cursor-default items-center gap-2 px-2 text-sm max-sm:h-10", INSET_ROW, on && "bg-selected", o.off !== undefined && "opacity-60")}
                 >
                   {Icon && <Icon aria-hidden className="size-4 shrink-0 text-text-2" />}
                   <span data-raw className={cn("truncate text-text-1", o.detail === undefined && o.off === undefined ? "min-w-0 flex-1" : "max-w-[60%] shrink-0", "command" in o.pick && "sm:w-52")}>{o.label}</span>
@@ -433,7 +434,7 @@ function PickedCommand({ box, command, text, canRun, answer }: { box: RefObject<
       role="group"
       aria-label={title}
       data-chat-command={command.words}
-      className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-box border border-border-strong bg-surface p-3"
+      className={cn("mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border border-border-strong p-3", FLOAT_BOX)}
       onKeyDown={(e) => {
         // The Enter that picked the command, still held down, does not confirm it too.
         if (e.repeat && e.key === "Enter") e.preventDefault();

@@ -19,3 +19,9 @@ export function retryPathsReply(paths: readonly string[], command = "/retry"): s
   if (unique.some((p) => commandPathProblem(p) !== null || /[\s`]/.test(p) || p.startsWith("./"))) return null;
   return `${command} +paths ${unique.join(" ")}`;
 }
+
+/** A note typed as its whole command (`/retry +paths a.ts`, copied from a reply) without the leading `command`, as a comment is read; any other text, `/retryable` too, as it is. */
+export function withoutCommandWord(text: string, command: string): string {
+  const t = text.trimStart();
+  return t.startsWith(command) && /^(?:\s|$)/.test(t.slice(command.length)) ? t.slice(command.length).replace(/^[^\S\r\n]+/, "") : text;
+}

@@ -1,4 +1,4 @@
-// Judge calibration (design 06-measurement, judge labels; src/core/skill-eval-calibration.ts): agreement is right
+// Judge calibration (design 06-skill-evals, judge labels; src/core/skill-eval-calibration.ts): agreement is right
 // labels ÷ all labels of a skill, none with no labels, and a skill is calibrated at 80% or more.
 
 import { describe, expect, it } from "vitest";

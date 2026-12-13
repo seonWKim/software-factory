@@ -7,6 +7,7 @@ import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { RunPassportIssuer, RunPassportRequest } from "../src/shared/tool-broker.js";
 import { newStore } from "./helpers/store.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
@@ -36,7 +37,7 @@ describe("run passports in the worker", () => {
     });
     source.queue.push({ kind: "item_requested", source: issueRef(7), requester: alice, title: "t", body: "b" });
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
 
     const item = (await store.getWorkItemBySource("github_issue", issueRef(7).id))!;
     const [triage] = await store.listRuns(item.id);
@@ -63,10 +64,10 @@ describe("an implement run's passport", () => {
     });
     source.queue.push({ kind: "item_requested", source: issueRef(8), requester: alice, title: "t", body: "b" });
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     source.queue.push({ kind: "spec_approved", source: issueRef(8), comment_id: "1", approver: alice });
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
 
     const item = (await store.getWorkItemBySource("github_issue", issueRef(8).id))!;
     const implement = (await store.listRuns(item.id)).find((r) => r.kind === "implement")!;

@@ -1,4 +1,4 @@
-// The new-version gate of an imported skill (design 07-self-improvement). Each version recorded from now on has a
+// The new-version gate of an imported skill (design 07-skill-drafts). Each version recorded from now on has a
 // gate row, pending, written with its version row (SkillEvalStore.recordSkillVersion). A gate pass takes each due gate
 // (pending, or running with its lease ended) by a conditional update under a new lease token and a lease end
 // GATE_LEASE_MS after the take, runs the skill's suite on the version with GATE_REPLAYS replays per case, and compares

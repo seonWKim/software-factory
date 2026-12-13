@@ -1,4 +1,4 @@
-// Authorizes a person's command by the one owner check (design 08-permissions, One owner): whatever its origin (a
+// Authorizes a person's command by the one owner check (design 08-owner-check, One owner): whatever its origin (a
 // forge comment, Slack, the CLI, the dashboard), the caller's identity resolved to a factory user must be the store's
 // local owner. The controller's automatic steps are authorized under its service passport instead. Each is a check
 // through the kernel's reader.

@@ -91,6 +91,27 @@ export type PrChecks = { state: "pending" } | { state: "passed" } | { state: "fa
  */
 export type BaseChecks = PrChecks & { head_sha: string | null };
 
+/** One failed check of a MainRun: its name (untrusted text), the link to its run, and whether its time limit stopped it. */
+export interface MainFailure {
+  name: string;
+  url: string | null;
+  timed_out: boolean;
+}
+
+/**
+ * A commit pushed to the base branch, with the sum of its checks (design 05-alarms, main_checks). `pending`: one has
+ * not finished; `cancelled`: every check that did not pass was cancelled, e.g. by a newer push; `none`: it has no checks.
+ */
+export interface MainRun {
+  sha: string;
+  pushed_at: string;
+  state: "passed" | "failed" | "pending" | "cancelled" | "none";
+  /** When its last check finished; null unless passed or failed. */
+  finished_at: string | null;
+  /** The checks that failed, those stopped by their time limit included; empty unless failed. */
+  failed: MainFailure[];
+}
+
 /** What `closePr` needs. */
 export interface ClosePrInput {
   pr: number;
@@ -215,6 +236,13 @@ export interface Forge {
    * Read-only. Absent: the base is never read and counts as not red.
    */
   baseChecks?(): Promise<BaseChecks>;
+  /**
+   * The commits last pushed to the base branch, newest first, each with its checks: 5 of them, fewer when a passed one
+   * comes first (nothing older is read), more (at most 20) only while none has finished. Unlike `baseChecks`, a check
+   * stopped by its time limit counts as failed. Empty: nothing was read (e.g. under the request budget). Read by the
+   * main-checks unit every 5 minutes. Throws when the forge cannot be read. Read-only. Absent: main is not watched.
+   */
+  mainRuns?(): Promise<MainRun[]>;
   /**
    * Reruns only the failed CI jobs of commit `head_sha` (a PR head whose checks failed), cancelled and timed-out jobs
    * included, on that same commit. Called by the CI gate at most once per PR head before it sends the item back to

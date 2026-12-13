@@ -1,4 +1,4 @@
-// The base push's git (design 05-sources, Local items; docs/plugins/forge.md): the one `git push` both the GitHub
+// The base push's git (design 05-local-items, Local items; docs/plugins/forge.md): the one `git push` both the GitHub
 // forge and the local forge make for `Forge.pushBase`, from the factory repo to its own origin.
 
 import type { BasePushInput } from "../../shared/forge.js";

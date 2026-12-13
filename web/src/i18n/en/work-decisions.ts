@@ -11,6 +11,9 @@ export const workDecisions = {
   // Each advice of src/shared/item-decision.ts: what happened, then what to do. A failure's own words (failure.<code>.meaning) say what happened when it has them.
   "decide.merge.what": "The change is ready.",
   "decide.merge.do": "Merge it to finish.",
+  "decide.close_plan.what": "This plan changes nothing here.",
+  "decide.close_plan.do": "Reject it to close it, or revise it to get a different plan.",
+  "decide.close_plan.last": "It can't be revised again, so reject it to close it.",
   "decide.approve_plan.what": "The plan is ready.",
   "decide.approve_plan.do": "Approve it to start building, or revise it first.",
   "decide.start_run.what": "The plan was approved automatically, but a person has to start this one.",
@@ -91,6 +94,7 @@ export const workDecisions = {
   "commands.severityMajor": "major",
   "commands.severityCritical": "critical",
   "commands.sent": "sent",
+  "commands.changesNothing": "This plan changes nothing here, so there is nothing to build. Reject it to close it, or revise it to get a different plan.",
   "commands.done": "Done",
   "commands.none": "Nothing needs you now. The factory is working on it and asks here when it needs your decision.",
   "commands.label": "Commands",

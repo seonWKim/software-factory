@@ -10,7 +10,7 @@ import type { Session } from "../api/overview.js";
 import { Button } from "../components/ui/button.js";
 import { CopyText } from "../components/ui/copy.js";
 import { DataTable } from "../components/ui/data-table.js";
-import { ErrorDetails, ErrorNote, Loading, type StoredFlags, useRefetchWhile } from "../components/ui/parts.js";
+import { BOX_FRAME, ErrorDetails, ErrorNote, Loading, MESSAGE_FRAME, type StoredFlags, useRefetchWhile } from "../components/ui/parts.js";
 import { Notice, PageHeader, PageToolbar, EmptyState } from "../components/ui/notice.js";
 import { ID_CLASS, LINK_CLASS } from "../components/ui/link-style.js";
 import { FailuresSection, FailuresWindowSwitch, useFailuresWindow } from "./failures.js";
@@ -490,7 +490,7 @@ function TimelineRow({ entry, now, viewer }: { entry: TimelineEntry; now: number
               {open ? t("item.specHide") : t("item.specShow")}
             </Button>
             {open && (
-              <div data-spec className="mt-2 space-y-3 rounded-control border border-border p-3">
+              <div data-spec className={cn("mt-2 space-y-3 p-3", BOX_FRAME)}>
                 {spec.map(([f, c]) => (
                   <div key={f}>
                     <h3 className={cn("mb-1", SUB_TITLE)}>{SPEC_FIELDS[f]}</h3>
@@ -529,7 +529,7 @@ function ProcessRow({ p, local, updating, manyHosts, items, now }: { p: WorkerPr
     : t(p.slots === 1 ? "runners.workingOne" : "runners.working", { busy: p.busy, slots: p.slots });
   const line = [manyHosts ? (local ? t("runners.thisHost") : p.host) : "", updating && !draining && p.busy === 0 ? t("runners.newVersion") : "", state].filter(Boolean).join(" · ");
   return (
-    <li data-testid="worker-process" className="rounded-control border border-border px-3 py-2">
+    <li data-testid="worker-process" className={cn(MESSAGE_FRAME, "px-3 py-2")}>
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
         <span data-line className="tabular-nums">{line}</span>
         <span className="tabular-nums text-text-2"><When at={p.started_at} now={now} label="runners.started" /></span>

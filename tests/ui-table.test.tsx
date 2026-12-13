@@ -196,6 +196,9 @@ describe("Td puts every cell on the row's centre line", () => {
     width(SM_PX);
     const cls = line("Every day at 09:00").className.split(/\s+/);
     expect(cls).toEqual(expect.arrayContaining(["py-1.5", "has-[button.min-h-8,button.size-8]:py-0", "has-[button.min-h-7]:py-0.5", "has-[[role=switch]]:py-1"]));
+    // A 24px link is centred on its own text line: with its text at the top of its box it sat 3px low on an 18px line,
+    // 3.5px in the fonts of CI's Linux image (Health > Cost, 2026-12-12).
+    expect(cls).toEqual(expect.arrayContaining(["[&_a.min-h-6]:-my-[calc((1.5rem-1lh)/2)]", "[&_a.min-h-6]:py-[calc((1.5rem-1lh)/2)]"]));
   });
 });
 

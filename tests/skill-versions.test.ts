@@ -123,8 +123,8 @@ describe("skill versions: import", () => {
     const h = home(`${V1}\nexport AWS_ACCESS_KEY_ID=${key}\n`);
     const item = await found(h, "review-helper");
     const r = await importItem(d, item, new Set());
-    expect(r).toMatchObject({ outcome: "refused", rules: ["aws_access_key"] });
-    expect(importLine(r)).toMatch(/^refused skill review-helper from claude: aws_access_key$/);
+    expect(r).toMatchObject({ outcome: "refused", rules: ["aws_access_key in SKILL.md"] });
+    expect(importLine(r)).toMatch(/^refused skill review-helper from claude: aws_access_key in SKILL.md$/);
     expect(await versions.listSkillVersions(skillRefId(item))).toEqual([]);
     expect(await db.all("SELECT id FROM ext_skill_refs WHERE id = ?", [skillRefId(item)])).toEqual([]);
   });
@@ -167,7 +167,7 @@ describe("skill versions: the migration", () => {
     await migration.up(mdb);
     await migration.up(mdb);
     expect(await db.all("SELECT * FROM ext_skill_versions")).toEqual([]);
-    expect((await importItem(d, item, new Set())).outcome).toBe("already_added");
+    expect((await importItem(d, item, new Set())).outcome).toBe("updated"); // the row gains its folder_sha256
     expect((await versions.listSkillVersions(skillRefId(item))).map((v) => [v.version, v.text])).toEqual([[1, V1]]);
   });
 
