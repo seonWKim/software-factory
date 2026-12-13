@@ -70,6 +70,7 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 - [07-design-learnings.md](design/07-design-learnings.md): UI corrections.
 
 ## 8. Operations
+- [08-log-files.md](design/08-log-files.md): log file size limit, rotation.
 - [08-plugins.md](design/08-plugins.md): plugins, registry.
 - [08-self-update.md](design/08-self-update.md): drain update.
 - [08-settings.md](design/08-settings.md): layered settings.
