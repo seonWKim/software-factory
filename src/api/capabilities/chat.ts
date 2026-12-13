@@ -358,7 +358,7 @@ export const CHAT: readonly Declared[] = [
     id: "chat.decision", area: "chat",
     description: "The Needs-you decision of one item (?item=<id>), as the chat shows it: waiting (the owner is next), the item's title, its why (the question), "
       + "In short and the newest factory message (the evidence), its commands (one button each, with the viewer's allowed and reason) and its pending proposals "
-      + "(each with its typed lines). advice is what the owner is advised to do (merge, approve_plan, start_run, allow_files, retry, retry_tests or revise; null: the why says it), "
+      + "(each with its typed lines). advice is what the owner is advised to do (merge, close_plan, approve_plan, start_run, allow_files, retry, retry_tests or revise; null: the why says it), "
       + "main_action the command the one main button sends (null when no command the item takes now does what the advice says) and failure the error code the advice is about. "
       + "They are the item's own decision (items.get), so the item page and the chat say the same. An unknown item is a 404.",
     permission: "owner", method: "GET", path: "/api/v1/chat/decision",

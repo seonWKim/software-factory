@@ -6,11 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SearchDialog } from "../web/src/search.js";
 import { ChatDecision } from "../web/src/views/chat-decision.js";
 import { ChatHeld } from "../web/src/views/chat-held.js";
+import { installDialogStub } from "./ui-shell-fixtures.js";
 import { NeedsList } from "../web/src/views/task-work.js";
 
 // A press ends in what happened or in why not, never at "sent" (design 09-dashboard-item-commands, 2026-12-12): a
 // command the controller answers later is read until its answer on a Needs you row and in the chat, ⌘K's Approve says
 // its refusal, and a confirmed chat write the factory refused says so.
+
+installDialogStub();
 
 const AT = "2026-12-12T00:00:00.000Z";
 const cmd = (name: string) => ({ name, usage: `/${name}`, description: name, allowed: true, reason: null });
@@ -120,6 +123,18 @@ describe("the chat's decision card", () => {
     mount(<ChatDecision item="wi_1" token="tok" />);
     await press();
     await waitFor(() => expect(document.querySelector("[data-chat-decision]")!.textContent).toContain("/retry was not applied: the change is over its size limit."));
+  });
+
+  it("Reject with an empty reply box asks for the reason in its dialog, and sends it", async () => {
+    decision = { ...decision, commands: [{ ...cmd("reject"), changes_nothing: true }] };
+    mount(<ChatDecision item="wi_1" token="tok" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Reject" }));
+    const dialog = await screen.findByRole("dialog", { name: "Reject Fix the build" });
+    expect(posts).toEqual([]);
+    fireEvent.click(within(dialog).getByRole("radio", { name: "not needed" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirm reject" }));
+    await waitFor(() => expect(posts).toEqual([{ item: "wi_1", command: "reject", note: "not needed" }]));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("keeps what the press did once the item no longer waits", async () => {

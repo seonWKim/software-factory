@@ -84,7 +84,8 @@ function oneLine(a: NonNullable<ChatAnswer>): string {
  * The read-only item modal: the item's title, its state, the one-line reason it needs the owner, and the waiting spec
  * (or else the latest factory message) as mrkdwn, its command footer dropped, in sections of at most SECTION_MAX
  * characters; past MAX_SECTIONS the body is cut and ends with the note naming `factory task show <id>`. So it stays
- * under Slack's 100 blocks. Buttons that apply now: Approve, Other… (with a decision) and Reject… for a waiting spec;
+ * under Slack's 100 blocks. Buttons that apply now: Approve (when the spec comment offers it: not for a plan that changes
+ * no file here), Other… (with a decision) and Reject… for a waiting spec;
  * Merge for a ready-to-merge item; none otherwise.
  */
 export function itemModal(item: WorkItem, bodies: readonly string[], repo: SlackSourceDeps["repo"]): Record<string, unknown> {
@@ -99,7 +100,7 @@ export function itemModal(item: WorkItem, bodies: readonly string[], repo: Slack
   const spec = specBody === undefined ? null : waitingSpec(specBody);
   const buttons = phase === "spec_pending"
     ? [
-      button("Approve", ACTION_SPEC_APPROVE, item.id, "primary"),
+      ...(spec ? [button("Approve", ACTION_SPEC_APPROVE, item.id, "primary")] : []),
       ...(spec && spec.decisions.length > 0 ? [button("Other…", ACTION_SPEC_OTHER, item.id)] : []),
       button("Reject…", ACTION_SPEC_REJECT, item.id),
     ]
