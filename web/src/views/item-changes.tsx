@@ -68,7 +68,7 @@ export function ItemChangesTab({ id }: { id: string }) {
                       variant="ghost"
                       aria-pressed={picked === f.path}
                       aria-label={t("item.fileChanges", { path: f.path })}
-                      className="absolute inset-x-0 top-1/2 h-7 min-h-0! -translate-y-1/2 px-0! enabled:hover:bg-transparent!"
+                      className="absolute inset-x-0 top-1/2 h-7 min-h-0! -translate-y-1/2 px-0! enabled:hover:bg-transparent! aria-pressed:bg-transparent!"
                       onClick={() => pick(f.path)}
                     />
                   </p>

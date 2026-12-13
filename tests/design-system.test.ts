@@ -121,6 +121,11 @@ describe("design tokens", () => {
     expect(ui("button.tsx")).toContain('"aria-pressed:enabled:hover:bg-selected"');
   });
 
+  it("the Button laid over a changed file's path stays clear when pressed, so the picked row shows its path", () => {
+    const over = /aria-pressed=\{picked === f\.path\}[\s\S]*?className="([^"]*)"/.exec(readFileSync(join(WEB_SRC, "views", "item-changes.tsx"), "utf8"))![1]!;
+    expect(over.split(" ")).toEqual(expect.arrayContaining(["absolute", "aria-pressed:bg-transparent!", "enabled:hover:bg-transparent!"]));
+  });
+
   it("index.css maps every type step to text-<step> and both shadows to shadow-sm and shadow-lg", () => {
     const css = readFileSync(join(WEB_SRC, "index.css"), "utf8");
     for (const step of ["xs", "sm", "base", "lg", "xl"]) {
