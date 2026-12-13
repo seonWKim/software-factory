@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { SquarePen } from "lucide-react";
-import type { MouseEvent } from "react";
+import { SquarePen, Trash2 } from "lucide-react";
+import { type MouseEvent, useEffect, useId, useRef, useState } from "react";
 import { withoutContext } from "../../../src/shared/chat-context.js";
 import { chatsRecent } from "../api/generated.js";
 import { Button } from "../components/ui/button.js";
 import { SUB_TITLE } from "../components/ui/card.js";
 import { FOCUS } from "../components/ui/control.js";
+import { Dialog } from "../components/ui/dialog.js";
 import { ListRow, ROW_TITLE } from "../components/ui/list-row.js";
 import { EmptyState } from "../components/ui/notice.js";
 import { ErrorNote, Loading } from "../components/ui/parts.js";
@@ -14,6 +15,7 @@ import { cn } from "../lib/cn.js";
 import { localClock, localDateTime, localShortDate } from "../lib/format.js";
 import { Link } from "../nav.js";
 import { BASE } from "../pages.js";
+import { type SideColumn, SideToggle } from "../shell/side-column.js";
 import { type Conversation, RECENT } from "./chat-conversation.js";
 
 // The list of recent chats (design 09-dashboard-chat): chats.recent's rows by day, New chat above them. The Chat page
@@ -45,13 +47,14 @@ export function byDay<T extends { at: string }>(rows: readonly T[], now: number)
   ].filter((g) => g.rows.length > 0);
 }
 
-function ChatRow({ row, time, current, onOpen }: { row: Row; time: string; current: boolean; onOpen: () => void }) {
+function ChatRow({ row, time, current, onOpen, onRemove }: { row: Row; time: string; current: boolean; onOpen: () => void; onRemove: (li: HTMLLIElement) => void }) {
   const last = row.here?.said.findLast((m) => m.who === "you");
   const details = row.here?.pending
     ? <span>{t("chats.answering")}</span>
     : last?.who === "you" && last.error !== undefined
       ? <span className="text-failed">{t("chats.unanswered")}</span>
       : <time dateTime={row.at} title={localDateTime(row.at)}>{time}</time>;
+  const answering = row.here?.pending !== undefined;
   // A plain click opens the chat in place; a click with a key (a new tab) is the browser's, as on any link.
   const click = (e: MouseEvent<HTMLAnchorElement>) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -62,7 +65,7 @@ function ChatRow({ row, time, current, onOpen }: { row: Row; time: string; curre
     <ListRow
       aria-current={current ? "true" : undefined}
       className={cn(
-        "relative rounded-control px-2! py-1! hover:bg-surface-2",
+        "group/chat relative items-center! gap-1! rounded-control px-2! py-1! hover:bg-surface-2 [&>[data-row-menu]]:mt-0",
         current && "bg-sidebar-active before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-nav-active",
       )}
       title={
@@ -78,6 +81,24 @@ function ChatRow({ row, time, current, onOpen }: { row: Row; time: string; curre
         </Link>
       }
       details={details}
+      menu={
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={t("chats.remove", { title: row.title })}
+          title={answering ? t("chats.removeAnswering") : t("chats.removeTip")}
+          disabled={answering}
+          onClick={(e) => onRemove(e.currentTarget.closest("li")!)}
+          // Above the link that covers the row. Quiet until the row is hovered or has the keyboard focus; a touch screen
+          // has neither, so there it always shows, and its press area is 44px.
+          className={cn(
+            "relative z-10 text-text-2 pointer-coarse:before:absolute pointer-coarse:before:-inset-1.5",
+            "[@media(hover:hover)]:opacity-0 group-hover/chat:opacity-100 group-has-[:focus-visible]/chat:opacity-100",
+          )}
+        >
+          <Trash2 aria-hidden className="size-4" />
+        </Button>
+      }
     />
   );
 }
@@ -85,15 +106,50 @@ function ChatRow({ row, time, current, onOpen }: { row: Row; time: string; curre
 /**
  * New chat, then the chats by day, the open one marked. `open` is the conversation on the page and `kept` the others
  * this tab has: one being answered says so, and one the server does not list yet (its first answer is on its way, or
- * did not come) is listed from here, so it can always be opened again.
+ * did not come) is listed from here, so it can always be opened again. Remove asks first, since it cannot be undone;
+ * then the focus goes to the next chat's row, else the one before it, else New chat.
  */
-export function RecentChats({ open, kept, onNew, onOpen, onOpenKept }: {
+export function RecentChats({ open, kept, onNew, onOpen, onOpenKept, onRemove, column }: {
   open: Conversation;
   kept: readonly Conversation[];
   onNew: () => void;
   onOpen: (sessionId: string) => void;
   onOpenKept: (key: number) => void;
+  /** Removes a chat for good; answers why not, or null once it is gone. */
+  onRemove: (chat: { session?: string | undefined; key?: number | undefined }) => Promise<string | null>;
+  /** Set where the list is a column that can be collapsed; collapsed, only its toggle shows. */
+  column?: SideColumn;
 }) {
+  const id = useId();
+  const [asking, setAsking] = useState<{ row: Row; li: HTMLLIElement } | null>(null);
+  const [sending, setSending] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  const newButton = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const focusNext = useRef<HTMLElement | null>(null);
+  const ask = (next: typeof asking) => {
+    setRefused(null);
+    setAsking(next);
+  };
+  const remove = async () => {
+    if (asking === null || sending) return;
+    // Read now: by the time the answer is back the row may have left the list.
+    const rows = [...(list.current?.querySelectorAll("li") ?? [])];
+    const at = rows.indexOf(asking.li);
+    const next = (rows[at + 1] ?? rows[at - 1])?.querySelector("a") ?? newButton.current;
+    setSending(true);
+    const why = await onRemove({ session: asking.row.session, key: asking.row.here?.key });
+    setSending(false);
+    if (why !== null) return setRefused(why);
+    focusNext.current = next;
+    ask(null);
+  };
+  // After the dialog is gone: closing, it gives the focus back to the Remove button of a row that is leaving.
+  useEffect(() => {
+    if (asking !== null) return;
+    focusNext.current?.focus();
+    focusNext.current = null;
+  }, [asking]);
   const q = useQuery({ queryKey: RECENT, queryFn: () => chatsRecent({ limit: SHOWN }) });
   const stored = q.data?.chats ?? [];
   const here = [open, ...kept];
@@ -105,11 +161,16 @@ export function RecentChats({ open, kept, onNew, onOpen, onOpenKept }: {
   ].sort((a, b) => b.at.localeCompare(a.at));
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <Button variant="secondary" className="w-full shrink-0" onClick={onNew}>
-        <SquarePen aria-hidden className="size-4" />
-        {t("chat.newChat")}
-      </Button>
-      <div data-chat-list className="-mx-1 min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-1 pb-4">
+      <div className="flex shrink-0 gap-2">
+        {!column?.collapsed && (
+          <Button ref={newButton} variant="secondary" className="min-w-0 flex-1" onClick={onNew}>
+            <SquarePen aria-hidden className="size-4" />
+            {t("chat.newChat")}
+          </Button>
+        )}
+        {column && <SideToggle side="right" column={column} name={t("chats.title")} title={t(column.collapsed ? "chats.show" : "chats.hide")} controls={id} />}
+      </div>
+      <div ref={list} id={id} hidden={column?.collapsed} data-chat-list className="-mx-1 min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-1 pb-4">
         {q.isError && <ErrorNote error={q.error} onRetry={() => void q.refetch()} />}
         {q.isPending && <Loading label="loading.chats" rows={6} onRetry={() => void q.refetch()} />}
         {q.data && rows.length === 0 && <EmptyState title={t("chats.none")} />}
@@ -125,6 +186,7 @@ export function RecentChats({ open, kept, onNew, onOpen, onOpenKept }: {
                   time={g.title === "chats.earlier" ? localShortDate(row.at) : localClock(row.at)}
                   current={row.here === open}
                   onOpen={() => (row.session !== undefined ? onOpen(row.session) : row.here !== open && onOpenKept(row.here!.key!))}
+                  onRemove={(li) => ask({ row, li })}
                 />
               ))}
             </ul>
@@ -132,6 +194,18 @@ export function RecentChats({ open, kept, onNew, onOpen, onOpenKept }: {
         ))}
         {q.data && q.data.total > stored.length && <p className="px-2 text-xs text-pretty text-text-2">{t("chats.newest", { shown: stored.length, total: q.data.total })}</p>}
       </div>
+      {asking !== null && (
+        <Dialog
+          title={t("chats.removeTitle", { title: asking.row.title })}
+          consequence={t("chats.removeConsequence")}
+          confirmLabel={t("chats.removeConfirm")}
+          confirmDisabled={sending}
+          danger
+          error={refused}
+          onConfirm={() => void remove()}
+          onClose={() => ask(null)}
+        />
+      )}
     </div>
   );
 }

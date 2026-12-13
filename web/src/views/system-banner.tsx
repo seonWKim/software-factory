@@ -134,7 +134,7 @@ export function FactoryRevision({ factory }: { factory: FactoryState | null | un
   const text = behind === null ? rev : behind === 0 ? t("update.revCurrent", { rev }) : t("update.revBehind", { rev, count: behind });
   return (
     // One quiet line, starting where the sidebar labels start (after the row's 8px padding, 16px icon and 8px gap).
-    <p title={t("update.revTooltip")} className="truncate pl-8 text-xs text-text-2 max-lg:hidden">
+    <p title={t("update.revTooltip")} className="truncate pl-8 text-xs text-text-2 icon-side:hidden">
       <span className="sr-only">{t("update.revLabel")} </span>
       <span data-testid="factory-rev" className="font-mono">{text}</span>
     </p>

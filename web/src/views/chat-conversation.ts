@@ -1,6 +1,6 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { type ChatContinueOutput, chatContinue, chatSendStream, chatTranscript, chatsRecent, itemsList } from "../api/generated.js";
+import { type ChatContinueOutput, type ChatsRecentOutput, chatContinue, chatSendStream, chatTranscript, chatsRecent, chatsRemove, itemsList } from "../api/generated.js";
 import { t } from "../i18n/index.js";
 import { useUrlParam } from "../lib/url-param.js";
 import { BASE } from "../pages.js";
@@ -318,6 +318,33 @@ export function useChatConversation({ token, itemId, onSend, onSwitch }: { token
    */
   const newChat = () => show({ key: ++keys, said: [] }, false);
 
+  /**
+   * Removes a chat for good: on the server, then from all this tab keeps of it. The open one gives way to a new chat.
+   * One with no session (its first send never reached an answer) is only in this tab. Answers why not, or null.
+   */
+  const removeChat = async ({ session, key }: { session?: string | undefined; key?: number | undefined }): Promise<string | null> => {
+    if (session !== undefined) {
+      if (token === undefined) return t("chats.removeFailed");
+      const res = await chatsRemove(token, { session_id: session }).catch(() => null);
+      // A 404: nothing is stored under it any more, so it only has to go here.
+      if (res === null || (!res.ok && res.status !== 404)) return res?.value.error ?? t("chats.removeFailed");
+    }
+    const gone = (c: Conversation) => (session === undefined ? c.key === key : c.sessionId === session);
+    if (gone(opened(client))) newChat();
+    client.setQueryData<Conversation[]>(KEPT, keptOf(client).filter((c) => !gone(c)));
+    if (session === undefined) return null;
+    // A read on its way may still hold the chat: it is dropped, and the list read again.
+    await client.cancelQueries({ queryKey: RECENT });
+    client.setQueriesData<ChatsRecentOutput>({ queryKey: RECENT }, (r) => {
+      const chats = r?.chats.filter((c) => c.session_id !== session) ?? [];
+      return r && { total: r.total - (r.chats.length - chats.length), chats };
+    });
+    void client.invalidateQueries({ queryKey: RECENT });
+    void client.resetQueries({ queryKey: LAST });
+    client.removeQueries({ queryKey: ["chat", "transcript", session] });
+    return null;
+  };
+
   /** Regenerate: drops the newest reply and sends your message before it again, in its own bubble (send's retry branch), replacing the server's newest turn. */
   const regenerate = (reply: number) => {
     const mine = mineBefore(reply);
@@ -335,5 +362,5 @@ export function useChatConversation({ token, itemId, onSend, onSwitch }: { token
   const answerItem = (reply: number, item: string, result: SendResult) =>
     change(client, chat.key, (c) => ({ ...c, said: c.said.map((m) => (m.id === reply && m.who === "chat" ? { ...m, sent: { ...m.sent, [item]: result } } : m)) }));
 
-  return { chat, kept, update, continuable, continueLast, openChat, openKept, newChat, send, continueTurn, stop, mineBefore, keptSend, startEdit, regenerate, answerHeld, answerItem };
+  return { chat, kept, update, continuable, continueLast, openChat, openKept, newChat, removeChat, send, continueTurn, stop, mineBefore, keptSend, startEdit, regenerate, answerHeld, answerItem };
 }
