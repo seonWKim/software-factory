@@ -146,9 +146,8 @@ export type ControllerWrite =
   | { kind: "resolve_red_main"; alert_ids: readonly string[]; actor: string; note: string; restore: { level: string; mode_change: number; alert_id: string } | null }
   /** A host memory sample (design 05-alarms), stored once per 10-minute slot; a stored one prunes samples older than `retention_ms`. */
   | { kind: "host_sample"; sample: Parameters<Store["writeHostSample"]>[0]; retention_ms: number }
-  /** A host or main_checks alarm whose cause is gone (design 05-alarms): the open alert `alert_id` dismissed by `actor`, so the next one alerts at once. */
+  /** Design 05-alarms: a host or main_checks alarm whose cause is gone, dismissed by `actor` so the next one alerts at once; or an open alert's detail brought up to date. */
   | { kind: "host_alert_clear"; alert_id: string; actor: UserId }
-  /** An open alert's detail brought up to date (design 05-alarms, main_checks), so one alarm follows its pattern. */
   | { kind: "alert_detail"; alert_id: string; detail: string | null }
   /** An alert (e.g. `red_main`, design 03-risk), stored unless its pattern key alerted within `dedupe_ms`. */
   | { kind: "alert"; alert: Parameters<Store["recordAlert"]>[0]; dedupe_ms: number }
@@ -298,8 +297,7 @@ export class Kernel {
       ...(reads as Pick<Store, (typeof READS)[number]>),
       scan: (channel, content) => d.scanner.scan(channel, content),
       forge: forge && {
-        prChecks: (pr) => forge.prChecks(pr),
-        prCheckResults: (pr) => forge.prCheckResults(pr),
+        prChecks: (pr) => forge.prChecks(pr), prCheckResults: (pr) => forge.prCheckResults(pr),
         ...(forge.baseChecks ? { baseChecks: () => forge.baseChecks!() } : {}),
         ...(forge.mainRuns ? { mainRuns: () => forge.mainRuns!() } : {}),
         ...(forge.rerunFailedJobs ? { rerunFailedJobs: (head_sha: string) => forge.rerunFailedJobs!(head_sha) } : {}),
