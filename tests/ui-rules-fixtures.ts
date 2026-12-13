@@ -39,6 +39,8 @@ export const s: {
   current: RulesView;
   /** GET /api/v1/standing's answer. */
   standing: unknown;
+  /** GET /api/v1/proposals's answer. */
+  proposals: unknown;
   posts: { url: string; init: RequestInit }[];
   answer: { status: number; body: unknown };
   gets: string[];
@@ -47,6 +49,7 @@ export const s: {
 } = {
   current: view(),
   standing: null,
+  proposals: null,
   posts: [],
   answer: { status: 200, body: {} },
   gets: [],
@@ -57,6 +60,7 @@ export const s: {
 export function reset() {
   s.current = view();
   s.standing = { as_of: AT, csrf_token: TOKEN, rules: [], proposals: [] };
+  s.proposals = { csrf_token: null, proposals: [] };
   s.posts = [];
   s.gets = [];
   s.detail = { id: "C-012", error: null, detail: null };
@@ -71,6 +75,7 @@ export function reset() {
     s.gets.push(url);
     if (url === "/api/v1/rules") return json(200, s.current);
     if (url === "/api/v1/standing") return json(200, s.standing);
+    if (url === "/api/v1/proposals") return json(200, s.proposals);
     if (url.startsWith("/api/v1/rules/entry?")) {
       if (typeof s.detail === "number") return json(s.detail, { error: "boom" });
       return json(200, typeof s.detail === "function" ? s.detail(new URL(url, "http://x").searchParams.get("id")!) : s.detail);

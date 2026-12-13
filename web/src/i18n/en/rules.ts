@@ -159,6 +159,7 @@ export const rules = {
   "rules.appliedEmpty": "No rule is in effect yet.",
   "rules.inEffect": "In effect",
   "rules.waitingForYou": "Waiting for you",
+  "rules.proposalsLink": "The factory suggests a change to how it reviews: {count} waiting",
   "rules.details": "Details",
   "rules.howPromoting": "How promoting works",
   "rules.improveLink": "See the improve report on the Health page",
