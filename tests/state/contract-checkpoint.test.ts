@@ -11,6 +11,7 @@ import type { Clock } from "../../src/interfaces/clock.js";
 import { REGISTRY } from "../../src/api/index.js";
 import { discoverMigrations } from "../../src/state/index.js";
 import { itemCommandSend } from "../../src/ui/commands.js";
+import type { MigrationDb } from "../../src/state/migrate/migration.js";
 import { pendingContracts } from "../../src/state/migrate/runner.js";
 import { type UiMigrate, postContract, postContractReject } from "../../src/ui/migrate-api.js";
 import type { UiPauses } from "../../src/ui/pause-api.js";
@@ -19,7 +20,7 @@ import { systemActions } from "../../src/ui/system-actions.js";
 import { PROJECT_KEY } from "../helpers/store.js";
 import { tempDir } from "../helpers/temp-dir.js";
 
-// The contract checkpoint (design 10-event-driven): one Needs-you row per pending contract migration, answered by
+// The contract checkpoint (design 10-event-driven): one Needs-you row for all pending contract migrations, answered by
 // /approve (migrate.contract: dry run, archive, drop, no drain) or /reject (tables stay, the rejection is stored).
 
 const LEGACY_DROP = "20261109T0900-state-drop-legacy-tables";
@@ -59,30 +60,28 @@ async function setup() {
 afterEach(() => vi.restoreAllMocks());
 
 describe("contract checkpoint: the Needs-you row", () => {
-  it("is one row per pending contract: a plain sentence, with the tables, counts, window end and command in `contract`", async () => {
+  it("is one row for all pending contracts: a plain sentence, with each one's tables, counts and window end in `contracts`", async () => {
     const s = await setup();
     const rows = (await s.rows()).filter((r) => r.code === "contract_pending");
-    expect(rows.length).toBeGreaterThanOrEqual(1);
-    for (const r of rows) {
-      for (const re of [/\d{8}T\d{4}-/, /\b[a-z]+_[a-z_]+\b/, /\d{4}-\d{2}-\d{2}/, /\/approve|\/reject|factory migrate/]) expect(r.text).not.toMatch(re);
-    }
-    const row = rows.find((r) => r.contract?.id === LEGACY_DROP)!;
+    expect(rows).toHaveLength(1);
+    const row = rows[0]!;
+    for (const re of [/\d{8}T\d{4}-/, /\b[a-z]+_[a-z_]+\b/, /\d{4}-\d{2}-\d{2}/, /\/approve|\/reject|factory migrate/]) expect(row.text).not.toMatch(re);
+    expect(row.command).toContain("factory migrate --contract");
+    expect(row.contracts!.map((c) => c.id)).toEqual((await pendingContracts(s.store.db as unknown as MigrationDb)).map((c) => c.id));
+    const legacy = row.contracts!.find((c) => c.id === LEGACY_DROP)!;
     const m = (await discoverMigrations()).find((x) => x.id === LEGACY_DROP)!;
-    expect(row.contract!.tables.find((t) => t.table === "legacy_claim_locks")).toBeDefined();
-    expect(row.contract!.command).toContain("factory migrate --contract");
+    expect(legacy.tables.find((t) => t.table === "legacy_claim_locks")).toBeDefined();
     const [first] = await s.store.db.all("SELECT substr(max(finished_at), 1, 10) AS day FROM runtime_schema_migrations WHERE id IN (" + m.after!.map(() => "?").join(",") + ")", [...m.after!]);
     const day = String(first!.day);
     const end = new Date(Date.parse(day) + 14 * 86_400_000).toISOString().slice(0, 10);
-    expect(row.contract!.window_end).toBe(end);
+    expect(legacy.window_end).toBe(end);
   });
 
-  it("counts in Needs you only as rows the owner can act on now: each has its buttons, so each counts once", async () => {
+  it("counts once in Needs you, however many contracts it covers", async () => {
     const s = await setup();
     const rows = await s.rows();
-    const contracts = rows.filter((r) => r.code === "contract_pending");
-    expect(contracts.length).toBeGreaterThanOrEqual(1);
-    expect(await needsYouCount(s.store, rows, false)).toBe(rows.length);
-    expect(rows.every((r) => r.code === "contract_pending")).toBe(true);
+    expect(rows.map((r) => r.code)).toEqual(["contract_pending"]);
+    expect(await needsYouCount(s.store, rows, false)).toBe(1);
   });
 
   it("is absent once the contract ran", async () => {
