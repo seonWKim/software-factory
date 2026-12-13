@@ -387,7 +387,6 @@ export class Kernel {
     }
   }
 
-  /** The routine writes with more than one store call: each call keyed or conditional, so a second commit adds nothing. */
   /** The ended window's report, once (its ID in the thread line, so a redelivery posts nothing more), then the window cleared if it is still that one. */
   private async windowReport(window_id: string, text: string): Promise<void> {
     const { FACTORY_THREAD, postToThread, threadLine } = await import("../../core/chat-agent.js");
@@ -398,6 +397,7 @@ export class Kernel {
     if (windowOfJson(now?.value)?.id === window_id) await store.resetSettingOverride({ key: "permission_window", project: "", actor: "controller" });
   }
 
+  /** The routine writes with more than one store call: each call keyed or conditional, so a second commit adds nothing. */
   private async routineWrite(w: Extract<ControllerWrite, { kind: "routine_findings" | "suggestion_answer" }>): Promise<void> {
     const { store, log } = this.d;
     if (w.kind === "routine_findings") {

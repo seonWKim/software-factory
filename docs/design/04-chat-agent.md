@@ -1,6 +1,6 @@
 # 4. Agents: the chat turn
 
-**"Build it now" is a held card: `build_now` names `items.command` with `retry` for a queued item, or `tasks.build` for a task with no work item (decision added 2026-12-13; current).** `build_now` (`src/core/chat-agent.ts`) takes `item_id` or `task_id`, **not reversible**: `ask_all` and `ask_irreversible` hold it as a card, `full` runs it at once. Confirm runs it as the owner and queues the item for the next free worker. Tests: `chat-build-now`.
+**"Build it now" is a held card: `build_now` names `items.command` with `retry` for a queued item, or `tasks.build` for a task with no work item (decision added 2026-12-13; current).** `build_now` (`src/core/chat-agent.ts`) takes `item_id` or `task_id`, **not reversible**: `ask_all` and `ask_irreversible` hold it as a card. In `full` a task builds at once, while an item's retry is still held (`items.command` is held in every mode). Confirm runs it as the owner and queues the item for the next free worker. Tests: `chat-build-now`.
 
 **A status answer is right because the code says it: every number in the digest comes with a sentence that explains it, and a question on a setting or on today's schedules is sent with that read** (decision changed 2026-12-13, replaces wi_21686919, wi_c3e3331c and wi_5740a88d; current; replaces "open items by stage and by block" and "a setting question gets no read", see History). The chat got 3 of 10 everyday questions right: it added numbers itself, missed items, quoted design documents.
 
