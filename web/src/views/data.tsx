@@ -45,11 +45,11 @@ export function DataPage() {
 
   return (
     <div className="min-w-0 space-y-3">
-      <PageHeader title={t("page.data")} description={t("data.description")} />
+      <PageHeader title={t("page.data")} description={t(tables.data?.csrf_token ? "data.descriptionAsk" : "data.description")} />
       <AutonomyLine />
       {tables.data?.csrf_token ? <AskBox token={tables.data.csrf_token} /> : null}
       <div data-raw className="flex min-w-0 gap-4 max-md:flex-col">
-        <nav aria-label={t("data.tables")} className="w-56 shrink-0 max-md:w-full">
+        <nav aria-label={t("data.tables")} className="w-64 shrink-0 max-md:w-full lg:w-72">
           {tables.isError ? <ErrorNote error={tables.error} /> : !tables.data ? <Loading rows={1} label="loading.dataTables" onRetry={() => void tables.refetch()} /> : (
             <Disclosure summary={t("data.browse")} lazy>
               <ul className="space-y-0.5 text-sm">
@@ -62,7 +62,7 @@ export function DataPage() {
                       onClick={() => choose(tb.name)}
                       className="w-full text-left"
                     >
-                      <span className="min-w-0 truncate font-mono">{tb.name}</span>
+                      <span className="min-w-0 truncate font-mono" title={tb.name}>{tb.name}</span>
                       <span className="ml-auto shrink-0 text-text-3 tabular-nums" title={rowCount(tb.rows)}>{rowCount(tb.rows)}</span>
                     </Button>
                     <p className="truncate px-2 pb-1 text-xs text-text-3" title={tb.description ?? undefined} data-testid="data-table-doc">

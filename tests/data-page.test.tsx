@@ -123,11 +123,11 @@ describe("Data page", () => {
     expect(screen.getByText("Choose a table to see its rows, newest first.")).toBeTruthy();
   });
 
-  it("the header says what the page holds and that it is read-only", async () => {
+  it("the header says what the page holds, that it is read-only, and names Ask when its box is shown", async () => {
     history.replaceState(null, "", "/app/data");
     mount();
     const header = (await screen.findByRole("heading", { name: "Data" })).closest("header")!;
-    expect(within(header).getByText("Everything the factory has stored, read-only. Ask a question below, or open a table to see its rows.")).toBeTruthy();
+    expect(await within(header).findByText("Everything the factory has stored, read-only. Ask a question below, or open a table to see its rows.")).toBeTruthy();
   });
 
   it("the first load shows no table name or line: Browse tables, below Ask, is closed until it is pressed", async () => {
@@ -160,6 +160,7 @@ describe("Data page", () => {
     history.replaceState(null, "", "/app/data");
     mount();
     const list = await browse();
+    expect(within(list).getByText("work_items").getAttribute("title")).toBe("work_items"); // a long name is cut on screen
     const counts = ["run_attempts", "work_items"].map((name) => within(list).getByText(name).nextElementSibling!);
     expect(counts.map((c) => [c.textContent, c.getAttribute("title")])).toEqual([["1 row", "1 row"], ["2 rows", "2 rows"]]);
     const t = await openTable("work_items");
@@ -311,13 +312,15 @@ describe("Data page", () => {
     expect(within(box).queryByTestId("data-ask-sql")).toBeNull();
   });
 
-  it("shows no Ask box when the server has no Ask route", async () => {
+  it("with no Ask route the page shows no Ask box and its header does not name Ask", async () => {
     RESPONSES["/api/v1/data/tables"] = { ...tables, csrf_token: null };
     try {
       history.replaceState(null, "", "/app/data");
       mount();
-      await screen.findByRole("navigation", { name: "Tables" });
+      await screen.findByText("Browse tables");
       expect(screen.queryByRole("region", { name: "Ask" })).toBeNull();
+      const header = screen.getByRole("heading", { name: "Data" }).closest("header")!;
+      expect(within(header).getByText("Everything the factory has stored, read-only.")).toBeTruthy();
     } finally {
       RESPONSES["/api/v1/data/tables"] = tables;
     }
