@@ -178,6 +178,36 @@ export async function contextFiles(unguarded: ContextReader, scanner: Pick<Egres
   return [...named, ...under].slice(0, CONTEXT_FILES_MAX_ROWS);
 }
 
+/** NFC and lower case, as contextFiles reads a query: macOS gives some names in decomposed letters. */
+const plainText = (s: string): string => s.normalize("NFC").toLowerCase();
+
+/** The words of `words` (distinct) that `unit` holds. */
+const wordsIn = (words: readonly string[], unit: string): number => new Set(words.filter((w) => unit.includes(w))).size;
+
+/**
+ * How well `units` (the path and the lines, in plain text) hold the query: 1 the exact phrase is in one unit, 2 all words
+ * are in one unit, 3 more than half of the distinct words (at least 2) are in the units together, null none.
+ */
+function tierIn(words: readonly string[], phrase: string, units: readonly string[]): 1 | 2 | 3 | null {
+  if (words.length === 0) return null;
+  if (units.some((u) => u.includes(phrase))) return 1;
+  const distinct = new Set(words).size;
+  if (units.some((u) => wordsIn(words, u) === distinct)) return 2;
+  const all = new Set(words.filter((w) => units.some((u) => u.includes(w)))).size;
+  return distinct >= 2 && all * 2 > distinct ? 3 : null;
+}
+
+/** The index of the line that best shows a match of `tier`: the one with the phrase, all words or most words; a heading first. */
+function bestLine(words: readonly string[], phrase: string, lines: readonly string[], tier: number): number {
+  const score = (l: string): number => tier === 1 ? Number(l.includes(phrase)) : tier === 2 ? Number(wordsIn(words, l) === new Set(words).size) : wordsIn(words, l);
+  let best = -1, bestScore = 0;
+  for (const [i, l] of lines.entries()) {
+    const s = score(l) * 2 + (l.startsWith("#") ? 1 : 0);
+    if (score(l) > 0 && s > bestScore) { best = i; bestScore = s; }
+  }
+  return best;
+}
+
 /** The one answer for a file that is missing, outside its context, a credential file or not text: which of them it is stays unsaid. */
 const NO_FILE = fail("not_found", "No file the chat can read is at this path of the context: it is missing, outside the context, not text, or a kind of file that holds credentials.");
 
@@ -204,8 +234,9 @@ export function contextTools(contexts: readonly ContextEntry[], unguarded: Conte
     {
       name: "context_search",
       read_only: true,
-      description: `Searches the owner's context folders (${names.join(", ")}) for files whose path or text holds the query, case-insensitive; `
-        + `answers at most ${CONTEXT_SEARCH_MAX_HITS} hits, each with its context, path and matching line. Skips .git, node_modules and hidden folders.`,
+      description: `Searches the owner's context folders (${names.join(", ")}) for files whose path or text holds the words of the query, case-insensitive: `
+        + `the exact phrase first, then all words on one line or in the path, then most of the words; a match in the path or a heading ranks above body text. `
+        + `Answers at most ${CONTEXT_SEARCH_MAX_HITS} hits, best first, each with its context, path and best line. Skips .git, node_modules and hidden folders.`,
       input_schema: {
         type: "object",
         properties: { query: { type: "string", description: "The words to find." }, context: { type: "string", description: "Only this context; absent: every one." } },
@@ -216,24 +247,31 @@ export function contextTools(contexts: readonly ContextEntry[], unguarded: Conte
         if (query === null) return fail("bad_args", "query must be a non-empty string");
         const within = named(args);
         if (within === null) return fail("not_found", `No context ${arg(args, "context")}; the contexts are ${names.join(", ")}.`);
-        const q = query.toLowerCase();
-        const hits: ContextHit[] = [];
-        let more = false;
+        const words = plainText(query).split(/\s+/).filter(Boolean);
+        const phrase = words.join(" ");
+        const ranked: { hit: ContextHit; tier: number; rank: number }[] = [];
         for (const c of within) {
           for (const file of await filesOf(reader, c.path)) {
-            if (hits.length >= CONTEXT_SEARCH_MAX_HITS) { more = true; break; }
             const path = relativeTo(file, c.path);
-            if (path.toLowerCase().includes(q)) { hits.push({ context: c.name, path }); continue; }
+            if (tierIn(words, phrase, [plainText(path)]) === 1) { ranked.push({ hit: { context: c.name, path }, tier: 1, rank: 0 }); continue; }
             const real = await reader.realpath(file);
             if (real === null || !isUnder(normalize(real), c.path)) continue;
             const text = await reader.read(real).catch(() => "");
             if (text.includes("\u0000")) continue;
             const lines = text.split("\n");
-            const at = lines.findIndex((l) => l.toLowerCase().includes(q));
-            if (at >= 0) hits.push({ context: c.name, path, line: at + 1, text: lines[at]!.trim().slice(0, LINE_MAX) });
+            const folded = lines.map(plainText);
+            const strong = [plainText(path), ...folded.filter((l) => l.startsWith("#"))];
+            const tier = tierIn(words, phrase, [plainText(path), ...folded]);
+            if (tier === null) continue;
+            // A path or heading match ranks above body text; a path that holds the match itself has no line to show.
+            const rank = tierIn(words, phrase, strong) === tier ? 0 : 1;
+            const at = tierIn(words, phrase, [plainText(path)]) === tier ? -1 : bestLine(words, phrase, folded, tier);
+            ranked.push({ hit: at < 0 ? { context: c.name, path } : { context: c.name, path, line: at + 1, text: lines[at]!.trim().slice(0, LINE_MAX) }, tier, rank });
           }
-          if (more) break;
         }
+        ranked.sort((a, b) => a.tier - b.tier || a.rank - b.rank); // stable: walk order within a rank
+        const hits = ranked.slice(0, CONTEXT_SEARCH_MAX_HITS).map((r) => r.hit);
+        const more = ranked.length > CONTEXT_SEARCH_MAX_HITS;
         return { ok: true, content: { query, hits, ...(more && { more: true }) } };
       },
     },
