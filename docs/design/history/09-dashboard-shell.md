@@ -1,5 +1,6 @@
 ## History
 
+- **Rules, Plugins and Settings were separate bottom pages, their tabs where they were built** (until 2026-12-14, wi_84028492; replaced by the Customize groups decision at the top of 09-dashboard-shell.md). Before: Plugins' five tabs, Settings' three, Calendar's Schedules tab and Health's checks were found by how they were built; only the pages had rows.
 - **The top bar held only the mode, Stop all agents, Search and a More menu** (2026-11-24 until 2026-12-14, wi_e60e4785, the first decision of 09-dashboard-top-bar.md). Before: the mode chip ("Auto · merges ≤ risk level N" or "Manual") at the left, then at the right "update failed", Stop all agents, a Search icon and More; no project, working count, cost or Needs you.
 
 - **Shortcuts was a labelled sidebar row and the running revision the line under it** (2026-11-24 until 2026-12-14, wi_465bde46, the first decision of 09-dashboard-top-bar.md). Before: `ShortcutsLink` in the sidebar footer, and `FactoryRevision` at the labels' left edge, hidden when the sidebar showed icons only.
