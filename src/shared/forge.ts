@@ -102,6 +102,12 @@ export interface MainFailure {
  * A commit pushed to the base branch, with the sum of its checks (design 05-alarms, main_checks). `pending`: one has
  * not finished; `cancelled`: every check that did not pass was cancelled, e.g. by a newer push; `none`: it has no checks.
  */
+/** Options of `Forge.mainRuns`. */
+export interface MainRunsOptions {
+  /** Read up to 20 pushes while none passed, instead of 5. */
+  deeper?: boolean;
+}
+
 export interface MainRun {
   sha: string;
   pushed_at: string;
@@ -240,9 +246,10 @@ export interface Forge {
    * The commits last pushed to the base branch, newest first, each with its checks: 5 of them, fewer when a passed one
    * comes first (nothing older is read), more (at most 20) only while none has finished. Unlike `baseChecks`, a check
    * stopped by its time limit counts as failed. Empty: nothing was read (e.g. under the request budget). Read by the
-   * main-checks unit every 5 minutes. Throws when the forge cannot be read. Read-only. Absent: main is not watched.
+   * main-checks unit every 5 minutes. `deeper` reads up to 20 pushes while none passed, whatever the 5-push limit
+   * (the unit sets it once, when a red check's start is still unknown). Throws when the forge cannot be read. Read-only. Absent: main is not watched.
    */
-  mainRuns?(): Promise<MainRun[]>;
+  mainRuns?(options?: MainRunsOptions): Promise<MainRun[]>;
   /**
    * Reruns only the failed CI jobs of commit `head_sha` (a PR head whose checks failed), cancelled and timed-out jobs
    * included, on that same commit. Called by the CI gate at most once per PR head before it sends the item back to
