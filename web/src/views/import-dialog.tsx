@@ -4,11 +4,11 @@ import { API, type ImportItem, type ImportResult, getPluginsImport, postPluginsI
 import { BrandMark } from "../components/ui/brand.js";
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
-import { SUB_TITLE } from "../components/ui/card.js";
+import { CARD_TITLE, SUB_TITLE } from "../components/ui/card.js";
 import { Checkbox } from "../components/ui/checkbox.js";
 import { ModalPanel } from "../components/ui/dialog.js";
 import { Notice } from "../components/ui/notice.js";
-import { ErrorNote, Loading } from "../components/ui/parts.js";
+import { ErrorNote, LIST_BOX, Loading } from "../components/ui/parts.js";
 import { StatTile } from "../components/ui/stat-tile.js";
 import type { MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
@@ -57,7 +57,7 @@ function SourceRow({ kind, source, items, checked, busy, onToggle }: { kind: (ty
 /** The panel at the left: the mark, the wordmark and the safety line. */
 function Panel() {
   return (
-    <div className="flex shrink-0 flex-col gap-3 rounded-box bg-surface-2 p-4 sm:w-48">
+    <div className="flex shrink-0 flex-col gap-3 border-b border-border pb-4 sm:w-44 sm:border-r sm:border-b-0 sm:pr-4 sm:pb-0">
       <div className="flex items-center gap-2">
         <BrandMark className="size-6" />
         <span className="font-semibold">{t("app.name")}</span>
@@ -154,7 +154,7 @@ export function ImportDialog({ start, token, onDone, onClose }: { start: "skills
         {shown.length === 0 ? (
           <p className="text-sm text-pretty">{t("plugins.importNone")}</p>
         ) : (
-          <ul className="divide-y divide-border rounded-box border border-border">
+          <ul className={`divide-y divide-border ${LIST_BOX}`}>
             {shown.map((s) => (
               <SourceRow
                 key={s}
@@ -197,7 +197,7 @@ export function ImportDialog({ start, token, onDone, onClose }: { start: "skills
         <Panel />
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <p className={SUB_TITLE}>{t("plugins.importStep", { n: step })}</p>
-          <h3 className="text-base font-semibold">{t(head.title)}</h3>
+          <h2 className={CARD_TITLE}>{t(head.title)}</h2>
           <p className="text-sm text-pretty text-text-2">{t(head.line)}</p>
           {body()}
         </div>
