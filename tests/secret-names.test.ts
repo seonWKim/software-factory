@@ -10,7 +10,8 @@ import { PASSPORT_KEY_STEP, passportKeyCheck } from "../src/identity/plugins/loc
 import { type Loaded, loadConfig } from "../src/load-config.js";
 import { Plugins } from "../src/plugin-set.js";
 import { declaredSecretNames } from "../src/plugins.js";
-import { type SetupIo, doctorChecks, neededSecrets, passportKeyStep, secretFileStep } from "../src/setup.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
+import { type SetupIo, doctorChecks, neededSecrets, secretFileStep } from "../src/setup.js";
 import { REAL, n, root } from "./helpers/secret-names-fixture.js";
 
 const KEY_A = "a".repeat(64);
@@ -48,7 +49,7 @@ async function setup(loaded: Loaded): Promise<string[]> {
 async function runMigrate(loaded: Loaded, args: string[]): Promise<{ code: number; out: string[] }> {
   const out: string[] = [];
   vi.spyOn(console, "log").mockImplementation((l: unknown) => void out.push(String(l)));
-  const wiring = { passportKeyStep };
+  const wiring = { passportKeyStep: buildCliWiring().passportKeyStep };
   const ctx = { load: async () => loaded, wiring } as unknown as CommandContext;
   const code = await migrate.run(args, ctx);
   vi.mocked(console.log).mockRestore();
@@ -158,7 +159,7 @@ describe("the migrate passport key step", () => {
     expect(r.code).toBe(1);
     expect(r.out.some((l) => l.startsWith(`${PASSPORT_KEY_STEP}: refused`))).toBe(true);
     expect(f.snapshot()).toEqual(before);
-    expect(await passportKeyStep(f.loaded).pending()).toBe(true);
+    expect(await buildCliWiring().passportKeyStep(f.loaded).pending()).toBe(true);
     noKeyIn([...dry.out, ...r.out], KEY_A, KEY_B);
   });
 
