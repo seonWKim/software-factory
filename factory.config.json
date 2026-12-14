@@ -64,7 +64,8 @@
     "eval_source": "none",
     "schedule_action": "routed",
     "computer": "macos",
-    "activity_source": "chrome"
+    "activity_source": "chrome",
+    "path_chooser": "macos"
   },
   "models": { "cheap": "haiku", "standard": "sonnet", "strong": "opus" },
   "model_by": {
