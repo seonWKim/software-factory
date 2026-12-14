@@ -49,7 +49,9 @@ export function socketGuard(policy: SitePolicy): string {
     return trusted(host(new URL(globalThis.location.href))) && trusted(h) && !(local(h) && port === P.port); };
   function WebSocket(url, protocols) { if (!ok(url)) throw new DOMException("Browser: this WebSocket is refused", "SecurityError");
     return protocols === undefined ? new W(url) : new W(url, protocols); }
-  WebSocket.prototype = W.prototype; Object.assign(WebSocket, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
+  const fixed = (value) => ({ value, writable: false, configurable: false });
+  Object.defineProperty(WebSocket, "prototype", fixed(W.prototype)); Object.assign(WebSocket, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
+  Object.defineProperty(W.prototype, "constructor", fixed(WebSocket)); // the native constructor is never handed out
   Object.defineProperty(globalThis, "WebSocket", { value: WebSocket, writable: false, configurable: false });
   Object.defineProperty(globalThis, "WebSocketStream", { value: undefined, writable: false, configurable: false }); })()`;
 }
