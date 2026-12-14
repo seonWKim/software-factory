@@ -16,7 +16,7 @@ import { addSchedule, runScheduleCommand } from "../src/core/schedule.js";
 import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
-import { readSchedules } from "../src/ui/schedules-api.js";
+import { readSchedules } from "../src/api/capabilities/schedules.js";
 import type { ToolBroker } from "../src/shared/tool-broker.js";
 import { type ToolContext } from "../src/shared/tools/types.js";
 import { guardPolicy } from "../src/shared/tools/policy.js";

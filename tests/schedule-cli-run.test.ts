@@ -5,7 +5,7 @@ import { SCHEDULE_LOST, pauseSchedule, runDueSchedules } from "../src/core/sched
 import { type ScheduleStore } from "../src/shared/stores/schedule.js";
 import type { UserId } from "../src/shared/types.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
-import { readSchedulesToday } from "../src/ui/schedules-api.js";
+import { readSchedulesToday } from "../src/api/capabilities/schedules.js";
 import { ADD, DAILY_PAGE, FIRST, HOUR, MERGE_PAGE, OWNER, page, setup, stored } from "./helpers/schedule-cli.js";
 
 const SECRET = "a-known-secret-value-0123456789";
