@@ -8,6 +8,8 @@ import { conflictAsk, conflictRetryLines } from "./conflict-ask.js";
 import { installStep } from "../../../shared/checks.js";
 import { cachedInstall } from "../../install-cache.js";
 import { differs, unmerged } from "./implement-checks.js";
+import { freeMigrationStamps, nextMinute, takenStamps } from "../../../shared/migration-stamps.js";
+import { clashReason } from "../../../controller/actors/merge-queue/merge-queue.clash.js";
 
 /**
  * Fetches origin/<base> into the clone from the factory repo (never the clone's own remote, design §5) and
@@ -40,6 +42,7 @@ export async function mergeBaseFirst(
 ): Promise<{ merged: boolean; baseSha: string; conflicts: string[]; left: string[] } | { needs_human: NeedsHuman }> {
   const baseRef = `origin/${w.cfg.repo.base_branch}`;
   const baseSha = await fetchBase(w, item, handle, trustedBaseSha);
+  await renameClashingMigrations(w, item, handle, baseSha);
   const ancestor = await w.gitRaw(handle, ["merge-base", "--is-ancestor", baseSha, "HEAD"]);
   if (ancestor.exit_code === 0) return { merged: false, baseSha, conflicts: [], left: [] };
   if (ancestor.exit_code !== 1) throw new RunFailure("git_failed", `git merge-base: ${ancestor.stderr.trim()}`, true);
@@ -55,6 +58,49 @@ export async function mergeBaseFirst(
   }
   await w.recordConflicts(item, baseSha, conflicts);
   return { merged: false, baseSha, conflicts, left };
+}
+
+/**
+ * Renames the migrations this branch adds whose timestamp main already uses (design 04-pre-push-merge-gates,
+ * 2026-12-15), before the base merge: each moves with its test to the next free minute (`freeMigrationStamps`, as
+ * triage does), the old path is rewritten in every file the branch changed, and one commit holds it all. A migration
+ * main has at the same path is never moved. One item comment records it (marked by item and old path, so a second run adds none). A rename that cannot be done
+ * cleanly fails the run with the merge queue's clash text; nothing is pushed.
+ */
+export async function renameClashingMigrations(w: Worker, item: WorkItem, handle: SandboxHandle, baseSha: string): Promise<void> {
+  const lines = async (args: string[]) => (await w.git(handle, args)).split("\n").filter(Boolean);
+  const main = takenStamps(await lines(["ls-tree", "-r", "--name-only", baseSha, "--", "src/"]));
+  const fork = (await w.git(handle, ["merge-base", "HEAD", baseSha])).trim();
+  const added = [...takenStamps(await lines(["diff", "--name-only", "--diff-filter=A", fork, "HEAD"])).values()];
+  if (added.length === 0) return;
+  const { renames } = freeMigrationStamps({ allowed_paths: added }, main);
+  if (renames.size === 0) return;
+  const clash = added.map((path) => ({ path, stamp: [...takenStamps([path]).keys()][0]! })).find((c) => renames.has(c.path))!;
+  const owner = main.get(clash.stamp)!;
+  const fail = (): RunFailure => new RunFailure("migration_clash", clashReason(clash.path, clash.stamp, `\`${owner}\` on \`${w.cfg.repo.base_branch}\``, nextMinute(clash.stamp)).slice(0, 500));
+  try {
+    const changed = await lines(["diff", "--name-only", "--diff-filter=d", fork, "HEAD"]);
+    for (const [from, to] of renames) {
+      if ((await w.gitRaw(handle, ["cat-file", "-e", `HEAD:${from}`])).exit_code !== 0) throw new Error(`${from} is missing`);
+      await w.git(handle, ["mv", "--", from, to]);
+    }
+    const io = w.mergeIO(handle);
+    for (const old of changed) {
+      const path = renames.get(old) ?? old;
+      const text = await io.stage(path, 0);
+      if (text === null) throw new Error(`${path} cannot be read`);
+      let next = text;
+      for (const [from, to] of renames) next = next.split(from).join(to);
+      if (next !== text) await io.write(path, next);
+    }
+    await w.gitWith(handle, [...NO_HOOKS, "commit", "--quiet", "-m", `Rename migrations whose timestamp ${baseSha.slice(0, 8)} already uses`], gitIdentity(w.cfg.agent_git_identity));
+  } catch (err) {
+    w.d.log.warn("migration rename failed", { work_item_id: item.id, error: String(err) });
+    throw fail();
+  }
+  const body = ["## Factory sync check: migration renamed", "", `Main (\`${w.cfg.repo.base_branch}\`) already uses these migration timestamps, so the sync renamed them before merging:`, "",
+    ...[...renames].filter(([from]) => from.endsWith(".migration.ts")).map(([from, to]) => `- \`${from}\` → \`${to}\` (timestamp held by \`${main.get([...takenStamps([from]).keys()][0]!)}\` on main)`)].join("\n");
+  await w.comment(item, { pr: null, body, marker: `<!-- factory:migration-rename:${item.id}:${clash.path} -->` });
 }
 
 function mergeMessage(w: Worker, item: WorkItem, baseSha: string): string {
@@ -108,6 +154,7 @@ export async function syncBase(
 ): Promise<{ baseSha: string; merged: boolean; conflicts: string[] } | { needs_human: NeedsHuman }> {
   const baseRef = `origin/${w.cfg.repo.base_branch}`;
   const baseSha = await fetchBase(w, item, handle, trustedBaseSha);
+  await renameClashingMigrations(w, item, handle, baseSha);
 
   const ancestor = await w.gitRaw(handle, ["merge-base", "--is-ancestor", baseSha, "HEAD"]);
   if (ancestor.exit_code === 0) return { baseSha, merged: false, conflicts: [] };
