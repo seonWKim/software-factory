@@ -24,7 +24,7 @@
 //
 // Schedules are shown too, as agent entries (kind `agent`, source `agent`, the schedule's title, no details): each run on
 // the day of its occurrence_at, each unpaused schedule's next_due_at on its day (`next` true), read from the store only
-// (schedules-api.ts readScheduleSlots) and computed at read time. Every other entry keeps its kind `event`.
+// (src/api/capabilities/schedules.ts readScheduleSlots) and computed at read time. Every other entry keeps its kind `event`.
 //
 // A local event copied to a connected calendar (design 02-tasks-calendar, copy to a connected calendar) is shown once:
 // the stored copy that calendar's read brought back is left out (calendar-write.ts hideCopies). `copy` names the
@@ -47,8 +47,8 @@ const AGENT_SOURCE = "agent";
 
 /** The agent entries as calendar events: zero-length at the slot, so each falls on the day of its instant. */
 async function agentEvents(d: UiDeps) {
-  // Loaded inside the read, as schedules-api.ts loads its modules: a top-level import would add a feature→feature edge to the layering ratchet.
-  const { readScheduleSlots } = await import("./schedules-api.js");
+  // Loaded inside the read, as the schedules capability loads its modules: a top-level import would add a feature→feature edge to the layering ratchet.
+  const { readScheduleSlots } = await import("../api/capabilities/schedules.js");
   return (await readScheduleSlots(d)).map((s) => ({
     source: AGENT_SOURCE, id: `${s.schedule_id}:${s.next ? "next" : s.at}`, title: s.title, starts_at: s.at, ends_at: s.at, all_day: false, details: null, next: s.next,
   }));

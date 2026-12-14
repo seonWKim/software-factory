@@ -28,7 +28,7 @@ import { randomUUID } from "node:crypto";
 import { COMMAND_TABLE } from "../shared/command-table.js";
 import { COMMANDS, ROW_LABELS, commandSpec, mergeQueuedLabel, mergeRoute, requestTransition } from "../core/commands.js"; import { mergeQueued } from "../shared/phase.js"; import { commandPhase, commandsFor, itemCommandState, latestSpec, noFilesRefusal, parseCommandPaths, phaseLabel, refusalText } from "../shared/commands.js";
 import { type CommandName } from "../shared/stores/command-specs.js";
-import { refusalReply } from "../shared/owner-refusal.js";
+import type { RefusalCode } from "../shared/commands.js"; import { refusalReply } from "../shared/owner-refusal.js";
 import { CONFIRM_COMMAND, INTERPRET_MAX_CHARS, isProposalId, parseProposalMarker, typed } from "../core/interpret.js";
 import { CANCEL_APP_COMMAND, SENTENCE_APP_COMMAND } from "../core/local-cli.js";
 import { MERGE_COMMAND } from "../shared/local-commands.js";
@@ -182,13 +182,13 @@ async function contractCommand(d: MigrateDeps, command: string): Promise<Command
     const { postContractReject } = await import("./migrate-api.js");
     const rr = await postContractReject(d.migrate, d.pauses);
     if (rr.status !== 200) return err(rr.status, (rr.value as { error?: string }).error ?? "The contract migration was not rejected.");
-    return { status: 202, value: { ...value, outcome: "kept", refusal: null } };
+    return { status: 202, value: { ...value, outcome: "kept", refusal: null, refusal_code: null } };
   }
   const { postContract } = await import("./migrate-api.js");
   const r = await postContract(d.migrate, d.pauses, { confirm: true });
   if (r.status !== 200) return err(r.status, (r.value as { error?: string }).error ?? "The contract migration was not run.");
   const applied = (r.value as { applied: string[] }).applied;
-  return { status: 202, value: { ...value, outcome: applied.length === 0 ? "already_done" : "applied", refusal: null, applied } };
+  return { status: 202, value: { ...value, outcome: applied.length === 0 ? "already_done" : "applied", refusal: null, refusal_code: null, applied } };
 }
 
 /** The commands the request path applies while the request is handled; every other one waits for the controller. */
@@ -213,6 +213,7 @@ async function applyNow(d: UiDeps, r: AppCommandRequest, item: WorkItem): Promis
     outcome: done.outcome,
     state: { stage: it.stage, blocked_on: it.blocked_on, blocked_reason: it.blocked_reason, phase: phaseLabel(commandPhase(it)), label },
     refusal,
+    refusal_code: done.outcome === "refused" ? done.code : null,
   };
 }
 
@@ -243,13 +244,13 @@ const NO_SETTINGS_FILE = { file: {}, layers: { defaults: {}, projects: {} } };
  */
 async function noFilesApprove(
   d: UiDeps, allowed: NonNullable<UiCommands["allowed"]>, r: AppCommandRequest, item: WorkItem,
-): Promise<{ outcome: "refused"; item: WorkItem; label: null; refusal: string } | null> {
+): Promise<{ outcome: "refused"; item: WorkItem; label: null; refusal: string; code: RefusalCode | null } | null> {
   const it = (await d.store.getWorkItem(item.id)) ?? item;
   const reason = noFilesRefusal(it, await d.store.listRuns(it.id));
   if (reason === null || !(await allowed("approve_spec")).allow) return null;
   const refusal = refusalText("/approve", reason);
-  await d.store.markAppCommandRequest(r.seq, refusal);
-  return { outcome: "refused", item: it, label: null, refusal };
+  await d.store.markAppCommandRequest(r.seq, refusal, "no_files");
+  return { outcome: "refused", item: it, label: null, refusal, code: "no_files" };
 }
 
 /** GET /api/v1/session: the per-process token, whether commands are on, and who they act as; null (a 404) when not wired. */

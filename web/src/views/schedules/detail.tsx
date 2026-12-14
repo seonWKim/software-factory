@@ -5,12 +5,13 @@ import { Clamp } from "../../components/ui/clamp.js";
 import { type Column, DataTable } from "../../components/ui/data-table.js";
 import { ErrorNote, Loading } from "../../components/ui/parts.js";
 import { t } from "../../i18n/index.js";
+import { usd } from "../spend.js";
 import { groupedInteger } from "../../lib/format.js";
 import { repeatsText } from "../../lib/repeats.js";
 import { ACTION_ABOUT, ACTION_TEXT, MISSED_TEXT, SUGGESTION_STATE_TEXT, missedOf } from "./labels.js";
 
 // What a schedule does, in plain words (design 09-dashboard-schedules, owner #84 "there's no explanation for each of
-// the schedules"): the one line under each title in the table, and the selected schedule's detail Card above its runs,
+// the schedules"): the one line under each Card's title, and the selected schedule's detail Card above its runs,
 // laid out as the Routines page's detail (a two-column dl; on a phone each value goes under its name). A Check a page
 // schedule's Card ends with its suggestions, read only.
 
@@ -19,38 +20,26 @@ const DEFAULT_TOKEN_CAP = 200_000;
 
 export const when = (at: string) => new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
+/** The same local time without the year, short enough for a fact Card's column on a phone. */
+export const shortWhen = (at: string) => new Date(at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
 /** What Next run says: On each merge for every on-merge schedule, paused or not, else Paused when paused, else the time. */
-export const nextText = (s: ScheduleRow): string => (s.trigger === "merge" ? t("schedules.onMerge") : isPaused(s) || s.next_due_at === null ? t("schedules.nextPaused") : when(s.next_due_at));
+export const nextText = (s: ScheduleRow, time = when): string => (s.trigger === "merge" ? t("schedules.onMerge") : isPaused(s) || s.next_due_at === null ? t("schedules.nextPaused") : time(s.next_due_at));
 
 /** A Check a page schedule's cap in USD, or "No cap". */
-const capText = (usd: number | null) => (usd === null ? t("schedules.detail.noCap") : `$${usd}`);
+export const capText = (cap: number | null) => (cap === null ? t("schedules.detail.noCap") : usd(cap));
+
+/** A schedule's token limit, or the default it runs under. */
+export const tokenCapText = (cap: number | null) => (cap === null ? t("schedules.detail.tokenCapDefault", { n: groupedInteger(DEFAULT_TOKEN_CAP) }) : groupedInteger(cap));
 
 /**
  * One line saying what a schedule does: the first sentence of its text's first line, else (no text) what its action
- * does in general, so every row has a second line and the rows keep one height.
+ * does in general, so every Card has the line and the Cards keep one height.
  */
 export function summaryOf(s: ScheduleRow): string {
   const line = actionText(s).trim().split("\n")[0]?.trim() ?? "";
   if (line === "") return s.action === null ? t("schedules.actionNone") : t(ACTION_ABOUT[s.action.kind]);
   return /^(.+?[.!?])(\s|$)/.exec(line)?.[1] ?? line;
-}
-
-/**
- * The Schedule cell: the title, and under it the summary in one muted line cut with an ellipsis (its full text in the
- * tooltip). The title and the summary take the column's width (`w-0 min-w-full`) and never widen it, so a long title
- * cannot push the Switch and "⋯" past a tablet's edge; the cell is at least 8rem wide (12rem from lg, 18rem from xl),
- * so both lines have room. A cut title shows whole in its tooltip.
- */
-export function TitleCell({ s }: { s: ScheduleRow }) {
-  const summary = summaryOf(s);
-  return (
-    <span className="flex min-w-32 flex-col lg:min-w-48 xl:min-w-72">
-      <span title={s.title} className="w-0 min-w-full truncate">{s.title}</span>
-      <span data-summary title={summary} className="w-0 min-w-full truncate text-xs font-normal text-text-2">
-        {summary}
-      </span>
-    </span>
-  );
 }
 
 /** The selected schedule's detail: what it does (its whole text, clamped with Show more), then its settings, its last and next run and, for a Check a page one, its suggestions. */
@@ -67,7 +56,7 @@ export function ScheduleDetail({ s }: { s: ScheduleRow }) {
       ? [[t("schedules.detail.url"), pageUrl(s)], [t("schedules.detail.runCap"), capText(s.run_cap_usd)], [t("schedules.detail.dailyCap"), capText(s.daily_cap_usd)]] as [string, string][]
       : [
           [t("schedules.missed"), t(MISSED_TEXT[missedOf(s.skip_when_busy)])],
-          [t("schedules.detail.tokenCap"), s.token_cap === null ? t("schedules.detail.tokenCapDefault", { n: groupedInteger(DEFAULT_TOKEN_CAP) }) : groupedInteger(s.token_cap)],
+          [t("schedules.detail.tokenCap"), tokenCapText(s.token_cap)],
         ] as [string, string][]),
     [t("schedules.detail.last"), runs === undefined ? "" : last === undefined ? t("schedules.detail.never") : when(last)],
     [t("schedules.detail.next"), nextText(s)],

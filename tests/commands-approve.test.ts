@@ -3,7 +3,7 @@ import { commandState, commandsFor, parseComment } from "../src/shared/commands.
 import { autoApprovedFooter, utcMinute } from "../src/shared/spec-comment.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import type { SourceRef, UserId, WorkItem, WorkItemId } from "../src/shared/types.js";
-import { runLocalCli } from "../src/core/local-cli.js";
+import { runLocalCli, shortItemId } from "../src/core/local-cli.js";
 import { githubCommand } from "../src/core/command-inbox.js";
 import type { AuthProvider } from "../src/shared/auth-provider.js";
 import { answersDetail, splitAnswers, storedAnswers } from "../src/shared/command-notes.js";
@@ -190,7 +190,7 @@ describe("answers to the spec's decisions on /approve (issue #526)", () => {
       for (const [i, text] of ["/approve +paths a.ts", "+paths a.ts"].entries()) {
         const it = await h.triaged(issueRef(200 + i), []);
         const lines = await type(h, it, text);
-        expect(lines[0], text).toContain(`stored \`/approve\` for ${it.id} as ${ME} with +paths a.ts (command `);
+        expect(lines[0], text).toContain(`stored \`/approve\` for ${shortItemId(it.id)} as ${ME} with +paths a.ts (command `);
         expect(await h.store.getWorkItem(it.id), text).toMatchObject({ stage: "RUNNING", allowed_paths: [...it.allowed_paths, "a.ts"] });
         expect((await h.approval(it.id))!.detail?.note, text).toBeUndefined();
         expect(await implementRuns(h, it.id), text).toHaveLength(1);

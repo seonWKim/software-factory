@@ -39,6 +39,7 @@ const store = {
   listWorkItemsWhere: async (f: { stage?: string; updated_since?: string; exclude_closed?: boolean; limit?: number }) => ITEMS.filter((i) => (f.exclude_closed === true ? i.stage !== "CLOSED" : i.stage === f.stage) && (f.updated_since === undefined || i.updated_at >= f.updated_since)).slice(0, f.limit),
   listMergeEvaluations: async (since: string) => ITEMS.filter((i) => MERGED_AT[i.id] !== undefined && MERGED_AT[i.id]! >= since)
     .sort((a, b) => MERGED_AT[a.id]!.localeCompare(MERGED_AT[b.id]!)).map((i) => ({ work_item_id: i.id, title: i.title, merge_sha: i.merge_sha, merged_at: MERGED_AT[i.id] })),
+  listRuns: async () => [],
   listSettingChanges: async (limit: number) => CHANGES.slice(0, limit),
 };
 const d = { clock, store, scanner } as unknown as ServerDeps;
@@ -83,7 +84,7 @@ describe("items.plan", () => {
   it("answers id, title, done-when lines, allowed paths and updated_at", async () => {
     const r = await call("items.plan", { id: "wi_plan" });
     expect(r.status).toBe(200);
-    expect(r.value).toEqual({ id: "wi_plan", title: "Title wi_plan", done_criteria: ["It works"], allowed_paths: ["src/a.ts"], updated_at: iso(1) });
+    expect(r.value).toEqual({ id: "wi_plan", title: "Title wi_plan", problem: null, done_criteria: ["It works"], decisions: [], waiting: false, allowed_paths: ["src/a.ts"], updated_at: iso(1) });
   });
   it("answers 404 for an unknown item", async () => {
     expect((await call("items.plan", { id: "wi_nope" })).status).toBe(404);
@@ -108,7 +109,7 @@ describe("items.merged", () => {
     const saved = ITEMS.length;
     for (let n = 0; n < 30; n++) (ITEMS.push(item(`wi_m${n}`, { merge_sha: "eee" })), (MERGED_AT[`wi_m${n}`] = iso(20)));
     try {
-      const cut = trimResult({}, (await call("items.merged", {})).value) as { result: { total: number; says: string; items: unknown[] }; trimmed: unknown };
+      const cut = trimResult({}, (await call("items.merged", {})).value, clock.now()) as { result: { total: number; says: string; items: unknown[] }; trimmed: unknown };
       expect(cut.result).toMatchObject({ total: 32, says: expect.stringContaining("32 items merged") });
       expect(cut.trimmed).toEqual([{ field: "items", shown: cut.result.items.length, total: 32 }]);
     } finally {
@@ -127,7 +128,7 @@ describe("a chat turn with one read call", () => {
     const llm: LLMProvider = { async complete(req) { seen.push(req); return { text: "", stop_reason: "end", usage: { input_tokens: 1, output_tokens: 1, cost_usd: 0 }, ...steps[seen.length - 1] }; } };
     const memory = (): ChatDeps["store"] => ({ listChatMessages: async () => [], appendChatMessages: async () => true, recordChatSpend: async () => true });
     const caller = (id: string, input: unknown) => callCapability(REGISTRY, d, id, input, new Withholder(scanner));
-    const tools = [...featureMapTools((p) => readFeatureMap(REGISTRY, p)), callFeatureTool(caller)];
+    const tools = [...featureMapTools((p) => readFeatureMap(REGISTRY, p)), callFeatureTool(caller, () => clock.now())];
     const r = await chatTurn({ store: memory(), llm, broker: new ChatToolBroker(tools), scanner, clock, newTurnId: () => "ct_1" }, "s1", "What merged in the last 2 hours?");
     expect(r).toMatchObject({ ok: true });
     expect(seen).toHaveLength(2);

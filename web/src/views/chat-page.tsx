@@ -10,6 +10,7 @@ import { CopyIcon } from "../components/ui/copy.js";
 import { ModalPanel } from "../components/ui/dialog.js";
 import { BUBBLE, COMPOSER_INNER, COMPOSER_PANEL, ErrorNote, FLOAT_FILL, LG_PX, Loading, useWide } from "../components/ui/parts.js";
 import { Textarea } from "../components/ui/textarea.js";
+import { AgentSteps } from "../components/ui/agent-steps.js";
 import { TypingDots } from "../components/ui/typing-dots.js";
 import { t } from "../i18n/index.js";
 import { useSideColumn } from "../shell/side-column.js";
@@ -39,6 +40,12 @@ const NEAR_END = 80;
 const itemOf = (): string | null => new URLSearchParams(location.search).get("item");
 
 /**
+ * The address's `?draft=` as the message box takes it. Anyone can write a link, so characters that do not show (control,
+ * direction and zero-width ones) are dropped: what the owner reads is all that Send sends.
+ */
+const draftText = (param: string | null): string => (param ?? "").replace(/(?![\n\t])[\p{Cc}\p{Default_Ignorable_Code_Point}]/gu, "").trim();
+
+/**
  * The Chat page (design 09-dashboard-chat): the mark, one line and the starter cards while empty; your messages as bubbles on
  * the right, replies (and a failed send's error with Try again) as plain text on the left; the composer stays at the bottom while the conversation scrolls.
  */
@@ -53,9 +60,12 @@ export function ChatPage() {
   const follow = useRef(true);
   const itemId = itemOf();
   const composer = useComposerImages();
+  // The memory chip: on by default, so each turn gets the factory's rules and the owner's last decisions (chat.send memory).
+  const [memory, setMemory] = useState(true);
   const { chat, update, kept, continuable, continueLast, openChat, openKept, newChat, removeChat, send, continueTurn, stop, mineBefore, keptSend, startEdit, regenerate, answerHeld, answerItem } = useChatConversation({
     token,
     itemId,
+    memory,
     onSend: () => {
       follow.current = true;
     },
@@ -137,6 +147,19 @@ export function ChatPage() {
     if (chat.said.length === 0) readyToType();
   }, []);
 
+  // Opened with `?draft=`: its text goes into an empty composer, once, and only the owner sends it. It leaves the address
+  // at once, so a later visit to this history entry does not fill the box again.
+  const [linked, setLinked] = useUrlParam("draft");
+  useEffect(() => {
+    if (linked === null) return;
+    setLinked(null);
+    const draft = draftText(linked);
+    if (draft === "") return;
+    // Read inside the update: a chat the address names (`?session=`) opened in an effect before this one.
+    update((c) => (c.draft ? c : { ...c, draft }));
+    field.current?.focus();
+  }, []);
+
   // Runs on every render: a draft that came back to what the field showed before it was rendered still has to reach the field.
   useLayoutEffect(() => {
     const el = field.current;
@@ -181,6 +204,8 @@ export function ChatPage() {
   );
 
   /** Send is on with text or at least one read image, once every image is read. */
+  /** The step the Working bar names: the one running, else the last. */
+  const current = chat.pending?.steps.findLast((s) => s.state === "running") ?? chat.pending?.steps.at(-1);
   const canSend = (text.trim() !== "" || composer.ready > 0) && !composer.reading && chat.pending === undefined && chat.reading === undefined && token !== undefined;
   const submit = () => {
     if (picker.submit() || !canSend) return;
@@ -346,8 +371,9 @@ export function ChatPage() {
               </Fragment>
             ) : (
               <Fragment key={m.id}>
-                <li data-from="chat" className="min-w-0">
+                <li data-from="chat" className="min-w-0 space-y-3">
                   <span className="sr-only">{t("chat.reply")}</span>
+                  {m.steps && <AgentSteps steps={m.steps} />}
                   <ChatReply
                     text={m.text}
                     note={m.note}
@@ -367,7 +393,8 @@ export function ChatPage() {
             ),
           )}
           {chat.pending && (
-            <li data-from="chat" className="min-w-0">
+            <li data-from="chat" className="min-w-0 space-y-3">
+              <AgentSteps steps={chat.pending.steps} />
               {chat.pending.text === "" ? <TypingDots label={t("chat.answering")} /> : <ChatReply text={chat.pending.text} streaming />}
             </li>
           )}
@@ -432,14 +459,18 @@ export function ChatPage() {
           )}
         </div>
         {chat.pending !== undefined && (
-          <div className="flex items-center justify-end gap-3 pt-2">
-            <Elapsed startedAt={chat.pending.startedAt} writing={chat.pending.text !== ""} />
+          <div data-working className="flex items-center gap-3 pt-2">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium text-text">{t("chat.working")}</p>
+              {current !== undefined && <p data-working-step data-raw className="truncate text-sm text-text-2">{current.label}</p>}
+              <Elapsed startedAt={chat.pending.startedAt} writing={chat.pending.text !== ""} />
+            </div>
             <Button type="button" variant="secondary" size="md" onClick={stop}>
               {t("chat.stop")}
             </Button>
           </div>
         )}
-        <ComposerFooter project={setup?.project} model={setup?.model} hint={hint} />
+        <ComposerFooter project={setup?.project} model={setup?.model} hint={hint} memory={{ on: memory, toggle: () => setMemory((m) => !m) }} />
       </form>
     </div>
   );

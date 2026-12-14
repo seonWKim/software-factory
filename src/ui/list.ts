@@ -20,6 +20,8 @@ import type { Withholder } from "./withhold.js";
 
 /** Most rows any list or section reads from the store. */
 export const LIST_LIMIT = 200;
+/** The most rows items.list reads for `unchanged_days`: the store gives the newest change first, so a short read would lose the oldest. */
+export const UNCHANGED_SCAN = 1_000;
 
 /** What listRows reads: the store, the withholder for titles, the page's "now" and the lease for "stuck". */
 export interface ListCtx {
@@ -57,8 +59,8 @@ export interface ListRow extends FilterRow {
 const showsClosed = (f: Filters) => f.closed || filterShowsFinished(f.state) || f.stage === "CLOSED";
 
 /** Every listed item, ranked (closed items too when the filters may show them). */
-export async function listRows(c: ListCtx, f: Filters): Promise<ListRow[]> {
-  const items = await c.store.listWorkItemsWhere({ exclude_closed: !showsClosed(f), exclude_system: true, limit: LIST_LIMIT });
+export async function listRows(c: ListCtx, f: Filters, limit = LIST_LIMIT): Promise<ListRow[]> {
+  const items = await c.store.listWorkItemsWhere({ exclude_closed: !showsClosed(f), exclude_system: true, limit });
   const { active, position } = await activeRuns(c.store);
   const pauses = await readClaimPauses(c.store);
   const open = await openAlarms(c.store, c.now);

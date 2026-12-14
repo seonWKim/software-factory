@@ -287,6 +287,8 @@ export const CHAT_EVAL_FIXTURE = {
 } as const;
 
 const FIXTURE_AT = "2026-11-27T00:05:00.000Z";
+/** The time the fixture is read at, so its times stay as far away as its sentences say. */
+const fixtureNow = () => new Date(FIXTURE_AT);
 
 /** One fixture row as items.list answers it: its why and, when it waits on the owner, its commands with their texts, which make up most of a real row. */
 function fixtureRow(it: { id: string; title: string; item_phase: string; stage: string; blocked_on: string; blocked_reason: string | null; run_status: string | null }) {
@@ -320,7 +322,7 @@ export const CHAT_EVAL_FIXTURE_LARGE = {
     red: { sha: "579e8c6a6010139036e0b7840bef6ff571522f23", at: "2026-11-26T23:30:00.000Z", open: true, failing_tests: ["tests/spend-page.test.ts > the week's total"] },
   } satisfies MainRuns,
   load: {
-    host: { load_1m: 21, load_5m: 20, load_15m: 19, cores: 10, top: [{ name: "node", kind: "test run", processes: 14, cpu_percent: 512, folders: ["ci-green", "slot-0"], items: [] }, { name: "Safari", kind: "other", processes: 9, cpu_percent: 40, folders: [], items: [] }] } satisfies HostLoad,
+    host: { load_1m: 21, load_5m: 20, load_15m: 19, cores: 10, top: [{ name: "node", kind: "test run", processes: 14, cpu_percent: 512, folders: ["ci-green", "slot-0"], items: [], places: ["in ci-green", "in slot-0"] }, { name: "Safari", kind: "other", processes: 9, cpu_percent: 40, folders: [], items: [], places: [] }] } satisfies HostLoad,
     memory: { free_memory_percent: 64, swap_used_mb: 5632, swap_total_mb: 7168 } satisfies MemorySample,
   },
 };
@@ -394,12 +396,12 @@ async function runQuestion(d: ChatEvalDeps, q: ChatEvalQuestion): Promise<ChatEv
   const id = d.newId();
   const session_id = `cs_${id}`;
   const called = new Set<string>();
-  const tools: ChatTool[] = [...chatToolsOf(d.read, chatEvalCaller), ...(q.writes ? evalContextTools(d.scanner) : [])].map((t) => ({ ...t, call: (args) => (called.add(t.name), t.call(args)) }));
+  const tools: ChatTool[] = [...chatToolsOf(d.read, chatEvalCaller, fixtureNow), ...(q.writes ? evalContextTools(d.scanner) : [])].map((t) => ({ ...t, call: (args) => (called.add(t.name), t.call(args)) }));
   const spent = { tokens: 0 };
   const plain: ChatDeps = { store: throwawayStore(d.clock, spent), llm: d.llm, broker: new ChatToolBroker(tools), scanner: d.scanner, clock: d.clock, newTurnId: () => `ct_${id}` };
   const deps = q.writes ? withHeldWrites(plain) : plain;
   const ask = readFor(q.question);
-  const digest = ask === null ? null : await readDigest(chatEvalCaller, d.clock.now(), ask);
+  const digest = ask === null ? null : await readDigest(chatEvalCaller, fixtureNow(), ask);
   if (digest !== null) called.add("call_feature");
   const turn = await chatTurn(deps, session_id, q.question, [], digest === null ? {} : { digest });
   const missing_tools = q.tools.filter((t) => !called.has(t));
@@ -428,7 +430,7 @@ async function runSession(d: ChatEvalDeps, s: ChatEvalSession): Promise<ChatEval
   const id = d.newId();
   const session_id = `cs_${id}`;
   const called = new Set<string>();
-  const tools: ChatTool[] = chatToolsOf(d.read, chatEvalCaller).map((t) => ({ ...t, call: (args) => (called.add(t.name), t.call(args)) }));
+  const tools: ChatTool[] = chatToolsOf(d.read, chatEvalCaller, fixtureNow).map((t) => ({ ...t, call: (args) => (called.add(t.name), t.call(args)) }));
   const spent = { tokens: 0 };
   let n = 0;
   const deps: ChatDeps = { store: throwawayStore(d.clock, spent), llm: d.llm, broker: new ChatToolBroker(tools), scanner: d.scanner, clock: d.clock, newTurnId: () => `ct_${id}_${n++}` };

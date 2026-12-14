@@ -21,7 +21,7 @@ export const APPEARANCE: readonly Declared[] = [
     run: (c) => stored(c),
   }),
   declare({
-    id: "appearance.write", area: "appearance",
+    id: "appearance.write", area: "appearance", without_asking: true,
     description: "Set the dashboard's appearance, such as theme nord for \"use Nord\": any of mode, theme and see_through; a field left out keeps its value. 400 for an unknown mode or theme, 503 with no acting user.",
     permission: "owner", method: "POST", path: "/api/v1/appearance",
     input: object({ mode: optional(oneOf(APPEARANCE_MODES)), theme: optional(oneOf(THEMES)), see_through: optional(boolean()) }), output: VALUE,

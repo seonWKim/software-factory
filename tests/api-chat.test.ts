@@ -4,6 +4,7 @@
 // fake provider and a SQLite store in memory, as in tests/chat-agent.test.ts; no live model call.
 
 import { describe, expect, it } from "vitest";
+import { localWithOffset } from "../src/shared/plain-words.js";
 import { CHAT, CHAT_SEND_MAX_BODY, CHAT_TURNS_LIMIT } from "../src/api/capabilities/chat.js";
 import { DECLARATIONS, REGISTRY } from "../src/api/index.js";
 import { API_VERSION, registryMaxBody, sendable } from "../src/api/registry.js";
@@ -562,6 +563,22 @@ describe("chat.send with stream: true", () => {
     expect(await turns()).toEqual([expect.objectContaining({ turn_id: answer.turn_id, status: "answered", phase: null })]);
   });
 
+  it("a turn that calls two tools streams two step events in order, each running then done, and the done answer lists both", async () => {
+    const llm = scripted([
+      { text: "", tool_calls: [{ id: "c1", name: "list_areas", arguments: "{}" }, { id: "c2", name: "list_areas", arguments: "{}" }] },
+      { text: "Done reading." },
+    ]);
+    const { post } = await setup(llm);
+    const r = await post({ text: "What is here?", stream: true });
+    const events = await eventsOf(r.stream!);
+    const steps = events.filter((e) => e.type === "step");
+    expect(steps.map((e) => [e.id, e.state])).toEqual([["c1", "running"], ["c1", "done"], ["c2", "running"], ["c2", "done"]]);
+    expect(steps.map((e) => e.label)).toEqual(["Reading the feature map", "Read the feature map", "Reading the feature map", "Read the feature map"]);
+    expect(events.at(-1)!.type).toBe("done");
+    const done = events.at(-1)! as { answer: { steps: { id: string; state: string }[] } };
+    expect(done.answer.steps.map((s) => [s.id, s.state])).toEqual([["c1", "done"], ["c2", "done"]]);
+  });
+
   it("scans the streamed text with a held-back tail: a secret split across pieces is never sent, the stream ends and done answers refused", async () => {
     // The final text is clean, so only the stream's own scan finds the secret.
     const llm = streaming(["Here it is: ", SECRET.slice(0, 20), SECRET.slice(20), " and more text after it."], "Nothing to see.");
@@ -713,7 +730,7 @@ describe("chat.send and the status digest (design 04-chat-agent)", () => {
     const { send } = await setup(llm);
     const r = await send({ text: "hows it going" });
     expect(r.value).toMatchObject({ outcome: "answered", reply: "All quiet.", timing: { model_calls: [{ start_ms: 0, ms: 0 }], reads: [{ name: "overview.brief" }] } });
-    expect(JSON.parse(digestOf(llm.seen[0]!)!)).toMatchObject({ id: "overview.brief", read_at: "2026-11-26T09:00:00.000Z", result: { needs_you: { tasks_page_count: 0 }, merged_today: { total: 0 } } });
+    expect(JSON.parse(digestOf(llm.seen[0]!)!)).toMatchObject({ id: "overview.brief", read_at: localWithOffset("2026-11-26T09:00:00.000Z"), result: { needs_you: { tasks_page_count: 0 }, merged_today: { total: 0 } } });
     expect((await send({ text: "What can you do?" })).value.timing.reads).toEqual([]);
     expect(digestOf(llm.seen[1]!)).toBeUndefined();
   });

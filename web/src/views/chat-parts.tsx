@@ -2,6 +2,7 @@ import { RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
+import { Chip } from "../components/ui/chip.js";
 import { CopyIcon } from "../components/ui/copy.js";
 import { DrawDiagrams } from "../components/ui/diagram.js";
 import { Markdown } from "../components/ui/markdown.js";
@@ -30,10 +31,13 @@ function factsText({ cost_usd, duration_ms }: ReplyFacts): string | null {
 const modelName = (model: string): string => (/^[a-z]+$/.test(model) ? model[0]!.toUpperCase() + model.slice(1) : model);
 
 /** The quiet line under the message box: the project and the Ask model at the start, the keys at the end. A name with no value is left out. */
-export function ComposerFooter({ project, model, hint }: { project: string | undefined; model: string | undefined; hint: string }) {
+export function ComposerFooter({ project, model, hint, memory }: { project: string | undefined; model: string | undefined; hint: string; memory: { on: boolean; toggle: () => void } }) {
   const names = [project, model && modelName(model)].filter(Boolean).join(" · ");
   return (
-    <div className="flex flex-wrap items-baseline justify-center gap-x-4 gap-y-1 px-4 py-2 text-xs sm:justify-between">
+    <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 px-4 py-2 text-xs sm:justify-between">
+      <Chip pressed={memory.on} onClick={memory.toggle} data-chat-memory title={t("chat.memoryHint")} className="min-h-7! px-2 text-xs">
+        {t("chat.memory")}
+      </Chip>
       {names !== "" && <p data-chat-context data-raw className="max-w-full min-w-0 truncate text-text-2">{names}</p>}
       {/* The keys need a keyboard: a device with no hover pointer (a phone, a tablet) has none, so the hint is hidden there. */}
       <p id={hint} data-chat-keys className="text-center text-balance text-text-3 sm:ml-auto [@media(hover:none)]:hidden">{t("chat.hint")}</p>
@@ -92,5 +96,5 @@ export function Elapsed({ startedAt, writing }: { startedAt: number; writing: bo
   }, []);
   const seconds = Math.max(0, Math.floor((now - startedAt) / 1000));
   const [before, after] = writing ? (["chat.phase.writing", "chat.phase.writingFor"] as const) : (["chat.sending", "chat.sendingFor"] as const);
-  return <p className="text-sm text-text-2">{seconds < ELAPSED_AFTER_S ? t(before) : t(after, { seconds })}</p>;
+  return <p data-elapsed className="text-sm text-text-2">{seconds < ELAPSED_AFTER_S ? t(before) : t(after, { seconds })}</p>;
 }

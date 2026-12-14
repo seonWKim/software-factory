@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { HELD_CAPABILITIES } from "../src/controller/units/commands/held-writes.js";
-import { CHAT_SYSTEM, type ChatDeps, chatTurn } from "../src/core/chat-agent.js";
+import { type ChatDeps, chatTurn } from "../src/core/chat-agent.js";
+import { CHAT_SYSTEM } from "../src/core/chat-system.js";
 import { ChatToolBroker, addTaskTool } from "../src/core/chat-agent-tools.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
@@ -79,10 +80,10 @@ describe("File this with a pasted screenshot", () => {
 });
 
 describe("add_task's inputs and the held write", () => {
-  it("takes words, body and with_images, and the prompt asks for the page, what is wrong and the design-system parts", async () => {
+  it("takes words, body, with_images and anyway, and the prompt asks for the page, what is wrong and the design-system parts", async () => {
     const { store } = await setup();
     const tool = addTaskTool({ store, scanner }, "ct_1");
-    expect(Object.keys((tool.descriptor.input_schema as { properties: object }).properties)).toEqual(["words", "body", "with_images"]);
+    expect(Object.keys((tool.descriptor.input_schema as { properties: object }).properties)).toEqual(["words", "body", "with_images", "anyway"]);
     expect(CHAT_SYSTEM).toMatch(/file this[^.]*with_images[^.]*body[^.]*page[^.]*what is wrong[^.]*design-system\/components\.md/);
   });
 

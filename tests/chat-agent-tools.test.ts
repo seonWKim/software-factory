@@ -7,14 +7,17 @@ import { buildRegistry, callCapability, declare, refuse } from "../src/api/regis
 import { array, integer, jsonObject, object, optional, string } from "../src/api/schema.js";
 import {
   type ChatTool, ChatToolBroker, type FeatureCaller, type PluginImport, type PluginItem, type PluginResult,
-  type PluginSelectionInput, type WriteCaller, callFeatureTool, callWriteTool, chatCallContext, chatToolsOf, computerGoalTool, featureMapTools, pluginsImportTool,
+  type PluginSelectionInput, type WriteCaller, callFeatureTool, callWriteTool, chatCallContext, chatToolsOf, featureMapTools, pluginsImportTool,
 } from "../src/core/chat-agent-tools.js";
+import { computerGoalTool } from "../src/core/chat-computer-goal.js";
 import { CALL_FEATURE_MAX_CHARS, CALL_FEATURE_ROWS } from "../src/core/trim-result.js";
 import { AGENT_WRITE_IN_CHAT, CHAT_DENIED, CHAT_WRITE_DENIED, CHAT_WRITES, permissionGate } from "../src/core/authorize.js";
 import type { UserId } from "../src/shared/types.js";
+import { localWithOffset, whenText } from "../src/shared/plain-words.js";
 import { PERMISSION_MODES } from "../src/shared/stores/permission-mode.js";
 import { newStore } from "./helpers/store.js";
-import { type ChatDeps, CHAT_SYSTEM, chatTools, chatTurn } from "../src/core/chat-agent.js";
+import { type ChatDeps, chatTools, chatTurn } from "../src/core/chat-agent.js";
+import { CHAT_SYSTEM } from "../src/core/chat-system.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
@@ -33,6 +36,8 @@ const REGISTRY = buildRegistry([PING, ADD]);
 const read = (path: string) => readFeatureMap(REGISTRY, path);
 const broker = () => new ChatToolBroker(featureMapTools(read));
 const CTX = chatCallContext("s1");
+const now = () => new Date("2026-11-28T09:00:00.000Z");
+const read_at = localWithOffset("2026-11-28T09:00:00.000Z");
 const byName = (name: string) => featureMapTools(read).find((t) => t.name === name)!;
 
 describe("the feature-map read tools", () => {
@@ -120,11 +125,11 @@ describe("call_feature", () => {
   const scanner = new PatternEgressScanner(async () => []);
   const d = { clock: new FakeClock("2026-11-28T00:00:00.000Z") } as unknown as ServerDeps;
   const caller: FeatureCaller = (id, input) => callCapability(LIVE, d, id, input, new Withholder(scanner));
-  const tool = () => callFeatureTool(caller);
+  const tool = () => callFeatureTool(caller, now);
   const fresh = () => runs.splice(0);
 
   it("is offered with the four feature-map tools, read-only, with input id (string) and input (object)", () => {
-    const tools = chatTools(new ChatToolBroker(chatToolsOf(read, caller)));
+    const tools = chatTools(new ChatToolBroker(chatToolsOf(read, caller, now)));
     expect(tools.map((t) => t.name)).toEqual(["list_areas", "list_features", "get_feature", "get_feature_schema", "call_feature"]);
     const t = tools.find((x) => x.name === "call_feature")!;
     expect(t.read_only).toBe(true);
@@ -136,7 +141,7 @@ describe("call_feature", () => {
     const r = await tool().call({ id: "items.list", input: { blocked_on: "human" } });
     expect(r.ok).toBe(true);
     expect(fresh()).toEqual(["items.list:human"]);
-    expect(r.ok && r.content).toMatchObject({ id: "items.list", result: { total: 57, as_of: "2026-11-28T00:00:00.000Z" } });
+    expect(r.ok && r.content).toMatchObject({ id: "items.list", result: { total: 57, as_of: whenText("2026-11-28T00:00:00.000Z", now()) } });
   });
 
   it("refuses a POST capability and an unknown id, and never runs either", async () => {
@@ -168,11 +173,11 @@ describe("call_feature", () => {
     expect(content.result.items.map((i) => i.id)).toEqual(Array.from({ length: CALL_FEATURE_ROWS }, (_, n) => `wi_${n}`));
     expect(content.trimmed).toEqual([{ field: "items", shown: CALL_FEATURE_ROWS, total: 57 }]);
     // A list within the cap is whole, and no trimmed is answered.
-    const short = await callFeatureTool(async () => ({ status: 200, value: { items: [{ id: "a" }] } })).call({ id: "items.list" });
-    expect(short).toEqual({ ok: true, content: { id: "items.list", result: { items: [{ id: "a" }] } } });
+    const short = await callFeatureTool(async () => ({ status: 200, value: { items: [{ id: "a" }] } }), now).call({ id: "items.list" });
+    expect(short).toEqual({ ok: true, content: { id: "items.list", read_at, result: { items: [{ id: "a" }] } } });
   });
 
-  const answering = (value: unknown) => callFeatureTool(async () => ({ status: 200, value }));
+  const answering = (value: unknown) => callFeatureTool(async () => ({ status: 200, value }), now);
   type Content = { result: Record<string, unknown[]>; trimmed: { field: string; shown: number; total: number }[] };
   const contentOf = async (value: unknown, args: object = {}) => {
     const r = await answering(value).call({ id: "items.list", ...args });
@@ -226,7 +231,7 @@ describe("call_feature", () => {
     }
     const memory = (): ChatDeps["store"] => ({ listChatMessages: async () => [], appendChatMessages: async () => true, recordChatSpend: async () => true });
     const turn = (llm: LLMProvider, c: FeatureCaller) =>
-      chatTurn({ store: memory(), llm, broker: new ChatToolBroker(chatToolsOf(read, c)), scanner, clock: new FakeClock(), newTurnId: () => "ct_1" }, "s1", "What needs me today?");
+      chatTurn({ store: memory(), llm, broker: new ChatToolBroker(chatToolsOf(read, c, now)), scanner, clock: new FakeClock(), newTurnId: () => "ct_1" }, "s1", "What needs me today?");
     const ask = { tool_calls: [{ id: "c1", name: "call_feature", arguments: JSON.stringify({ id: "items.list", input: { blocked_on: "human" } }) }] };
 
     it("a secret-like value in a result withholds the turn, and is in no message the provider receives", async () => {
@@ -412,7 +417,7 @@ describe("call_write, the chat's write of any POST capability (design 04-chat-ag
     const { store } = await newStore(new FakeClock("2026-12-07T09:00:00.000Z"));
     await store.setSettingOverride({ key: "permission_mode", project: "", value: JSON.stringify(mode), actor: OWNER });
     const w = writer();
-    return { store, w, tool: callWriteTool({ store, scanner }, w, "ct_1") };
+    return { store, w, tool: callWriteTool({ store, scanner, now }, w, "ct_1") };
   }
   const commandRows = async (store: Awaited<ReturnType<typeof setup>>["store"]) =>
     (await store.listCliCommandsAfter(0, 100)).map((c) => [c.command, c.args, c.write_origin, c.permission_mode]);
@@ -421,13 +426,14 @@ describe("call_write, the chat's write of any POST capability (design 04-chat-ag
     expect(CHAT_WRITES).toContainEqual({ tool: "call_write", command: "call write" });
     expect(CHAT_DENIED).toEqual(expect.arrayContaining([
       "model.credential-write", "packs.approvals", "tasks.create", "plugins.import", "suggestions.answer", "computer.goal", "projects.write-file", "settings.write",
+      "chat.held", "chat.command", "chat.send", "chat.continue",
     ]));
   });
 
   it("ask_irreversible runs a capability declared reversible, storing one agent command row with its mode", async () => {
     const { store, w, tool } = await setup("ask_irreversible");
     const r = await tool.call({ id: "notes.undoable", input: { text: "hi" } });
-    expect(r).toEqual({ ok: true, content: { outcome: "ran", id: "notes.undoable", mode: "ask_irreversible", result: { id: "notes.undoable", saved: true } } });
+    expect(r).toEqual({ ok: true, content: { outcome: "ran", id: "notes.undoable", mode: "ask_irreversible", read_at, result: { id: "notes.undoable", saved: true } } });
     expect(w.calls).toEqual([["notes.undoable", { text: "hi" }]]);
     expect(await store.listHeldWrites(10)).toEqual([]);
     expect(await commandRows(store)).toEqual([["call write", expect.anything(), "agent", "ask_irreversible"]]);
@@ -444,16 +450,16 @@ describe("call_write, the chat's write of any POST capability (design 04-chat-ag
     expect(await commandRows(store)).toEqual([]);
   });
 
-  it("ask_all holds it, reversible or not; full runs it", async () => {
+  it("ask_all and full hold it, reversible or not (notes.undoable and notes.final do not declare without_asking)", async () => {
     for (const id of ["notes.undoable", "notes.final"]) {
       const all = await setup("ask_all");
       expect(await all.tool.call({ id, input: {} })).toMatchObject({ ok: true, content: { outcome: "held", mode: "ask_all" } });
       expect(all.w.calls).toEqual([]);
       expect((await all.store.listHeldWrites(10)).map((h) => [h.command, h.args[0], h.mode])).toEqual([["call write", id, "ask_all"]]);
       const full = await setup("full");
-      expect(await full.tool.call({ id, input: {} })).toMatchObject({ ok: true, content: { outcome: "ran", mode: "full" } });
-      expect(full.w.calls).toEqual([[id, {}]]);
-      expect(await commandRows(full.store)).toEqual([["call write", expect.anything(), "agent", "full"]]);
+      expect(await full.tool.call({ id, input: {} })).toMatchObject({ ok: true, content: { outcome: "held", mode: "full" } });
+      expect(full.w.calls).toEqual([]);
+      expect(await commandRows(full.store)).toEqual([]);
     }
   });
 
@@ -466,11 +472,11 @@ describe("call_write, the chat's write of any POST capability (design 04-chat-ag
       expect(w.calls).toEqual([]);
       expect((await store.listHeldWrites(10)).map((h) => [h.command, h.args, h.write_origin, h.mode])).toEqual([["call write", ["items.command", JSON.stringify(input)], "agent", mode]]);
       expect(await commandRows(store)).toEqual([]);
-      for (const reversible of [true, false, undefined]) {
+      for (const reversible of [false, undefined]) {
         expect(permissionGate({ mode, reversible, origin: "agent", in_chat_turn: true, command: "call write", chat_tool: "call_write", capability: "items.command" })).toEqual({ outcome: "hold" });
       }
     }
-    expect(permissionGate({ mode: "full", reversible: true, origin: "agent", in_chat_turn: true, command: "call write", chat_tool: "call_write", capability: "notes.undoable" })).toEqual({ outcome: "run" });
+    expect(permissionGate({ mode: "full", reversible: true, origin: "agent", in_chat_turn: true, command: "call write", chat_tool: "call_write", capability: "notes.undoable" })).toEqual({ outcome: "hold" });
     expect(permissionGate({ mode: "full", reversible: undefined, origin: "human_command", in_chat_turn: false, command: "call write", capability: "items.command" })).toEqual({ outcome: "run" });
   });
 

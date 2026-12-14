@@ -66,6 +66,14 @@ describe("design tokens", () => {
     expect(ui("menu.tsx")).toMatch(/MENU_ITEM = "[^"]*\brounded-row\b/);
   });
 
+  it("the current recent chat is filled with FILL_2 (bg-surface-2), the fill the sidebar link had before 2026-11-22", () => {
+    const ui = readFileSync(join(WEB_SRC, "components", "ui", "parts.tsx"), "utf8");
+    expect(ui).toMatch(/export const FILL_2 = "bg-surface-2"/);
+    const src = readFileSync(join(WEB_SRC, "views", "chat-recent.tsx"), "utf8");
+    expect(src).toMatch(/current \? FILL_2 : HOVER_FILL/);
+    expect(src).not.toMatch(/\bCURRENT\b/);
+  });
+
   it("the moved page lists take LIST_BOX and the row radius, and their rows hover with ROW_HOVER", () => {
     const views = ["tasks/row", "tasks/dialogs", "rules-shared", "rules-improve", "rules-pushbacks", "standing", "suggestions",
       "proposals", "task-work", "host-sleeps", "plugins", "evals", "failures", "pages", "item-row"];
@@ -105,7 +113,7 @@ describe("design tokens", () => {
       expect(read("chat-picker")).toMatch(/className=\{cn\("absolute inset-x-0 bottom-full [^"]*", FLOAT_BOX\)\}/);
       expect(read("chat-picker")).toMatch(/className=\{cn\("mb-2 flex flex-wrap [^"]*", FLOAT_BOX\)\}/);
       expect(read("chat-picker")).toMatch(/className=\{cn\("flex h-8 [^"]*", INSET_ROW, on && "bg-selected"/);
-      expect(read("chat-recent")).toMatch(/"group\/chat relative [^"]*",\s+FOCUS_SHAPE,\s+HOVER_FILL,/);
+      expect(read("chat-recent")).toMatch(/"group\/chat relative [^"]*",\s+FOCUS_SHAPE,\s+current \? FILL_2 : HOVER_FILL,/);
       expect(read("pages")).toMatch(/data-spec className=\{cn\("[^"]*", BOX_FRAME\)\}/);
       expect(read("rules-shared")).toMatch(/export const fileLines = cn\(FILE_BOX, "p-2 font-mono text-xs break-words whitespace-pre-wrap"\);/);
       expect(read("task-work")).toContain("className: cn(NEED_BUTTON, HOVER_FILL)");
@@ -427,12 +435,6 @@ describe("contrast", () => {
     });
   }
 
-  for (const { label, t } of cases) {
-    it(`the current-page fill (sidebar-active) is at least 1.1:1 from the sidebar in ${label}`, () => {
-      expect(ratio(t("sidebar-active"), t("sidebar")), `${label} sidebar-active on sidebar`).toBeGreaterThanOrEqual(1.1);
-    });
-  }
-
   it("the type scale has a size and a line height per step", () => {
     for (const step of ["xs", "sm", "base", "lg", "xl"]) {
       expect(css).toMatch(new RegExp(`--fs-${step}: [\\d.]+rem;`));
@@ -682,5 +684,79 @@ describe("failure causes use plain words", () => {
     const { health } = await import("../web/src/i18n/en/health.js");
     const bad = Object.entries(health).filter(([k, v]) => /^failure\.[a-z_]+\.(title|meaning|next)$/.test(k) && /\b(lease|heartbeat|heartbeating|broker|egress|forge|claims)\b/i.test(v)).map(([k]) => k);
     expect(bad).toEqual([]);
+  });
+});
+
+// Every PageHeader a page draws, its loading and error states included, says under the title what the page is for
+// (design-system/patterns.md, Page layout). Chat is the one page with no visible title.
+const headersWithoutDescription = (name: string, text: string): { headers: number; bare: string[] } => {
+  const sf = ts.createSourceFile("page.tsx", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const bare: string[] = [];
+  let headers = 0;
+  const visit = (n: ts.Node): void => {
+    if ((ts.isJsxSelfClosingElement(n) || ts.isJsxOpeningElement(n)) && n.tagName.getText() === "PageHeader") {
+      headers++;
+      const set = n.attributes.properties.some((a) => ts.isJsxAttribute(a) && a.name.getText() === "description" && a.initializer !== undefined && !/^(""|\{(""|undefined|null)\})$/.test(a.initializer.getText()));
+      if (!set) bare.push(n.getText());
+    }
+    ts.forEachChild(n, visit);
+  };
+  for (const n of sf.statements) if (ts.isFunctionDeclaration(n) && n.name?.text === name) visit(n);
+  return { headers, bare };
+};
+
+/** Each EmptyState with an `icon` prop (a page's main empty state) and the parts it does not set. */
+const emptyStatesMissingParts = (text: string): { states: number; short: string[] } => {
+  const sf = ts.createSourceFile("view.tsx", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const short: string[] = [];
+  let states = 0;
+  const visit = (n: ts.Node): void => {
+    if ((ts.isJsxSelfClosingElement(n) || ts.isJsxOpeningElement(n)) && n.tagName.getText() === "EmptyState") {
+      const props = n.attributes.properties;
+      const has = (name: string): boolean => props.some((a) => ts.isJsxSpreadAttribute(a) ? false : ts.isJsxAttribute(a) && a.name.getText() === name && a.initializer !== undefined && !/^(""|\{(""|undefined|null)\})$/.test(a.initializer.getText()));
+      if (has("icon")) {
+        states++;
+        const missing = ["icon", "title", "description", "action", "chatExample"].filter((p) => !has(p));
+        if (missing.length > 0) short.push(`${missing.join(", ")}: ${n.getText().slice(0, 60)}`);
+      }
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return { states, short };
+};
+
+describe("every page-level empty state has its five parts", () => {
+  it("each EmptyState with an icon in web/src/views sets icon, title, description, action and chatExample", () => {
+    const found = files(join(WEB_SRC, "views")).filter((f) => f.endsWith(".tsx")).map((f) => ({ f, ...emptyStatesMissingParts(readFileSync(f, "utf8")) }));
+    expect(found.reduce((n, r) => n + r.states, 0)).toBeGreaterThan(0);
+    expect(found.flatMap((r) => r.short.map((s) => `${r.f}: ${s}`))).toEqual([]);
+  });
+
+  it("self-check: a state with an icon and a missing part is found", () => {
+    const page = 'const a = <EmptyState icon={I} title="a" description="d" action={x} chatExample="c" />; const b = <EmptyState icon={I} title="a" />; const c = <EmptyState title="a" />;';
+    const r = emptyStatesMissingParts(page);
+    expect(r.states).toBe(2);
+    expect(r.short).toHaveLength(1);
+    expect(r.short[0]).toContain("description, action, chatExample");
+  });
+});
+
+describe("every page says what it is for", () => {
+  const app = readFileSync(join(WEB_SRC, "App.tsx"), "utf8");
+  const views = files(join(WEB_SRC, "views")).filter((f) => f.endsWith(".tsx")).map((f) => readFileSync(f, "utf8"));
+
+  it.each(PAGES.filter((p) => p.path !== "chat").map((p) => p.path))("%s: each PageHeader of the page has a description", (path) => {
+    const name = new RegExp(`^  ${path}: (\\w+),$`, "m").exec(app)?.[1];
+    expect(name, `App.tsx names the component of ${path}`).toBeDefined();
+    const found = views.filter((v) => v.includes(`export function ${name}(`)).map((v) => headersWithoutDescription(name!, v));
+    expect(found).toHaveLength(1);
+    expect(found[0]!.headers).toBeGreaterThan(0);
+    expect(found[0]!.bare).toEqual([]);
+  });
+
+  it("self-check: a header without one, or with an empty one, is found in any branch", () => {
+    const page = 'export function P() { if (x) return <PageHeader title="a" />; return <><PageHeader title="a" description={undefined} /><PageHeader title="a" description={t("k")} /></>; }';
+    expect(headersWithoutDescription("P", page)).toMatchObject({ headers: 3, bare: ['<PageHeader title="a" />', '<PageHeader title="a" description={undefined} />'] });
   });
 });

@@ -7,7 +7,7 @@ import type { EgressScanner } from "../shared/egress-scanner.js";
 import { chatTurnOf } from "../shared/stores/chat.js";
 import type { HeldWrite } from "../shared/stores/held-writes.js";
 import { CHAT_ADD_TASK, CHAT_BUILD, CHAT_COMPUTER_GOAL, CHAT_WRITES } from "./authorize.js";
-import type { HeldInTurn } from "./chat-agent.js";
+import type { HeldInTurn } from "./chat-tool-call.js";
 import { parseQuickAdd } from "./quick-add.js";
 import { redactDeep, redactMessage } from "./secret-guard.js";
 

@@ -6,7 +6,7 @@ import {
   ACTION_KINDS, type ComputerAction, type ComputerGoal, type ComputerGoalAnswer, type ComputerGoalDeps, type ComputerRunAnswer, type ComputerRunDeps, GOAL_COMMAND, GOAL_STEP_CAP, GOAL_TIME_CAP_MIN,
   GOAL_TOOL, NO_COMPUTER, SKIP_APPS, computerBanks, goalOfWords, runComputer, runComputerGoal, stepWords,
 } from "../src/computer/computer-run.js";
-import { GOAL_DEFAULT_CAPS } from "../src/core/chat-agent-tools.js";
+import { GOAL_DEFAULT_CAPS } from "../src/core/chat-computer-goal.js";
 import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
@@ -171,10 +171,10 @@ describe("one computer run at a time", () => {
     expect(await store.claimComputerRun({ run_id: "cr_c", lease_ms: 60_000 })).toBe(true);
   });
 
-  it("refuses a run with 409 while another holds the slot, and runs nothing", async () => {
+  it("queues a run while another holds the slot, and runs nothing yet", async () => {
     const { d, store, computer } = await setup();
     expect(await store.claimComputerRun({ run_id: "cr_other", lease_ms: 60_000 })).toBe(true);
-    expect(await runComputer(d, [{ kind: "screenshot" }], true)).toMatchObject({ status: 409, refused: expect.stringMatching(/only one runs at a time/) });
+    expect(await runComputer(d, [{ kind: "screenshot" }], true)).toMatchObject({ status: "queued", run_id: "cr_1", position: 0, observations: [] });
     expect(computer!.calls).toEqual([]);
   });
 
@@ -362,12 +362,15 @@ describe("a goal run", () => {
     expect(JSON.stringify(r)).not.toContain(SECRET);
   });
 
-  it("runs under the one run slot: refused while another run holds it, and the slot is released when it ends", async () => {
+  it("runs under the one run slot: queued while another run holds it, and the slot is released when it ends", async () => {
     const { d, store, computer } = await goalSetup(new ScriptedModel([{ kind: "done" }]));
     expect(await store.claimComputerRun({ run_id: "cr_other", lease_ms: 60_000 })).toBe(true);
-    expect(await runComputerGoal(d, GOAL)).toMatchObject({ status: 409, refused: expect.stringMatching(/only one runs at a time/) });
+    expect(await runComputerGoal(d, GOAL)).toMatchObject({ status: "queued", position: 0 });
     expect(computer!.calls).toEqual([]);
     await store.releaseComputerRun("cr_other");
+    expect(goalDone(await runComputerGoal(d, { ...GOAL, run_id: "cg_hw_2" })).status).toBe("queued");
+    await store.dropQueuedComputerRun(GOAL.run_id);
+    await store.dropQueuedComputerRun("cg_hw_2");
     expect(goalDone(await runComputerGoal(d, GOAL)).status).toBe("done");
     expect(await store.claimComputerRun({ run_id: "cr_next", lease_ms: 60_000 })).toBe(true);
   });

@@ -13,6 +13,7 @@ import type { ApiResult } from "../ui/api.js";
 import type { ServerDeps } from "../ui/server.js";
 import type { Withholder } from "../ui/withhold.js";
 import { FEATURE_MAP_PREFIX, isFeatureMapPath, readFeatureMap } from "./feature-map.js";
+import { withFullItemId } from "./item-id.js";
 import { type ObjectSchema, type Schema, fromQuery, object } from "./schema.js";
 
 /**
@@ -45,6 +46,8 @@ const isRefusal = (v: unknown): v is Refusal => typeof v === "object" && v !== n
  */
 export interface TextStream {
   write(piece: string): void;
+  /** One step of the run (a tool call): sent as a `step` event after its label and error text are scanned like the text; a finding drops the step. */
+  step(step: StreamStep): Promise<void>;
   end(): Promise<boolean>;
 }
 
@@ -81,8 +84,11 @@ export function sendable(text: string, end: boolean): number {
   return Math.min(text.length - STREAM_HOLD, word);
 }
 
-/** One event of a streamed answer: a piece of text, or the done event with the capability's answer (or its refusal's error). */
-export type StreamEvent = { type: "text"; text: string } | { type: "done"; answer: unknown } | { type: "done"; error: string };
+/** One step of a streamed run: a plain label, its state, its time in milliseconds and, when it failed, the raw error. */
+export interface StreamStep { id: string; label: string; state: "running" | "done" | "failed"; ms: number; error?: string }
+
+/** One event of a streamed answer: a piece of text, a step, or the done event with the capability's answer (or its refusal's error). */
+export type StreamEvent = { type: "text"; text: string } | ({ type: "step" } & StreamStep) | { type: "done"; answer: unknown } | { type: "done"; error: string };
 
 export interface Capability<I, O> {
   /** `<area>.<name>`, lowercase words joined by `-`. */
@@ -116,6 +122,11 @@ export interface Capability<I, O> {
    * without asking in `ask_irreversible` and holds any other; undeclared counts as irreversible.
    */
   reversible?: boolean;
+  /**
+   * For a POST: the chat's call_write may run it in `full` without the owner's confirm (design 08-permissions).
+   * Absent, call_write holds it in `full`; `ask_all` and `ask_irreversible` decide as before.
+   */
+  without_asking?: boolean;
   run(c: CapabilityCtx, input: I): O | Refusal | Streamed<O> | Promise<O | Refusal | Streamed<O>>;
 }
 
@@ -205,12 +216,14 @@ function withParams(raw: unknown, params: Record<string, string>): unknown {
   return typeof raw === "object" && raw !== null && !Array.isArray(raw) ? { ...raw, ...params } : raw;
 }
 
-/** Parses the input, runs the capability and renders its answer through the Withholder by its output schema. */
+/** Parses the input, makes a read's short item ID full (item-id.ts), runs the capability and renders its answer through the Withholder by its output schema. */
 async function serve(m: Match, d: ServerDeps, raw: unknown, w: Pick<Withholder, "plain">): Promise<ApiResult> {
   const { c } = m;
   const input = c.input.parse(withParams(raw, m.params));
   if (!input.ok) return { status: 400, value: { error: input.error } };
-  const result = await c.run({ d, now: d.clock.now() }, input.value);
+  const named = await withFullItemId(c, d, input.value);
+  if ("ambiguous" in named) return { status: 400, value: { error: named.ambiguous } };
+  const result = await c.run({ d, now: d.clock.now() }, named.input);
   const text = c.scanned ? async (v: string) => v : async (v: string) => (await w.plain(v)).text;
   if (isStreamed(result)) return { status: c.status ?? 200, value: null, stream: eventsOf(c, result, w, text) };
   if (isRefusal(result)) return { status: result.status, value: { error: await text(result.error) } };
@@ -294,6 +307,14 @@ function textStream(w: Pick<Withholder, "plain">, push: (e: StreamEvent) => void
     }
   };
   return {
+    // On the text's chain, so a step and the text around it keep their order.
+    step: (step) => {
+      chain = chain.then(async () => {
+        if (found) return;
+        if (!(await w.plain(`${step.label}\n${step.error ?? ""}`, { channel: "ui" })).withheld) push({ type: "step", ...step });
+      });
+      return chain;
+    },
     write: (piece) => {
       if (piece === "" || found) return;
       full += piece;
@@ -404,6 +425,12 @@ const openApiPath = (path: string): string => path.split("/").map((s) => (s.star
 const streamEventSchema = (output: Record<string, unknown>): Record<string, unknown> => ({
   oneOf: [
     { type: "object", properties: { type: { const: "text" }, text: { type: "string" } }, required: ["type", "text"] },
+    {
+      type: "object", required: ["type", "id", "label", "state", "ms"],
+      properties: {
+        type: { const: "step" }, id: { type: "string" }, label: { type: "string" }, state: { enum: ["running", "done", "failed"] }, ms: { type: "integer" }, error: { type: "string" },
+      },
+    },
     { type: "object", properties: { type: { const: "done" }, answer: output }, required: ["type", "answer"] },
     { type: "object", properties: { type: { const: "done" }, error: { type: "string" } }, required: ["type", "error"] },
   ],
@@ -449,15 +476,17 @@ const camel = (id: string): string => { const p = pascal(id); return p[0]!.toLow
 
 /**
  * The generated client's streamed POST, written into it when a capability streams (client.ts has none): the input
- * with stream: true; each text event to onText as it arrives, then the done event's answer as value. An answer that
+ * with stream: true; each text event to onText and each step event to onStep as it arrives, then the done event's answer as value. An answer that
  * is not a stream (a refusal before it starts, plain JSON) is returned as postJson returns it, without its
  * stale-token retry; a stream that ends without an answer is not ok, with the done event's error.
  */
 const POST_STREAM = [
   "/** A streamed POST's answer: as postJson's, the done event's answer as value. */",
   "type Answer<T> = { ok: boolean; status: number; value: T & { error?: string } };",
-  "/** A streamed POST (input with stream: true): each text event to onText as it arrives, then the done event's answer; a plain JSON answer (a refusal) as postJson gives it. */",
-  "async function postStream<T>(url: string, token: string, input: object, onText: (text: string) => void, signal?: AbortSignal): Promise<Answer<T>> {",
+  "/** One step of a streamed run (a tool call): a plain label, its state, its time in milliseconds and, when it failed, the raw error. */",
+  "export type Step = { id: string; label: string; state: \"running\" | \"done\" | \"failed\"; ms: number; error?: string };",
+  "/** A streamed POST (input with stream: true): each text event to onText and each step event to onStep as it arrives, then the done event's answer; a plain JSON answer (a refusal) as postJson gives it. */",
+  "async function postStream<T>(url: string, token: string, input: object, onText: (text: string) => void, onStep: (step: Step) => void, signal?: AbortSignal): Promise<Answer<T>> {",
   "  const res = await fetch(url, {",
   "    method: \"POST\",",
   "    headers: { accept: \"application/x-ndjson\", \"content-type\": \"application/json\", \"x-csrf-token\": token },",
@@ -483,8 +512,9 @@ const POST_STREAM = [
   "    rest = lines.pop() ?? \"\";",
   "    for (const line of lines) {",
   "      if (line.trim() === \"\") continue;",
-  "      const e = JSON.parse(line) as { type?: string; text?: unknown; answer?: T; error?: string };",
+  "      const e = JSON.parse(line) as { type?: string; text?: unknown; answer?: T; error?: string } & Partial<Step>;",
   "      if (e.type === \"text\" && typeof e.text === \"string\") onText(e.text);",
+  "      else if (e.type === \"step\") onStep(e as Step);",
   "      else if (e.type === \"done\") done = e;",
   "    }",
   "  }",
@@ -535,8 +565,8 @@ export function clientText(r: Registry): string {
       const url = inPath.length === 0 ? JSON.stringify(c.path) : `\`${c.path.split("/").map((s) => (s.startsWith(":") ? `\${encodeURIComponent(input.${s.slice(1)})}` : s)).join("/")}\``;
       const body = inPath.length === 0 ? "input" : `(({ ${inPath.map((f) => `${f}: _${f}`).join(", ")}, ...rest }) => rest)(input)`;
       lines.push(
-        `/** ${c.id} streamed: each text piece to onText as it is written, then the done event's answer as value. */`,
-        `export const ${camel(c.id)}Stream = (token: string, input: Omit<${In}, "stream">, onText: (text: string) => void, signal?: AbortSignal) => postStream<${Out}>(${url}, token, ${body}, onText, signal);`,
+        `/** ${c.id} streamed: each text piece to onText and each step to onStep as it happens, then the done event's answer as value. */`,
+        `export const ${camel(c.id)}Stream = (token: string, input: Omit<${In}, "stream">, onText: (text: string) => void, onStep: (step: Step) => void, signal?: AbortSignal) => postStream<${Out}>(${url}, token, ${body}, onText, onStep, signal);`,
       );
     }
     lines.push("");

@@ -6,6 +6,9 @@
 // capability: runHeldCapability). The API registry, the chat's write gate (src/core/authorize.ts) and the chat
 // import's scan (src/import/import-plugins.ts) are imported at that call, as import-plugins.ts imports the registry,
 // so loading the controller never loads the capabilities and their handlers.
+// The desktop's queue drain (drainDesktop, design 05-computer-use) runs on the commands unit's poll with the same
+// desktop, banks and model a confirmed goal reads: it starts the head queued computer run once the slot is free. The
+// run loop (src/computer/computer-run.ts) is imported at that call too, as the registry is.
 
 import { automationTask } from "../../../shared/step-browser.js";
 import type { StateChangeDetail } from "../../../shared/types.js";
@@ -144,6 +147,13 @@ export const HELD_CAPABILITIES: Readonly<Record<string, HeldCapability>> = {
       return refusalOf("suggestions.answer", await post({ id, answer, ...(reason !== undefined && { reason }) }));
     },
   },
+  "rules remember": {
+    capability: "rules.remember",
+    run: async (post, h) => {
+      const [pushback = "", turn_id = ""] = h.args;
+      return refusalOf("rules.remember", await post({ pushback, turn_id }));
+    },
+  },
   "computer run": { capability: "computer.goal", run: async (post, h) => refusalOf("computer.goal", await post({ held_id: h.id })) },
   "appearance set": {
     capability: "appearance.write",
@@ -205,11 +215,37 @@ export async function runHeldCapability(c: Ctx, held: Pick<Held, "id" | "command
   // A goal run's desktop, computer.banks and model, read by computer.goal, and the context folders' checks, read by
   // contexts.set, as the dashboard's settings (UiSettings). A capability's own owner check (ownerOf) gets the same
   // decision the confirmer just passed, asked again for the user it names.
-  const d = c.k.d, settings = { computer: d.computer?.computer ?? null, computer_banks: d.computer?.banks ?? [], ask: { llm: d.llm ?? null }, ...(d.contexts && { contexts: d.contexts }) };
+  const d = c.k.d, g = desktopDeps(c), settings = { computer: g.computer, computer_banks: g.banks, ask: { llm: g.llm }, ...(d.contexts && { contexts: d.contexts }) };
   const authorize = async (user_id: Principal["user_id"]) => {
     const r = await c.unit("auth").allowed({ user_id }, "approve_spec", held.id);
     return "refuse" in r ? { allow: false as const, reason: r.refuse } : { allow: true as const };
   };
   const deps = { store: d.store, scanner: d.scanner, clock: d.clock, settings, pauses: { authorize } };
   return mapped.run((input) => callWrite(REGISTRY, deps, mapped.capability, input, principal.user_id), held);
+}
+
+/** The desktop, computer.banks, model, store, scanner and Clock a computer run reads, from the kernel's dependencies. */
+function desktopDeps(c: Ctx) {
+  const d = c.k.d;
+  return { computer: d.computer?.computer ?? null, banks: d.computer?.banks ?? [], llm: d.llm ?? null, store: d.store, scanner: d.scanner, clock: d.clock };
+}
+
+/**
+ * One pass of the desktop's queue (the commands unit's poll): drops queued goals whose held write is no longer
+ * confirmed, and starts the head queued run once the slot is free or its lease expired. The started run goes on
+ * past this poll; its end is logged. Answers the started run's promise, for tests to await, or null.
+ */
+export async function drainDesktop(c: Ctx): Promise<Promise<unknown> | null> {
+  // An empty queue, nearly every poll, loads no run loop: the first poll would wait for that import.
+  if ((await c.k.d.store.listComputerQueue()).length === 0) return null;
+  const { drainComputerQueue } = await import("../../../computer/computer-run.js");
+  const log = c.k.d.log, pass = await drainComputerQueue(desktopDeps(c));
+  for (const x of pass.dropped) log.info("queued computer run dropped", { run_id: x.run_id, reason: x.why });
+  const s = pass.started;
+  if (!s) return null;
+  log.info("queued computer run started", { run_id: s.run_id, kind: s.kind });
+  return s.done.then(
+    (a) => log.info("queued computer run ended", { run_id: s.run_id, status: a.status, reason: a.reason }),
+    (err: Error) => log.warn("queued computer run failed", { run_id: s.run_id, error: err.message }),
+  );
 }

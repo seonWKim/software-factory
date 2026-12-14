@@ -27,6 +27,7 @@ import { ModeDialog } from "./settings/mode-dialog.js";
 import { ShowFailuresDialog, WhatFailedDialog } from "./alarm-dialogs.js";
 import { HeldCases, HeldVersionActions, heldRates, useHeldVersions } from "./evals.js";
 import { AddModelCredential } from "./model-credential-dialog.js";
+import { Notice } from "../components/ui/notice.js";
 import { Toast } from "../components/ui/toast.js";
 
 /**
@@ -87,27 +88,37 @@ function noteFor(rev: string): boolean {
 const shortRev = (rev: string) => rev.slice(0, 7);
 
 /**
- * One toast after the factory moved to a new revision (design 09-dashboard-shell): "Updated to <rev>: N changes" and
- * the commit subjects behind a Changes toggle, in the shared Toast, which goes by itself after a few seconds (or on
- * Dismiss). Shown once per revision in this browser. Without a count (git failed, or no previous_rev) it names the
- * revision only.
+ * The update notice (design 09-dashboard-top-bar), in the page under the top bar. After the factory moved to a new
+ * revision: "Gongbang was updated" and the commit subjects behind a Changes toggle, in the shared Toast, which goes by
+ * itself after a few seconds (or on Dismiss). Shown once per revision in this browser; no revision in the sentence.
+ * While the factory state is build_failed: a bad Notice that stays until Dismiss, shown again for a new `since`.
  */
 export function UpdateNote({ factory }: { factory: FactoryState | null | undefined }) {
   const rev = factory?.rev ?? null;
   const [shown, setShown] = useState<string | null>(null);
+  const [dismissedFailure, setDismissedFailure] = useState<string | null>(null);
   useEffect(() => {
     if (rev !== null && noteFor(rev)) setShown(rev);
   }, [rev]);
+  if (factory?.state === "build_failed" && dismissedFailure !== String(factory.since)) {
+    return (
+      <div className="mx-4 mt-3" data-testid="update-failed">
+        <Notice tone="bad">
+          <div className="flex items-start gap-3">
+            <p className="min-w-0 grow">{t("update.failed")}</p>
+            <Button variant="ghost" size="sm" className="shrink-0" onClick={() => setDismissedFailure(String(factory.since))}>{t("update.dismiss")}</Button>
+          </div>
+        </Notice>
+      </div>
+    );
+  }
   if (rev === null || shown !== rev) return null;
   const count = factory?.changes?.count ?? null;
   const subjects = count === null ? [] : (factory?.changes?.subjects ?? []);
-  const short = shortRev(rev);
   return (
     <Toast key={rev} dismissLabel={t("update.dismiss")} onClose={() => setShown(null)}>
       <div data-testid="update-note">
-        <p data-update-text className="font-medium text-pretty">
-          {count === null ? t("update.noteNoCount", { rev: short }) : count === 1 ? t("update.noteOne", { rev: short }) : t("update.note", { rev: short, count })}
-        </p>
+        <p data-update-text className="font-medium text-pretty">{t("update.updated")}</p>
         {subjects.length > 0 && (
           <Disclosure summary={t("update.changes")}>
             <ul className="mt-1 max-h-48 list-disc space-y-0.5 overflow-y-auto pl-5 text-xs text-text-2 wrap-anywhere">
@@ -122,9 +133,9 @@ export function UpdateNote({ factory }: { factory: FactoryState | null | undefin
 }
 
 /**
- * The running revision in the sidebar footer (design 09-dashboard-shell), one quiet line at the labels' left edge: its
+ * The running revision (design 09-dashboard-shell), one quiet line: its
  * short form and "up to date" or "N behind" ("Factory version" for screen readers and in the tooltip) when the status file says (a separate code checkout); the tooltip says what the hash is.
- * Shown with the full sidebar (from `lg`); the icon sidebar has no room, and Health's code row names it there.
+ * The More menu's last line; Health's code row names it too.
  * Hidden without a factory status or a running revision.
  */
 export function FactoryRevision({ factory }: { factory: FactoryState | null | undefined }) {
@@ -133,8 +144,7 @@ export function FactoryRevision({ factory }: { factory: FactoryState | null | un
   const behind = factory.behind ?? null;
   const text = behind === null ? rev : behind === 0 ? t("update.revCurrent", { rev }) : t("update.revBehind", { rev, count: behind });
   return (
-    // One quiet line, starting where the sidebar labels start (after the row's 8px padding, 16px icon and 8px gap).
-    <p title={t("update.revTooltip")} className="truncate pl-8 text-xs text-text-2 icon-side:hidden">
+    <p title={t("update.revTooltip")} className="truncate">
       <span className="sr-only">{t("update.revLabel")} </span>
       <span data-testid="factory-rev" className="font-mono">{text}</span>
     </p>
@@ -295,7 +305,7 @@ function ContractRow({ action }: { action: SystemAction }) {
 }
 
 /** The owner pause's name (`factory stop`, Stop all agents): it has no end time, only when it began. */
-const OWNER_PAUSE = "owner";
+export const OWNER_PAUSE = "owner";
 
 /**
  * The owner pause's Needs-you row (design 09-dashboard-tasks): "Agents stopped by you at 16:03" in local time, and Resume
@@ -311,38 +321,16 @@ function OwnerPauseRow({ action, since, token }: { action: SystemAction; since: 
 const STOP_PATH = "/api/v1/agents/stop";
 
 /**
- * Stop all agents in the top bar (design 09-dashboard-shell): a secondary button (icon-only below `sm`, its name as `aria-label`) that opens a confirm dialog, which posts
- * the stop and then reloads the pauses and the overview, so Needs you shows the stop with Resume now. Hidden while the
- * agents are stopped (Resume now is the way back) and while the server has no pause routes.
+ * Stop all agents in the top bar (design 09-dashboard-shell): a secondary button (icon-only below `sm`, its name as
+ * `aria-label`) that opens StopAgentsDialog. Hidden while the agents are stopped (Resume now is the way back) and while
+ * the server has no pause routes.
  */
 export function StopAllAgents() {
-  const client = useQueryClient();
   const view = useApi<PausesView>(API.pauses).data;
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const wide = useWide();
   const token = view?.csrf_token ?? null;
   if (token === null || view?.pauses.some((p) => p.name === OWNER_PAUSE)) return null;
-  const close = () => {
-    setOpen(false);
-    setError(null);
-  };
-  const confirm = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const r = await postJson<{ error?: string }>(STOP_PATH, token, {});
-      if (!r.ok) return setError(r.value.error ?? t("api.http", { status: r.status }));
-      announceStatus(t("stop.stopped"));
-      await Promise.all([client.invalidateQueries({ queryKey: [API.pauses] }), client.invalidateQueries({ queryKey: [API.overview] })]);
-      close();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
   return (
     <>
       {wide ? (
@@ -352,11 +340,37 @@ export function StopAllAgents() {
           <OctagonX aria-hidden className="size-4" />
         </Button>
       )}
-      {open && (
-        <Dialog title={t("stop.title")} consequence={t("stop.consequence")} confirmLabel={t("stop.button")} confirmDisabled={busy} error={error}
-          onConfirm={() => void confirm()} onClose={close} />
-      )}
+      {open && <StopAgentsDialog token={token} onClose={() => setOpen(false)} />}
     </>
+  );
+}
+
+/**
+ * The one confirm of a stop, from the top bar's button and from ⌘K's Pause agents: it posts the stop, then reloads the
+ * pauses and the overview, so Needs you shows the stop with Resume now. A refusal shows in it.
+ */
+export function StopAgentsDialog({ token, onClose }: { token: string; onClose: () => void }) {
+  const client = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const confirm = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await postJson<{ error?: string }>(STOP_PATH, token, {});
+      if (!r.ok) return setError(r.value.error ?? t("api.http", { status: r.status }));
+      announceStatus(t("stop.stopped"));
+      await Promise.all([client.invalidateQueries({ queryKey: [API.pauses] }), client.invalidateQueries({ queryKey: [API.overview] })]);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog title={t("stop.title")} consequence={t("stop.consequence")} confirmLabel={t("stop.button")} confirmDisabled={busy} error={error}
+      onConfirm={() => void confirm()} onClose={onClose} />
   );
 }
 

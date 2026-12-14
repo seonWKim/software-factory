@@ -8,7 +8,7 @@ import { OwnerAuth } from "../src/core/authorize.js";
 import { COMMANDS, commandSpec } from "../src/core/commands.js"; import { parseComment, withholdReplyLines } from "../src/shared/commands.js";
 import { commentEvent } from "../src/core/comment-event.js";
 import { chatCliArgv, parseChatCommand } from "../src/shared/command-table.js";
-import { type LocalCliDeps, parseLocalCliArgs, runLocalCli } from "../src/core/local-cli.js";
+import { type LocalCliDeps, parseLocalCliArgs, runLocalCli, shortItemId } from "../src/core/local-cli.js";
 import { Sessions } from "../src/core/session.js";
 import type { UserId, WorkItem, WorkItemId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -180,7 +180,7 @@ describe("factory task paths", () => {
     expect(parseLocalCliArgs("task", ["paths", id, "+src/b.ts", "+tests/b.test.ts"])).toEqual({ action: "command", command: "paths", id, text: "+src/b.ts +tests/b.test.ts" });
     expect(parseLocalCliArgs("task", ["paths", id])).toMatchObject({ error: expect.stringContaining("task paths needs a work item ID and at least one +<path>") });
     const out = await run(ME, ["paths", id, "+src/b.ts", "+tests/b.test.ts"]);
-    expect(out.lines[0]).toContain(`stored \`/paths\` for ${id} as ${ME}`);
+    expect(out.lines[0]).toContain(`stored \`/paths\` for ${shortItemId(id)} as ${ME}`);
     expect((await store.getWorkItem(id))!.allowed_paths).toEqual(["src/a/", "src/b.ts", "tests/b.test.ts"]);
     const change = (await store.listStateChanges(id)).find((c) => c.reason === "paths_requested");
     expect(change).toMatchObject({ actor: { kind: "user", id: ME }, detail: { added_paths: JSON.stringify(["src/b.ts", "tests/b.test.ts"]) } });

@@ -7,16 +7,15 @@ import {
 } from "../api.js";
 import { Clamp } from "../components/ui/clamp.js";
 import { Button } from "../components/ui/button.js";
-import { ButtonRow } from "../components/ui/button-row.js";
 import { Checkbox } from "../components/ui/checkbox.js";
-import { type Column, DataTable } from "../components/ui/data-table.js";
 import { CopyButton } from "../components/ui/copy.js";
 import { Dialog, ModalPanel, announceStatus } from "../components/ui/dialog.js";
 import { Field } from "../components/ui/field.js";
 import { Input } from "../components/ui/input.js";
 import { type MenuItem, OverflowMenu, Tooltip } from "../components/ui/menu.js";
-import { EMPTY_BOX, Notice, PageHeader, PageToolbar } from "../components/ui/notice.js";
+import { EMPTY_BOX, EmptyState, Notice, PageHeader, PageToolbar } from "../components/ui/notice.js";
 import { cn } from "../lib/cn.js";
+import { PathInput } from "../components/ui/path-input.js";
 import { ErrorNote, Loading, type StoredFlags, useRefetchWhile, LIST_BOX } from "../components/ui/parts.js";
 import { Tabs } from "../components/ui/tabs.js";
 import { useUrlParam } from "../lib/url-param.js";
@@ -31,14 +30,14 @@ import { MergeButton } from "./merge-button.js";
 import { withNodes } from "./standing.js";
 import { Badge } from "../components/ui/badge.js";
 import { useEvalSuites } from "../api/evals.js";
-import { LINK_CLASS } from "../components/ui/link-style.js";
-import { Link } from "../nav.js";
 import { BASE } from "../pages.js";
-import { Card, SUB_TITLE } from "../components/ui/card.js";
+import { CustomizeGroups } from "../shell/customize-groups.js";
+import { SecondColumn, useSecondColumn } from "../shell/sidebar.js";
+import { CARD_GRID, Card, SUB_TITLE } from "../components/ui/card.js";
 
 // The Plugins page (design 09-dashboard-app, 2026-11-16): what the agents can use, in four tabs (MCP, Skills, Tools, Models),
 // read from GET /api/v1/plugins, the rows `factory plugins list` prints. "Plugins" here are agent capabilities, never
-// the factory's implementation plugins. The selected tab is the `tab` query parameter. Each tab has a search box over
+// the factory's implementation plugins. A row of MCP, Skills and Tools is a compact fact Card, in two columns from `lg` up. The selected tab is the `tab` query parameter. Each tab has a search box over
 // name and description, and Import and Add: above the list, or in the empty state when the tab has nothing.
 // - Approve or Revoke, on every MCP server and pack tool row: POST /api/v1/packs/approvals, as `factory pack approve|revoke`.
 // - Import (design 11-plugin-import): a dialog that lists, from GET /api/v1/plugins/import, the skills (Skills tab) or
@@ -52,9 +51,8 @@ import { Card, SUB_TITLE } from "../components/ui/card.js";
 //   Codex); an imported one shows its SKILL.md path and, when its file is missing or changed, that state. A row with a
 //   SKILL.md path has Evals, which opens the Evals content (plugins-evals.tsx) for that path in a modal panel; closing it
 //   returns focus to that row's button. An imported row adds a ⋯ menu after it: Refresh (changed only) and Remove, which
-//   asks first. The table has no Folder column: Path shows the SKILL.md path (else the folder) on
-//   one line (wrapping below `xl`), cut in the middle, with the full value in a tooltip and a Copy button. Empty Roles and Last used show a
-//   muted dash with a tooltip on this tab.
+//   asks first. Under its name a Card says its source, when it was used and by which roles (each only when there is one), then
+//   its SKILL.md path (else the folder), cut in the middle, with the full value in a tooltip and a Copy button.
 // - An action's notice (approve, revoke, add, import, skill refresh or remove, skill folder edit) shows on the tab it came from, in plain words;
 //   changing tab clears it and the New marks, and the next action replaces both.
 // - Add on MCP and Tools: a pack folder or one descriptor file (`add`), as `factory pack add`. Add on Skills, and
@@ -123,46 +121,26 @@ function useReporter(tab: Tab, setReport: (r: { tab: Tab; report: Report } | nul
 /** The key a stored import marks a row with: an MCP server by name, a skill by its source and name. */
 const freshKey = (kind: ImportItem["kind"], name: string, source?: string): string => (kind === "skill" ? `skill\n${source ?? ""}\n${name}` : `mcp_server\n${name}`);
 
-/** A name in mono, with its description under it; `fresh`: a row the last import stored, marked New. */
-function NameCell({ name, description, fresh = false, href }: { name: string; description: string | null; fresh?: boolean; href?: string | undefined }) {
-  return (
-    <div data-new={fresh ? "" : undefined} className="flex min-w-0 flex-col gap-0.5">
-      <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-        {href === undefined ? <span className="text-xs wrap-anywhere">{name}</span> : <Link href={href} className={cn(LINK_CLASS, "text-xs wrap-anywhere")}>{name}</Link>}
-        {fresh && <Badge level="running">{t("plugins.new")}</Badge>}
-      </span>
-      {description && <Clamp className="text-xs text-text-2">{description}</Clamp>}
-    </div>
-  );
-}
+/** The last import stored this row. */
+const NewBadge = () => <span data-new=""><Badge level="running">{t("plugins.new")}</Badge></span>;
 
-/** An empty value as a muted dash that says why in its tooltip (and its accessible name). */
-const EmptyDash = ({ why }: { why: string }) => (
-  <Tooltip text={why}>
-    <span tabIndex={0} aria-label={why} className="text-xs text-text-2">—</span>
-  </Tooltip>
-);
+/** A row's description, clamped, or nothing. */
+const about = (description: string | null) => description && <Clamp className="text-xs">{description}</Clamp>;
 
-/** `dash`: an empty list is the muted dash, not a sentence (the Skills tab, where the columns stay narrow). */
-const Roles = ({ roles, dash = false }: { roles: readonly string[]; dash?: boolean }) =>
-  roles.length === 0 && dash ? <EmptyDash why={t("plugins.noRole")} /> : <span className="text-xs text-pretty">{roles.length > 0 ? roles.join(", ") : t("plugins.noRole")}</span>;
-
-function LastUsed({ at, now, dash = false }: { at: string | null; now: number; dash?: boolean }) {
-  if (!at && dash) return <EmptyDash why={t("plugins.never")} />;
-  return <span className="text-xs tabular-nums whitespace-nowrap">{at ? <When at={at} now={now} /> : t("plugins.never")}</span>;
-}
+/** Two columns from `md`, not `lg`: dozens of short Cards, and a tablet has the room. */
+const GRID = cn(CARD_GRID, "md:grid-cols-2");
 
 const PATH_KEEP = { head: 14, tail: 26 } as const;
 
 /** A path cut in the middle when long; the full value in a tooltip, with a Copy button beside it. From `xl` up it is
- *  one line; below it the path wraps anywhere, so the row's buttons (a table) and Copy (a card) stay on the screen. A screen reader (and the row's
+ *  one line; below it the path wraps anywhere, so Copy stays on the screen. A screen reader (and the row's
  *  text) gets the full path; the cut text is for the eye only. */
 function PathText({ value }: { value: string }) {
   const long = value.length > PATH_KEEP.head + PATH_KEEP.tail + 1;
   const shown = long ? `${value.slice(0, PATH_KEEP.head)}…${value.slice(-PATH_KEEP.tail)}` : value;
   return (
-    <span className="flex min-w-0 items-start xl:items-center xl:whitespace-nowrap">
-      <Tooltip text={value} align="start" className="min-w-0 sm:py-1.5">
+    <span className="flex min-w-0 items-center gap-2 xl:whitespace-nowrap">
+      <Tooltip text={value} align="start" className="min-w-0">
         <span tabIndex={0} className="min-w-0 font-mono text-xs break-all">
           {long ? <><span aria-hidden="true">{shown}</span><span className="sr-only">{value}</span></> : value}
         </span>
@@ -384,7 +362,7 @@ function AddDialog({ view, skills, report, onClose }: { view: PluginsView; skill
       onClose={onClose}
     >
       <Field label={t("plugins.path")} htmlFor="plugins-add-path">
-        <Input id="plugins-add-path" className="w-full font-mono" value={path} onChange={(e) => setPath(e.target.value)} />
+        <PathInput token={view.csrf_token!} id="plugins-add-path" className="font-mono" value={path} onValueChange={setPath} />
       </Field>
     </Dialog>
   );
@@ -408,40 +386,43 @@ function Actions({ view, tab, report }: { view: PluginsView; tab: ListTab; repor
 }
 
 /**
- * A tab's list: Import and Add above it, or, with nothing to list, in its empty state; a search that matched nothing
- * says so. Actions keeps one place in the tree either way, so an open Import dialog stays open when its import fills
- * an empty tab.
+ * A tab's list: Import and Add above its Cards, or, with nothing to list, in its empty state; a search that matched
+ * nothing says so. Actions keeps one place in the tree either way, so an open Import dialog stays open when its import
+ * fills an empty tab. A Card's row is as tall as its tallest Card, so opening one description moves no other row's Cards.
  */
 function TabList<Row extends { name: string; description: string | null }>(
-  { view, tab, report, query, rows, how, table }: { view: PluginsView; tab: ListTab; report: Reporter; query: string; rows: readonly Row[]; how: MessageKey; table: (rows: Row[], empty: ReactNode) => ReactNode },
+  { view, tab, label, report, query, rows, how, card }: { view: PluginsView; tab: ListTab; label: MessageKey; report: Reporter; query: string; rows: readonly Row[]; how: MessageKey; card: (row: Row) => ReactNode },
 ) {
   const empty = rows.length === 0;
+  const shown = matching(rows, query);
   return (
-    <Card>
+    <section aria-label={t(label)}>
       <div data-tab-head className={empty ? cn(EMPTY_BOX, "gap-3") : "mb-4"}>
         {empty && <p className="text-sm text-pretty text-text-2">{t(how)}</p>}
         <Actions view={view} tab={tab} report={report} />
       </div>
-      {!empty && table(matching(rows, query), t("plugins.noMatch", { query: query.trim() }))}
-    </Card>
+      {!empty && (shown.length === 0 ? <EmptyState title={t("plugins.noMatch", { query: query.trim() })} /> : <div className={GRID}>{shown.map(card)}</div>)}
+    </section>
   );
 }
-
-type McpRow = PluginsView["mcp"][number];
 
 /** The rows the last import on this tab stored (freshKey); none after a tab change or another action. */
 type Fresh = ReadonlySet<string> | undefined;
 
 function McpTab({ view, query, report, fresh }: { view: PluginsView; query: string; report: Reporter; fresh: Fresh }) {
-  const columns: Column<McpRow>[] = [
-    { key: "name", header: t("plugins.colName"), render: (r) => <NameCell name={r.name} description={r.description} fresh={fresh?.has(freshKey("mcp_server", r.name)) ?? false} /> },
-    { key: "source", header: t("plugins.colSource"), render: () => <span className="text-xs whitespace-nowrap">{t("plugins.sourcePack")}</span> },
-    { key: "status", header: t("plugins.colStatus"), render: (r) => <Status status={r.status} /> },
-    { key: "action", header: t("plugins.colAction"), render: (r) => <ApproveButton token={view.csrf_token} kind="mcp_server" name={r.name} status={r.status} report={report} /> },
-  ];
   return (
-    <TabList view={view} tab="mcp" report={report} query={query} rows={view.mcp} how="plugins.emptyMcp"
-      table={(rows, empty) => <DataTable label={t("plugins.tabMcp")} columns={columns} rows={rows} rowKey={(r) => r.name} empty={empty} />} />
+    <TabList view={view} tab="mcp" label="plugins.tabMcp" report={report} query={query} rows={view.mcp} how="plugins.emptyMcp"
+      card={(r) => (
+        <Card
+          key={r.name}
+          compact
+          title={r.name}
+          description={about(r.description)}
+          badge={<>{fresh?.has(freshKey("mcp_server", r.name)) && <NewBadge />}<Status status={r.status} /></>}
+          action={<ApproveButton token={view.csrf_token} kind="mcp_server" name={r.name} status={r.status} report={report} />}
+          facts={[{ key: "source", term: t("plugins.colSource"), value: t("plugins.sourcePack") }]}
+        />
+      )} />
   );
 }
 
@@ -477,7 +458,10 @@ function SkillFolders({ view, report }: { view: PluginsView; report: Reporter })
 }
 
 /** An imported skill's state when it is not offered to agents: its file is missing or changed since import. */
-const SKILL_STATE: Record<"missing" | "changed", MessageKey> = { missing: "plugins.stateMissing", changed: "plugins.stateChanged" };
+const SKILL_STATE: Record<"missing" | "changed", { badge: MessageKey; why: MessageKey }> = {
+  missing: { badge: "plugins.statusMissing", why: "plugins.stateMissing" },
+  changed: { badge: "plugins.statusChanged", why: "plugins.stateChanged" },
+};
 
 /**
  * An imported skill's ⋯ menu: Refresh, only while its file differs from the stored one, and Remove, which asks first.
@@ -550,43 +534,45 @@ function SkillsTab({ view, query, now, report, fresh }: { view: PluginsView; que
     const key = `${r.folder}/${r.name}`;
     return suites.has(key) ? `${BASE}evals/${encodeURIComponent(key)}` : undefined;
   };
-  const columns: Column<Row>[] = [
-    { key: "name", header: t("plugins.colName"), render: (r) => <NameCell name={r.name} description={r.description} href={evalHref(r)} fresh={r.source !== undefined && (fresh?.has(freshKey("skill", r.name, r.source)) ?? false)} /> },
-    { key: "source", header: t("plugins.colSource"), render: (r) => <span className="text-xs xl:whitespace-nowrap">{t(r.source ? SOURCE[r.source] : "plugins.sourceFolder")}</span> },
-    {
-      key: "path",
-      header: t("plugins.colPath"),
-      render: (r) => (
-        <div className="flex min-w-0 flex-col items-start gap-0.5">
+  const card = (r: Row) => {
+    const state = r.state === "missing" || r.state === "changed" ? SKILL_STATE[r.state] : null;
+    const isNew = r.source !== undefined && fresh?.has(freshKey("skill", r.name, r.source));
+    return (
+      <Card
+        key={`${r.source ?? "folder"}\n${r.folder}\n${r.name}`}
+        compact
+        title={r.name}
+        href={evalHref(r)}
+        description={about(r.description)}
+        badge={(isNew || state) && <>{isNew && <NewBadge />}{state && <Badge level="needs_you">{t(state.badge)}</Badge>}</>}
+        action={
+          <>
+            <Button size="sm" disabled={r.path === undefined} title={r.path === undefined ? t("evals.noPath") : undefined} aria-label={t("evals.openLabel", { name: r.name })} data-capture-open="evals" onClick={(e) => {
+              if (r.path === undefined) return;
+              opener.current = e.currentTarget;
+              setEvals(r.path);
+            }}>
+              {t("evals.open")}
+            </Button>
+            {r.source !== undefined && r.path !== undefined && <SkillMenu token={view.csrf_token} name={r.name} skill={{ source: r.source, path: r.path }} changed={r.state === "changed"} report={report} />}
+          </>
+        }
+      >
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs">
+          <span data-skill-facts className="text-text-2">
+            {t(r.source ? SOURCE[r.source] : "plugins.sourceFolder")}
+            {r.last_used && <> · <When at={r.last_used} now={now} label="plugins.skillUsed" /></>}
+            {r.roles.length > 0 && ` · ${t("plugins.skillRoles", { roles: r.roles.join(", ") })}`}
+          </span>
           <PathText value={r.path ?? r.folder} />
-          {(r.state === "missing" || r.state === "changed") && <Badge level="needs_you">{t(SKILL_STATE[r.state])}</Badge>}
         </div>
-      ),
-    },
-    { key: "roles", header: t("plugins.colRoles"), render: (r) => <Roles roles={r.roles} dash /> },
-    { key: "last_used", header: t("plugins.colLastUsed"), render: (r) => <LastUsed at={r.last_used} now={now} dash /> },
-    {
-      key: "evals",
-      header: t("evals.open"),
-      render: (r) => (
-        // One line at every width, and the 32px menu button takes a 28px button's room in a card: the row keeps its height.
-        <ButtonRow className="w-max max-sm:-my-0.5">
-          <Button size="sm" disabled={r.path === undefined} title={r.path === undefined ? t("evals.noPath") : undefined} aria-label={t("evals.openLabel", { name: r.name })} data-capture-open="evals" onClick={(e) => {
-            if (r.path === undefined) return;
-            opener.current = e.currentTarget;
-            setEvals(r.path);
-          }}>
-            {t("evals.open")}
-          </Button>
-          {r.source !== undefined && r.path !== undefined && <SkillMenu token={view.csrf_token} name={r.name} skill={{ source: r.source, path: r.path }} changed={r.state === "changed"} report={report} />}
-        </ButtonRow>
-      ),
-    },
-  ];
+        {state && <p className="mt-1 text-xs text-pill-bad-fg">{t(state.why)}</p>}
+      </Card>
+    );
+  };
   return (
     <>
-      <TabList view={view} tab="skills" report={report} query={query} rows={view.skills} how="plugins.emptySkills"
-        table={(rows, empty) => <DataTable label={t("plugins.tabSkills")} columns={columns} rows={rows} rowKey={(r) => `${r.source ?? "folder"}\n${r.folder}\n${r.name}`} empty={empty} />} />
+      <TabList view={view} tab="skills" label="plugins.tabSkills" report={report} query={query} rows={view.skills} how="plugins.emptySkills" card={card} />
       {evals !== null && (
         <ModalPanel key={evals} title={t("evals.cardTitle", { name: skillName(evals) })} returnFocusTo={opener} onClose={() => setEvals(null)}>
           <EvalsCard path={evals} />
@@ -606,22 +592,27 @@ const ORIGIN: Record<string, MessageKey> = { broker: "plugins.originBroker", pac
 function ToolsTab({ view, query, now, report }: { view: PluginsView; query: string; now: number; report: Reporter }) {
   type Row = PluginsView["tools"][number];
   const status = (r: Row): McpStatus | undefined => (r.origin === "pack" ? (view.tool_status?.[r.name] ?? "waiting") : undefined);
-  const columns: Column<Row>[] = [
-    { key: "name", header: t("plugins.colName"), render: (r) => <NameCell name={r.name} description={r.description} /> },
-    { key: "origin", header: t("plugins.colOrigin"), render: (r) => <span className="text-xs whitespace-nowrap">{t(ORIGIN[r.origin] ?? "plugins.originBroker")}</span> },
-    { key: "read_only", header: t("plugins.colReadOnly"), render: (r) => <span className="text-xs text-pretty">{r.read_only ? t("plugins.readOnly") : t("plugins.writes")}</span> },
-    { key: "roles", header: t("plugins.colRoles"), render: (r) => <Roles roles={r.roles} /> },
-    { key: "last_used", header: t("plugins.colLastUsed"), render: (r) => <LastUsed at={r.last_used} now={now} /> },
-    { key: "status", header: t("plugins.colStatus"), render: (r) => { const s = status(r); return s ? <Status status={s} /> : null; } },
-    {
-      key: "action",
-      header: t("plugins.colAction"),
-      render: (r) => { const s = status(r); return s ? <ApproveButton token={view.csrf_token} kind="tool" name={r.name.replace(/^pack:tool:/, "")} status={s} report={report} /> : null; },
-    },
-  ];
   return (
-    <TabList view={view} tab="tools" report={report} query={query} rows={view.tools} how="plugins.emptyTools"
-      table={(rows, empty) => <DataTable label={t("plugins.tabTools")} columns={columns} rows={rows} rowKey={(r) => r.name} empty={empty} />} />
+    <TabList view={view} tab="tools" label="plugins.tabTools" report={report} query={query} rows={view.tools} how="plugins.emptyTools"
+      card={(r) => {
+        const stored = status(r);
+        return (
+          <Card
+            key={r.name}
+            compact
+            title={r.name}
+            description={about(r.description)}
+            badge={stored && <Status status={stored} />}
+            action={stored && <ApproveButton token={view.csrf_token} kind="tool" name={r.name.replace(/^pack:tool:/, "")} status={stored} report={report} />}
+            facts={[
+              { key: "origin", term: t("plugins.colOrigin"), value: t(ORIGIN[r.origin] ?? "plugins.originBroker") },
+              { key: "read_only", term: t("plugins.colReadOnly"), value: r.read_only ? t("plugins.readOnly") : t("plugins.writes") },
+              { key: "roles", term: t("plugins.colRoles"), value: r.roles.length > 0 ? r.roles.join(", ") : t("plugins.noRole") },
+              { key: "last_used", term: t("plugins.colLastUsed"), value: r.last_used ? <When at={r.last_used} now={now} /> : t("plugins.never") },
+            ]}
+          />
+        );
+      }} />
   );
 }
 
@@ -656,8 +647,11 @@ export function PluginsPage() {
     setLast(null);
     setTab(next);
   };
+  // The page keeps its own tabs beside the column: Suggestions is a tab, not a row.
+  const column = useSecondColumn();
   return (
     <>
+      {column && <SecondColumn column={column} page={t("page.plugins")}><CustomizeGroups current={`plugins?tab=${tab}`} /></SecondColumn>}
       <PageHeader title={t("page.plugins")} description={t("plugins.intro")} />
       <PageToolbar tabs={<Tabs label={t("plugins.tabs")} options={TABS.map((x) => ({ id: x.id, label: t(x.label) }))} value={tab} onChange={choose} />}>
         {tab !== "models" && tab !== "suggestions" && <Input type="search" aria-label={t("plugins.search")} placeholder={t("plugins.search")} className="w-full sm:max-w-sm" value={query} onChange={(e) => setQuery(e.target.value)} />}

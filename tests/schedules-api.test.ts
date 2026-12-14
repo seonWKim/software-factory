@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Timestamp, UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
-import { readScheduleRuns } from "../src/ui/schedules-api.js";
+import { SCHEDULES } from "../src/api/capabilities/schedules.js";
+import { createSchedule } from "../src/core/schedule.js";
+import { readScheduleRuns, readScheduleTemplates } from "../src/api/capabilities/schedules.js";
 import { newStore } from "./helpers/store.js";
 
 // The schedules runs read over the real store (design 09-dashboard-schedules): each run carries `transcript`, the
@@ -22,5 +24,33 @@ describe("GET /api/v1/schedules/runs transcript", () => {
     expect(String(claim!.at)).toBe(run!.recorded_at);
     await store.db.run("UPDATE controller_activity SET ref = ? WHERE seq = ?", ["/api/v1/items/wi_1/runs/run_1/transcript", claim!.seq]);
     expect((await read())[0]!.transcript).toBe("/app/items/wi_1/runs/run_1");
+  });
+});
+
+describe("GET /api/v1/schedules/templates", () => {
+  interface Template { title: string; cadence: string; spec: string; action: string; body: string }
+  const templates = () => (readScheduleTemplates().value as { templates: Template[] }).templates;
+
+  it("answers the three ready-made schedules with the cadence, time and text the owner's decision sets", () => {
+    expect(readScheduleTemplates()).toEqual({ status: 200, value: { templates: [
+      { title: "Nightly check", cadence: "daily", spec: "21:00", action: "agent", body: "Read the project's code and tests. Say what looks broken or untested and the likely cause. Change nothing." },
+      { title: "Weekly brief", cadence: "weekly", spec: "mon 08:00", action: "agent", body: "Read the project's docs and code. Write one page: what the project does now, what looks unfinished, and the one thing you would do next." },
+      { title: "Feedback review", cadence: "weekly", spec: "fri 16:00", action: "feedback", body: "Read the code and the list of recent tasks. Find problems that come up more than once and suggest a task for each." },
+    ] } });
+  });
+
+  it("each one is stored as it is by schedule add, under the default token limit", async () => {
+    const now = new Date("2026-12-14T00:00:00.000Z");
+    const { store } = await newStore(new FakeClock(now.toISOString()));
+    for (const fields of templates()) {
+      const r = await createSchedule(store, fields.title, { ...fields, zone: "Asia/Seoul" } as Parameters<typeof createSchedule>[2], "local:owner" as UserId, now);
+      expect(r.ok ? r.schedule.token_cap : r.problem).toBeNull();
+    }
+  });
+
+  it("is declared as the read schedules.templates, and its run answers the handler's list", async () => {
+    const c = SCHEDULES.find((x) => x.id === "schedules.templates")!;
+    expect([c.method, c.path, c.permission]).toEqual(["GET", "/api/v1/schedules/templates", "read"]);
+    expect(await c.run({ d: {} } as never, {} as never)).toEqual({ templates: templates() });
   });
 });

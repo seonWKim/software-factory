@@ -1,6 +1,7 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { type ChatContinueOutput, type ChatTranscriptOutput, type ChatsRecentOutput, chatContinue, chatSendStream, chatTranscript, chatsRecent, chatsRemove, itemsList } from "../api/generated.js";
+import type { AgentStepRow } from "../components/ui/agent-steps.js";
 import { t } from "../i18n/index.js";
 import { useUrlParam } from "../lib/url-param.js";
 import { BASE } from "../pages.js";
@@ -24,7 +25,7 @@ import type { SuggestionRow } from "./suggestions-row.js";
  */
 export type Said =
   | { id: number; who: "you"; text: string; images?: SentImage[]; error?: string; needsCredential?: true; replace?: true; turn?: string }
-  | { id: number; who: "chat"; text: string; note?: string; partial?: true; stopped?: true; suggestions?: SuggestionRow[]; items?: ReplyItems; sent?: Readonly<Record<string, SendResult>>; held?: HeldWrite[]; facts?: ReplyFacts };
+  | { id: number; who: "chat"; text: string; note?: string; partial?: true; stopped?: true; steps?: AgentStepRow[]; suggestions?: SuggestionRow[]; items?: ReplyItems; sent?: Readonly<Record<string, SendResult>>; held?: HeldWrite[]; facts?: ReplyFacts };
 
 export type YourMessage = Extract<Said, { who: "you" }>;
 
@@ -40,7 +41,7 @@ export interface Conversation {
   /** The unsent composer text, kept across a visit to another page. Pictures are not kept. */
   draft?: string;
   /** The send on its way: its AbortController (Stop), when it started (the elapsed line) and the reply text that has arrived. */
-  pending?: { controller: AbortController; startedAt: number; text: string } | undefined;
+  pending?: { controller: AbortController; startedAt: number; text: string; steps: AgentStepRow[] } | undefined;
   /** Edit: your message whose text is in the composer, and whether its Send replaces the server's newest turn. */
   editing?: { id: number; replace: boolean } | undefined;
 }
@@ -68,18 +69,22 @@ function change(c: QueryClient, key: number | undefined, f: (x: Conversation) =>
 const LAST = ["chat", "last"] as const;
 
 /** The chat's reply entry for an answered turn (chat.send or chat.continue), under your message `id`. */
+/** The steps with `step` in its place by id, or last when new. */
+const withStep = (steps: AgentStepRow[], step: AgentStepRow): AgentStepRow[] =>
+  steps.some((s) => s.id === step.id) ? steps.map((s) => (s.id === step.id ? step : s)) : [...steps, step];
+
 const replyEntry = (id: number, v: ChatContinueOutput): Said => {
   const note = withheldNote(v.images_withheld);
-  return { id: id + 0.5, who: "chat", text: v.reply ?? "", ...(note !== undefined && { note }), ...(v.suggestions?.length && { suggestions: v.suggestions }), ...(v.items && { items: v.items }), ...(v.held?.length && { held: v.held }), facts: { cost_usd: v.cost_usd, duration_ms: v.duration_ms } };
+  return { id: id + 0.5, who: "chat", text: v.reply ?? "", ...(note !== undefined && { note }), ...(v.steps?.length && { steps: v.steps }), ...(v.suggestions?.length && { suggestions: v.suggestions }), ...(v.items && { items: v.items }), ...(v.held?.length && { held: v.held }), facts: { cost_usd: v.cost_usd, duration_ms: v.duration_ms } };
 };
 
-/** The stored user and assistant messages with words, as the page's messages: text only, no images, no context line, and under a reply the writes it held. */
+/** The stored user and assistant messages with words, as the page's messages: text only, no images, no context line, and under a reply the writes it held and the item cards the server rebuilt from its stored ids. */
 const restored = ({ messages, held = [] }: ChatTranscriptOutput): Said[] =>
   messages.flatMap((m): Said[] => {
     const cards = held.filter((h) => h.seq === m.seq);
     if ((m.role !== "user" && m.role !== "assistant") || typeof m.content !== "string") return [];
     const text = m.role === "user" ? withoutContext(m.content) : m.content;
-    return text === "" ? [] : [m.role === "user" ? { id: 0, who: "you", text } : { id: 0, who: "chat", text, ...(cards.length > 0 && { held: cards }) }];
+    return text === "" ? [] : [m.role === "user" ? { id: 0, who: "you", text } : { id: 0, who: "chat", text, ...(cards.length > 0 && { held: cards }), ...(m.items !== undefined && { items: m.items as ReplyItems }) }];
   }).map((m, i) => ({ ...m, id: i + 1 }));
 
 /**
@@ -87,7 +92,7 @@ const restored = ({ messages, held = [] }: ChatTranscriptOutput): Said[] =>
  * `onSend` runs when a send starts and `onSwitch` when another conversation opens, with whether what is in the composer
  * stays in it; the page keeps the rest of its own state.
  */
-export function useChatConversation({ token, itemId, onSend, onSwitch }: { token: string | undefined; itemId: string | null; onSend: () => void; onSwitch: (keepComposer: boolean) => void }) {
+export function useChatConversation({ token, itemId, memory = true, onSend, onSwitch }: { token: string | undefined; itemId: string | null; /** The composer's memory chip: false sends no memory block (chat.send memory). */ memory?: boolean; onSend: () => void; onSwitch: (keepComposer: boolean) => void }) {
   const client = useQueryClient();
   // Its query function hands back what is cached, so a refresh (r) keeps the conversation.
   const { data: chat = EMPTY } = useQuery({ queryKey: KEY, queryFn: () => opened(client), initialData: EMPTY, staleTime: Infinity, gcTime: Infinity });
@@ -192,7 +197,7 @@ export function useChatConversation({ token, itemId, onSend, onSwitch }: { token
       sentAt: Date.now(),
       // A new message or an Edit empties the draft in the same update; a retry leaves what is being typed.
       ...((retry === undefined || edit) && { draft: "", editing: undefined }),
-      pending: { controller, startedAt: Date.now(), text: "" },
+      pending: { controller, startedAt: Date.now(), text: "", steps: [] },
       said: retry === undefined
         ? [...c.said, { id, who: "you", text: message, ...(images.length > 0 && { images }) }]
         : edit
@@ -224,10 +229,15 @@ export function useChatConversation({ token, itemId, onSend, onSwitch }: { token
           text: message === "" ? message : `${context}${message}`,
           ...(images.length > 0 && { images: images.map(({ name, data }) => ({ name, data })) }),
           ...(replace && { replace_last_turn: true }),
+          ...(!memory && { memory: false }),
         },
         // The text so far goes into the pending entry of the cache; after Stop or a settled send nothing more lands.
         (piece) => {
           if (!signal.aborted) mine((c) => (c.pending?.controller === controller ? { ...c, pending: { ...c.pending, text: c.pending.text + piece } } : c));
+        },
+        // A step event: a new step joins the pending entry, a known one (same id) is replaced by its new state.
+        (step) => {
+          if (!signal.aborted) mine((c) => (c.pending?.controller === controller ? { ...c, pending: { ...c.pending, steps: withStep(c.pending.steps, step) } } : c));
         },
         signal,
       );
@@ -263,7 +273,7 @@ export function useChatConversation({ token, itemId, onSend, onSwitch }: { token
       void client.invalidateQueries({ queryKey: RECENT });
     };
     const mark = (c: Conversation, change: (m: YourMessage) => YourMessage) => c.said.map((m) => (m.id === message && m.who === "you" ? change(m) : m));
-    update((c) => ({ ...c, pending: { controller, startedAt: Date.now(), text: "" } }));
+    update((c) => ({ ...c, pending: { controller, startedAt: Date.now(), text: "", steps: [] } }));
     try {
       const res = await chatContinue(token, { turn_id: turn }, signal);
       if (signal.aborted) return;
@@ -289,7 +299,10 @@ export function useChatConversation({ token, itemId, onSend, onSwitch }: { token
     const { pending } = opened(client);
     if (!pending) return;
     pending.controller.abort();
-    const entry: Said = pending.text === "" ? { id: Date.now() + 0.25, who: "chat", text: t("chat.stopped") } : { id: Date.now() + 0.25, who: "chat", text: pending.text, stopped: true };
+    // The steps that finished stay under the stopped reply; one still running did not finish.
+    const steps = pending.steps.filter((s) => s.state !== "running");
+    const kept = steps.length > 0 ? { steps } : {};
+    const entry: Said = pending.text === "" ? { id: Date.now() + 0.25, who: "chat", text: t("chat.stopped"), ...kept } : { id: Date.now() + 0.25, who: "chat", text: pending.text, stopped: true, ...kept };
     update((c) => ({ ...c, pending: undefined, said: [...c.said, entry] }));
   };
 

@@ -1,7 +1,8 @@
 import type { WorkItem, WorkItemId } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import { MERGE_COMMAND } from "../shared/local-commands.js";
-import { noteNextRunLine, settleHeldSkillVersion, overCap, overCapApproval } from "./commands.js"; import { CLOSED_REFUSAL, approveRefusal, approvedRefusal, helpReply, itemCommandState, latestSpec, parseCommandPaths, refusalText } from "../shared/commands.js";
+import { noteNextRunLine, settleHeldSkillVersion, overCap, overCapApproval } from "./commands.js"; import { CLOSED_REFUSAL, approveRefusal, approvedRefusal, helpReply, itemCommandState, latestSpec, parseCommandPaths, refusalText, unansweredDepartures } from "../shared/commands.js";
+import { waitsOnDeparture } from "../shared/phase.js";
 import { withoutCommandWord } from "../shared/command-paths.js"; import { isCovered } from "../shared/policy.js";
 import { COORDINATOR_LIMIT_KEY, type CoordinatorLimitAnswer, LIMIT_ALERTS_SCAN, coordinatorLimitAnswer, usd } from "./spend.js";
 import type { NoteAnswers } from "./request-transition.js";
@@ -151,7 +152,7 @@ export async function runLocalCli(d: LocalCliDeps, a: CliAction): Promise<CliRes
       return orRefused(fail, async () => {
         const task = await d.store.addTask({ ...a.task, id: newTaskId(d), created_by: user });
         await claim();
-        return { code: 0, lines: [taskLine(task)] };
+        return { code: 0, lines: [taskLine(task), ...(a.unread?.length ? [`Not understood, kept in the title: ${a.unread.join(", ")}`] : [])] };
       });
     case "done": {
       const t = await resolveTask(d.store, a.id);
@@ -269,7 +270,9 @@ export async function runLocalCli(d: LocalCliDeps, a: CliAction): Promise<CliRes
       // A late `/approve` names the approval that came first (who, when, from which source), not a bare refusal.
       if (refused !== null) return fail(refusalText(name, a.command === "approve" ? approvedRefusal(refused, await d.store.listStateChanges(item.id)) : refused));
       // `approve`'s `N: <answer>` lines, read as the controller will (issue #526): a bad line stores nothing; each decision is printed.
-      const ans = d.answers.split(text, a.command === "approve" ? latestSpec(runs)?.decision_items ?? [] : []);
+      // At a departure the yes answers the departures, not the plan's decisions: none are read or printed.
+      const atDeparture = a.command === "approve" && waitsOnDeparture(item);
+      const ans = d.answers.split(text, a.command === "approve" && !atDeparture ? latestSpec(runs)?.decision_items ?? [] : []);
       if ("refuse" in ans) return fail(ans.refuse);
       await claim();
       const args: Record<string, unknown> = { item: item.id, ...(a.text !== "" ? { text: a.text } : {}) };
@@ -278,13 +281,14 @@ export async function runLocalCli(d: LocalCliDeps, a: CliAction): Promise<CliRes
       // its own (design 04-gate-commands), so neither is mirrored.
       const mirror = a.command !== "verdict" && a.command !== MERGE_COMMAND && item.source.type !== "local" && item.source.type !== d.origin;
       const { command } = await d.store.appendCliCommand({ key: `${CLI_KEY_PREFIX}${d.newId()}`, actor: user, command: a.command, args, ...(mirror ? { mirror } : {}), write_origin: d.write_origin ?? "human_command" });
-      const decisions = "answers" in d.answers.detail(ans.answers) ? ans.answers.map((x, i) => `${i + 1}. ${x.question} → ${x.answer === null ? "(no answer and no default)" : `${x.answer} (${x.accepted_default ? "default taken" : "your answer"})`}`) : [];
+      const open = atDeparture ? unansweredDepartures(runs, await d.store.listStateChanges(item.id)) : [];
+      const decisions = atDeparture ? (open.length === 0 ? [] : ["Departures this approves:", ...open.map((x) => `- ${x.text}`)]) : "answers" in d.answers.detail(ans.answers) ?ans.answers.map((x, i) => `${i + 1}. ${x.question} → ${x.answer === null ? "(no answer and no default)" : `${x.answer} (${x.accepted_default ? "default taken" : "your answer"})`}`) : [];
       const nextRun = a.command === "note" ? noteNextRunLine(runs) : null;
       const short = shortItemId(item.id);
       // `retry` is the owner's own word for a stored retry: it answers in plain words (issue #1021); the other commands keep the stored-command line.
       const by = `${user}${a.command === "approve" || a.command === "retry" || a.command === "resolve" ? newPathsClause(a.text, name, item) : ""}`;
-      const reply = a.command === "retry" ? `Retry for ${short} is stored as ${by}; the factory applies it shortly. See \`${cli} task show ${short}\`.`
-        : `stored \`${name}\` for ${item.id} as ${by} (command ${command.seq}); the controller applies it on its next poll, see \`${cli} task show ${item.id}\``;
+      const reply = a.command === "retry" ? `Retry for ${short} is stored as ${by}; the factory applies it shortly.`
+        : `stored \`${name}\` for ${short} as ${by} (command ${command.seq}); the factory applies it shortly.`;
       return { code: 0, lines: [reply, ...(nextRun === null ? [] : [nextRun]), ...decisions] };
     }
     case "confirm": {
@@ -298,7 +302,7 @@ export async function runLocalCli(d: LocalCliDeps, a: CliAction): Promise<CliRes
       const args = { item: pending[0]!.work_item_id, proposal: a.proposal };
       const { command } = await d.store.appendCliCommand({ key: `${CLI_KEY_PREFIX}${d.newId()}`, actor: user, command: CONFIRM_COMMAND, args, write_origin: d.write_origin ?? "human_command" });
       const n = pending.length === 1 ? "its pending command" : `its ${pending.length} pending commands`;
-      return { code: 0, lines: [`stored \`${cli} confirm ${a.proposal}\` as ${user} (command ${command.seq}); the controller applies ${n} on its next poll`] };
+      return { code: 0, lines: [`stored \`${cli} confirm ${a.proposal}\` as ${user} (command ${command.seq}); the factory applies ${n} shortly`] };
     }
     case "confirm_held": {
       // A write the permission gate held (design 08-permissions, phase 3): the controller's confirm path
@@ -309,7 +313,7 @@ export async function runLocalCli(d: LocalCliDeps, a: CliAction): Promise<CliRes
       if (held.status !== "pending") return { code: 0, lines: [`nothing was applied: held write ${a.held} (\`${line}\`) was already ${held.status}`] };
       await claim();
       const { command } = await d.store.appendCliCommand({ key: `${CLI_KEY_PREFIX}${d.newId()}`, actor: user, command: HELD_CONFIRM_COMMAND, args: { held: a.held }, write_origin: d.write_origin ?? "human_command" });
-      return { code: 0, lines: [`stored \`${cli} confirm ${a.held}\` as ${user} (command ${command.seq}); the controller applies \`${line}\` on its next poll`] };
+      return { code: 0, lines: [`stored \`${cli} confirm ${a.held}\` as ${user} (command ${command.seq}); the factory applies \`${line}\` shortly`] };
     }
     case "settle": {
       // Today's open coordinator limit question (design 06-spend) takes `approve <usd>` and `reject`, stored for the
@@ -357,7 +361,7 @@ async function storeLimitAnswer(
   const next = limit.set_usd === null
     ? `leaves ${COORDINATOR_LIMIT_KEY} as it is, so coordinator cycles stay stopped until the UTC day ends`
     : `sets ${COORDINATOR_LIMIT_KEY} to ${usd(limit.set_usd)}, so coordinator cycles run again once today's coordinator spend is below it`;
-  return { code: 0, lines: [`stored \`${cli} ${command}${value !== null ? ` ${value}` : ""}\` on the coordinator limit question as ${user} (command ${row.seq}); on its next poll the controller ${next}`] };
+  return { code: 0, lines: [`stored \`${cli} ${command}${value !== null ? ` ${value}` : ""}\` on the coordinator limit question as ${user} (command ${row.seq}); the factory applies it shortly and ${next}`] };
 }
 
 /** `factory project <verb>`: the task projects' store methods, a slug looked up active or archived. */

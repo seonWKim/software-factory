@@ -12,7 +12,7 @@ import type { AuthDecision } from "../shared/auth-provider.js";
 import { refusalReply } from "../shared/owner-refusal.js";
 import { BUDGET_CHECKPOINT } from "../shared/budget.js";
 import { prNumber } from "../shared/change-ref.js";
-import { CHECKPOINT_REFUSAL, CLOSED_REFUSAL, commandPhase, dependencyHoldRefusal, latestSpec, parseCommandPaths, phaseLabel, refusalText, specNotWaiting } from "../shared/commands.js"; import { retryPathsReply } from "../shared/command-paths.js";
+import type { RefusalCode } from "../shared/commands.js"; import { CHECKPOINT_REFUSAL, CLOSED_REFUSAL, commandPhase, dependencyHoldRefusal, latestSpec, parseCommandPaths, phaseLabel, refusalText, specNotWaiting } from "../shared/commands.js"; import { retryPathsReply } from "../shared/command-paths.js";
 import { LOCAL_SOURCE } from "../shared/local-commands.js";
 import { effectiveTier, isCovered, runKey } from "../shared/policy.js";
 import { MERGE_CONFLICT_PENDING } from "../shared/resolve.js";
@@ -26,9 +26,9 @@ import { type Actor, RECURRING_FAILURE, type Run, type RunInput, type RunKind, t
 /** A transition as a check decides it: the store's input without the item and its version. */
 type Transition = Omit<TransitionInput, "id" | "expected_version">;
 /** A refusal, in the words the controller replies with. */
-export type Refused = { refuse: string };
+export type Refused = { refuse: string; code: RefusalCode };
 /** A check's answer: the transition, a refusal, or null (nothing to do: the same command was answered already). */
-export type Checked = Transition | Refused | null;
+export type Checked = Transition | (Pick<Refused, "refuse"> & Partial<Refused>) | null;
 /** What a `+paths` adds to a transition (issue #280): the widened allowed_paths and a raised tier, and the added paths. */
 type Widened = { patch: Pick<WorkItemPatch, "allowed_paths" | "tier">; detail: StateChangeDetail };
 /** The store reads the checks make. */
@@ -96,7 +96,7 @@ export async function scanNote(
   const r = await scan(text);
   if (!r.clean) {
     const rules = r.findings.map((f) => f.rule).join(",");
-    return { rules, refuse: `the note was blocked by the leak scanner (\`${rules}\`), so it was not stored and nothing changed; post \`${command}\` again without the secret` };
+    return { rules, code: "note_blocked", refuse: `the note was blocked by the leak scanner (\`${rules}\`), so it was not stored and nothing changed; post \`${command}\` again without the secret` };
   }
   return { note: text.slice(0, MAX_NOTE_CHARS).trim() };
 }
@@ -112,7 +112,7 @@ export async function commandNote(
   const scanned = await scanNote(scan, text, command);
   if ("refuse" in scanned) return scanned;
   const split = paths ? parseCommandPaths(text ?? "", command) : { note: text ?? "", paths: [] };
-  if ("refuse" in split) return split;
+  if ("refuse" in split) return { refuse: split.refuse, code: "paths_invalid" };
   const note = split.note.slice(0, MAX_NOTE_CHARS).trim();
   return { note: note || null, paths: split.paths };
 }
@@ -125,7 +125,7 @@ interface GateAnswer {
 
 /** The decision answers of an approval note (src/shared/command-notes.ts): its parser and its state change detail. */
 export interface NoteAnswers<A extends GateAnswer> {
-  split(note: string | null, decisions: readonly { text: string; default: string | null }[]): { note: string | null; answers: A[] } | Refused;
+  split(note: string | null, decisions: readonly { text: string; default: string | null }[]): { note: string | null; answers: A[] } | { refuse: string };
   detail(answers: readonly A[]): StateChangeDetail;
 }
 
@@ -165,8 +165,8 @@ export async function floorTierNeeded(r: ItemReads, it: WorkItem): Promise<numbe
  * closes_item, else RUNNING with one implement run.
  */
 export async function approveCheck<A extends GateAnswer>(r: ItemReads, it: WorkItem, a: ApproveArgs<A>): Promise<ApproveChecked> {
-  if (it.stage === "CLOSED") return { refuse: CLOSED_REFUSAL };
-  if (it.blocked_reason === BUDGET_CHECKPOINT) return { refuse: CHECKPOINT_REFUSAL };
+  if (it.stage === "CLOSED") return { refuse: CLOSED_REFUSAL, code: "closed" };
+  if (it.blocked_reason === BUDGET_CHECKPOINT) return { refuse: CHECKPOINT_REFUSAL, code: "budget_checkpoint" };
   // A schedule's token-cap checkpoint (design 08-schedules): closed as completed; the schedule's next pass raises the cap and runs the held occurrence.
   if (it.blocked_reason === SCHEDULE_CHECKPOINT) {
     return { patch: { stage: "CLOSED", close_reason: "completed", blocked_on: "none", blocked_reason: null }, actor: a.actor, reason: SCHEDULE_CHECKPOINT_APPROVED, ...(a.note ? { detail: { note: a.note } } : {}) };
@@ -178,16 +178,16 @@ export async function approveCheck<A extends GateAnswer>(r: ItemReads, it: WorkI
     // the pass that claimed the filing answers it.
     if ((await splitClaim(r, it))?.detail?.comment_id === a.comment_id) return null;
     // Outbound files them and retries a failure; a stopped process leaves nothing for a person to take over.
-    if (splitFiling(it)) return { refuse: "an earlier `/approve` queued this split's phases for filing; this issue lists them once all are filed" };
+    if (splitFiling(it)) return { refuse: "an earlier `/approve` queued this split's phases for filing; this issue lists them once all are filed", code: "split_filing" };
   }
-  if (it.blocked_on === "dependency") return { refuse: dependencyHoldRefusal(it.blocked_reason) };
-  if (!awaitingSpec(it)) return { refuse: specNotWaiting(commandPhase(it)) };
+  if (it.blocked_on === "dependency") return { refuse: dependencyHoldRefusal(it.blocked_reason), code: "dependency_hold" };
+  if (!awaitingSpec(it)) return { refuse: specNotWaiting(commandPhase(it)), code: "spec_not_waiting" };
   const spec = latestSpec(await r.listRuns(it.id));
   const phases = spec?.phases ?? null;
-  if (phases && a.paths.length > 0) return { refuse: SPLIT_PATHS };
+  if (phases && a.paths.length > 0) return { refuse: SPLIT_PATHS, code: "split_paths" };
   // `N: <answer>` lines answer the spec's decisions (issue #526); a split's answers stay on its approval's tag.
   const ans = a.answers.split(a.note, spec?.decision_items ?? []);
-  if ("refuse" in ans) return ans;
+  if ("refuse" in ans) return { refuse: ans.refuse, code: "decision_answer" };
   if (phases) return { split: phases, note: ans.note, tag: ans.answers.length ? { ...a.tag, ...a.answers.detail(ans.answers) } : a.tag };
   // An answer picking an option marked closes_item (design 04-spec-gate-commands, 2026-11-30): closed, nothing queued.
   const closing = closingAnswer(spec?.decision_items ?? [], ans.answers);
@@ -196,7 +196,7 @@ export async function approveCheck<A extends GateAnswer>(r: ItemReads, it: WorkI
     return { patch: { stage: "CLOSED", close_reason: CLOSES_ITEM_REASON, blocked_on: "none", blocked_reason: null }, actor: a.actor, reason: "spec_approved", detail: { note, ...a.answers.detail(ans.answers) } };
   }
   const uncovered = uncoveredOptionPaths(spec?.decision_items ?? [], ans.answers, [...it.allowed_paths, ...a.paths]);
-  if (uncovered.length > 0) return { refuse: optionPathsRefusal(uncovered) };
+  if (uncovered.length > 0) return { refuse: optionPathsRefusal(uncovered), code: "option_paths" };
   const w = a.widen(a.paths);
   const detail = { ...(ans.note ? { note: ans.note } : {}), ...a.answers.detail(ans.answers), ...w.detail };
   return {
@@ -251,12 +251,12 @@ type GateKind = "spec_approved" | "spec_rejected" | "revise_requested" | "retry_
  * Restarts) so it starts from them. `/reject` closes the item. `/retry` is refused: a floor block is not a failed run.
  */
 export function floorCommand(kind: GateKind, it: WorkItem, actor: Actor, need: number | null, note: string | null, w: Widened, wip?: WipRef): Checked {
-  if (kind === "retry_requested") return { refuse: `the item is ${phaseLabel("floor_tier")}, which is not a failed run; reply \`/approve\` to raise its tier` };
+  if (kind === "retry_requested") return { refuse: `the item is ${phaseLabel("floor_tier")}, which is not a failed run; reply \`/approve\` to raise its tier`, code: "floor_tier" };
   if (kind === "revise_requested") {
-    return { refuse: `the item is ${phaseLabel("floor_tier")}, not waiting on a spec; reply \`/approve\` to raise its tier or \`/reject <reason>\` to close` };
+    return { refuse: `the item is ${phaseLabel("floor_tier")}, not waiting on a spec; reply \`/approve\` to raise its tier or \`/reject <reason>\` to close`, code: "floor_tier" };
   }
   if (kind === "spec_rejected") return { patch: { stage: "CLOSED", close_reason: "rejected", blocked_on: "none", blocked_reason: null }, actor, reason: "floor_rejected" };
-  if (it.stage !== "RUNNING" || need === null) return { refuse: "the floor block has no recorded tier to approve" };
+  if (it.stage !== "RUNNING" || need === null) return { refuse: "the floor block has no recorded tier to approve", code: "floor_tier" };
   const next = { ...it, tier: effectiveTier(it.tier, need as Tier, w.patch.tier), restart_count: it.restart_count + 1 };
   return {
     patch: { ...w.patch, tier: next.tier, restart_count: next.restart_count, blocked_on: "none", blocked_reason: null },
@@ -276,9 +276,9 @@ export function ruleOfTwoCommand(kind: GateKind, it: WorkItem, actor: Actor, not
   if (kind === "spec_rejected") {
     return { patch: { stage: "CLOSED", close_reason: "rejected", blocked_on: "none", blocked_reason: null }, actor, reason: "rule_of_two_rejected" };
   }
-  if (kind !== "spec_approved" || paths.length > 0) return { refuse: RULE_OF_TWO_WAITS };
+  if (kind !== "spec_approved" || paths.length > 0) return { refuse: RULE_OF_TWO_WAITS, code: "rule_of_two" };
   const held = changes.filter((c) => c.detail?.held_by === RULE_OF_TWO).at(-1)?.detail;
-  if (typeof held?.held_run_kind !== "string" || typeof held.held_run_key !== "string") return { refuse: "the Rule of Two block has no held run" };
+  if (typeof held?.held_run_kind !== "string" || typeof held.held_run_key !== "string") return { refuse: "the Rule of Two block has no held run", code: "rule_of_two" };
   const run: Omit<NewRun, "work_item_id"> = {
     kind: held.held_run_kind as RunKind,
     idempotency_key: held.held_run_key,
@@ -463,7 +463,7 @@ interface RequestDeps<A extends GateAnswer> {
  */
 type RequestOutcome =
   | { outcome: "applied" | "already_done" | "queued"; item: WorkItem; label: string | null }
-  | { outcome: "refused"; item: WorkItem; label: null; refusal: string };
+  | { outcome: "refused"; item: WorkItem; label: null; refusal: string; code: RefusalCode | null };
 
 /** Conflict retries of the request's conditional write. */
 const MAX_TRIES = 5;
@@ -481,13 +481,13 @@ const MAX_TRIES = 5;
 export async function requestTransition<A extends GateAnswer>(d: RequestDeps<A>, r: AppCommandRequest, item: WorkItem): Promise<RequestOutcome> {
   const merge = r.command === "merge";
   const name = merge ? "merge" : "/approve";
-  const finish = async (it: WorkItem, refusal: string | null): Promise<RequestOutcome> => {
+  const finish = async (it: WorkItem, refusal: string | null, code: RefusalCode | null): Promise<RequestOutcome> => {
     const text = refusal === null ? null : refusalText(name, refusal);
-    await d.store.markAppCommandRequest(r.seq, text);
-    return text === null ? { outcome: "already_done", item: it, label: merge ? null : ROW_LABELS.approved } : { outcome: "refused", item: it, label: null, refusal: text };
+    await d.store.markAppCommandRequest(r.seq, text, code);
+    return text === null ? { outcome: "already_done", item: it, label: merge ? null : ROW_LABELS.approved } : { outcome: "refused", item: it, label: null, refusal: text, code };
   };
   const grant = await d.allowed(merge ? "approve_merge" : "approve_spec");
-  if (!grant.allow) return finish(item, refusalReply(grant.reason));
+  if (!grant.allow) return finish(item, refusalReply(grant.reason), "not_allowed");
   if (merge) {
     const it = (await d.store.getWorkItem(item.id)) ?? item;
     if (mergeQueued(it) || mergeRequested(await d.store.listAppCommandRequestsForItem(it.id, MERGE_REQUESTS_READ), r.seq)) {
@@ -497,21 +497,21 @@ export async function requestTransition<A extends GateAnswer>(d: RequestDeps<A>,
     const refusal = mergeRoute(it) === "local"
       ? localMergeRefusal(it, d.localMerge !== false, d.changeName, it.blocked_reason === RECURRING_FAILURE && resolveHeld(it, await d.store.listRuns(it.id)))
       : prMergeRefusal(it, d.forge !== false, d.changeName);
-    return refusal !== null ? finish(it, refusal) : { outcome: "queued", item: it, label: ROW_LABELS.merging };
+    return refusal !== null ? finish(it, refusal, "merge") : { outcome: "queued", item: it, label: ROW_LABELS.merging };
   }
   const actor: Actor = { kind: "user", id: r.actor };
   const tag = { [APP_REQUEST]: r.seq };
   const input = await commandNote((t) => d.scanner.scan("comment", t), typeof r.args.note === "string" ? r.args.note : undefined, name, false);
-  if ("refuse" in input) return finish(item, input.refuse);
+  if ("refuse" in input) return finish(item, input.refuse, input.code);
   for (let i = 0; i < MAX_TRIES; i++) {
     const it = await d.store.getWorkItem(item.id);
-    if (!it) return finish(item, "the work item was not found");
-    if (approvedAlready(await d.store.listStateChanges(it.id), it)) return finish(it, null);
+    if (!it) return finish(item, "the work item was not found", "not_allowed");
+    if (approvedAlready(await d.store.listStateChanges(it.id), it)) return finish(it, null, null);
     // The controller's to answer: a coordination hold, a goal split waiting for the owner (design 04-split-specs), a review's departures (04-review).
     if (approvesHold(it) || waitsOnGoal(it) || waitsOnDeparture(it)) return { outcome: "queued", item: it, label: null };
     const a = await approveCheck(d.store, it, { actor, note: input.note, paths: [], comment_id: `app-${r.seq}`, tag, widen: () => NOT_WIDENED, answers: d.answers });
-    if (a === null) return finish(it, null);
-    if ("refuse" in a) return finish(it, a.refuse);
+    if (a === null) return finish(it, null, null);
+    if ("refuse" in a) return finish(it, a.refuse, a.code ?? null);
     if ("split" in a) return { outcome: "queued", item: it, label: null };
     const want = withTag(await specDecision(it, a, () => specKindOf(d.store, it)), tag)!;
     const { enqueue, ...rest } = want;
