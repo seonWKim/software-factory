@@ -1,7 +1,6 @@
 // The controller units' shared kernel (RFC 0015 M5).
 
-import type { RefusalCode } from "../../shared/commands.js";
-import { LiveSettings } from "../../core/settings.js"; import { modeOf } from "../../shared/settings-keys.js"; import { settingValues } from "../../shared/settings-values.js"; import { type ProjectSettings } from "../../shared/project-settings.js";
+import type { RefusalCode } from "../../shared/commands.js"; import { LiveSettings } from "../../core/settings.js"; import { modeOf } from "../../shared/settings-keys.js"; import { settingValues } from "../../shared/settings-values.js"; import { type ProjectSettings } from "../../shared/project-settings.js";
 import { threadDelivery } from "../../core/local-merge.js"; import { LOCAL_SOURCE } from "../../shared/local-commands.js";
 import { errorText } from "../../shared/log.js"; import { applyNameCallers, changedNamesOf, importsName, PHASES_FEEDBACK_MARK, phasesFeedback } from "../../core/name-callers.js"; import type { AddedPath } from "../../shared/spec-comment.js";
 import { askDetail } from "../../shared/owner-asks.js";
