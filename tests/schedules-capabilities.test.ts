@@ -70,9 +70,9 @@ describe("every schedules.* capability", () => {
   const writes = SCHEDULES.filter((c) => c.permission === "owner");
 
   it("answers a body that is not an object, has an unknown field or a wrong type with 400, before any store call", async () => {
+    const s = await setup(); // one store for every call: each is refused before the store is read
     for (const c of SCHEDULES.filter((x) => x.method === "POST")) {
       for (const body of [null, [], "x", { id: 5, words: 5, enabled: "x" }, { id: "sch_1", words: "w", enabled: true, nope: 1 }]) {
-        const s = await setup();
         const before = s.calls.length;
         expect((await s.call(c.id, body)).status, `${c.id} ${JSON.stringify(body)}`).toBe(400);
         expect(s.calls.length).toBe(before);
@@ -82,8 +82,8 @@ describe("every schedules.* capability", () => {
 
   it("answers a caller who is not the owner with 403", async () => {
     expect(writes.map((c) => c.id)).toContain("schedules.enable");
+    const s = await setup("local:other" as UserId);
     for (const c of writes) {
-      const s = await setup("local:other" as UserId);
       const body = c.id === "schedules.draft" ? { words: "daily" } : c.id === "schedules.enable" ? { id: "sch_1", enabled: true } : c.id === "schedules.add" || c.id === "schedules.edit" ? { id: "sch_1", title: "t" } : { id: "sch_1" };
       expect((await s.call(c.id, body)).status, c.id).toBe(403);
     }
