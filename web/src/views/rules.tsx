@@ -328,6 +328,10 @@ export function RulesPage() {
   const waitCount = waiting.length + proposals.length + skills.length;
   const inEffect = applied.length;
   const excerpts = v.excerpts;
+  // Nothing waiting is the page's normal state: with a rule in effect (written, or an auto-approve rule that is on) the
+  // empty state is short. The five parts show only once both reads say there is no rule at all.
+  const anyInEffect = applied.length > 0 || (v.applied?.elsewhere.length ?? 0) > 0 || (sv?.rules.some((r) => r.enabled) ?? false);
+  const noRules = sv !== undefined && !anyInEffect && proposals.length === 0;
   return (
     <div className="space-y-4">
       <PageHeader
@@ -353,15 +357,15 @@ export function RulesPage() {
             <Link href={`${BASE}proposals`} data-proposals-link className={LINK_CLASS}>{t("rules.proposalsLink", { count: suggestions })}</Link>
           </p>
         )}
-        {waiting.length + skills.length + suggestions === 0 && v.error === null && (
+        {waiting.length + skills.length + suggestions === 0 && v.error === null && (!noRules ? <EmptyState title={t("rules.emptyTitle")} description={anyInEffect && t("rules.empty")} /> : (
           <EmptyState
             icon={ScrollText}
             title={t("rules.emptyTitle")}
-            description={t("rules.empty")}
+            description={t("rules.emptyFirst")}
             action={<Button onClick={() => setHow(how + 1)}>{t("rules.emptyAction")}</Button>}
             chatExample={t("rules.emptyExample")}
           />
-        )}
+        ))}
         <SkillDrafts rows={skills} token={token} />
         {GROUPS.map((g) => {
           const entries = waiting.filter((e) => isClass(e.id) === g.classes);

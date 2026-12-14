@@ -88,7 +88,7 @@ export const tasks = {
   "tasks.every": "every {recurrence}",
   "tasks.todayDay": "Today, {day}",
   "tasks.emptyAll": "No open tasks",
-  "tasks.emptyHelp": "Add what you plan to do, and the factory can build it for you.",
+  "tasks.emptyHelp": "Add anything you plan to do. The factory can build the software tasks for you.",
   "tasks.emptyExample": "add a task to pay the rent on Friday",
   "tasks.noDate": "No date",
   "tasks.doneGroup": "Done",

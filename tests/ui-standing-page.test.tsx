@@ -161,8 +161,9 @@ describe("Standing approvals section (stubbed API)", { timeout: TEST_MS }, () =>
     await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/v1/standing", expect.anything()), SLOW);
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.getByRole("region", { name: "In effect" }).textContent).toContain("No rule is in effect yet.");
-    const empty = within(screen.getByRole("region", { name: "Waiting for you" })).getByText("Nothing waits for a verdict").closest<HTMLElement>("[data-empty]")!;
+    const empty = within(screen.getByRole("region", { name: "Waiting for you" })).getByText("Nothing to review").closest<HTMLElement>("[data-empty]")!;
     expect(screen.queryByText("Auto-approve plans")).toBeNull();
+    expect(empty.textContent).toContain("You have no rules yet; the first one shows here after you correct an agent.");
     expect(empty.textContent).toContain("or ask in chat: try 'which rules do the agents follow now?'");
     // Its button opens Details at "How this works", and the focus goes there with it.
     const details = () => document.querySelector("details[data-page-details]")!;
@@ -173,6 +174,26 @@ describe("Standing approvals section (stubbed API)", { timeout: TEST_MS }, () =>
     expect(details().hasAttribute("open")).toBe(true);
     expect(scrolled).toHaveBeenCalledWith(true);
     expect(document.activeElement).toBe(details().querySelector("summary"));
+  });
+
+  it("with nothing waiting and an auto-approve or a written rule in effect, the empty state is its title and one line", async () => {
+    const written = { id: "C-001", name: "summary first", default: "Open with a summary.", exceptions: null, scope: null, incidents: null, judged: null, raw: null };
+    const cases: [StandingView, RulesView["applied"]][] = [
+      [{ ...standing(), proposals: [], rules: [{ ...standing().rules[0]!, enabled: true }] }, null],
+      [{ ...standing(), proposals: [], rules: [] }, { rules: [written], elsewhere: [] }],
+    ];
+    for (const [v, applied] of cases) {
+      view = v;
+      const base = fetch;
+      vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => (url === "/api/v1/rules" ? Promise.resolve(json(200, { ...rules, applied })) : base(url, init))));
+      render(createElement(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }, createElement(RulesPage)));
+      const empty = () => screen.getByText("Nothing to review").closest<HTMLElement>("[data-empty]")!;
+      await screen.findByText("Nothing to review", {}, SLOW);
+      await waitFor(() => expect(empty().textContent).toBe("Nothing to reviewThe rules in effect are below, and your past decisions are under Details."), SLOW);
+      expect(empty().querySelector("svg, button")).toBeNull();
+      cleanup();
+      vi.stubGlobal("fetch", base);
+    }
   });
 
   it("the switch opens the Turn on dialog, not an inline form; its confirm posts the rule and its new state with the CSRF token", async () => {
