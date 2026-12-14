@@ -139,8 +139,8 @@ export async function readHostLoad(read: ProcessReader = psReader, avg: () => nu
     const title = p.branch === null ? undefined : item(p.branch);
     const place = title !== undefined ? `for ${title}` : p.folder !== null ? `in ${p.folder}` : undefined;
     programs.set(key, {
-      places: place === undefined || row.places.includes(place) ? row.places : [...row.places, place].sort(),
       ...row, processes: row.processes + 1, cpu_percent: Math.round((row.cpu_percent + p.cpu_percent) * 10) / 10,
+      places: place === undefined || row.places.includes(place) ? row.places : [...row.places, place].sort(),
       folders: p.folder === null || row.folders.includes(p.folder) ? row.folders : [...row.folders, p.folder].sort(),
       items: title === undefined || row.items.includes(title) ? row.items : [...row.items, title].sort(),
     });
