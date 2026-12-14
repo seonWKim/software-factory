@@ -3,9 +3,10 @@
 // run folder. Every wait (launch, load, read, screenshot) is cut off by the injected Clock, so tests fake time. The
 // browser itself sits behind HeadlessLaunch: devtoolsLaunch (devtools.ts) is the own DevTools driver; a test passes a fake.
 
+import { lookup } from "node:dns/promises";
 import { mkdtemp, rm } from "node:fs/promises";
 import { isAbsolute, join, relative } from "node:path";
-import type { BrowserBackend, BrowserPage, BrowserRequest } from "../../interfaces/browser.js";
+import type { BrowserBackend, BrowserPage, BrowserRequest, SitePolicy } from "../../interfaces/browser.js";
 import type { Contexts } from "../../plugin-api.js";
 import { devtoolsLaunch } from "./devtools.js";
 
@@ -26,7 +27,8 @@ export interface HeadlessDriver {
  */
 export type HeadlessLaunch = (o: {
   profile_dir: string;
-  allow(request: BrowserRequest): boolean;
+  allow(request: BrowserRequest): Promise<boolean>;
+  policy: SitePolicy;
   sleep(ms: number): Promise<void>;
   signal: AbortSignal;
 }) => Promise<HeadlessDriver>;
@@ -51,12 +53,18 @@ async function withDeadline<T>(clock: Clock, ms: number, what: string, work: Pro
   }
 }
 
-export function headlessBackend(deps: { clock: Clock; launch?: HeadlessLaunch; step_ms?: number }): BrowserBackend {
+/** The system resolver's addresses for `host`, as Chrome would reach it. */
+async function systemLookup(host: string): Promise<string[]> {
+  return (await lookup(host, { all: true, verbatim: true })).map((a) => a.address);
+}
+
+export function headlessBackend(deps: { clock: Clock; launch?: HeadlessLaunch; lookup?: (host: string) => Promise<string[]>; step_ms?: number }): BrowserBackend {
   const launch = deps.launch ?? devtoolsLaunch;
   const ms = deps.step_ms ?? HEADLESS_STEP_MS;
   const step = <T>(what: string, work: Promise<T>) => withDeadline(deps.clock, ms, what, work);
   return {
-    async open({ url, run_dir, allow }): Promise<BrowserPage> {
+    resolve: (host) => step(`resolving ${host}`, (deps.lookup ?? systemLookup)(host)).catch(() => []),
+    async open({ url, run_dir, allow, policy }): Promise<BrowserPage> {
       const profile_dir = await mkdtemp(join(run_dir, PROFILE_PREFIX));
       const stop = new AbortController();
       let driver: HeadlessDriver | null = null;
@@ -70,7 +78,7 @@ export function headlessBackend(deps: { clock: Clock; launch?: HeadlessLaunch; s
         return closed;
       };
       try {
-        driver = await step("starting the browser", launch({ profile_dir, allow, sleep: (t) => deps.clock.sleep(t, stop.signal), signal: stop.signal }));
+        driver = await step("starting the browser", launch({ profile_dir, allow, policy, sleep: (t) => deps.clock.sleep(t, stop.signal), signal: stop.signal }));
         const d = driver;
         const loaded = await step(`loading ${url}`, d.goto(url));
         return {

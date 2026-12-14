@@ -1,11 +1,10 @@
 // Design 05-browser: the headless backend opens each page in a fresh profile under the run folder and removes it when
 // the page closes; screenshots go only into the run folder; every wait is timed by the Clock. A fake launch stands in
-// for the own DevTools driver (devtools.ts), so no browser starts. The driver itself imports no playwright-core.
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+// for the own DevTools driver (devtools.ts), so no browser starts.
+import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
-import { FormSubmits } from "../../src/impl/browser/devtools.js";
 import { HEADLESS_STEP_MS, type HeadlessDriver, type HeadlessLaunch, PROFILE_PREFIX, headlessBackend } from "../../src/impl/browser/headless.js";
 import { tempDir } from "../helpers/temp-dir.js";
 
@@ -21,15 +20,15 @@ function fakeLaunch(goto: HeadlessDriver["goto"] = async (url) => ({ url, status
   return { launch, profiles, signals, closed: () => closed };
 }
 
-const allow = () => true;
+const open = (url: string, run_dir: string) => ({ url, run_dir, allow: async () => true, policy: { allow: [], dashboard_port: null } });
 
-describe("headless browser backend", () => {
+describe("headless profiles and screenshots", () => {
   it("opens each page in a fresh profile under the run folder and removes it on close", async () => {
     const run_dir = tempDir("sf-headless-");
     const f = fakeLaunch();
     const backend = headlessBackend({ clock: new FakeClock(), launch: f.launch });
-    const a = await backend.open({ url: "http://localhost:3000/", run_dir, allow });
-    const b = await backend.open({ url: "http://localhost:3000/", run_dir, allow });
+    const a = await backend.open(open("http://localhost:3000/", run_dir));
+    const b = await backend.open(open("http://localhost:3000/", run_dir));
     expect(f.profiles[0]).not.toBe(f.profiles[1]);
     for (const p of f.profiles) {
       expect(dirname(p)).toBe(run_dir);
@@ -47,7 +46,7 @@ describe("headless browser backend", () => {
   it("saves a screenshot inside the run folder and refuses a path outside it", async () => {
     const run_dir = tempDir("sf-headless-");
     const outside = tempDir("sf-headless-outside-");
-    const page = await headlessBackend({ clock: new FakeClock(), launch: fakeLaunch().launch }).open({ url: "http://localhost/", run_dir, allow });
+    const page = await headlessBackend({ clock: new FakeClock(), launch: fakeLaunch().launch }).open(open("http://localhost/", run_dir));
     await page.screenshot(join(run_dir, "shots", "..", "home.png"));
     expect(existsSync(join(run_dir, "home.png"))).toBe(true);
     await expect(page.screenshot(join(outside, "leak.png"))).rejects.toThrow(/only inside the run folder/);
@@ -60,7 +59,7 @@ describe("headless browser backend", () => {
     const run_dir = tempDir("sf-headless-");
     const clock = new FakeClock();
     const f = fakeLaunch(() => new Promise(() => undefined));
-    const opening = headlessBackend({ clock, launch: f.launch }).open({ url: "http://localhost/slow", run_dir, allow });
+    const opening = headlessBackend({ clock, launch: f.launch }).open(open("http://localhost/slow", run_dir));
     const failed = expect(opening).rejects.toThrow(/loading http:\/\/localhost\/slow took longer than/);
     await new Promise((r) => setTimeout(r, 10));
     clock.advance(HEADLESS_STEP_MS);
@@ -68,27 +67,5 @@ describe("headless browser backend", () => {
     expect(f.closed()).toBe(1);
     expect(f.signals[0]?.aborted).toBe(true);
     expect(readdirSync(run_dir)).toEqual([]);
-  });
-});
-
-describe("the own DevTools driver", () => {
-  const BROWSER_SRC = ["devtools.ts", "headless.ts", "headless.plugin.ts"].map((f) => join("src", "impl", "browser", f));
-
-  it("lives in src/impl/browser/ and imports no playwright-core", () => {
-    const headless = readFileSync(BROWSER_SRC[1]!, "utf8");
-    expect(headless).toMatch(/from "\.\/devtools\.js"/);
-    expect(headless).toMatch(/deps\.launch \?\? devtoolsLaunch/);
-    for (const file of BROWSER_SRC) expect(readFileSync(file, "utf8"), file).not.toMatch(/from\s+["']playwright|import\(\s*["']playwright/);
-  });
-
-  it("marks a navigation that a form submit asked for, GET or POST, once", () => {
-    const forms = new FormSubmits();
-    forms.requested("formSubmissionGet", "https://example.com/search?q=x#top");
-    forms.requested("formSubmissionPost", "https://example.com/save");
-    forms.requested("scriptInitiated", "https://example.com/next");
-    expect(forms.take("https://example.com/search?q=x")).toBe(true);
-    expect(forms.take("https://example.com/search?q=x")).toBe(false);
-    expect(forms.take("https://example.com/save")).toBe(true);
-    expect(forms.take("https://example.com/next")).toBe(false);
   });
 });

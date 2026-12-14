@@ -4,21 +4,34 @@
 // Plain values only, so a fake needs no browser. Routing and site policy (src/browser/) decide, before a backend runs,
 // whether a URL may be opened; the backend asks `allow` for every request the page makes and drops the refused ones.
 
-/** One request a page makes: its URL, its HTTP method, and whether it is a form submit. */
+/** One request a page makes: its URL, its HTTP method, whether it is a form submit, and the page that sends it. */
 export interface BrowserRequest {
   url: string;
   method: string;
   form_submit: boolean;
+  /** The sending page's URL (for a redirect, the URL that redirected); null: the agent's own navigation. */
+  page: string | null;
+}
+
+/** The site policy's data: the `browser.allow` hosts and the factory dashboard's port (null: none). */
+export interface SitePolicy {
+  allow: readonly string[];
+  dashboard_port: number | null;
 }
 
 /** What opening a page needs. */
 export interface BrowserOpen {
+  /** The policy's data, for the checks a backend makes inside the page (its WebSocket guard); `allow` decides. */
+  policy: SitePolicy;
   /** An http or https URL the site policy allowed. */
   url: string;
   /** The run folder (absolute): the fresh profile lives under it, and screenshots may only be saved inside it. */
   run_dir: string;
-  /** The site policy for each request the page makes; a refused request is dropped, never sent. */
-  allow(request: BrowserRequest): boolean;
+  /**
+   * The site policy for each request the page and every frame, worker or popup it starts makes, WebSockets included;
+   * a refused request is dropped, never sent. The backend waits for the answer before the request goes out.
+   */
+  allow(request: BrowserRequest): Promise<boolean>;
 }
 
 /** An open page. close() removes its profile and is safe to call twice. */
@@ -37,6 +50,8 @@ export interface BrowserPage {
 export interface BrowserBackend {
   /** Opens `url` in a fresh profile under the run folder; rejects when the page does not load in time. */
   open(request: BrowserOpen): Promise<BrowserPage>;
+  /** The addresses `host` resolves to, as the browser would reach it; empty when it does not resolve. */
+  resolve(host: string): Promise<string[]>;
 }
 
 /**
