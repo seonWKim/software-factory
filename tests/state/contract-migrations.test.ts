@@ -93,6 +93,7 @@ describe("contract migrations", () => {
     expect(await tableExists(d, "controller_computer_runs")).toBe(true);
     expect(await tableExists(d, "controller_computer_goal_screenshots")).toBe(true);
     expect(await tableExists(d, "controller_computer_goal_steps")).toBe(true);
+    expect(await tableExists(d, "controller_computer_queue")).toBe(true);
   });
 
   it("a contract whose `after` migration is not applied never runs", async () => {

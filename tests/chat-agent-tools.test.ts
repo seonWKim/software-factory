@@ -450,7 +450,7 @@ describe("call_write, the chat's write of any POST capability (design 04-chat-ag
     expect(await commandRows(store)).toEqual([]);
   });
 
-  it("ask_all and full hold it, reversible or not (nothing declares without_asking)", async () => {
+  it("ask_all and full hold it, reversible or not (notes.undoable and notes.final do not declare without_asking)", async () => {
     for (const id of ["notes.undoable", "notes.final"]) {
       const all = await setup("ask_all");
       expect(await all.tool.call({ id, input: {} })).toMatchObject({ ok: true, content: { outcome: "held", mode: "ask_all" } });

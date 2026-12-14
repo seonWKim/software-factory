@@ -105,7 +105,7 @@ describe("the About card's Back link", () => {
 });
 
 describe("the schedules runs read", () => {
-  const READ = "../src/ui/schedules-api.js";
+  const READ = "../src/api/capabilities/schedules.js";
   const run = (recorded_at: string) => ({ schedule_id: "sch_1", occurrence_at: recorded_at, outcome: "fired", recorded_at });
   const claim = (at: string, ref: string | null, subject = "sch_1") => ({ seq: 1, actor_id: "system:schedule", kind: "schedule_run", subject, outcome: "fired", reason: "due", ref, at });
 

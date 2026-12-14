@@ -3,7 +3,7 @@ import type { Timestamp, UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { SCHEDULES } from "../src/api/capabilities/schedules.js";
 import { createSchedule } from "../src/core/schedule.js";
-import { readScheduleRuns, readScheduleTemplates } from "../src/ui/schedules-api.js";
+import { readScheduleRuns, readScheduleTemplates } from "../src/api/capabilities/schedules.js";
 import { newStore } from "./helpers/store.js";
 
 // The schedules runs read over the real store (design 09-dashboard-schedules): each run carries `transcript`, the

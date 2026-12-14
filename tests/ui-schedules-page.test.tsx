@@ -270,6 +270,18 @@ describe("Schedules page", () => {
       expect(document.querySelectorAll("button.bg-accent")).toHaveLength(1);
     });
 
+    it("the empty state has its five parts, and its New schedule button opens the empty dialog", async () => {
+      show();
+      await screen.findByText("A schedule runs work again at a set time, or after each merge.", undefined, SLOW);
+      expect(screen.getByText(/add a schedule that runs the tests every night/)).toBeTruthy();
+      await usable();
+      const text = screen.getByText("No schedules yet. Add one to have the factory start work on a repeating time.");
+      const button = within(text.parentElement as HTMLElement).getByRole("button", { name: "New schedule" });
+      fireEvent.click(button);
+      const dialog = await screen.findByRole("dialog", { name: "New schedule" }, SLOW);
+      expect((within(dialog).getByLabelText("Title") as HTMLInputElement).value).toBe("");
+    });
+
     it("choosing one opens New schedule filled in and sends nothing until it is added, then sends its fields with the browser's time zone", async () => {
       show();
       const card = await screen.findByRole("region", { name: "Feedback review" }, SLOW);

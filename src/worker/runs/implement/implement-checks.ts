@@ -13,7 +13,9 @@ import { MAX_FAILING_TESTS } from "../../../shared/output-summary.js";
  * the committed branch, stopping at the first failure. The run's first failure may be a test that only timed out on a
  * busy host, so its failing test files run again alone, once (passesAlone); when they pass, the list goes on after that
  * command and `flaky` names those tests. Any other failure gets one fix step in the same run (the implement prompt
- * with the failing command and its output tail; the agent commits the fix), then the whole list runs again. On a second failure the failing test files run again on the base commit (failsOnBase):
+ * with the failing command and its output tail; the agent commits the fix), then the whole list runs again. A command
+ * later in the list that fails for the first time then gets its own fix step (the type check hid the failing tests, so
+ * no step could fix them). On a second failure of a command the failing test files run again on the base commit (failsOnBase):
  * when they all fail there too, the run fails with `checks_env`. When every failing test file outside allowed_paths
  * failed in this run and passes on the base, they are granted in the run (inRunGrant, design 04-pre-push-gates,
  * 2026-12-05): the item's allowed_paths widen in the store and one more fix step runs, then the list again. Otherwise
@@ -50,17 +52,26 @@ export async function checksBeforePush(w: Worker, run: Run, item: WorkItem, hand
   const missing = toolchainMissing(first.failed.tail);
   if (missing) throw new RunFailure(TOOLCHAIN_MISSING, `\`${ranText(w, first.failed)}\` could not start its tools: ${missing}`.slice(0, 500), true, { output_tail: first.failed.tail });
   let ask = await fixStep(w, run, item, handle, signal, s, first.failed);
-  for (let granted = false; ; granted = true) {
+  // The last failure that had a fix step, and its place in the list: only a later command gets a step of its own, so the loop ends.
+  let last = first.failed;
+  let at = first.results.length;
+  for (let granted = false; ; ) {
     await cleanTree(w, handle);
     const next = await round();
     if (!next.failed) return { results: next.results, fixed: true, done: done.results(next), item, ...flaky };
     const base = next.failed.missing ? null : await failsOnBase(w, run, handle, signal, s.baseSha, next.failed);
     if (base && base.files.every((f) => base.failing.has(f))) return checksEnv(w, run, item, next.failed, base.files);
-    const outside = outsideTests(item, [first.failed, next.failed], ask?.paths ?? []);
+    const outside = outsideTests(item, [last, next.failed], ask?.paths ?? []);
     const widened = granted || !base ? null : await inRunGrant(w, run, item, outside, ask?.paths ?? [], base);
-    if (!widened) return checksFailed(w, run, item, first.failed, next.failed, done.results(next), ask?.reason, outside);
-    item = widened;
-    ask = await fixStep(w, run, item, handle, signal, s, next.failed, outside);
+    const later = next.results.length > at;
+    if (!widened && !later) return checksFailed(w, run, item, last, next.failed, done.results(next), ask?.reason, outside);
+    if (widened) {
+      granted = true;
+      item = widened;
+    }
+    last = next.failed;
+    at = Math.max(at, next.results.length);
+    ask = await fixStep(w, run, item, handle, signal, s, next.failed, widened ? outside : undefined);
   }
 }
 
