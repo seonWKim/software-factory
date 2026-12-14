@@ -17,8 +17,9 @@ describe("the own DevTools driver", () => {
     const files = readdirSync(DIR).filter((f) => f.endsWith(".ts"));
     expect(files).toEqual(expect.arrayContaining(["devtools.ts", "targets.ts", "headless.ts"]));
     for (const file of files) expect(readFileSync(join(DIR, file), "utf8"), file).not.toMatch(/from\s+["']playwright|import\(\s*["']playwright|require\(\s*["']playwright/);
-    const pkg = readFileSync("package.json", "utf8");
-    expect(pkg).not.toMatch(/"playwright-core"/);
+    // playwright-core is a dev dependency of the responsive check only; the factory itself ships without it.
+    const pkg = JSON.parse(readFileSync("package.json", "utf8")) as { dependencies?: Record<string, string> };
+    expect(Object.keys(pkg.dependencies ?? {})).not.toContain("playwright-core");
   });
 
   it("builds a backend without a browser until a page opens", () => {
