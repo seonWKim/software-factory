@@ -13,7 +13,7 @@ import { buildAction } from "./controller/units/schedule/plugins/build/build-act
 import { checkPageAction } from "./controller/units/schedule/plugins/check-page/check-page-action.js";
 import { summaryAction } from "./controller/units/schedule/plugins/summary/summary-action.js"; import { automationAction } from "./controller/units/schedule/plugins/automation/automation-action.js"; import { holdOccurrenceAutomation } from "./controller/units/routines/automation-hold.js"; import { landBranch } from "./controller/units/land/land-request.js"; import { NO_AUTOMATION_CHAT } from "./shared/step-browser.js"; import { NO_OWNER_CHAT, summaryDeps } from "./core/summary.js";
 import { feedbackActionWith } from "./controller/units/schedule/plugins/feedback/feedback-action.js"; import { SUGGEST_PROMPT, suggestAction } from "./controller/units/schedule/plugins/suggest/suggest-action.js"; import { suggestDeps } from "./controller/units/schedule/plugins/suggest/suggest-deps.js";
-import { nodeGrantDeps } from "./impl/schedule-action/routed-action.js";
+import { nodeGrantDeps, statusRead } from "./impl/schedule-action/routed-action.js";
 import { improveAction } from "./controller/units/schedule/plugins/improve/improve-action.js";
 import { dailyTriggerOn, enqueueImprove, isGatePath } from "./core/improver.js"; import { mergeGatePaths } from "./core/merge-gate.js";
 import { saveProject, saveProjectLabel } from "./core/project-labels.js";
@@ -29,7 +29,7 @@ import { skillFolderPath } from "./runtime/capabilities/capabilities.js";
 import { type SkillStarter, STARTER_PROMPT, skillStarter } from "./core/skill-eval-starter.js";
 import { PackCheckRunner } from "./runtime/hooks/pack-checks.js";
 import { type HookDescriptor, UNCALLED_HOOK_POINTS } from "./shared/hook.js";
-import { type GrantBrokerDeps, feedbackGrants } from "./core/schedule-grants.js";
+import { feedbackGrants } from "./core/schedule-grants.js";
 import { LiveSettings, maxWorkers, workerCount } from "./core/settings.js"; import { type LearnedSettingsSource } from "./shared/settings-values.js";
 import { settingsBase } from "./core/settings-base.js";
 import { GRANT_TOOLS, type LocalRoute, READ_TOOLS, WorkerPool } from "./worker/index.js"; import { WorkerBus } from "./worker/bus.js"; import { runEndMessage } from "./worker/run-results.js"; import { announce } from "./outbound/index.js";
@@ -54,7 +54,6 @@ import { type RepoLookup, resolveProject } from "./impl/github/forge.plugin.js";
 import { ConsoleLogger, LOGS_DIR, logToFiles } from "./impl/log/console-logger.js";
 import type { UiCommands } from "./ui/commands.js";
 import { type UiSettings, configWriter, newCsrfToken, storeProjectResolver } from "./ui/settings-api.js";
-import type { ServerDeps } from "./ui/server.js";
 import type { UiPauses } from "./ui/pause-api.js";
 import { type UiTacit, uiTacit } from "./ui/rules-api.js";
 import { baseEnv, runProcess } from "./impl/process/run-process.js";
@@ -453,27 +452,6 @@ export interface UiParts extends Required<Pick<import("./ui/deps.js").UiDeps, "l
   close(): Promise<void>;
 }
 
-/** The Settings deps a page's reads take: the file base, the repo and its store-only project resolver (no forge call), the actor and the CSRF token. */
-function readSettings(loaded: Pick<Loaded, "file" | "config">, store: FactoryStore, actor: string, csrfToken: string): UiSettings {
-  const { owner, name } = loaded.config.repo;
-  return { base: settingsBase(loaded), repo: { owner, name }, actor, resolveProject: storeProjectResolver(store, { owner, name }), csrfToken };
-}
-
-/**
- * The read port of a schedule run's status read (schedule.factory_read, design 08-schedules-actions): a GET capability
- * called over the deps the dashboard reads it with, so each gives its own answer: `lease_ms` ranks a running run with a
- * stale heartbeat stuck, and the Settings give overview.brief its project and review_time. Each answer is withheld.
- */
-export function statusRead(loaded: Pick<Loaded, "file" | "config">, d: { store: FactoryStore; clock: Clock; scanner: EgressScanner }): GrantBrokerDeps["read"] {
-  const deps: Pick<ServerDeps, "store" | "clock" | "scanner" | "lease_ms" | "settings"> = {
-    ...d, lease_ms: loaded.config.lease_ms, settings: readSettings(loaded, d.store, uiUserId(loaded.file.ui) ?? "anonymous", newCsrfToken()),
-  };
-  return async (id, input) => {
-    const [{ callCapability }, { Withholder }] = await Promise.all([import("./api/registry.js"), import("./ui/withhold.js")]);
-    return callCapability(REGISTRY, deps as ServerDeps, id, input, new Withholder(d.scanner));
-  };
-}
-
 /**
  * What the status page needs and nothing more: no controller, worker, source or runner, and no forge client.
  * Built through Plugins (the configured store, secrets and egress scanner). The secret store is loaded only because a store plugin may
@@ -489,9 +467,9 @@ export async function buildUiParts(loaded: Loaded, opts: { identity: CliIdentity
   const secrets = await p.secrets(), store = await p.store(secrets, clock);
   await store.migrate(); selectStepBrowser(loaded, { ...p.base, store, clock, chat: NO_AUTOMATION_CHAT }); // plugins.step_browser: what automation.run's Confirm runs on, its result posted to the owner's chat, down until wi_805e (design 08-schedules-actions)
   const scanner = await p.scanner(secrets);
-  const token = newCsrfToken();
+  const { owner, name } = loaded.config.repo, token = newCsrfToken();
   const settings: UiSettings = {
-    ...readSettings(loaded, store, opts.identity.user, token),
+    base: settingsBase(loaded), repo: { owner, name }, actor: opts.identity.user, resolveProject: storeProjectResolver(store, { owner, name }), csrfToken: token,
     integrations: INTEGRATION_KINDS.map((kind) => ({ kind, interface: loaded.registry[kind].interface, configured: String(loaded.plugins[kind]) })),
   };
   // The owner check for "Resume now", approve_tool and the page's command checks (approve_spec, approve_merge), with no

@@ -25,7 +25,7 @@ import type { UserId } from "../src/shared/types.js";
 import type { ServerDeps } from "../src/ui/server.js";
 import { Withholder } from "../src/ui/withhold.js";
 import { GRANT_TOOLS, READ_TOOLS } from "../src/worker/index.js";
-import { statusRead } from "../src/compose.js";
+import { statusRead } from "../src/impl/schedule-action/routed-action.js";
 import type { Loaded } from "../src/load-config.js";
 import { claimRequested } from "./helpers/bus-claim.js";
 import { silent } from "./helpers/fakes/config.js";

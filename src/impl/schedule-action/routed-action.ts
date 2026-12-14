@@ -19,6 +19,12 @@ import type { FactoryReadTool, FactoryReads, GrantBrokerDeps } from "../../core/
 import type { ToolSpec } from "../../shared/tools/types.js";
 import { type RunId, type Timestamp, type WorkItemId, usageTokens } from "../../shared/types.js";
 import type { ScheduleAction } from "../../interfaces/schedule-action.js";
+import type { Clock } from "../../interfaces/clock.js";
+import type { EgressScanner } from "../../shared/egress-scanner.js";
+import type { FactoryStore } from "../../interfaces/factory-store.js";
+import type { Loaded } from "../../load-config.js";
+import type { ServerDeps } from "../../ui/server.js";
+import type { UiSettings } from "../../ui/settings-api.js";
 
 /** What ScheduleGrantBroker reads and runs on this machine: core may not import node's I/O (tests/boundaries.test.ts). Compose adds the tools and the status read. */
 export const nodeGrantDeps: Omit<GrantBrokerDeps, "tools" | "read"> = {
@@ -28,6 +34,28 @@ export const nodeGrantDeps: Omit<GrantBrokerDeps, "tools" | "read"> = {
     execFile(file, [...args], { timeout: 30_000, maxBuffer: 1_000_000, ...(signal ? { signal } : {}) }, (err, stdout) => (err ? rej(err) : res(stdout)));
   }),
 };
+
+/**
+ * The read port compose binds for schedule.factory_read (design 08-schedules-actions): a GET capability called over the
+ * deps the dashboard reads it with, so each gives its own answer: `lease_ms` ranks a running run with a stale heartbeat
+ * stuck, and the Settings give overview.brief its project and review_time. Each answer is withheld. The api, ui and
+ * config modules load on the first call, so this adapter adds no import cycle to compose.
+ */
+export function statusRead(loaded: Pick<Loaded, "file" | "config">, d: { store: FactoryStore; clock: Clock; scanner: EgressScanner }): GrantBrokerDeps["read"] {
+  return async (id, input) => {
+    const [{ callCapability }, { REGISTRY }, { Withholder }, ui, { settingsBase }, { uiUserId }] = await Promise.all([
+      import("../../api/registry.js"), import("../../api/index.js"), import("../../ui/withhold.js"), import("../../ui/settings-api.js"),
+      import("../../core/settings-base.js"), import("../../config-values.js"),
+    ]);
+    const { owner, name } = loaded.config.repo;
+    const settings: UiSettings = {
+      base: settingsBase(loaded), repo: { owner, name }, actor: uiUserId(loaded.file.ui) ?? "anonymous",
+      resolveProject: ui.storeProjectResolver(d.store, { owner, name }), csrfToken: ui.newCsrfToken(),
+    };
+    const deps: Pick<ServerDeps, "store" | "clock" | "scanner" | "lease_ms" | "settings"> = { ...d, lease_ms: loaded.config.lease_ms, settings };
+    return callCapability(REGISTRY, deps as ServerDeps, id, input, new Withholder(d.scanner));
+  };
+}
 
 /**
  * The read-only paths of a schedule run with a writable path: its checkout, so a harness that allows writes in its workdir (claude-code) lets
