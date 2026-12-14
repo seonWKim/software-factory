@@ -228,6 +228,34 @@ describe("paths: the controller's reply, never the agent's (design 04-gate-comma
     expect(lines[2]).not.toContain("+paths");
   });
 
+  it("a failed implement run's comment leaves out an asked path the item now allows", async () => {
+    const lines: string[] = [];
+    const c = { unit: () => ({ comment: async (_it: unknown, _key: string, body: string) => (lines.push(body), "url") }) } as never;
+    const granted = { id: "i", source: issueRef(1), stage: "RUNNING", blocked_on: "none", blocked_reason: null, allowed_paths: ["src/shared/policy.ts"] } as never;
+    const run = { id: "r", kind: "implement", outcome: { status: "failed", error_code: "agent_timed_out", detail: "x", infra: true, asked_paths: [...PATH_ASK.paths, "src/other.ts"] } } as never;
+    await failedBlock(c, granted, run, "agent_timed_out");
+    expect(lines[0]).toContain("/retry +paths src/other.ts");
+    expect(lines[0]).not.toContain("`src/shared/policy.ts`");
+    expect(lines[0]).not.toContain("+paths src/shared/policy.ts");
+  });
+
+  it("an implement run that fails after the owner granted the asked path records no asked_paths", async () => {
+    let ask = true;
+    const f = await factory(new FakeRunner({
+      triage: () => ({ output: triageSpec }),
+      implement: () => (ask ? { output: { needs_human: PATH_ASK } } : { status: "failed", error: "boom" }),
+    }));
+    const it0 = await f.approved(52);
+    ask = false;
+    f.command(it0, { kind: "retry_requested", note: "+paths src/shared/policy.ts" });
+    await f.controller.tickIntake();
+    await f.step();
+    expect((await f.item(it0)).allowed_paths).toContain("src/shared/policy.ts");
+    const failedRun = (await f.runs(it0, "implement")).find((r) => r.outcome?.status === "failed");
+    expect(failedRun?.outcome?.status).toBe("failed");
+    expect(failedRun?.outcome).not.toHaveProperty("asked_paths");
+  });
+
   it("/retry +src/x.ts without +paths is refused with one reply; nothing is stored and no run starts", async () => {
     const f = await factory(new FakeRunner({ triage: () => ({ output: triageSpec }), implement: () => ({ output: { needs_human: PATH_ASK } }) }));
     const it0 = await f.approved(51);
