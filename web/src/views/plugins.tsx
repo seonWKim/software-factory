@@ -30,6 +30,8 @@ import { withNodes } from "./standing.js";
 import { Badge } from "../components/ui/badge.js";
 import { useEvalSuites } from "../api/evals.js";
 import { BASE } from "../pages.js";
+import { CustomizeGroups } from "../shell/customize-groups.js";
+import { SecondColumn, useSecondColumn } from "../shell/sidebar.js";
 import { CARD_GRID, Card, SUB_TITLE } from "../components/ui/card.js";
 
 // The Plugins page (design 09-dashboard-app, 2026-11-16): what the agents can use, in four tabs (MCP, Skills, Tools, Models),
@@ -644,8 +646,11 @@ export function PluginsPage() {
     setLast(null);
     setTab(next);
   };
+  // The page keeps its own tabs beside the column: Suggestions is a tab, not a row.
+  const column = useSecondColumn();
   return (
     <>
+      {column && <SecondColumn column={column} page={t("page.plugins")}><CustomizeGroups current={`plugins?tab=${tab}`} /></SecondColumn>}
       <PageHeader title={t("page.plugins")} description={t("plugins.intro")} />
       <PageToolbar tabs={<Tabs label={t("plugins.tabs")} options={TABS.map((x) => ({ id: x.id, label: t(x.label) }))} value={tab} onChange={choose} />}>
         {tab !== "models" && tab !== "suggestions" && <Input type="search" aria-label={t("plugins.search")} placeholder={t("plugins.search")} className="w-full sm:max-w-sm" value={query} onChange={(e) => setQuery(e.target.value)} />}

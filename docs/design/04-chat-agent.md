@@ -102,7 +102,7 @@
 
 **The chat adds a task with `add_task`; "make this a fix" with a picture files a work item with it** (decision changed 2026-12-12, local-task-tk_eca39420; current; replaces "`add_task` never files a work item", see History).
 
-- **The tool.** `addTaskTool` (`src/core/chat-agent-tools.ts`): `add_task` takes `words`, `body` (the text) and `with_images`. `chatTurn` stores the turn's checked images at its start (no seq; a turn storing no message removes them). With `with_images` true the task goes through `tasks.create` with `chat_image_ids`: built into a work item, the images copied on as new attachments (new `at_` IDs; the chat keeps its own); false, none. A held `add_task` keeps `[words, body, ...ids]` for its confirm.
+- **The tool.** `addTaskTool` (`src/core/chat-agent-tools.ts`): `add_task` takes `words`, `body` (the text) and `with_images`. It [reads open work first](04-chat-status.md). `chatTurn` stores the turn's checked images at its start (no seq; a turn storing no message removes them). With `with_images` true the task goes through `tasks.create` with `chat_image_ids`: built into a work item, the images copied on as new attachments (new `at_` IDs; the chat keeps its own); false, none. A held `add_task` keeps `[words, body, ...ids]` for its confirm.
 - **One task per turn.** The task ID is `tk_` plus the turn's ID, so the same turn sent again stores nothing new.
 - **Through the gate.** `task add` through `authorizeWrite` with `chat_tool` `add_task` (design 08-permissions): held with its `confirm <id>` in `ask_all`, run in `ask_irreversible` and `full` (reversible). A chat write outside `CHAT_WRITES` stays refused (`agent_write_in_chat`).
 

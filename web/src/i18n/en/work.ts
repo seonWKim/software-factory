@@ -58,6 +58,7 @@ export const work = {
   "items.emptyTitle": "No work item yet",
   "items.emptyBody": "Add the first one with the Add a task box on the Tasks page; a GitHub issue or a Slack thread works once that plugin is on.",
   "items.emptyAction": "Add a task",
+  "items.emptyExample": "what is waiting for me?",
   "items.expandAll": "Expand all",
   "items.collapseAll": "Collapse all",
   "items.filterByState": "Filter by state",

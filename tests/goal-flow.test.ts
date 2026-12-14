@@ -347,7 +347,7 @@ describe("the judge of a goal split", () => {
     expect(added.title).toContain("Fix Q");
   });
 
-  it("a goal question with no fix: /approve releases the next held phase, and on the last phase is refused naming /reject", async () => {
+  it("a goal question with no fix: /approve releases the next held phase, and on the last phase closes the goal completed", async () => {
     const g = await goalSplit(325);
     const [p1, p2] = g.phases;
     await g.judgePhase(p1!, "sha-1", { verdict: "ask", reason: "only the owner can say" });
@@ -360,10 +360,18 @@ describe("the judge of a goal split", () => {
 
     await g.judgePhase(p2!, "sha-2", { verdict: "next", reason: "more is needed" });
     expect(await g.get(g.parent)).toMatchObject({ blocked_on: "human", blocked_reason: "goal_question" });
-    const before = g.source.comments.length;
     await g.command("spec_approved");
-    expect(await g.get(g.parent)).toMatchObject({ blocked_on: "human", blocked_reason: "goal_question" });
-    expect(g.source.comments.slice(before).some((c) => c.body.includes("/reject"))).toBe(true);
+    await g.controller.tickPhases();
+    await g.controller.tickOutbox();
+    expect((await g.verdicts()).at(-1)!.detail).toMatchObject({ phase: 2, applied: "done", answered_by: "approve" });
+    expect(await g.get(g.parent)).toMatchObject({ stage: "CLOSED", close_reason: "completed", merge_sha: "sha-2" });
+    expect(g.closeComment()!.body).toContain("the owner approved the goal as it is");
+  });
+
+  it("a goal question on the last phase: /reject closes the goal rejected", async () => {
+    const g = await goalSplit(328);
+    await g.judgePhase(g.phases[0]!, "sha-1", { verdict: "next", reason: "on" });
+    await g.judgePhase(g.phases[1]!, "sha-2", { verdict: "ask", reason: "only the owner can say" });
     await g.command("spec_rejected");
     expect(await g.get(g.parent)).toMatchObject({ stage: "CLOSED", close_reason: "rejected" });
   });

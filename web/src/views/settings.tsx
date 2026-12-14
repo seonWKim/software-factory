@@ -6,7 +6,7 @@ import { PageHeader, PageToolbar } from "../components/ui/notice.js";
 import type { MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
 import { useUrlParam } from "../lib/url-param.js";
-import { BASE } from "../pages.js";
+import { CustomizeGroups } from "../shell/customize-groups.js";
 import { SecondColumn, useSecondColumn } from "../shell/sidebar.js";
 import { AdvancedTab, SettingsSearch } from "./settings/advanced.js";
 import { ActivitySection } from "./settings-activity.js";
@@ -65,7 +65,7 @@ export function SettingsPage() {
   const v = settings.data;
   return (
     <>
-      {column && <SecondColumn column={column} page={t("page.settings")} tabs={tabs} value={tab} onChange={setTab} hrefOf={(id) => `${BASE}settings?tab=${id}`} />}
+      {column && <SecondColumn column={column} page={t("page.settings")}><CustomizeGroups current={`settings?tab=${tab}`} /></SecondColumn>}
       <PageHeader title={t("page.settings")} width="read" description={t("settings.pageDescription")} />
       {settings.isError ? <ErrorNote error={settings.error} /> : !v ? <Loading rows={8} label="loading.settings" onRetry={() => void settings.refetch()} /> : (
         <>
