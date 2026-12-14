@@ -280,15 +280,7 @@ function DetailsPart({ title, children, ...rest }: { title: string; children: Re
 
 export function RulesPage() {
   const column = useSecondColumn();
-  return (
-    <>
-      {column && <SecondColumn column={column} page={t("page.rules")}><CustomizeGroups current="rules" /></SecondColumn>}
-      <RulesBody />
-    </>
-  );
-}
-
-function RulesBody() {
+  const columnNode = column && <SecondColumn column={column} page={t("page.rules")}><CustomizeGroups current="rules" /></SecondColumn>;
   const rules = useApi<RulesView>(API.rules);
   const standing = useApi<StandingView>(API.standing);
   // The skill drafts waiting for a verdict, and how many suggestions wait on the Proposals page, from the proposals list;
@@ -309,13 +301,14 @@ function RulesBody() {
   }, [how]);
   const v = rules.data;
   const title = t("page.rules");
-  if (rules.isError) return <><PageHeader title={title} width="read" description={t("rules.pageDescription")} /><ErrorNote error={rules.error} /></>;
-  if (!v) return <><PageHeader title={title} width="read" description={t("rules.pageDescription")} /><Loading rows={3} label="loading.rules" onRetry={() => void rules.refetch()} /></>;
+  if (rules.isError) return <>{columnNode}<PageHeader title={title} width="read" description={t("rules.pageDescription")} /><ErrorNote error={rules.error} /></>;
+  if (!v) return <>{columnNode}<PageHeader title={title} width="read" description={t("rules.pageDescription")} /><Loading rows={3} label="loading.rules" onRetry={() => void rules.refetch()} /></>;
   // Rule and skill verdicts are the owner's: the token only when the page's user may judge.
   const token = v.judge === null ? v.csrf_token : null;
   if (!v.enabled) {
     return (
       <>
+        {columnNode}
         <PageHeader title={title} width="read" description={t("rules.pageDescription")} />
         <div className="space-y-4">
           <LedgerOff view={v} />
@@ -345,6 +338,8 @@ function RulesBody() {
   const anyInEffect = applied.length > 0 || (v.applied?.elsewhere.length ?? 0) > 0 || (sv?.rules.some((r) => r.enabled) ?? false);
   const noRules = sv !== undefined && !anyInEffect && proposals.length === 0;
   return (
+    <>
+      {columnNode}
     <div className="space-y-4">
       <PageHeader
         title={title}
@@ -439,5 +434,6 @@ function RulesBody() {
       </Disclosure>
       </div>
     </div>
+    </>
   );
 }
