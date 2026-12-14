@@ -1,5 +1,6 @@
 // English text, area: health. A key's prefix (before its first dot) belongs to this file only.
 export const health = {
+  "health.pageDescription": "What is running, what failed, what it costs, and what the factory did on its own.",
   "running.empty": "No run is running. Queued runs start when a worker is free.",
   "running.label": "Running now",
   "running.heartbeat": "last seen {time}",

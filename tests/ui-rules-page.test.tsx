@@ -133,7 +133,7 @@ describe("Rules page", () => {
   it("with every entry judged: 0 waiting, an empty state with its next step, and one \"N decided\" line", async () => {
     s.current = view({ entries: judgedEntries() });
     await show();
-    await screen.findByText("Nothing waits for a verdict", {}, SLOW);
+    await screen.findByText("Nothing to review", {}, SLOW);
     expect(document.querySelector("[data-waiting]")!.textContent).toBe("0 waiting");
     expect(section("Waiting for you").querySelector("li[data-rule]")).toBeNull();
     // The decided entries sit under the page's Details, under an "N decided" heading.
@@ -157,7 +157,7 @@ describe("Rules page", () => {
     expect(link.getAttribute("href")).toBe("/app/proposals");
     expect(waiting.querySelectorAll("[data-proposals-link]")).toHaveLength(1);
     // Something waits, so the card does not also say that nothing does.
-    expect(screen.queryByText("Nothing waits for a verdict")).toBeNull();
+    expect(screen.queryByText("Nothing to review")).toBeNull();
   });
 
   it("with no pending or held suggestion, no link to the Proposals page shows", async () => {

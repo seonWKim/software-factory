@@ -1,6 +1,6 @@
 import { Copy, ScrollText } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { PROPOSALS_API, type ProposalsView } from "../api/proposals.js";
 import { API, type AppliedRule, type RetiredRule, type RuleRow, type RuleVerdict, type RulesView, type StandingView, postSettings, useApi } from "../api.js";
 import { Badge, StatusBadge } from "../components/ui/badge.js";
@@ -223,7 +223,7 @@ function LedgerOff({ view }: { view: RulesView }) {
         }
         description={canTurnOn ? t("rules.turnOnHint") : toolsMissing ? t("rules.ledgerOff") : undefined}
       />
-      {view.home !== null && <AgentsHomePicker home={view.home} />}
+      {view.home !== null && !toolsMissing && <AgentsHomePicker home={view.home} />}
       {view.judge !== null && <Notice tone="warn">{view.judge}</Notice>}
       {error !== null && <Notice tone="bad">{error}</Notice>}
     </div>
@@ -288,16 +288,23 @@ export function RulesPage() {
   const [query, setQuery] = useState("");
   // Each Suggest press is a new round of reads in the applied rules; 0 until the first press.
   const [round, setRound] = useState(0);
+  // Each How rules work press opens Details at "How this works"; 0 until the first press. Details takes it as its key, to open again after it was closed.
+  const [how, setHow] = useState(0);
+  useEffect(() => {
+    if (how === 0) return;
+    document.querySelector<HTMLElement>("[data-page-details] > summary")?.focus({ preventScroll: true });
+    document.querySelector("[data-how]")?.scrollIntoView({ block: "nearest" });
+  }, [how]);
   const v = rules.data;
   const title = t("page.rules");
-  if (rules.isError) return <><PageHeader title={title} width="read" /><ErrorNote error={rules.error} /></>;
-  if (!v) return <><PageHeader title={title} width="read" /><Loading rows={3} label="loading.rules" onRetry={() => void rules.refetch()} /></>;
+  if (rules.isError) return <><PageHeader title={title} width="read" description={t("rules.pageDescription")} /><ErrorNote error={rules.error} /></>;
+  if (!v) return <><PageHeader title={title} width="read" description={t("rules.pageDescription")} /><Loading rows={3} label="loading.rules" onRetry={() => void rules.refetch()} /></>;
   // Rule and skill verdicts are the owner's: the token only when the page's user may judge.
   const token = v.judge === null ? v.csrf_token : null;
   if (!v.enabled) {
     return (
       <>
-        <PageHeader title={title} width="read" />
+        <PageHeader title={title} width="read" description={t("rules.pageDescription")} />
         <div className="space-y-4">
           <LedgerOff view={v} />
           {skills.length > 0 && (
@@ -321,6 +328,10 @@ export function RulesPage() {
   const waitCount = waiting.length + proposals.length + skills.length;
   const inEffect = applied.length;
   const excerpts = v.excerpts;
+  // Nothing waiting is the page's normal state: with a rule in effect (written, or an auto-approve rule that is on) the
+  // empty state is short. The five parts show only once both reads say there is no rule at all.
+  const anyInEffect = applied.length > 0 || (v.applied?.elsewhere.length ?? 0) > 0 || (sv?.rules.some((r) => r.enabled) ?? false);
+  const noRules = sv !== undefined && !anyInEffect && proposals.length === 0;
   return (
     <div className="space-y-4">
       <PageHeader
@@ -346,7 +357,15 @@ export function RulesPage() {
             <Link href={`${BASE}proposals`} data-proposals-link className={LINK_CLASS}>{t("rules.proposalsLink", { count: suggestions })}</Link>
           </p>
         )}
-        {waiting.length + skills.length + suggestions === 0 && v.error === null && <EmptyState icon={ScrollText} title={t("rules.emptyTitle")} description={t("rules.empty")} />}
+        {waiting.length + skills.length + suggestions === 0 && v.error === null && (!noRules ? <EmptyState title={t("rules.emptyTitle")} description={anyInEffect && t("rules.empty")} /> : (
+          <EmptyState
+            icon={ScrollText}
+            title={t("rules.emptyTitle")}
+            description={t("rules.emptyFirst")}
+            action={<Button onClick={() => setHow(how + 1)}>{t("rules.emptyAction")}</Button>}
+            chatExample={t("rules.emptyExample")}
+          />
+        ))}
         <SkillDrafts rows={skills} token={token} />
         {GROUPS.map((g) => {
           const entries = waiting.filter((e) => isClass(e.id) === g.classes);
@@ -378,7 +397,7 @@ export function RulesPage() {
           <p data-in-effect-empty className={muted}>{t("rules.appliedEmpty")}</p>
         )}
       </Card>
-      <Disclosure data-page-details summary={t("rules.details")}>
+      <Disclosure key={how} defaultOpen={how > 0} data-page-details summary={t("rules.details")}>
         <div className="mt-3 space-y-6">
           {v.improve?.report != null && (
             <p data-improve-link className="text-sm">
@@ -400,9 +419,9 @@ export function RulesPage() {
             <Retired retired={v.retired ?? []} />
           </DetailsPart>
           <DetailsPart title={t("rules.how")} data-how>
+            <p className={`${PROSE} ${muted}`}>{t("rules.footer")}</p>
             <p className={`${PROSE} ${muted}`}>{t("standing.intro")}{standingToken === null && sv !== undefined && t("standing.noWrite")}</p>
             <p className={`${PROSE} ${muted}`}>{t("rules.groupAppliedLine")}</p>
-            <p className={`${PROSE} ${muted}`}>{t("rules.footer")}</p>
           </DetailsPart>
         </div>
       </Disclosure>

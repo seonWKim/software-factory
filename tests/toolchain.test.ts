@@ -21,7 +21,7 @@ import { config } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
 import { issue, system } from "./helpers/store.js";
 import { tempDir } from "./helpers/temp-dir.js";
-
+import { requestThenTick } from "./helpers/request-then-tick.js";
 // The `toolchain` block (design 05-sandbox.md, issue #334): read-only caches, non-secret agent env, and a warm
 // step the worker runs before the agent. With no block, everything is as it was before the block existed.
 
@@ -336,7 +336,7 @@ describe("the resolve run's warm step", () => {
     const path = "src/main/java/UseCaseController.java";
     const { f, item, events } = await conflicted(path, ["./gradlew", "--offline", "test"], { toolchain });
     f.runner.script.resolve = resolving(f, path);
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     expect(events).toEqual(["warm", "merge"]);
     expect(f.agentCalls("resolve")).toBe(1);
     const run = (await f.runs(item, "resolve"))[0]!;
@@ -348,7 +348,7 @@ describe("the resolve run's warm step", () => {
     const path = "src/shared/policy.ts";
     const { f, item } = await conflicted(path, ["npm", "run", "typecheck"], { toolchain });
     f.runner.script.resolve = resolving(f, path);
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     const run = (await f.runs(item, "resolve"))[0]!;
     expect(run.outcome).toMatchObject({ status: "succeeded", data: { result: "pushed", head_sha: "resolvedsha" } });
     expect(run.outcome?.status === "succeeded" && run.outcome.data).not.toHaveProperty("needs_human");
@@ -360,7 +360,7 @@ describe("the resolve run's warm step", () => {
     const { f, item, events } = await conflicted(path, ["./gradlew", "--offline", "test"], { toolchain });
     f.runner.script.resolve = resolving(f, path);
     f.sandbox.exits[WARM] = 1;
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     expect(events).toEqual(["warm"]);
     expect(f.agentCalls("resolve")).toBe(0);
     const run = (await f.runs(item, "resolve"))[0]!;
@@ -371,7 +371,7 @@ describe("the resolve run's warm step", () => {
     const path = "src/main/java/UseCaseController.java";
     const { f, events } = await conflicted(path, ["./gradlew", "--offline", "test"], {});
     f.runner.script.resolve = resolving(f, path);
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     expect(events).toEqual(["merge"]);
     const spec = f.runner.specs.find((s) => s.role === "resolve")!;
     expect(spec).not.toHaveProperty("readable_paths");

@@ -1,5 +1,6 @@
 // English text, area: settings. A key's prefix (before its first dot) belongs to this file only.
 export const settings = {
+  "settings.pageDescription": "How the factory works and what it connects to.",
   "settings.contextsTitle": "Contexts",
   "settings.contextsHint": "Folders the chat reads to answer you. It only reads them, never changes a file.",
   "settings.contextsHintFile": "Folders the chat reads to answer you, from the config file. A change here replaces that list. The chat only reads them.",
