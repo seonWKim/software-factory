@@ -377,8 +377,8 @@ export type ItemsMergedOutput = { "says": string; "hours": number; "since": stri
 export const itemsMerged = (input: ItemsMergedInput): Promise<ItemsMergedOutput> => getJson<ItemsMergedOutput>("/api/v1/items/merged" + query(input));
 
 export type ItemsPlanInput = { "id": string };
-export type ItemsPlanOutput = { "id": string; "title": string | null; "done_criteria": Array<string>; "allowed_paths": Array<string>; "updated_at": string };
-/** One item's plan alone: id, title, the stored done-when lines (done_criteria), allowed_paths and updated_at; 404 for an unknown item. (GET /api/v1/items/:id/plan, permission read) */
+export type ItemsPlanOutput = { "id": string; "title": string | null; "problem": string | null; "done_criteria": Array<string>; "decisions": Array<{ "question": string; "default": string | null }>; "waiting": boolean; "allowed_paths": Array<string>; "updated_at": string };
+/** One item's plan alone: id, title, the newest stored spec's problem (null: none), the stored done-when lines (done_criteria), the spec's decisions for the owner (each question with its default, null when it has none), waiting (true when the item waits for the owner, as items.get's why.next_actor says), allowed_paths and updated_at; 404 for an unknown item. (GET /api/v1/items/:id/plan, permission read) */
 export const itemsPlan = (input: ItemsPlanInput): Promise<ItemsPlanOutput> => { const { id: _id, ...rest } = input; return getJson<ItemsPlanOutput>(`/api/v1/items/${encodeURIComponent(input.id)}/plan` + query(rest)); };
 
 export type ItemsPlansInput = { [key: string]: never };
@@ -490,6 +490,11 @@ export type PluginsListInput = { [key: string]: never };
 export type PluginsListOutput = { [key: string]: unknown };
 /** The Plugins page: the plugins and skills the factory discovered, which are selected and which can be written; 404 on a server with no settings. (GET /api/v1/plugins, permission read) */
 export const pluginsList = (input: PluginsListInput): Promise<PluginsListOutput> => getJson<PluginsListOutput>("/api/v1/plugins" + query(input));
+
+export type PluginsSkillsApplyInput = { "source": string; "path": string; "run_kinds": Array<string>; "file_patterns": Array<string> };
+export type PluginsSkillsApplyOutput = { "outcome": "applied" | "absent"; "name": string; "source": string; "line": string };
+/** Choose where one imported skill applies, keyed by its source and SKILL.md path, as `factory plugins skills apply <path> --run <kind,...> [--files <glob,...>]`: the run kinds (from GRANT_RUN_KINDS; empty applies to no run) and up to 20 file patterns (each must compile as a glob; empty matches every file), stored on the row; no run reads them yet. Answers applied, or absent (ok) when no skill row (a command's row too); writes nothing then. 400 for an unknown run kind or a bad pattern; 403 when no factory user acts. (POST /api/v1/plugins/skills/apply, permission owner) */
+export const pluginsSkillsApply = (token: string, input: PluginsSkillsApplyInput, signal?: AbortSignal) => postJson<PluginsSkillsApplyOutput & { error?: string }>("/api/v1/plugins/skills/apply", token, input, signal);
 
 export type PluginsSkillsRefreshInput = { "source": string; "path": string };
 export type PluginsSkillsRefreshOutput = { "outcome": "current" | "updated" | "refused" | "removed" | "absent"; "name": string; "source": string; "rules": Array<string>; "line": string };
@@ -625,6 +630,11 @@ export type SchedulesEditInput = { "id": string; "title"?: string; "cadence"?: s
 export type SchedulesEditOutput = { "schedule": { [key: string]: unknown } };
 /** Change only the fields given; null clears a USD cap. (POST /api/v1/schedules/edit, permission owner) */
 export const schedulesEdit = (token: string, input: SchedulesEditInput, signal?: AbortSignal) => postJson<SchedulesEditOutput & { error?: string }>("/api/v1/schedules/edit", token, input, signal);
+
+export type SchedulesEnableInput = { "id": string; "enabled": boolean };
+export type SchedulesEnableOutput = { "schedule": { [key: string]: unknown } };
+/** Turn a schedule on (enabled true: resume it at its first slot after now) or off (enabled false: pause it). (POST /api/v1/schedules/enable, permission owner) */
+export const schedulesEnable = (token: string, input: SchedulesEnableInput, signal?: AbortSignal) => postJson<SchedulesEnableOutput & { error?: string }>("/api/v1/schedules/enable", token, input, signal);
 
 export type SchedulesImproveInput = { "id": string };
 export type SchedulesImproveOutput = { "proposal": { [key: string]: unknown } };
