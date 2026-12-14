@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { collectStats } from "../src/core/stats.js";
-import type { Timestamp, UserId, WorkItemId, WorkerId } from "../src/shared/types.js";
+import type { Timestamp, UserId, WorkItemId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
@@ -14,6 +14,7 @@ import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
 import { HIDDEN_COLUMNS } from "../src/ui/data.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import { type UiDeps, type UiResponse, respond } from "../src/ui/server.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { human, issue, system } from "./helpers/store.js";
 
 const LEASE = 60_000;
@@ -62,7 +63,7 @@ async function seeded() {
   clock.advance(1000);
   const r = await store.transition({ id: plain.id, expected_version: plain.version, patch: {}, actor: system, reason: "x", enqueue: { kind: "triage", idempotency_key: "t:1" } });
   if (!r.ok) throw new Error(r.reason);
-  const run = (await store.claimRun({ worker_id: "host:1:0" as WorkerId, kinds: ["triage"], lease_ms: LEASE }))!;
+  const run = (await claimRequested(store, clock, r.enqueued!, "host:1:0"))!;
   await store.acquireListenerLease("slack_thread", "replica-a", LEASE);
   await store.createLinkCode("github:1" as UserId, LINK_CODE);
   await driver.run("UPDATE worker_runs SET lease_token = ?", [RUN_TOKEN]);

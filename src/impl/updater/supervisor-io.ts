@@ -7,7 +7,7 @@ import { type ChildRestart, RESTART_HISTORY, type RoleStates, type SupervisorReq
 import type { CodeOrigin } from "./code-origin.js";
 
 /** What the updater knows when it reports: the status file's facts that come from its children. */
-export interface StatusFacts {
+interface StatusFacts {
   /** ISO time of the report (the updater's Clock). */
   now: string;
   rev: string | null;

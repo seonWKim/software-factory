@@ -102,9 +102,10 @@ describe("Standing approvals section (stubbed API)", { timeout: TEST_MS }, () =>
     // No user ID and no ISO time.
     expect(li.textContent).not.toContain("github:");
     expect(li.textContent).not.toContain(AT);
-    // A rule that is off is a ListRow under the page's Details, not in In effect.
+    // A rule that is off is a ListRow of the Auto-approve card, outside any Details, not in In effect.
     expect(li.matches("[data-list-row]")).toBe(true);
-    expect(li.closest("[data-standing-off]")!.closest("details[data-page-details]")).not.toBeNull();
+    expect(li.closest("details")).toBeNull();
+    expect(li.closest("section")!.getAttribute("aria-label")).toBe("Auto-approve");
     expect(screen.getByRole("region", { name: "In effect" }).querySelector('[data-rule="spec-t1"]')).toBeNull();
     // No config key path next to the threshold.
     expect(li.textContent).not.toContain("standing_approvals.threshold");
@@ -117,13 +118,28 @@ describe("Standing approvals section (stubbed API)", { timeout: TEST_MS }, () =>
     expect(ruleItem(list, "spec-t1").textContent).not.toContain("github:1");
   });
 
-  it("a pending proposal is a row of Waiting for you; a rule that is on is a row of In effect", async () => {
+  it("a pending proposal and a rule that is on are rows of the Auto-approve card, not of Waiting for you or In effect", async () => {
     view = { ...view, rules: [{ ...view.rules[0]!, enabled: true }] };
     await show();
-    const waiting = screen.getByRole("region", { name: "Waiting for you" });
-    expect(waiting.querySelector('li[data-proposal="sp_1"]')!.matches("[data-list-row]")).toBe(true);
-    await waitFor(() => expect(screen.getByRole("region", { name: "In effect" }).querySelector('li[data-rule="spec-t1"]')).not.toBeNull(), SLOW);
-    expect(document.querySelector("[data-standing-off]")).toBeNull();
+    const card = screen.getByRole("region", { name: "Auto-approve" });
+    expect(card.querySelector('li[data-proposal="sp_1"]')!.matches("[data-list-row]")).toBe(true);
+    await waitFor(() => expect(card.querySelector('li[data-rule="spec-t1"]')).not.toBeNull(), SLOW);
+    expect(screen.getByRole("region", { name: "Waiting for you" }).querySelector("li[data-proposal]")).toBeNull();
+    expect(screen.getByRole("region", { name: "In effect" }).querySelector("li[data-rule]")).toBeNull();
+  });
+
+  it("2 rules on and 1 off: all 3 rows show outside any Details, the line counts them, and In effect counts written rules only", async () => {
+    const row = (rule: string, enabled: boolean) => ({ ...view.rules[0]!, rule, enabled });
+    view = { ...view, proposals: [], rules: [row("spec-t1", true), row("spec-t2", true), row("spec-t3", false)] };
+    await show();
+    const card = screen.getByRole("region", { name: "Auto-approve" });
+    await waitFor(() => expect(card.querySelectorAll("li[data-rule]").length).toBe(3), SLOW);
+    expect([...document.querySelectorAll("li[data-rule]")].every((li) => li.closest("details") === null)).toBe(true);
+    expect(card.textContent).toContain("The factory approves these for you without asking: 2 on, 1 off.");
+    expect(within(card).getAllByRole("switch")).toHaveLength(3);
+    // No written rule: the In effect count is 0 although 2 switches are on.
+    expect(within(screen.getByRole("region", { name: "In effect" })).queryByText("2")).toBeNull();
+    expect(screen.getByRole("region", { name: "In effect" }).querySelector("[data-in-effect-empty]")).not.toBeNull();
   });
 
   it("shows no proposal row when none waits, and no rule row when there is no rule", async () => {
@@ -145,8 +161,39 @@ describe("Standing approvals section (stubbed API)", { timeout: TEST_MS }, () =>
     await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/v1/standing", expect.anything()), SLOW);
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.getByRole("region", { name: "In effect" }).textContent).toContain("No rule is in effect yet.");
-    expect(screen.getByRole("region", { name: "Waiting for you" }).textContent).toContain("Nothing waits for a verdict");
+    const empty = within(screen.getByRole("region", { name: "Waiting for you" })).getByText("Nothing to review").closest<HTMLElement>("[data-empty]")!;
     expect(screen.queryByText("Auto-approve plans")).toBeNull();
+    expect(empty.textContent).toContain("You have no rules yet; the first one shows here after you correct an agent.");
+    expect(empty.textContent).toContain("or ask in chat: try 'which rules do the agents follow now?'");
+    // Its button opens Details at "How this works", and the focus goes there with it.
+    const details = () => document.querySelector("details[data-page-details]")!;
+    expect(details().querySelector("[data-how]")?.closest("details[open]") ?? null).toBeNull();
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = function (this: Element) { scrolled(this.hasAttribute("data-how")); };
+    fireEvent.click(within(empty).getByRole("button", { name: "How rules work" }));
+    expect(details().hasAttribute("open")).toBe(true);
+    expect(scrolled).toHaveBeenCalledWith(true);
+    expect(document.activeElement).toBe(details().querySelector("summary"));
+  });
+
+  it("with nothing waiting and an auto-approve or a written rule in effect, the empty state is its title and one line", async () => {
+    const written = { id: "C-001", name: "summary first", default: "Open with a summary.", exceptions: null, scope: null, incidents: null, judged: null, raw: null };
+    const cases: [StandingView, RulesView["applied"]][] = [
+      [{ ...standing(), proposals: [], rules: [{ ...standing().rules[0]!, enabled: true }] }, null],
+      [{ ...standing(), proposals: [], rules: [] }, { rules: [written], elsewhere: [] }],
+    ];
+    for (const [v, applied] of cases) {
+      view = v;
+      const base = fetch;
+      vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => (url === "/api/v1/rules" ? Promise.resolve(json(200, { ...rules, applied })) : base(url, init))));
+      render(createElement(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }, createElement(RulesPage)));
+      const empty = () => screen.getByText("Nothing to review").closest<HTMLElement>("[data-empty]")!;
+      await screen.findByText("Nothing to review", {}, SLOW);
+      await waitFor(() => expect(empty().textContent).toBe("Nothing to reviewThe rules in effect are below, and your past decisions are under Details."), SLOW);
+      expect(empty().querySelector("svg, button")).toBeNull();
+      cleanup();
+      vi.stubGlobal("fetch", base);
+    }
   });
 
   it("the switch opens the Turn on dialog, not an inline form; its confirm posts the rule and its new state with the CSRF token", async () => {

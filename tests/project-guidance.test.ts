@@ -1,12 +1,12 @@
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { GUIDANCE_MAX, PackGuidance, learningEntries } from "../src/impl/capability/project-guidance.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 /** A throwaway layer folder holding `files` (layer-relative path → content). */
 function layer(files: Record<string, string>): string {
-  const dir = mkdtempSync(join(tmpdir(), "sf-guidance-"));
+  const dir = tempDir("sf-guidance-");
   for (const [p, content] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, p)), { recursive: true });
     writeFileSync(join(dir, p), content);

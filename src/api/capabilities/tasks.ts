@@ -44,9 +44,11 @@ export const TASKS: readonly Declared[] = [
   declare({
     id: "tasks.create", area: "tasks",
     description: "Add one plain task from quick-add words (today, tomorrow or YYYY-MM-DD, HH:MM, !1 to !3, #list, +project, every day/week/month; the rest is its title) "
-      + "under the caller's id (tk_ and 8 to 64 characters), so a retry adds one task; project is the page's tab unless the words name one.",
+      + "under the caller's id (tk_ and 8 to 64 characters), so a retry adds one task; project is the page's tab unless the words name one. "
+      + "body is the task's text. chat_image_ids (the IDs of stored chat images, at most 5) build the task into a work item at once, as tasks.build does, "
+      + "and copy those images onto it as its attachments, under new ids (the chat keeps its own); 409 for an unknown image or no stored project key.",
     permission: "owner", method: "POST", path: "/api/v1/tasks",
-    input: object({ id: string(), words: string(), project: optional(string()) }), output: object({ task: jsonObject() }),
+    input: object({ id: string(), words: string(), project: optional(string()), body: optional(string()), chat_image_ids: optional(array(string())) }), output: object({ task: jsonObject() }),
     run: async (c, i) => answer((await handlers()).writeTask(c.d, i)),
   }),
   declare({
@@ -58,7 +60,7 @@ export const TASKS: readonly Declared[] = [
     run: async (c, i) => answer((await handlers()).readTaskPreview(c.d, i.words)),
   }),
   declare({
-    id: "tasks.edit", area: "tasks",
+    id: "tasks.edit", area: "tasks", without_asking: true,
     description: "Edit a task with quick-add words, as `factory task edit`: the title and each of date, time, duration, priority and list the words name; +slug adds it to that project. "
       + "400 for words the parser refuses, a recurrence or an unknown or archived project; 404 for an unknown task; 409 for a done one.",
     permission: "owner", method: "POST", path: "/api/v1/tasks/edit",
@@ -66,7 +68,7 @@ export const TASKS: readonly Declared[] = [
     run: async (c, i) => answer((await handlers()).writeTaskEdit(c.d, i)),
   }),
   declare({
-    id: "tasks.done", area: "tasks",
+    id: "tasks.done", area: "tasks", without_asking: true,
     description: "Complete a task, as `factory task done`: completed is false when it was already done, next_id the next occurrence of a recurring one. 404 for an unknown task.",
     permission: "owner", method: "POST", path: "/api/v1/tasks/done",
     input: object({ id: string() }), output: object({ task_id: string(), completed: boolean(), next_id: nullable(string()) }),
@@ -89,7 +91,7 @@ export const TASKS: readonly Declared[] = [
     run: async (c, i) => answer((await handlers()).writeTaskDelete(c.d, i)),
   }),
   declare({
-    id: "tasks.sub", area: "tasks",
+    id: "tasks.sub", area: "tasks", without_asking: true,
     description: "Add a sub-task from quick-add words under a parent task, as `factory task sub`, under the caller's id, so a retry adds one. "
       + "400 for words the parser refuses or an unknown or archived project; 404 for an unknown parent; 409 when the parent is itself a sub-task.",
     permission: "owner", method: "POST", path: "/api/v1/tasks/sub",
@@ -97,7 +99,7 @@ export const TASKS: readonly Declared[] = [
     run: async (c, i) => answer((await handlers()).writeTaskSub(c.d, i)),
   }),
   declare({
-    id: "tasks.body", area: "tasks",
+    id: "tasks.body", area: "tasks", without_asking: true,
     description: "Set a task's description, trimmed; an empty one clears it. A built task's work item keeps the text it was built with. "
       + "400 for a description over the limit; 404 for an unknown task; 409 for a done one.",
     permission: "owner", method: "POST", path: "/api/v1/tasks/body",
@@ -113,6 +115,14 @@ export const TASKS: readonly Declared[] = [
     run: async (c, i) => answer((await handlers()).writeTaskBuild(c.d, i)),
   }),
   declare({
+    id: "tasks.chat-build", area: "tasks",
+    description: "Build a change the chat asked for (the chat's build_change, on the owner's Build): one local work item from title and body, its source ID `id`, which starts `local-chat-`, "
+      + "so a retry answers the same item and created is false. 503 with no actor; 400 for an ID that does not start so; 409 for no stored project key.",
+    permission: "owner", method: "POST", path: "/api/v1/tasks/chat-build",
+    input: object({ id: string(), title: string(), body: string() }), output: object({ work_item_id: string(), created: boolean() }),
+    run: async (c, i) => answer((await handlers()).writeChatBuild(c.d, i)),
+  }),
+  declare({
     id: "tasks.create-in-project", area: "tasks",
     description: "Add a task to a task project and build it at once, as `factory task create --project`: a local work item whose problem holds body, under the caller's id, "
       + "so a retry answers the same item. 409 for an unknown or archived project or no stored project key.",
@@ -121,7 +131,7 @@ export const TASKS: readonly Declared[] = [
     run: async (c, i) => answer((await handlers()).writeTaskCreate(c.d, i)),
   }),
   declare({
-    id: "tasks.project", area: "tasks",
+    id: "tasks.project", area: "tasks", without_asking: true,
     description: "Add a task to a task project (add true) or remove it (add false); changed is false when it was in that state already. "
       + "404 for an unknown task or project; 400 when add names an archived project.",
     permission: "owner", method: "POST", path: "/api/v1/tasks/project",

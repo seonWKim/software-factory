@@ -10,10 +10,11 @@ import { Radio } from "../components/ui/radio.js";
 import { Textarea } from "../components/ui/textarea.js";
 import type { MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
-import { Card } from "../components/ui/card.js";
+import { SUB_TITLE } from "../components/ui/card.js";
+import { Disclosure } from "../components/ui/disclosure.js";
 
-// The item page's spec panel (design §9, issue #526): the waiting spec's In short above Commands, and its decisions
-// as questions to answer before `approve`. A decision with options is a radio group with the default selected and
+// The item page's spec panel (design §9, issue #526): the waiting spec's In short first, and its decisions as questions
+// to answer before `approve`, the ones the plan answered itself folded into one line. A decision with options is a radio group with the default selected and
 // a `write my own` choice with a text field; one with none is a text field prefilled with the default. A layout
 // decision's options are text sketches, each in a monospace ValueBlock so its boxes line up. The answers
 // go out with the approve as `N: <answer>` lines (the controller's parser, src/shared/command-notes.ts), and the
@@ -35,7 +36,7 @@ export function initialChoices(decisions: readonly SpecDecision[]): DecisionChoi
 }
 
 /** One decision's answer as the confirm step names it, whether it is the default, and what its option changes (none: absent or null). */
-export interface ChosenAnswer {
+interface ChosenAnswer {
   n: number;
   question: string;
   answer: string | null;
@@ -57,7 +58,7 @@ export function chosenAnswers(decisions: readonly SpecDecision[], choices: reado
  * The paths a non-default answer's option needs that the item's allowed_paths do not cover (design
  * 09-dashboard-item-commands, 2026-11-21): the approve dialog warns and keeps Approve off, as the server refuses it.
  */
-export function uncoveredPaths(answers: readonly ChosenAnswer[]): string[] {
+function uncoveredPaths(answers: readonly ChosenAnswer[]): string[] {
   return [...new Set(answers.filter((a) => !a.isDefault).flatMap((a) => a.change?.uncovered_paths ?? []))];
 }
 
@@ -68,16 +69,16 @@ function ChangeLine({ change }: { change: OptionChange | null | undefined }) {
     ...(change.extra_paths.length ? [t("decisions.needsPaths", { paths: change.extra_paths.join(", ") })] : []),
     ...(change.done_when.length ? [t("decisions.changesDone", { lines: change.done_when.join("; ") })] : []),
   ];
-  return <span data-option-change className="block text-xs text-pretty break-words text-pill-warn-fg">{parts.join(". ")}</span>;
+  return <span data-option-change className="block text-xs text-pretty break-words text-text-2">{parts.join(". ")}</span>;
 }
 
 /** The approve note: one `N: <answer>` line per answered decision, then the free note. */
-export function approveNote(answers: readonly ChosenAnswer[], note: string): string {
+function approveNote(answers: readonly ChosenAnswer[], note: string): string {
   return [...answers.filter((a) => a.answer !== null).map((a) => `${a.n}: ${a.answer}`), note.trim()].filter(Boolean).join("\n");
 }
 
 /** The approve phases that confirm first, from the item's block. */
-export type ApprovePhase = "spec_pending" | "max_revisions" | "floor_tier" | "rule_of_two";
+type ApprovePhase = "spec_pending" | "max_revisions" | "floor_tier" | "rule_of_two";
 
 /** The item's approve phase; null for any other state (an implement run held by coordination cost sends at once). */
 export function approvePhase(blockedReason: string | null | undefined): ApprovePhase | null {
@@ -94,67 +95,91 @@ const PHASES: Record<ApprovePhase, { what: MessageKey; next: MessageKey }> = {
   rule_of_two: { what: "decisions.whatRuleOfTwo", next: "decisions.nextRuleOfTwo" },
 };
 
-/** The waiting spec's In short, above Commands. */
+/** The waiting spec's In short, first in the plan's decision: a plain part of the card, no box of its own. */
 export function InShort({ spec }: { spec: WaitingSpec | null | undefined }) {
   if (!spec?.in_short) return null;
   return (
-    <Card title={t("decisions.inShort")}>
-      <div data-in-short>
+    <section aria-label={t("decisions.inShort")}>
+      <h3 className={SUB_TITLE}>{t("decisions.inShort")}</h3>
+      <div data-in-short className="mt-1 max-w-[75ch]">
         <Markdown text={spec.in_short} />
       </div>
-    </Card>
+    </section>
   );
 }
 
-/** The decisions as questions, each answered on the page. */
-export function DecisionsPanel({
-  decisions, choices, onChange,
-}: { decisions: readonly SpecDecision[]; choices: readonly DecisionChoice[]; onChange: (i: number, c: DecisionChoice) => void }) {
+interface DecisionsProps {
+  decisions: readonly SpecDecision[];
+  choices: readonly DecisionChoice[];
+  onChange: (i: number, c: DecisionChoice) => void;
+}
+
+/**
+ * The plan's decisions, each answered on the page: one with no default is asked in the open, and the ones the plan
+ * answered itself fold into one Details line that counts them ("2 choices made for you"), so Approve stays near the
+ * top. Their numbers are the plan's, as the approve dialog and the sent answers name them.
+ */
+export function DecisionsPanel({ decisions, choices, onChange }: DecisionsProps) {
+  const field = (i: number) => <DecisionField key={i} n={i + 1} d={decisions[i]!} choice={choices[i] ?? { own: true, value: "" }} onChange={(c) => onChange(i, c)} />;
+  const open = decisions.flatMap((d, i) => (d.default === null ? [i] : []));
+  const made = decisions.flatMap((d, i) => (d.default === null ? [] : [i]));
   if (decisions.length === 0) return null;
   return (
-    <div data-decisions className="mb-3 space-y-3">
-      <p className="text-xs text-pretty text-pill-warn-fg">
-        {t("decisions.intro")}
-      </p>
-      {decisions.map((d, i) => {
-        const c = choices[i] ?? { own: true, value: "" };
-        const label = `${i + 1}. ${d.question}`;
-        return (
-          <fieldset key={i} data-decision={i + 1} data-layout={d.layout || undefined} className="min-w-0 max-w-xl">
-            <legend className="text-sm font-medium text-pretty break-words">
-              {label}
-              {d.owner_only && <span className="ml-1 text-xs text-pill-warn-fg">{t("decisions.ownerOnly")}</span>}
-            </legend>
-            {d.reason && <p className="text-xs text-pretty break-words text-pill-warn-fg">{d.reason}</p>}
-            {d.options.length > 0 ? (
-              <div role="radiogroup" aria-label={label} className="mt-1 space-y-1">
-                {d.options.map((o) => (
-                  <Radio key={o} name={`decision-${i + 1}`} checked={!c.own && c.value === o} onChange={() => onChange(i, { own: false, value: o })}>
-                    {d.layout ? <ValueBlock>{o}</ValueBlock> : o}
-                    {o === d.default && <span className="text-xs text-pill-warn-fg">{t("decisions.default")}</span>}
-                    <ChangeLine change={changeOf(d, o)} />
-                  </Radio>
-                ))}
-                <Radio name={`decision-${i + 1}`} checked={c.own} onChange={() => onChange(i, { own: true, value: c.own ? c.value : "" })}>
-                  {t("decisions.writeOwn")}
-                </Radio>
-                {c.own && (
-                  <Input aria-label={t("decisions.answer", { n: i + 1 })} value={c.value} onChange={(e) => onChange(i, { own: true, value: e.target.value })} className="w-full" />
-                )}
-              </div>
-            ) : (
-              <Input
-                aria-label={t("decisions.answer", { n: i + 1 })}
-                value={c.value}
-                placeholder={d.default === null ? t("decisions.noDefaultPlaceholder") : undefined}
-                onChange={(e) => onChange(i, { own: true, value: e.target.value })}
-                className="mt-1 w-full"
-              />
-            )}
-          </fieldset>
-        );
-      })}
+    <div data-decisions className="space-y-3">
+      {open.length > 0 && (
+        <div data-decisions-open className="space-y-3">
+          {open.map(field)}
+          <p className="text-xs text-pretty text-text-2">{t("decisions.openHelp")}</p>
+        </div>
+      )}
+      {made.length > 0 && (
+        <Disclosure data-decisions-made summary={made.length === 1 ? t("decisions.madeOne") : t("decisions.made", { count: made.length })}>
+          <div className="space-y-3">
+            <p className="text-xs text-pretty text-text-2">{t("decisions.madeHelp")}</p>
+            {made.map(field)}
+          </div>
+        </Disclosure>
+      )}
     </div>
+  );
+}
+
+/** One decision as a question: its options as radios with "write my own", or a text field prefilled with the default. */
+function DecisionField({ n, d, choice: c, onChange }: { n: number; d: SpecDecision; choice: DecisionChoice; onChange: (c: DecisionChoice) => void }) {
+  const label = `${n}. ${d.question}`;
+  return (
+    <fieldset data-decision={n} data-layout={d.layout || undefined} className="min-w-0 max-w-xl">
+      <legend className="text-sm font-medium text-pretty break-words">
+        {label}
+        {d.owner_only && <span className="ml-1 text-xs text-text-2">{t("decisions.ownerOnly")}</span>}
+      </legend>
+      {d.reason && <p className="text-xs text-pretty break-words text-text-2">{d.reason}</p>}
+      {d.options.length > 0 ? (
+        <div role="radiogroup" aria-label={label} className="mt-1 space-y-1">
+          {d.options.map((o) => (
+            <Radio className="min-h-6" key={o} name={`decision-${n}`} checked={!c.own && c.value === o} onChange={() => onChange({ own: false, value: o })}>
+              {d.layout ? <ValueBlock>{o}</ValueBlock> : o}
+              {o === d.default && <span className="text-xs text-text-2">{t("decisions.default")}</span>}
+              <ChangeLine change={changeOf(d, o)} />
+            </Radio>
+          ))}
+          <Radio className="min-h-6" name={`decision-${n}`} checked={c.own} onChange={() => onChange({ own: true, value: c.own ? c.value : "" })}>
+            {t("decisions.writeOwn")}
+          </Radio>
+          {c.own && (
+            <Input aria-label={t("decisions.answer", { n })} value={c.value} onChange={(e) => onChange({ own: true, value: e.target.value })} className="w-full" />
+          )}
+        </div>
+      ) : (
+        <Input
+          aria-label={t("decisions.answer", { n })}
+          value={c.value}
+          placeholder={d.default === null ? t("decisions.noDefaultPlaceholder") : undefined}
+          onChange={(e) => onChange({ own: true, value: e.target.value })}
+          className="mt-1 w-full"
+        />
+      )}
+    </fieldset>
   );
 }
 
@@ -219,7 +244,7 @@ export interface CommandDialogProps {
 }
 
 /** Why a spec is rejected: one of these, and any free text. */
-export const REJECT_REASONS = ["not needed", "wrong approach", "duplicate", "too big; split it"] as const;
+const REJECT_REASONS = ["not needed", "wrong approach", "duplicate", "too big; split it"] as const;
 
 /** The shown label of each reject reason; the reason itself is what the server receives. */
 const REJECT_LABEL: Record<(typeof REJECT_REASONS)[number], MessageKey> = {
@@ -230,7 +255,7 @@ const REJECT_LABEL: Record<(typeof REJECT_REASONS)[number], MessageKey> = {
 };
 
 /** The reject note: the chosen reason, then the free text, one line each. */
-export function rejectNote(reason: string | null, text: string): string {
+function rejectNote(reason: string | null, text: string): string {
   return [reason ?? "", text.trim()].filter(Boolean).join("\n");
 }
 
@@ -274,7 +299,7 @@ export function RejectDialog({ title, pr, busy, error, returnFocusTo, onSend, on
 }
 
 /** The spec sections a revise comments on, in the spec comment's order. */
-export const SPEC_SECTIONS = ["In short", "Problem", "Done when", "Scope", "Allowed paths"] as const;
+const SPEC_SECTIONS = ["In short", "Problem", "Done when", "Scope", "Allowed paths"] as const;
 
 /** The shown label of each spec section; the section name itself heads the text the server receives. */
 const SECTION_LABEL: Record<(typeof SPEC_SECTIONS)[number], MessageKey> = {
@@ -286,7 +311,7 @@ const SECTION_LABEL: Record<(typeof SPEC_SECTIONS)[number], MessageKey> = {
 };
 
 /** The revise text: each commented section under its `### <Section>` heading; an uncommented one is left out. */
-export function reviseNote(comments: readonly string[]): string {
+function reviseNote(comments: readonly string[]): string {
   return SPEC_SECTIONS.flatMap((s, i) => {
     const c = comments[i]?.trim();
     return c ? [`### ${s}\n${c}`] : [];

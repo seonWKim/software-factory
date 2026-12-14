@@ -6,6 +6,7 @@ import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { PROJECT, alice, cleanScanner, config, issueRef, recordingLog, triageSpec } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, system, w1 } from "./helpers/store.js";
 import { KEY, NODE_ID, rawStore } from "./helpers/project-key.js";
 
@@ -17,7 +18,7 @@ describe("writes use the key", () => {
     const controller = new ControllerRole({ store: f.store, source, forge, auth: new FakeAuth(), clock: f.clock, config, log: recordingLog(), scanner: cleanScanner });
     source.queue.push({ kind: "item_requested", source: issueRef(7), requester: alice, title: "t", body: "b" });
     await controller.tickIntake();
-    const run = (await f.store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: 60_000 }))!;
+    const run = (await claimNext(f.store, f.clock, w1, ["triage"]))!;
     await f.store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary: "s", data: { spec: triageSpec } });
     await controller.tickRuns();
     // A merge of a PR no item knows writes an unreviewed_merges row.

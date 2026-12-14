@@ -1,4 +1,4 @@
-// Save as schedule (design 08-schedules-actions, phase 2 of local-task-tk_e51d0a15): the confirm card's fourth button,
+// Save as schedule (design 08-automation, phase 2 of local-task-tk_e51d0a15): the confirm card's fourth button,
 // automation.run's answer save_schedule, stores one schedule of action kind automation through the store's addSchedule,
 // its steps in its settings. Each due occurrence holds the steps as one pending held write keyed on the occurrence and
 // posts the confirm card; nothing runs before its own Confirm, which hands exactly the stored steps to the step
@@ -83,6 +83,8 @@ async function harness(o: { refuseSchedule?: boolean } = {}) {
       fileItem: async () => { throw new Error("files no item"); },
       ask: async () => { throw new Error("asks no agent"); },
       record: async (r) => void recorded.push(r.output),
+      knownItems: async () => [],
+      addNote: async () => { throw new Error("adds no note"); },
     };
     await automationAction((x) => holdOccurrenceAutomation({ store, scanner: cleanScanner, log }, to, x))({ id: s.id, title: s.title, settings: s.action!.settings }, at, ports);
     return (await store.listHeldWrites(100)).find((h) => h.key === `automation:${ports.occurrence_id}`);

@@ -4,7 +4,7 @@
 // cover the range asked for and compare with the range of the same length before it; the trend steps through it.
 
 import { describe, expect, it } from "vitest";
-import { type FinishedItem, type TrackedItem, change, flowFigures, itemFigures, median, ownerFigures, p90, runHasUsage, summarizeEfficiency } from "../src/core/efficiency.js";
+import { type FinishedItem, type TrackedItem, change, flowFigures, hotspotFiles, itemFigures, median, ownerFigures, p90, runHasUsage, summarizeEfficiency } from "../src/core/efficiency.js";
 import type { TimeRange } from "../src/core/time-range.js";
 import type { CloseReason, Run, RunKind, RunOutcome, StateChange, Timestamp, WorkItem, WorkItemId } from "../src/shared/types.js";
 
@@ -187,5 +187,25 @@ describe("efficiency counting rules", () => {
     const closedAt = (id: string, ago: number) => item(id, NOW - ago - HOUR, { close_reason: "rejected", updated_at: iso(NOW - ago) });
     const e = summarizeEfficiency([], [closedAt("a", HOUR), closedAt("b", 3 * DAY)], NOW, last(DAY));
     expect(e.left_out).toEqual({ total: 1, cancelled: 0, rejected: 1, failed: 0 });
+  });
+});
+
+describe("hotspotFiles", () => {
+  const list = (...xs: [string, number][]) => xs.map(([path, count]) => ({ path, count }));
+  it("lists the files at or above the threshold, most runs first, with their merged items and holds", () => {
+    const rows = hotspotFiles({
+      by_runs: list(["a.ts", 5], ["b.ts", 3], ["c.ts", 2]),
+      by_merged: list(["b.ts", 4]),
+      in_holds: list(["a.ts", 1]),
+    }, 3);
+    expect(rows).toEqual([
+      { path: "a.ts", runs: 5, merged_items: 0, holds: 1 },
+      { path: "b.ts", runs: 3, merged_items: 4, holds: 0 },
+    ]);
+  });
+  it("leaves a count unknown (null, never 0) when the list it is read from is full and lacks the path", () => {
+    const full = Array.from({ length: 10 }, (_, i) => ({ path: `f${i}.ts`, count: 9 - i }));
+    const rows = hotspotFiles({ by_runs: list(["a.ts", 4]), by_merged: full, in_holds: [] }, 3);
+    expect(rows).toEqual([{ path: "a.ts", runs: 4, merged_items: null, holds: 0 }]);
   });
 });

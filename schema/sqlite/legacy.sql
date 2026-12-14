@@ -127,6 +127,20 @@ CREATE TABLE "legacy_controller_skill_eval_replays" (
     PRIMARY KEY (run_id, case_id)
   );
 
+CREATE TABLE "legacy_controller_suggestions" (
+    id               TEXT NOT NULL PRIMARY KEY,
+    kind             TEXT NOT NULL CHECK (kind IN ('automate', 'feedback', 'link')),
+    title            TEXT NOT NULL,
+    body             TEXT NOT NULL,
+    evidence         TEXT NOT NULL,
+    proposed_action  TEXT NOT NULL,
+    created_at       TEXT NOT NULL,
+    state            TEXT NOT NULL DEFAULT 'new' CHECK (state IN ('new', 'accepted', 'dismissed')),
+    answer_reason    TEXT,
+    answered_at      TEXT,
+    answered_by      TEXT
+  );
+
 CREATE TABLE "legacy_controller_unreviewed_merges" (
     id          TEXT PRIMARY KEY,
     project     TEXT NOT NULL,

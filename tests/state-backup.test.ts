@@ -1,9 +1,9 @@
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
 import { backupTables, restoreBackup, tableChecksum, verifyCopy } from "../src/state/index.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // RFC 0015 §12: back up, verify a copy, restore. No data may be lost or changed on the way.
 
@@ -36,7 +36,7 @@ describe("migration safety kit", () => {
   it("backs up every row and restores them exactly, inside one transaction", async () => {
     const d = await db();
     const before = await tableChecksum(d, "a");
-    const dir = join(mkdtempSync(join(tmpdir(), "sf-backup-")), "b1");
+    const dir = join(tempDir("sf-backup-"), "b1");
     const manifest = await backupTables(d, ["a"], dir, { id: "b1", reason: "test", created_at: "2026-11-08T00:00:00.000Z" });
     expect(manifest.tables.a).toEqual(before);
     expect(readFileSync(join(dir, "a.jsonl"), "utf8").split("\n").filter(Boolean)).toHaveLength(2_500);

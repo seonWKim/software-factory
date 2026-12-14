@@ -2,7 +2,7 @@
 import { RETENTION_DEFAULTS } from "../../../src/core/config.js"; import { type FactoryConfig, type Prompts } from "../../../src/shared/config-types.js";
 import type { ProjectRef } from "../../../src/shared/project.js";
 import { type SettingsLayers, settingValues } from "../../../src/shared/settings-values.js"; import { type ProjectSettings } from "../../../src/shared/project-settings.js";
-import type { LogFields, Logger } from "../../../src/core/log.js";
+import type { LogFields, Logger } from "../../../src/shared/log.js";
 import type { SourceRef, WorkItemId } from "../../../src/shared/types.js";
 import { PatternEgressScanner } from "../../../src/impl/egress/pattern-egress-scanner.js";
 import type { ExternalIdentity } from "../../../src/shared/auth-provider.js";

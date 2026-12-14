@@ -16,7 +16,7 @@ export interface SummaryWindow { slot: "morning" | "evening"; since: string; unt
 /** A summary's button: the command its line asks for, on its item (null: open the item). */
 export interface SummaryButton { work_item_id: string; label: string; command: string | null }
 /** A summary as built: fixed-wording text and one button per waiting decision and per failure without a retry. */
-export interface SummaryMessage { text: string; buttons: readonly SummaryButton[] }
+interface SummaryMessage { text: string; buttons: readonly SummaryButton[] }
 
 /** The most rows of each read, as the dashboard's lists read them. */
 const READ_LIMIT = 200;
@@ -35,7 +35,7 @@ function decisionButton(it: WorkItem): SummaryButton {
 }
 
 /** The window's summary, or null when it has nothing to report. */
-export async function buildSummary(store: SummaryReads, w: SummaryWindow): Promise<SummaryMessage | null> {
+async function buildSummary(store: SummaryReads, w: SummaryWindow): Promise<SummaryMessage | null> {
   const merged = (await store.listWorkItemsWhere({ stage: "CLOSED", updated_since: w.since as Timestamp, exclude_system: true, limit: READ_LIMIT }))
     .filter((it) => it.merge_sha && inWindow(it.updated_at, w));
   const open = await store.listWorkItemsWhere({ blocked_on: "human", exclude_closed: true, exclude_system: true, limit: READ_LIMIT });
@@ -74,7 +74,7 @@ export async function buildSummary(store: SummaryReads, w: SummaryWindow): Promi
 }
 
 /** The owner's chat as the summary posts to it: one outbound delivery keyed `key` (wi_805e builds it); throws while down. */
-export type OwnerChatPost = (d: { key: string; text: string; buttons: readonly SummaryButton[] }) => Promise<{ created: boolean }>;
+type OwnerChatPost = (d: { key: string; text: string; buttons: readonly SummaryButton[] }) => Promise<{ created: boolean }>;
 /** The post before the owner's chat channel exists: down, so each run stores its summary on its run row and posts nothing. */
 export const NO_OWNER_CHAT: OwnerChatPost = async () => { throw new Error("no owner chat channel is set up yet"); };
 

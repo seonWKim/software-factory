@@ -39,6 +39,8 @@ export const s: {
   current: RulesView;
   /** GET /api/v1/standing's answer. */
   standing: unknown;
+  /** GET /api/v1/proposals's answer. */
+  proposals: unknown;
   posts: { url: string; init: RequestInit }[];
   answer: { status: number; body: unknown };
   gets: string[];
@@ -47,6 +49,7 @@ export const s: {
 } = {
   current: view(),
   standing: null,
+  proposals: null,
   posts: [],
   answer: { status: 200, body: {} },
   gets: [],
@@ -57,6 +60,7 @@ export const s: {
 export function reset() {
   s.current = view();
   s.standing = { as_of: AT, csrf_token: TOKEN, rules: [], proposals: [] };
+  s.proposals = { csrf_token: null, proposals: [] };
   s.posts = [];
   s.gets = [];
   s.detail = { id: "C-012", error: null, detail: null };
@@ -71,6 +75,7 @@ export function reset() {
     s.gets.push(url);
     if (url === "/api/v1/rules") return json(200, s.current);
     if (url === "/api/v1/standing") return json(200, s.standing);
+    if (url === "/api/v1/proposals") return json(200, s.proposals);
     if (url.startsWith("/api/v1/rules/entry?")) {
       if (typeof s.detail === "number") return json(s.detail, { error: "boom" });
       return json(200, typeof s.detail === "function" ? s.detail(new URL(url, "http://x").searchParams.get("id")!) : s.detail);
@@ -92,7 +97,7 @@ export async function show() {
 }
 
 /** The page's two sections, by title. */
-export const section = (name: "In effect" | "Waiting for you") => screen.getByRole("region", { name });
+export const section = (name: "In effect" | "Waiting for you" | "Auto-approve") => screen.getByRole("region", { name });
 /** Opens the page's one Details disclosure (at its end) once the rules are loaded, and returns it. */
 export async function openDetails(): Promise<HTMLElement> {
   const details = await waitFor(() => {
@@ -110,8 +115,8 @@ export const whyToggle = (id: string) => within(card(id)).getByText("Why and whe
 export const dialog = () => document.querySelector<HTMLDialogElement>("dialog[data-dialog]")!;
 /** Picks a verdict: Promote is the row's visible button; Hold and Reject are items of its ⋯ menu. */
 export const choose = (el: HTMLElement, label: string) => {
-  if (label === "Promote") {
-    fireEvent.click(within(el).getByRole("button", { name: "Promote" }));
+  if (label === "Approve") {
+    fireEvent.click(within(el).getByRole("button", { name: "Approve" }));
     return;
   }
   fireEvent.click(within(el).getByRole("button", { name: /^Decide:/ }));

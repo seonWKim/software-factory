@@ -17,6 +17,8 @@ export type CommandPhase =
   | "dependency_hold"
   | "dependency_closed"
   | "phase_hold"
+  /** A goal split its judge stopped for the owner (goal_question, goal_limit): `/approve` goes on, `/reject` closes (design 04-split-specs). */
+  | "goal_wait"
   | "floor_tier"
   /** A run whose role holds all three Rule of Two facts, waiting for a person's `/approve` (auto mode approved its spec). */
   | "rule_of_two"
@@ -32,6 +34,8 @@ export type CommandPhase =
   | "merge_pending"
   | "max_loops"
   | "merge_conflict"
+  /** In review, a builder's departure from the spec waits for the owner's yes (`/approve`) or no (`/revise`), design 04-review. */
+  | "departure_unanswered"
   | "session_released"
   | "other_blocked"
   /** CLOSED with its PR merged: only a `/verdict` still applies (design §4). */
@@ -39,8 +43,8 @@ export type CommandPhase =
   | "closed";
 
 export const COMMAND_PHASES: readonly CommandPhase[] = [
-  "triaging", "spec_pending", "budget_checkpoint", "max_revisions", "implementing", "dependency_hold", "dependency_closed", "phase_hold", "floor_tier", "rule_of_two", "too_large",
-  "failed_implement", "failed_review", "failed_run", "agent_needs_human", "repeated_failure", "recurring_failure", "reviewing", "merge_pending", "max_loops", "merge_conflict", "session_released", "other_blocked", "merged", "closed",
+  "triaging", "spec_pending", "budget_checkpoint", "max_revisions", "implementing", "dependency_hold", "dependency_closed", "phase_hold", "goal_wait", "floor_tier", "rule_of_two", "too_large",
+  "failed_implement", "failed_review", "failed_run", "agent_needs_human", "repeated_failure", "recurring_failure", "reviewing", "merge_pending", "max_loops", "merge_conflict", "departure_unanswered", "session_released", "other_blocked", "merged", "closed",
 ];
 
 export const OPEN_PHASES = COMMAND_PHASES.filter((p) => p !== "closed" && p !== "merged");
@@ -84,6 +88,7 @@ export interface CommandSpec {
   local_description?: string;
   /** What it means in the `implementing` or the `triaging` phase, when that differs (`/revise` queued, design 04-gate-commands; added context, 02-attachments). */
   implementing_description?: string; triaging_description?: string;
+  /** What it means while the item waits on a builder's departures (design 04-review). */ departure_description?: string;
   /** At `agent_needs_human`, it applies only when the run that asked was one of these kinds. Absent: any kind. */
   asked_by?: readonly RunKind[];
   table_note?: string; // what only the SET_UP.md table adds to `description`: the help replies keep to it (Slack's first section is full)
@@ -93,11 +98,12 @@ export const COMMANDS: readonly CommandSpec[] = [
   {
     name: "approve",
     usage: "/approve [notes]",
-    description: "Approve the spec, the floor block or a run held for a person by the Rule of Two, or start an implement run held by coordination cost now (not one waiting for a dependency). Notes on the same line or below go to the implementer and the reviewer. " +
-      "`/approve +paths <path>...` (at most 10, notes on the lines below) on the spec or the floor block also adds those paths to the allowed paths",
-    table_note: "Over the size cap (a change too large, or a spec at its size checkpoint), `/approve <why>` needs a note saying why and approves a one-time cap; the dashboard's Approve opens a dialog for that note",
+    description: "Approve the plan, the floor block, a run held for a person by the Rule of Two or a goal split's next step after its judge asked, or start an implement run held by coordination cost now (not one waiting for a dependency). Notes on the same line or below go to the implementer and the reviewer. " +
+      "`/approve +paths <path>...` (at most 10, notes on the lines below) on the plan or the floor block also adds those paths to the allowed paths",
+    table_note: "Over the size cap (a change too large, or a spec at its size checkpoint), `/approve <why>` needs a note saying why and approves a one-time cap; the dashboard's Approve opens a dialog for that note. At a builder's departure from the spec, it accepts the departure and the review runs again, with no merge",
     // Also on an implement run held by coordination cost, never a dependency hold (design §5): not a phase here. At too_large only with a note (04-split-specs).
-    phases: ["spec_pending", "max_revisions", "floor_tier", "rule_of_two", "too_large"],
+    phases: ["spec_pending", "max_revisions", "goal_wait", "floor_tier", "rule_of_two", "too_large", "departure_unanswered"],
+    departure_description: "Accept the departures listed above: their reasons go to the reviewer and the review runs again, with no merge. Your own notes go with them",
     needs_pr: false,
     changes_state: true,
   },
@@ -115,16 +121,18 @@ export const COMMANDS: readonly CommandSpec[] = [
   {
     name: "revise",
     usage: "/revise <feedback>",
-    description: "Get a new spec written with your feedback",
+    description: "Get a new plan written with your feedback",
     // While implementing or triaging it is queued, not sent into the running session (design 04-gate-commands, 02-attachments).
+    // During a dependency hold it is queued and the new spec is written when the hold clears (design 05-dependencies).
     implementing_description: "While implementing: queue your feedback for one more implement run on the item's branch when the run ends, before review",
     triaging_description: "On a New or in-triage item: add context (the dashboard's Add context), queued, so one more triage run reads the filed text and your text when the current one ends",
-    phases: ["triaging", "spec_pending", "implementing", "too_large", "failed_implement", "agent_needs_human", "repeated_failure", "max_loops"],
+    phases: ["triaging", "spec_pending", "implementing", "dependency_hold", "too_large", "failed_implement", "agent_needs_human", "repeated_failure", "max_loops", "departure_unanswered"],
+    departure_description: "Refuse the departures listed above: your feedback goes to the implementer, and a review runs after the fix",
     needs_pr: false,
     changes_state: true,
-    pr_phases: ["merge_pending", "failed_review"],
+    pr_phases: ["merge_pending", "failed_review", "departure_unanswered"],
     pr_description: "On the PR: send your feedback to the implementer, who pushes a fix to the PR branch; a review runs after it",
-    local_phases: ["merge_pending"],
+    local_phases: ["merge_pending", "departure_unanswered"],
     local_description: "On a local item with no PR: send your feedback to the implementer, who commits a fix to the item's local branch; a review runs after it",
   },
   {
@@ -175,7 +183,7 @@ export const COMMANDS: readonly CommandSpec[] = [
     name: "standing",
     usage: "/standing [accept|decline <rule>]",
     description:
-      "Show the standing-approval rules, or turn one on or off. `/standing accept spec-t1` lets tier 1 specs that wait at the spec gate be approved without a reply; " +
+      "Show the standing-approval rules, or turn one on or off. `/standing accept spec-t1` lets tier 1 plans that wait at the plan gate be approved without a reply; " +
       "`/standing decline spec-t1` turns it off or declines its proposal. A `/revise` or `/reject` on an item the rule approved also turns it off",
     phases: COMMAND_PHASES,
     needs_pr: false,

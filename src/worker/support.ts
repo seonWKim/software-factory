@@ -12,10 +12,10 @@ import type { SandboxHandle } from "../shared/sandbox.js";
 import { type DecisionAnswer, answerLines } from "../shared/command-notes.js";
 
 export { type LocalRoute, type PrText, TRUSTED_GIT_ENV, type WorkerDeps, baseRefspec, claimableKinds, hasTool, prTitle, requeueForCredential, routeFor, runPushIntents, threadDelivery };
-export { TRUSTED_GIT_KEYS, untrustedGitConfig } from "../shared/git-trust.js";
+export { untrustedGitConfig } from "../shared/git-trust.js";
 
 /** At most one write of a run's last model output time per this many ms, and per a tenth of stall_ms (design 05-restarts). */
-export const OUTPUT_RECORD_MS = 30_000;
+const OUTPUT_RECORD_MS = 30_000;
 
 /**
  * The runner's `on_output` for one agent step (design 05-restarts): stores the run's last model output time through
@@ -36,10 +36,7 @@ export function outputRecorder(d: Pick<WorkerDeps, "store" | "clock">, run: Pick
 /** The run kinds `workers pause` stops mid-run (design §5 Pause). Others finish first; then the worker stops claiming. */
 export const PAUSABLE_KINDS: readonly RunKind[] = ["implement", "review"];
 
-/**
- * A wait that ends more than this late means the host slept (design §5 Host sleep): the worker records one
- * host_slept row. Timers fire a little late anyway; 60 s is far past that.
- */
+/** A wait that ends more than this late means the host slept (design §5 Host sleep): the worker records one host_slept row. Timers fire a little late anyway; 60 s is far past that. */
 export const HOST_SLEEP_MS = 60_000;
 
 /** The worker's index in its process (WorkerDeps.index), for per-worker ports or test DBs. Not a secret. */
@@ -49,12 +46,13 @@ export const WORKER_INDEX_ENV = "SF_WORKER_INDEX";
 export const TEST_WORKERS_ENV = "SF_TEST_WORKERS";
 
 /**
- * A run's CPU share: CPUs over the host's runs at claim (it included), rounded down; a merge check (the serial gate) at
- * least ceil(cpus / 2); at most cpus - 1, at least 1. Ten CPUs, five runs: merge check 5, others 2 (design §5).
+ * A run's CPU share: CPUs over the test slot count, rounded down, at least 1; a merge check (the serial gate) at
+ * least ceil(cpus / 2); at most cpus - 1, at least 1. Ten CPUs, three slots: merge check 5, others 3 (design §5).
+ * `full_suite`: a merge-check run that is the full run on main, which nothing waits for: the ordinary share.
  */
-export function testWorkerShare(cpus: number, runs: number, kind: RunKind): number {
-  const even = Math.floor(cpus / Math.max(1, runs));
-  return Math.max(1, Math.min(cpus - 1, kind === "merge-check" ? Math.max(even, Math.ceil(cpus / 2)) : even));
+export function testWorkerShare(cpus: number, slots: number, kind: RunKind, full_suite = false): number {
+  const even = Math.floor(cpus / Math.max(1, slots));
+  return Math.max(1, Math.min(cpus - 1, kind === "merge-check" && !full_suite ? Math.max(even, Math.ceil(cpus / 2)) : even));
 }
 
 /** Git hooks off for every command the worker runs after an agent step (merge, commit, checkout). */
@@ -76,10 +74,7 @@ export const ROUTINE_TOOLS: readonly ToolSpec[] = [Read, Glob, Grep, Browse];
 /** The write roles' tools (implement, review, update, resolve). Order is the runner's `--tools` order. */
 export const WRITE_TOOLS: readonly ToolSpec[] = [Bash, Read, Edit, Write, Glob, Grep];
 
-/**
- * Shared tool specs by name, in the given order, for callers with their own fixed list (canary, golden).
- * Throws on a name the shared module does not define, so a typo cannot silently drop a tool.
- */
+/** Shared tool specs by name, in the given order, for callers with their own fixed list (canary, golden). Throws on a name the shared module does not define, so a typo cannot silently drop a tool. */
 export function toolsNamed(names: readonly string[]): ToolSpec[] {
   return names.map((name) => {
     const tool = TOOLS.find((t) => t.name === name);
@@ -95,18 +90,12 @@ export const TAIL_CHARS = 2000;
 export const MAX_CONFLICT_COMMITS = 30;
 /** Characters of the agent's summary and next steps kept on a wip ref, for the retry's PR body and handoffs. */
 export const WIP_TEXT_CHARS = 4000;
-/**
- * How often the worker reads the branch diff against the base while an implement run's agent step runs (design §4,
- * issue #217). A constant, not a config key: over max_diff_lines or max_diff_files the agent is stopped.
- */
+/** How often the worker reads the branch diff against the base while an implement run's agent step runs (design §4, issue #217). A constant, not a config key: over max_diff_lines or max_diff_files the agent is stopped. */
 export const DIFF_CHECK_MS = 30_000;
 /** The code of a run whose agent exited with an error (`agent_${result.status}` of a failed step). */
 export const AGENT_FAILED = "agent_failed";
 
-/**
- * The agent-step failures that stop an implement run mid-work (design §5 Restarts): its commits and changes go to a
- * wip branch, and the retry continues the agent from there.
- */
+/** The agent-step failures that stop an implement run mid-work (design §5 Restarts): its commits and changes go to a wip branch, and the retry continues the agent from there. */
 export const STOPPED_CODES: readonly string[] = [RATE_LIMITED, AGENT_STALLED, "agent_timed_out"];
 
 /** The next session's section after the earlier one reached the context ceiling of `tokens` (design §5 Restarts): the WIP head and the run's commits so far (`<sha> <subject>`, oldest first). */
@@ -143,6 +132,8 @@ export class RunFailure extends Error {
       output_tail?: string; reset_at?: Timestamp | null; wip?: WipRef;
       /** The implement run's test selection before push (design 04-pre-push-gates, test tiers), recorded on the failed outcome. */
       test_selection?: object | undefined;
+      /** The branch's changed paths against its base, capped at MAX_PR_FILES, and that base (design 05-dependencies, pr_files). */
+      files?: string[]; base_sha?: string | null;
     } = {},
   ) {
     super(detail);
@@ -163,10 +154,7 @@ export function thrownFailure(err: unknown): { code: string; detail: string; inf
 /** The paused_by of a run the network pause put back in the queue: the system, not a person. */
 export const NETWORK_PAUSED_BY = "system:network";
 
-/**
- * `workers pause` stopped the run's agent (design §5 Pause). Not a failure: the run goes back to `queued` with no
- * outcome. Filled on its way up: the session the agent ran in, its last note, then the folder and resume point.
- */
+/** `workers pause` stopped the run's agent (design §5 Pause). Not a failure: the run goes back to `queued` with no outcome. Filled on its way up: session, last note and answer, then folder and resume point. */
 export class RunPaused extends Error {
   resume: RunResume | null = null;
   handle: SandboxHandle | null = null;
@@ -175,6 +163,7 @@ export class RunPaused extends Error {
     readonly by: string,
     readonly session_id: string | null,
     readonly last_note: string | null,
+    readonly answer: unknown = null, // the aborted call's final answer, not yet scanned
   ) {
     super("paused");
   }
@@ -297,10 +286,19 @@ export function renderWorkItem(item: WorkItem, opts: { includeSpec: boolean; ans
       `## Scope\n\n${item.scope ?? ""}`,
       "",
       "## Allowed paths (do not change files outside these)",
-      ...item.allowed_paths.map((p) => `- ${p}`),
+      ...allowedPathLines(item.allowed_paths),
     );
   }
   return lines.join("\n");
+}
+
+/** More allowed paths than this are shown one line per folder (design 04-agents.md); the scope gate still checks the exact list. */
+export const GROUP_ALLOWED_PATHS_ABOVE = 50;
+function allowedPathLines(paths: readonly string[]): string[] {
+  if (paths.length <= GROUP_ALLOWED_PATHS_ABOVE) return paths.map((p) => `- ${p}`);
+  const byDir = new Map<string, string[]>();
+  for (const p of paths) { const d = p.slice(0, Math.max(p.lastIndexOf("/"), 0)) || "."; byDir.set(d, [...(byDir.get(d) ?? []), p]); }
+  return ["Folder lines summarise the list; only the exact allowed paths are writable.", ...[...byDir].map(([d, ps]) => (ps.length === 1 ? `- ${ps[0]}` : `- ${d}/ (${ps.length} paths): ${ps.slice(0, 3).join(", ")}${ps.length > 3 ? ", ..." : ""}`))];
 }
 
 /**

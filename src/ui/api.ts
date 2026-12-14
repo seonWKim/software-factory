@@ -12,7 +12,7 @@
 // GET and POST /api/v1/settings and GET /api/v1/settings/capabilities are its settings capabilities
 // (src/api/capabilities/settings.ts).
 
-import { phaseOf } from "../shared/phase.js";
+import { phaseOf } from "../shared/phase.js"; import { itemDecision } from "../shared/item-decision.js";
 import type { SplitLimits } from "../shared/split-rule.js";
 import { readProjectLabel } from "../core/project-labels.js";
 import { conflictCounts } from "../shared/resolve.js";
@@ -20,8 +20,8 @@ import type { HostSleep, Run, RunAttempt, Stage, StateChange, Timestamp, WorkIte
 import { itemAlarms, openAlarms } from "./alarms.js";
 import { actorGrant, itemCommands, itemProposals, itemReplies, mergeReadiness, needsYouCommands, projectCaps, readSession, waitingSpec } from "./commands.js";
 import { type DataCtx, type DataResult, dataAutonomy, dataTable, dataTables } from "./data.js";
-import { applyFilters, facetCounts, parseBlockedOn, parseFilters } from "./filters.js";
-import { LIST_LIMIT, activeRuns, closedFacetRows, itemCounts, itemState, latestDecision, holderTitles, listRows, readClaimPauses, readPhases, waitingOn, whyOf, withTitle } from "./list.js";
+import { applyFilters, facetCounts, narrowRows, parseFilters, parseNarrowing } from "./filters.js";
+import { LIST_LIMIT, UNCHANGED_SCAN, activeRuns, closedFacetRows, itemCounts, itemState, latestDecision, holderTitles, listRows, readClaimPauses, readPhases, waitingOn, whyOf, withTitle } from "./list.js";
 import { runTokens } from "./deps.js";
 import { heldFailureOf, needCtx, needOf } from "./need.js";
 import { WITH_NEED, askReason, holdingNow } from "./priority.js";
@@ -29,13 +29,14 @@ import { type PauseDeps, readPauses } from "./pause-api.js";
 import { failures } from "./failures.js";
 import { spend } from "./spend.js";
 import { efficiency } from "./efficiency.js";
+import { resolveSettings } from "../core/settings.js";
 import { readGitHubBudget } from "./github-budget.js";
 import { effectiveGlobal } from "./settings-api.js";
 import { readStanding } from "./standing-api.js";
 import { inProject, projectFilterRefusal } from "./tasks-api.js";
 import { itemPrefix, runParts, transcript } from "./transcript.js";
 import { aboutFields } from "./item-checks.js"; import { screenshotFields } from "./item-screenshots.js";
-import { type SystemDeps, parseRevision, systemActions } from "./system-actions.js";
+import { type SystemDeps, parseRevision, systemActionsOf } from "./system-actions.js";
 import { needsYouCount } from "./needs-you.js";
 import { latestWhyAnchor, threadRows } from "./thread.js";
 import type { Why } from "./why.js";
@@ -49,7 +50,7 @@ import { type Refusal, refuse } from "../api/registry.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Host sleeps on /health (design §9): the newest ten. */
-export const HEALTH_SLEEPS = 10;
+const HEALTH_SLEEPS = 10;
 /** Host sleeps on an item's detail: those of its runs, newest first, at most this many. */
 const ITEM_SLEEPS = 100;
 
@@ -97,7 +98,11 @@ export async function api(d: ApiDeps, url: URL): Promise<ApiResult> {
     case "/failures":
       return failures({ store: d.store, text: (v) => c.text(v, "run_outcome").then((t) => t!), now: c.now }, url.searchParams);
     case "/spend": return spend({ store: d.store, text: (v) => c.text(v).then((t) => t!), now: c.now, budgets: { daily_usd: (await effectiveGlobal(d, "spend.daily_budget_usd")).value, weekly_usd: (await effectiveGlobal(d, "spend.weekly_budget_usd")).value } }, url.searchParams);
-    case "/efficiency": return efficiency({ store: d.store, text: (v) => c.text(v).then((t) => t!), now: c.now }, url.searchParams);
+    case "/efficiency": {
+      // The `workers` value with no override (file or default, capped): the base of the lane-hours available.
+      const base = d.settings ? resolveSettings(d.settings.base, []) : null;
+      return efficiency({ store: d.store, text: (v) => c.text(v).then((t) => t!), now: c.now, ...(base ? { workers: { base: base.values.workers, cap: base.workers_cap } } : {}) }, url.searchParams);
+    }
     case "/session": {
       const session = readSession(d, c.now);
       return session ? ok(session) : apiError(404, "Not found.");
@@ -262,7 +267,7 @@ async function overview(c: ApiCtx, params: URLSearchParams) {
     pending: status.pending ?? [], ...("behind" in status ? { behind: status.behind ?? null } : {}), // absent: self-hosting
   };
   // System actions (design §9 Status page): store reads and in-process values only, no forge call.
-  const actions = await systemActions({ store: s, factory: status, deps: c.d, now: c.now, dashboardRev: parseRevision(params.get("rev")) });
+  const actions = await systemActionsOf(c.d, c.now, status, parseRevision(params.get("rev")));
   const system_actions = [];
   for (const a of actions) system_actions.push({ ...a, text: (await c.text(a.text))! });
   return {
@@ -300,12 +305,12 @@ export async function listItems(d: ApiDeps, params: URLSearchParams): Promise<Ap
 async function items(c: ApiCtx, params: URLSearchParams): Promise<ApiResult> {
   const parsed = parseFilters(params);
   if (!parsed.ok) return apiError(400, parsed.error);
-  const blocked = parseBlockedOn(params.get("blocked_on"));
-  if (!blocked.ok) return apiError(400, blocked.error);
+  const narrowing = parseNarrowing(params);
+  if (!narrowing.ok) return apiError(400, narrowing.error);
   const f = parsed.filters;
   const ctx = { store: c.d.store, w: c.w, now: c.now, lease_ms: c.d.lease_ms };
-  const rows = await listRows(ctx, f);
-  const filtered = applyFilters(rows, f).filter((r) => blocked.value === undefined || r.item.blocked_on === blocked.value);
+  const rows = await listRows(ctx, f, narrowing.unchanged_days === undefined ? LIST_LIMIT : UNCHANGED_SCAN);
+  const filtered = narrowRows(applyFilters(rows, f), narrowing, c.now);
   const shown = await inProject(c.d.store, params.get("project"), filtered);
   const checks = new Map<string, MergeCheck>();
   for (const m of await c.d.store.listMergeChecks(shown.filter((r) => phaseOf(r.item) === "merge_pending").map((r) => r.item.id))) checks.set(m.work_item_id, m);
@@ -342,7 +347,7 @@ async function items(c: ApiCtx, params: URLSearchParams): Promise<ApiResult> {
       merge: await mergeReadiness(c.d, it, merge_check, allowed, r.pending),
       ...askReason(r.input, r.level, review_time, holdingNow(review_time, c.now)), // rank_reason and held, on an ask only
       ...(WITH_NEED.includes(r.level) ? { need: await c.need(it, merge_check), commands: await needsYouCommands(c.d, it, commandGrant, (v) => c.text(v), caps), overlaps: overlaps.get(it.id) ?? [] } : {}),
-      why: await c.why(r.why, it),
+      why: await c.why(r.why, it), cause: r.cause,
       parent_id: it.parent_id,
       phase: it.phase,
       waiting_on_number: r.input.waiting_on_number ?? null,
@@ -369,11 +374,11 @@ async function items(c: ApiCtx, params: URLSearchParams): Promise<ApiResult> {
   return ok({ as_of: c.now.toISOString(), total: out.length, items: out, facets, counts: await itemCounts(c.d.store) });
 }
 
-async function item(c: ApiCtx, id: WorkItemId) {
-  const s = c.d.store;
-  const it = await s.getWorkItem(id);
+async function item(c: ApiCtx, token: WorkItemId) {
+  const s = c.d.store, short = /^(wi_)?[0-9a-f]+$/.test(token); // a unique short ID ("680d98be", `wi_` optional) names the item, as for the CLI (resolveItem)
+  const it = (await s.getWorkItem(token)) ?? (short ? await s.findWorkItemIds(token.startsWith("wi_") ? token : `wi_${token}`).then((ids) => (ids.length === 1 ? s.getWorkItem(ids[0]!) : null)) : null);
   if (!it) return null;
-  const changes = await s.listStateChanges(id), runs = await s.listRuns(id);
+  const id = it.id, changes = await s.listStateChanges(id), runs = await s.listRuns(id);
   // One record per claim (design §6), listed under its run in attempt order.
   const attemptsOf = new Map<string, RunAttempt[]>();
   for (const a of await s.listRunAttempts(id)) attemptsOf.set(a.run_id, [...(attemptsOf.get(a.run_id) ?? []), a]);
@@ -405,8 +410,7 @@ async function item(c: ApiCtx, id: WorkItemId) {
       waiting_for_slot: waits.has(r.id),
     });
   }
-  return {
-    as_of: c.now.toISOString(),
+  const detail = {
     item: {
       id: it.id,
       source: { type: it.source.type, id: it.source.id, link: it.source.link },
@@ -452,6 +456,7 @@ async function item(c: ApiCtx, id: WorkItemId) {
     replies: await itemReplies(c.d, it.id, (v) => c.text(v)), proposals: await itemProposals(c.d, it.id, (v) => c.text(v)), // pending, from the thread's markers
     ...(await screenshotFields(runs, (v, ch) => c.text(v, ch))), // the Changes tab (design 04-screenshots)
   };
+  return { as_of: c.now.toISOString(), ...detail, decision: itemDecision(detail) }; // what the owner is asked to do
 }
 
 /** A split parent's phases in phase order, each with its title through the Withholder; empty for any other item. */

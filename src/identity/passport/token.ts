@@ -151,7 +151,7 @@ function decode(token: string): { links: Link[]; sig: string } {
   return { links, sig: parts[2]! };
 }
 
-export type Verified = { ok: true; passport: Passport; links: readonly Link[] } | { ok: false; reason: "malformed" | "unknown_key" | "bad_signature" | "expired"; links: readonly Link[] | null };
+type Verified = { ok: true; passport: Passport; links: readonly Link[] } | { ok: false; reason: "malformed" | "unknown_key" | "bad_signature" | "expired"; links: readonly Link[] | null };
 
 /**
  * Verifies a token offline: the chain's signature under the key its root names, each link narrowing the one

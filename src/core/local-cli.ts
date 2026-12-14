@@ -17,10 +17,9 @@
  * writing command becomes the owner. No sync source call.
  */
 
-export { CANCEL_APP_COMMAND, CLI_NAME_ENV, CLI_TOP_WORDS, CONFIRM_WORD, DEFAULT_CLI_NAME, HELP_WORD, SENTENCE_APP_COMMAND, cliName, localIdentity } from "./local-cli-identity.js"; export { ANONYMOUS, type CliEnvironment, type CliIdentity, type CliIdentitySource, cliIdentity, isCliCommandKey } from "../shared/cli-identity.js";
-export { type ItemCommand, cliCommandListMarkdown, cliUsage, cliUsageLines } from "./local-cli-parse.js";
+export { CANCEL_APP_COMMAND, CLI_NAME_ENV, CLI_TOP_WORDS, HELP_WORD, SENTENCE_APP_COMMAND, cliName, localIdentity } from "./local-cli-identity.js"; export { cliCommandListMarkdown, cliUsageLines } from "./local-cli-parse.js";
 export {
-  CREATE_NEXT_STEP, type CliAction, type CliResult, type LocalCliDeps, TASK_LIST_LIMIT, resolveItem, runLocalCli, shortItemId, storedProjectCaps,
+  CREATE_NEXT_STEP, type CliAction, type LocalCliDeps, TASK_LIST_LIMIT, resolveItem, runLocalCli, shortItemId, storedProjectCaps,
 } from "./local-cli-run.js";
 export { type SentenceDeps, parseSentence, runSentence } from "./local-cli-sentence.js";
 

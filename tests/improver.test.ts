@@ -11,6 +11,7 @@ import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { LLMProvider } from "../src/shared/llm-provider.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { FakeAuth, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
@@ -122,9 +123,9 @@ class NoSandbox extends FakeSandbox {
 }
 
 /** Fails a triage run of a new item `n` with `code` and `detail`, at the clock's time. */
-async function failRun(store: FactoryStore, n: number, code: string, detail: string): Promise<RunId> {
+async function failRun(store: FactoryStore, clock: FakeClock, n: number, code: string, detail: string): Promise<RunId> {
   await store.createWorkItem(issue(n), system, { enqueue: { kind: "triage", idempotency_key: `t${n}` } });
-  const run = (await store.claimRun({ worker_id: "seed" as WorkerId, kinds: ["triage"], lease_ms: 60_000 }))!;
+  const run = (await claimNext(store, clock, "seed", ["triage"]))!;
   await store.completeRun(run.id, run.lease!.token, { status: "failed", error_code: code, detail, infra: false });
   return run.id;
 }
@@ -134,16 +135,16 @@ describe("improve: the run", () => {
     const clock = new FakeClock("2026-03-03T06:00:00.000Z");
     const { store } = await newStore(clock);
     // Before the window: not counted.
-    await failRun(store, 1, "checks_failed", "npm test exited 1: 2 failing tests");
+    await failRun(store, clock, 1, "checks_failed", "npm test exited 1: 2 failing tests");
     clock.set("2026-03-04T01:00:00.000Z");
-    const in1 = await failRun(store, 2, "checks_failed", "npm test exited 1: 3 failing tests");
+    const in1 = await failRun(store, clock, 2, "checks_failed", "npm test exited 1: 3 failing tests");
     clock.advance(60_000);
-    const in2 = await failRun(store, 3, "checks_failed", "npm test exited 1: 9 failing tests");
+    const in2 = await failRun(store, clock, 3, "checks_failed", "npm test exited 1: 9 failing tests");
     clock.advance(60_000);
-    const in3 = await failRun(store, 4, "agent_timed_out", "no answer in 1800000 ms");
+    const in3 = await failRun(store, clock, 4, "agent_timed_out", "no answer in 1800000 ms");
     clock.set("2026-03-05T00:00:01.000Z");
     // After the window (the improve day itself): not counted either.
-    await failRun(store, 5, "checks_failed", "npm test exited 1: 4 failing tests");
+    await failRun(store, clock, 5,"checks_failed", "npm test exited 1: 4 failing tests");
 
     const c = new ControllerRole({ store, auth: new FakeAuth(), clock, config, log: silent, scanner: cleanScanner, llm: noLlm });
     await c.tickImprove();

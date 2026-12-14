@@ -53,7 +53,7 @@ interface LocalEventCopy {
 export type StoredLocalEvent = LocalEvent & LocalEventCopy;
 
 /** One occurrence as the calendar read places it: the stored event's fields at that occurrence's instants. */
-export interface LocalOccurrence {
+interface LocalOccurrence {
   readonly source: typeof LOCAL_SOURCE;
   readonly id: string;
   readonly title: string;

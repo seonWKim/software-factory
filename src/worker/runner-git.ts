@@ -8,7 +8,7 @@ type SandboxHandle = Parameters<WorkerDeps["sandbox"]["destroy"]>[0];
  * What the worker's git helpers read: the sandbox and tool env, and the run's repo settings. A Worker satisfies it.
  * The helpers below are stateless functions of this and their arguments; they keep nothing between calls.
  */
-export interface GitCtx {
+interface GitCtx {
   readonly d: Pick<WorkerDeps, "sandbox" | "toolEnv">;
   readonly cfg: { readonly repo: { path: string; base_branch: string } };
 }

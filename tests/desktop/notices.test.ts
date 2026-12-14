@@ -1,9 +1,7 @@
 // Owner notices in the shell (docs/design/09-notifications.md): GET /api/v1/notices read on the 15-second status
 // tick, each pending notice shown once, and the shown ones kept in the app data folder across a restart.
 import * as nodeFs from "node:fs";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { appDataPaths } from "../../desktop/electron/common/app-data.js";
 import { type PendingNotice, NOTICE_TITLE, noticePoller, noticeTarget, noticeText } from "../../desktop/electron/common/notices.js";
@@ -11,6 +9,7 @@ import { PRODUCT_NAME } from "../../desktop/electron/common/product.js";
 import { runShell } from "../../desktop/electron/common/run-shell.js";
 import { STATUS_INTERVAL_MS } from "../../desktop/electron/common/status.js";
 import { FakeAppShell, fakeSpawn } from "./fakes.js";
+import { tempDir } from "../helpers/temp-dir.js";
 
 const DASHBOARD = "http://127.0.0.1:4310/app/";
 const NOTICES = "http://127.0.0.1:4310/api/v1/notices";
@@ -52,7 +51,7 @@ describe("owner notices in the shell", () => {
   it("reads the notices on the 15-second status tick and shows each pending notice once", async () => {
     const d = fakeDashboard();
     d.api.pending = [spec];
-    const { shell } = await start(mkdtempSync(join(tmpdir(), "sf-notices-")), d.fetch);
+    const { shell } = await start(tempDir("sf-notices-"), d.fetch);
     await vi.advanceTimersByTimeAsync(0);
     expect(d.api.urls).toContain(NOTICES);
     expect(shell.notices).toEqual([{ title: NOTICE_TITLE, body: "A spec waits for your approval", target: `${DASHBOARD}items/wi_1` }]);
@@ -67,7 +66,7 @@ describe("owner notices in the shell", () => {
 
   it("asks no notices while the dashboard does not answer", async () => {
     const d = fakeDashboard();
-    const { shell } = await start(mkdtempSync(join(tmpdir(), "sf-notices-")), d.fetch);
+    const { shell } = await start(tempDir("sf-notices-"), d.fetch);
     await vi.advanceTimersByTimeAsync(0);
     d.api.up = false;
     d.api.urls.length = 0;
@@ -77,7 +76,7 @@ describe("owner notices in the shell", () => {
   });
 
   it("remembers the shown notices in the app data folder, so a restart shows none of them again", async () => {
-    const home = mkdtempSync(join(tmpdir(), "sf-notices-"));
+    const home = tempDir("sf-notices-");
     const d = fakeDashboard();
     d.api.pending = [spec, summary];
     const first = await start(home, d.fetch);

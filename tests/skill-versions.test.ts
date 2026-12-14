@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type ImportDeps, importItem, importLine, skillRefId } from "../src/import/import-plugins.js";
@@ -13,6 +12,7 @@ import type { MigrationDb } from "../src/state/migrate/migration.js";
 import { cleanScanner } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
 import migration from "../src/state/migrations/20261124T1001-state-ext-skill-versions.migration.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // Skill versions (design 11-plugin-import): each import of a skill whose folder hash changed keeps the next version,
 // with its full SKILL.md text, in `ext_skill_versions`; the skill files themselves are only read.
@@ -20,7 +20,7 @@ import migration from "../src/state/migrations/20261124T1001-state-ext-skill-ver
 const V1 = "---\ndescription: Review helper\n---\n# Review helper\n\nReview the diff carefully.\n";
 const V2 = "---\ndescription: Review helper\n---\n# Review helper\n\nReview the diff, then the tests.\n";
 
-const temp = (prefix: string) => realpathSync(mkdtempSync(join(tmpdir(), prefix)));
+const temp = (prefix: string) => tempDir(prefix, { real: true });
 
 function write(path: string, text: string): void {
   mkdirSync(dirname(path), { recursive: true });
@@ -123,8 +123,8 @@ describe("skill versions: import", () => {
     const h = home(`${V1}\nexport AWS_ACCESS_KEY_ID=${key}\n`);
     const item = await found(h, "review-helper");
     const r = await importItem(d, item, new Set());
-    expect(r).toMatchObject({ outcome: "refused", rules: ["aws_access_key"] });
-    expect(importLine(r)).toMatch(/^refused skill review-helper from claude: aws_access_key$/);
+    expect(r).toMatchObject({ outcome: "refused", rules: ["aws_access_key in SKILL.md"] });
+    expect(importLine(r)).toMatch(/^refused skill review-helper from claude: aws_access_key in SKILL.md$/);
     expect(await versions.listSkillVersions(skillRefId(item))).toEqual([]);
     expect(await db.all("SELECT id FROM ext_skill_refs WHERE id = ?", [skillRefId(item)])).toEqual([]);
   });
@@ -167,7 +167,7 @@ describe("skill versions: the migration", () => {
     await migration.up(mdb);
     await migration.up(mdb);
     expect(await db.all("SELECT * FROM ext_skill_versions")).toEqual([]);
-    expect((await importItem(d, item, new Set())).outcome).toBe("already_added");
+    expect((await importItem(d, item, new Set())).outcome).toBe("updated"); // the row gains its folder_sha256
     expect((await versions.listSkillVersions(skillRefId(item))).map((v) => [v.version, v.text])).toEqual([[1, V1]]);
   });
 

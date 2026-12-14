@@ -3,7 +3,7 @@
 
 import { SETTING_LEVELS, type SettingDescriptor, type SettingLevel, loosens } from "../../shared/setting.js";
 
-export interface LevelValue {
+interface LevelValue {
   readonly level: SettingLevel;
   readonly value: unknown;
 }

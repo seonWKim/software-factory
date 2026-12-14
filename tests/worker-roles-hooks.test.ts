@@ -11,6 +11,7 @@ import { RoleCatalog, SqlHookAudit, loadRoles } from "../src/runtime/index.js";
 import { defineHook, type HookDescriptor } from "../src/shared/hook.js";
 import { defineRole } from "../src/shared/role.js";
 import { issue, newStore, system } from "./helpers/store.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, recordingLog, triageSpec } from "./helpers/fakes/config.js";
@@ -27,7 +28,7 @@ async function world(o: { cfg?: Partial<FactoryConfig>; roles?: RoleCatalog; hoo
     id: "w1" as WorkerId, store, sandbox: new FakeSandbox(), runner, broker: new FakeBroker(), storage: new MemoryStorage(),
     clock, config: { ...config, ...o.cfg }, prompts, log: recordingLog(), scanner: cleanScanner, toolEnv: {}, awake: new NoKeepAwake(),
   }, { ...(o.roles ? { roles: o.roles } : {}), ...(o.hooks ? { hooks: o.hooks } : {}) });
-  expect(await worker.tick()).toBe(true);
+  expect(await requestThenTick(store, clock, () => worker.tick())).toBe(true);
   const [run] = await store.listRuns(item.id);
   return { run: run!, runner, store };
 }

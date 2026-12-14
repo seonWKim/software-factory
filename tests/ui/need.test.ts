@@ -43,6 +43,12 @@ describe("a recurring-failure hold names its failure", () => {
     expect(n.command).toBe("/retry");
   });
 
+  it("a failed run's message reaches the row whole, so only the row cuts it, at a word", async () => {
+    const said = "npm test exited 1 in tests/helpers/harness.ts: the session deps of the worker's own tests have no passports, so every one of them stops there";
+    const item = { ...held, blocked_reason: "run_failed:implement:checks_failed" } as WorkItem;
+    expect((await needOf(ctx([run("run_f", "2026-11-14T10:00:00.000Z", failed("checks_failed", said))]), item)).reason).toBe(said);
+  });
+
   it("a detail the scanner flags shows the withheld marker, not the text", async () => {
     const token = `ghp_${"b".repeat(36)}`;
     const c = ctx([run("run_s", "2026-11-14T10:00:00.000Z", failed("agent_stalled", `stalled after ${token}`, true))]);
@@ -73,5 +79,20 @@ describe("a recurring-failure hold names its failure", () => {
     expect(n.from_why).toBe(true);
     const x = { item: loops, run: null, decision: null, pauses: {}, not_before: null, phases: { waiting_on: 0, waiting_on_number: null } };
     expect(whyText(whyWaiting(x))).toBe("Too many review loops: a person decides what happens next");
+  });
+});
+
+describe("a plan waiting for approval", () => {
+  const plan = { ...held, stage: "READY", blocked_reason: "spec_pending", spec_comment_url: null } as unknown as WorkItem;
+  const decision = (question: string, owner_only: boolean) => ({ question, reason: "It changes what is built.", default: "Yes", options: ["Yes", "No"], owner_only });
+  const triaged = (decisions: object[]): Run => ({
+    ...run("run_t", "2026-11-14T10:00:00.000Z", { status: "succeeded", summary: "triage done", data: { spec: { in_short: "s", problem: "p", done_criteria: ["d"], desired_output: "o", scope: "s", allowed_paths: ["docs/a.md"], files_to_change: ["docs/a.md"], tier: 1, tier_reason: "t", estimated_lines: 1, estimated_files: 1, decisions } } } as unknown as RunOutcome), kind: "triage", acknowledged_at: "2026-11-14T10:00:01.000Z",
+  } as unknown as Run);
+
+  it("asks its first owner-only question; a decision with a default the factory may take is no question", async () => {
+    const asks = await needOf(ctx([triaged([decision("Which width?", false), decision("Close it?", true)])]), plan);
+    expect([asks.reason, asks.from_why]).toEqual(["Close it?", false]);
+    const plain = await needOf(ctx([triaged([decision("Which width?", false)])]), plan);
+    expect(plain.from_why).toBe(true);
   });
 });

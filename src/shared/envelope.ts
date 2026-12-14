@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 
 /** A payload value. Strings longer than MAX_PAYLOAD_STRING are refused: store the text and send its id. */
-export type Scalar = string | number | boolean | null;
+type Scalar = string | number | boolean | null;
 export type Payload = Readonly<Record<string, Scalar | readonly Scalar[]>>;
 
 export const MAX_PAYLOAD_STRING = 200;

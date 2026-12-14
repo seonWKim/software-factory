@@ -52,7 +52,8 @@ export interface PrCheckResult {
 
 /** An interactive run's scanned notes and last finish. Its person, transcript URL and token total are run columns. */
 export interface SessionRecord { notes: SessionNote[]; last_finish: SessionFinish | null }
-export interface SessionNote { at: Timestamp; text: string }
+/** `departure`: recorded with `--departure`, so it waits for the owner's yes (design 05-interactive-sessions). Absent: a plain note. */
+export interface SessionNote { at: Timestamp; text: string; departure?: true }
 /** One `session finish` attempt: passed and pushed (`ok`), or the reasons it was refused. */
 export interface SessionFinish { at: Timestamp; ok: boolean; reasons: string[]; pr_number: number | null }
 
@@ -96,6 +97,11 @@ export interface RunResume {
    * Measurement). Absent: nothing used yet.
    */
   usage?: RunUsage;
+  /**
+   * Implement only: the agent's final answer, when the pause came after it (the runner reported the call aborted
+   * with an answer). Egress-scanned before it is stored. A resume with it runs no agent (design §5 Pause).
+   */
+  answer?: unknown;
 }
 
 /** A row of `worker_pauses` (design §5 Pause): one worker loop, or every loop when `worker_id` is `*`. */

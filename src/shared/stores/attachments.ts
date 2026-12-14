@@ -52,14 +52,33 @@ export interface AttachmentStore {
   listAttachments(work_item_id: WorkItemId): Promise<Attachment[]>;
   /** One stored chat image with its bytes, or null (unknown, or an item's attachment). Chat images are written with their turn (`appendChatMessages`). */
   getChatImage(id: string): Promise<ChatImage | null>;
+  /** The stored chat images with these IDs, in the order asked, with their bytes; an unknown ID is left out. Read-only. */
+  getChatImages(ids: readonly string[]): Promise<ChatImage[]>;
+  /** Stores a turn's checked images when it starts, with the session and no seq; the turn's append gives them their seq (design 04-chat-agent). */
+  storeChatImages(session_id: string, images: readonly ChatImage[]): Promise<void>;
+  /** Removes images stored by storeChatImages that never got a seq (the turn stored no message). Ones with a seq stay. */
+  dropChatImages(ids: readonly string[]): Promise<void>;
+  /**
+   * Copies stored chat images onto item `work_item_id` as new attachment rows (new `at_` IDs, the same on a repeat, so a
+   * retry adds none), only while the item is NEW, in one transaction: null when an image is unknown or the item is gone or
+   * past triage, and nothing is stored. The chat images stay with their message.
+   */
+  copyChatImages(work_item_id: WorkItemId, ids: readonly string[], by: UserId): Promise<Attachment[] | null>;
 }
 
 /** The `at` detail of added context: a `revise_queued` state change on a New or in-triage item (design 02-attachments). */
 export const AT_TRIAGE = "triage";
 
-/** Every context the owner added to the item while it was New or in triage, oldest first, from its state changes. */
+/**
+ * Every context the owner added to the item while it was New or in triage, oldest first, from its state changes: a
+ * queued `/revise`'s feedback, and the note of a `/retry` that sent the item back to triage to re-check its premise
+ * (design 02-attachments, 2026-12-11).
+ */
 export function addedContext(changes: readonly { reason: string; detail: Readonly<Record<string, unknown>> | null }[]): string[] {
-  return changes.flatMap((c) => (c.reason === "revise_queued" && c.detail?.at === AT_TRIAGE && typeof c.detail.feedback === "string" ? [c.detail.feedback] : []));
+  return changes.flatMap((c) => {
+    if (c.reason === "revise_queued" && c.detail?.at === AT_TRIAGE && typeof c.detail.feedback === "string") return [c.detail.feedback];
+    return c.reason === "retry_requested" && c.detail?.premise_recheck === true && typeof c.detail.note === "string" ? [c.detail.note] : [];
+  });
 }
 
 /** One line naming a stored attachment, as the CLI and the dashboard say it. */

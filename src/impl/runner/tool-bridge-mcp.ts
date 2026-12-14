@@ -17,7 +17,7 @@ export function mcpToolName(name: string): string {
 }
 
 /** What the bridge asks the worker side: the run's granted tools, or one call. */
-export type HostRequest = { op: "list" } | { op: "call"; name: string; args: unknown };
+type HostRequest = { op: "list" } | { op: "call"; name: string; args: unknown };
 
 /** The worker side's answers, as the socket carries them. */
 export interface HostTool {
@@ -25,10 +25,10 @@ export interface HostTool {
   description: string;
   input_schema: Record<string, unknown>;
 }
-export type HostResult = { ok: true; content: unknown } | { ok: false; error_code: string; message: string };
+type HostResult = { ok: true; content: unknown } | { ok: false; error_code: string; message: string };
 export type HostReply = { tools: HostTool[] } | { result: HostResult } | { error: string };
 
-export type SendToHost = (req: HostRequest) => Promise<HostReply>;
+type SendToHost = (req: HostRequest) => Promise<HostReply>;
 
 interface JsonRpcMessage {
   jsonrpc?: string;

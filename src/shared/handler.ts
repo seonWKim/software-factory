@@ -33,7 +33,7 @@ export interface HandlerDescriptor<M extends Envelope = Envelope, C extends Hand
   handle(m: M, ctx: C): Promise<void>;
 }
 
-export const HANDLER_NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+const HANDLER_NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
 export function defineHandler<M extends Envelope, C extends HandlerContext = HandlerContext>(
   h: Omit<HandlerDescriptor<M, C>, "kind">,

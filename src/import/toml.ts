@@ -2,8 +2,8 @@
 // quoted keys, strings (basic, literal, multi-line), numbers, booleans, arrays and inline tables. Dates stay text.
 // An error names the line only, never the text there: a config line can hold a secret value.
 
-export type TomlValue = string | number | boolean | TomlValue[] | TomlTable;
-export interface TomlTable {
+type TomlValue = string | number | boolean | TomlValue[] | TomlTable;
+interface TomlTable {
   [key: string]: TomlValue;
 }
 

@@ -2,24 +2,27 @@
 // the stored due time has passed, the replica that holds the `coordinator` store lease (a sync lease row) and moves the
 // due time on by one conditional update runs one cycle. The cycle asks the coordinator agent what to do with the items
 // waiting for a merge, checks every answer in code, carries out a merge only through the existing local merge, and
-// stores one record per action. The agent's answer never widens what the cycle may do: only local items of tier 1 or
-// 2, and only up to `auto_merge_max_tier`, are merged. Before the agent call two gates (design 05-coordinator, 06-spend):
+// stores one record per action. The agent's answer never widens what the cycle may do: only local items of tier 1 to 3
+// (never 4), and only up to `auto_merge_max_tier`, are merged. Before the agent call two gates (design 05-coordinator, 06-spend):
 // with no item waiting for a merge, or with today's coordinator spend at `spend.coordinator_daily_usd`, the cycle
 // stores one skipped record and calls nothing; at the limit it also raises the day's one owner question. A cycle that
 // calls the agent stores one `coordinator` spend row and one Activity record with its cost.
 
 import { coordinatorLimitAlert, uncountedCycles } from "../core/alarms.js";
-import { errorText, type Logger } from "../core/log.js";
+import { errorText, type Logger } from "../shared/log.js";
 import type { CoordinatorPorts } from "../core/controller-deps.js";
 import type { StoreLease } from "../core/lease.js";
 import { COORDINATOR_LIMIT_KEY, usd, utcDay } from "../core/spend.js";
 import type { WorkItem, WorkItemId } from "../shared/types.js";
+import { pendingOwnerLine, postToThread, threadLine } from "../core/factory-thread.js";
+import { FACTORY_THREAD } from "../shared/stores/chat.js";
+import type { ChatMessageRecord, FactoryStore } from "../interfaces/factory-store.js";
 import { type ActionOutcome, type CoordinatorAction, type CoordinatorStore, type DaySpend } from "./store.js";
 
 /** How often a cycle is due (owner answer 3). */
 export const CYCLE_MS = 15 * 60_000;
-/** The tiers the coordinator may merge (owner answer 2), whatever the agent answers. */
-export const MERGE_TIERS: readonly number[] = [1, 2];
+/** The first tier the coordinator never merges, whatever `auto_merge_max_tier` is (owner answer 2, changed 2026-12-13). */
+const NEVER_MERGED_TIER = 4;
 /** The store lease of the cycle: a row in the sync leases, so no new lease table. */
 export const COORDINATOR_LEASE = "coordinator";
 /** The one command the cycle carries out; `skip` records a decision to leave an item as it is. */
@@ -38,7 +41,7 @@ export interface ProposedAction {
 }
 
 /** What one agent call answered: its status, its proposed actions and where its transcript is stored. */
-export interface AgentCycle {
+interface AgentCycle {
   status: string;
   actions: readonly ProposedAction[];
   transcript_link: string | null;
@@ -52,14 +55,48 @@ export interface AgentCycle {
 /** One call of the coordinator agent on the items waiting for a merge. */
 export type CoordinatorAgent = (i: { cycle_id: string; items: readonly WorkItem[] }) => Promise<AgentCycle>;
 
+/** The commands the coordinator takes in the Factory thread, each through the capability the CLI calls (design 05-coordinator); any other is refused. */
+export const COORDINATOR_COMMANDS: readonly string[] = ["approve", "revise", "retry", "merge", "hold", "reject", "task create"];
+const PAST: Readonly<Record<string, string>> = { approve: "approved", revise: "asked a revision of", retry: "retried", merge: "requested the merge of", hold: "held", reject: "rejected" };
+
+/** Why `command` is refused in the Factory thread, or null when it is one of COORDINATOR_COMMANDS. */
+export const commandRefusal = (command: string): string | null =>
+  COORDINATOR_COMMANDS.includes(command) ? null : `the coordinator takes only ${COORDINATOR_COMMANDS.join(", ")}; "${command}" is not one of them`;
+
+/** One command the chat agent proposes; `item` is an item id (a short one too), `text` a note or, for `task create`, the title. */
+export interface ChatCommand { command: string; item: string | null; text: string; reason: string }
+/** What one chat run answered: a reply, the commands to take and at most one question for the owner (its options are the buttons, C-047). */
+export interface ChatAnswer {
+  status: string; reply: string; commands: readonly ChatCommand[]; question: { text: string; options: readonly string[] } | null;
+  cost_usd: number | null; tokens: number; error?: string;
+}
+/** One run through plugins.runner on the Factory thread's stored messages. */
+export type CoordinatorChatAgent = (i: { run_id: string; history: readonly ChatMessageRecord[] }) => Promise<ChatAnswer>;
+
+/** What the chat needs besides the cycle's parts: the thread's store and the capabilities its commands go through. */
+export interface CoordinatorChatParts {
+  threads: Pick<FactoryStore, "listChatMessages" | "appendChatMessages">;
+  agent: CoordinatorChatAgent;
+  /** The item a token names (id or short id), or undefined. */
+  item(token: string): Promise<WorkItem | undefined>;
+  /** The CLI's own command (`approve`, `revise`, `retry`, `hold`, `reject`) stored as an agent write; null: stored, else the refusal. */
+  command(command: string, item: WorkItem, text: string, key: string): Promise<string | null>;
+  /** `task create`: a local item from a title; null: created, else the refusal. */
+  createTask(title: string, body: string, key: string): Promise<string | null>;
+  /** The text as the UI may show it: the scanned text, or null when the scan found a secret. */
+  clean(text: string): Promise<string | null>;
+}
+
 /** What compose builds: the tables, the lease and the agent. */
-export interface CoordinatorParts {
+interface CoordinatorParts {
   store: CoordinatorStore;
   lease: StoreLease;
   agent: CoordinatorAgent;
   /** The injected Clock (compose passes the factory's); the cycle reads only its time. */
   clock: { now(): Date };
   log: Logger;
+  /** The Factory thread: absent, the coordinator answers no chat. */
+  chat?: CoordinatorChatParts;
 }
 
 export type TickResult =
@@ -72,12 +109,12 @@ const iso = (ms: number): string => new Date(ms).toISOString();
 
 /**
  * Why the cycle refuses to merge `item`, or null when it may. In code, not in the prompt: the item must be local, of
- * tier 1 or 2, and that tier within `max_tier`.
+ * tier 1 to 3 (never 4), and that tier within `max_tier`, which the caller reads from config.
  */
 export function mergeRefusal(item: WorkItem | undefined, max_tier: number): string | null {
   if (!item) return "the item is not waiting for a merge";
   if (item.source.type !== "local") return `the coordinator merges only local items; this one is ${item.source.type}`;
-  if (item.tier === null || !MERGE_TIERS.includes(item.tier)) return `the coordinator merges only tiers ${MERGE_TIERS.join(" and ")}; this item is tier ${item.tier ?? "unset"}`;
+  if (item.tier === null || item.tier >= NEVER_MERGED_TIER) return `the coordinator never merges tier ${NEVER_MERGED_TIER} or an unset tier; this item is tier ${item.tier ?? "unset"}`;
   if (item.tier > max_tier) return `auto_merge_max_tier is ${max_tier}; this item is tier ${item.tier}`;
   return null;
 }
@@ -88,8 +125,88 @@ export class Coordinator {
     private readonly ports: CoordinatorPorts,
   ) {}
 
-  /** One controller tick: at most one cycle, and none while the switch is off, before the due time or on another replica. */
+  /** One controller tick: the Factory thread's pending owner line first, then at most one cycle, and none while the switch is off, before the due time or on another replica; a ran cycle reports once to the thread. */
   async tick(): Promise<TickResult> {
+    await this.chatStep().catch((err) => this.p.log.warn("the coordinator chat step failed", { error: errorText(err) }));
+    const result = await this.cycleTick();
+    if (result.kind === "ran") await this.report(result).catch((err) => this.p.log.warn("the coordinator report failed", { error: errorText(err) }));
+    return result;
+  }
+
+  /** One message in the Factory thread for a cycle that did something: how many actions of each outcome. */
+  private async report(r: Extract<TickResult, { kind: "ran" }>): Promise<void> {
+    const real = r.actions.filter((a) => a.reason !== NOTHING_TO_DO);
+    if (!this.p.chat || real.length === 0) return;
+    const counts = new Map<string, number>();
+    for (const a of real) counts.set(a.outcome, (counts.get(a.outcome) ?? 0) + 1);
+    await postToThread(this.p.chat.threads, [threadLine.report(`cycle ${r.cycle_id}: ${[...counts].map(([o, n]) => `${n} ${o}`).join(", ")}`)]);
+  }
+
+  /**
+   * Answers the owner's newest unanswered line in the Factory thread, once across workers: a `[run <seq>]` line is appended at the
+   * next seq first, so only one worker's append is stored (the others lose it and stop). The reply, each command's progress line and
+   * the question (its options are the buttons) are stored as one append; no state is kept in this process.
+   */
+  async chatStep(): Promise<"idle" | "lost" | "ran"> {
+    const chat = this.p.chat;
+    if (!chat) return "idle";
+    const history = await chat.threads.listChatMessages(FACTORY_THREAD);
+    const at = pendingOwnerLine(history);
+    if (at === null) return "idle";
+    if (!(await chat.threads.appendChatMessages(FACTORY_THREAD, [{ ...threadLine.run(at), seq: (history.at(-1)?.seq ?? -1) + 1 }]))) return "lost";
+    const settings = await this.ports.settings();
+    const say = (...lines: ReturnType<typeof threadLine.progress>[]) => postToThread(chat.threads, lines);
+    if (!settings.on) {
+      await say(threadLine.progress("the coordinator setting is off, so nothing ran; turn it on and send the message again"));
+      return "ran";
+    }
+    const run_id = `coordinator-chat-${at}`;
+    const day = utcDay(this.p.clock.now().getTime());
+    if ((await this.p.store.spendOn(day)).cost_usd >= settings.daily_usd) {
+      await say(threadLine.progress(`the coordinator daily limit is reached (${usd(settings.daily_usd)}); no agent call until the owner raises it or the UTC day ends`));
+      return "ran";
+    }
+    let answer: ChatAnswer;
+    try {
+      answer = await chat.agent({ run_id, history: await chat.threads.listChatMessages(FACTORY_THREAD) });
+    } catch (err) {
+      answer = { status: "failed", reply: "", commands: [], question: null, cost_usd: null, tokens: 0, error: errorText(err) };
+    }
+    await this.spent(run_id, day, answer, settings.daily_usd);
+    const lines: ReturnType<typeof threadLine.progress>[] = [];
+    if (answer.status !== "completed") lines.push(threadLine.progress(`the coordinator run ended ${answer.status}${answer.error ? `: ${answer.error}` : ""}`));
+    else {
+      const reply = answer.reply.trim() === "" ? null : await chat.clean(answer.reply);
+      if (reply !== null) lines.push({ role: "assistant", content: reply });
+      for (const [i, c] of answer.commands.entries()) lines.push(threadLine.progress(await this.carry(chat, c, `${run_id}:${i}`, settings.max_tier)));
+      const text = answer.question ? await chat.clean(answer.question.text) : null;
+      if (answer.question && text !== null && answer.question.options.length > 0) lines.push(threadLine.question({ id: `q_${at}`, text, options: [...answer.question.options] }));
+    }
+    if (lines.length > 0) await say(...lines);
+    return "ran";
+  }
+
+  /** One command of the chat agent, in code: refused unless it is one of COORDINATOR_COMMANDS; merge also passes the merge gate. The progress line says what happened. */
+  private async carry(chat: CoordinatorChatParts, c: ChatCommand, key: string, max_tier: number): Promise<string> {
+    const refused = (why: string) => `refused ${c.command}: ${why}`;
+    const outRefusal = commandRefusal(c.command);
+    if (outRefusal !== null) return refused(outRefusal);
+    try {
+      if (c.command === "task create") {
+        if (c.text.trim() === "") return refused("a task needs a title");
+        return (await chat.createTask(c.text.trim(), c.reason, key)) ?? `created a task: ${c.text.trim()}`;
+      }
+      const item = c.item === null ? undefined : await chat.item(c.item);
+      if (!item) return refused("no such work item");
+      const name = item.title ?? item.id;
+      const why = c.command === MERGE ? mergeRefusal(item, max_tier) ?? await this.ports.merge(item.id, key) : await chat.command(c.command, item, c.text, key);
+      return why === null ? `${PAST[c.command]} ${name}` : refused(`${name}: ${why}`);
+    } catch (err) {
+      return refused(errorText(err));
+    }
+  }
+
+  private async cycleTick(): Promise<TickResult> {
     const settings = await this.ports.settings();
     if (!settings.on) return { kind: "off" };
     const seen = await this.p.store.dueAt();
@@ -173,7 +290,7 @@ export class Coordinator {
   }
 
   /** The cycle's one spend row (kind `coordinator`, keyed on the cycle) and its Activity record, whose reason gives the cost. */
-  private async spent(cycle_id: string, day: string, answer: AgentCycle, limit_usd: number): Promise<void> {
+  private async spent(cycle_id: string, day: string, answer: Pick<AgentCycle, "status" | "cost_usd" | "tokens">, limit_usd: number): Promise<void> {
     const now = this.p.clock.now().toISOString();
     if (!(await this.p.store.recordSpend({ cycle_id, day, cost_usd: answer.cost_usd, tokens: answer.tokens }, now))) return;
     const today = await this.p.store.spendOn(day);
@@ -191,7 +308,7 @@ export function costReason(cost_usd: number | null, day: string, limit_usd: numb
 const LIMIT_REACHED = "the coordinator daily limit is reached";
 
 /** The skipped record's reason at the daily limit: the limit, today's spend, and how cycles resume. */
-export function limitReason(day: string, limit_usd: number, today: DaySpend): string {
+function limitReason(day: string, limit_usd: number, today: DaySpend): string {
   return `${LIMIT_REACHED}: ${usd(today.cost_usd)} spent of ${COORDINATOR_LIMIT_KEY} ${usd(limit_usd)} (UTC day ${day})${uncountedCycles(today.unknown)}; `
     + "no agent call until the owner raises the limit (approve <usd>) or the UTC day ends";
 }

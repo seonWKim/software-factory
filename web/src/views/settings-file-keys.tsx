@@ -62,21 +62,25 @@ const SETTING_KEY = /\b[a-z]+(?:_[a-z]+)+\b/g;
  * A refusal in plain words for the page (design 09-dashboard-settings): the CLI's `refused:` prefix dropped and each
  * setting key swapped for its catalog label, or for the key with spaces when the catalog has none. The CLI text is unchanged.
  */
-export function plainSettingsRefusal(text: string): string {
+function plainSettingsRefusal(text: string): string {
   return text.replace(/^refused:\s*/, "").replace(SETTING_KEY, (key) => {
     const label = keyLabel(key);
     return label === key ? key.replace(/_/g, " ") : label;
   });
 }
 
-/** A write and its outcome for one field (`named` is a row's label when the key's own differs, as a plugin kind's): the refusal stays next to the field until the next try. */
+/**
+ * A write and its outcome for one field (`named` is a row's label when the key's own differs, as a plugin kind's;
+ * `said` replaces the whole confirmation when the field's words read better than "<label> saved: <value>", as the
+ * risk level's): the refusal stays next to the field until the next try.
+ */
 export function useWrite(token: string) {
   const client = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [filed, setFiled] = useState<{ item: string; branch: string } | null>(null);
-  const write = async (body: SettingsWrite, named?: string): Promise<boolean> => {
+  const write = async (body: SettingsWrite, named?: string, said?: string): Promise<boolean> => {
     setBusy(true);
     setError(null);
     setDone(null);
@@ -86,7 +90,7 @@ export function useWrite(token: string) {
         setError(plainSettingsRefusal(r.error));
         return false;
       }
-      setDone(confirmation(body, named));
+      setDone(said ?? confirmation(body, named));
       setFiled(r.filed ?? null);
       await client.invalidateQueries({ queryKey: [API.settings] });
       return true;
@@ -170,9 +174,9 @@ function parse(text: string | null): Json | undefined {
 
 /** One argument as typed: bare when it has no space or quote, else a JSON string. */
 const ARG = /^[^\s"\\]+$/;
-export const joinArgs = (argv: readonly Json[]): string => argv.map((a) => (typeof a === "string" && ARG.test(a) ? a : JSON.stringify(a))).join(" ");
+const joinArgs = (argv: readonly Json[]): string => argv.map((a) => (typeof a === "string" && ARG.test(a) ? a : JSON.stringify(a))).join(" ");
 /** The inverse of joinArgs: words split at spaces, a "quoted" word read as a JSON string. */
-export function splitArgs(text: string): string[] {
+function splitArgs(text: string): string[] {
   return [...text.matchAll(/"(?:[^"\\]|\\.)*"|\S+/g)].map(([w]) => (w.startsWith('"') && w.endsWith('"') && w.length > 1 ? (JSON.parse(w) as string) : w));
 }
 

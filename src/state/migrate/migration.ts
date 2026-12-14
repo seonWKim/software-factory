@@ -10,7 +10,7 @@ export interface MigrationDb extends SqlExecutor {
   readonly dialect: Dialect;
 }
 
-export interface MigrationSpec {
+interface MigrationSpec {
   /**
    * additive: safe while old code runs. breaking: needs drained writers and a backup first, and keeps the old
    * data until a contract migration (§12 D1, D3). contract: drops what a breaking migration left behind, only
@@ -28,7 +28,7 @@ export interface MigrationSpec {
   verify?(db: MigrationDb): Promise<string[]>;
   /**
    * Required for contract: the breaking migrations whose leftovers it drops. It runs only through
-   * `npm run migrate -- --contract`, and only once each of them was applied CONTRACT_MIN_DAYS ago (§12 D2).
+   * the owner's approval (`migrate.contract`, `npm run migrate -- --contract`), once each of them is applied (§12 D2).
    */
   readonly after?: readonly string[];
 }
@@ -43,8 +43,8 @@ export interface Migration extends MigrationDescriptor {
   readonly component: string;
 }
 
-/** Days a breaking migration's leftovers are kept before its contract may drop them (§12 D2). */
-export const CONTRACT_MIN_DAYS = 14;
+/** Days a breaking migration's leftovers stay as the D9 down path: the window a contract checkpoint proposes to wait out (no wait is enforced). */
+export const CONTRACT_WINDOW_DAYS = 14;
 
 export const MIGRATION_FILE = /^(\d{8}T\d{4})-([a-z]+)-([a-z0-9]+(?:-[a-z0-9]+)*)\.migration\.(?:ts|js)$/;
 

@@ -53,6 +53,13 @@ export interface Resource {
    * `cleanup.keep_hours` passed since then, instead of staying with `unowned` as the reason.
    */
   readonly idle_since?: number;
+  /**
+   * A run folder whose making process is gone or unknown (design 08-cleanup, Orphaned run folders): its item's stage
+   * does not keep it. It stays while an open run of its item names `folder_id` (a paused or stopped run comes back
+   * to it), an interactive session of its item is open, `owner` is `unknown` and a run of its item is running, or it
+   * was used less than `cleanup.keep_hours` ago (`last_used`, ms).
+   */
+  readonly orphan?: { readonly folder_id: string; readonly owner: "dead" | "unknown"; readonly last_used: number };
   /** The key of the resource it lives in: it goes only in a pass where that one goes too. */
   readonly parent?: string;
   /** The handler's own facts (a path, a sha, a pid). */

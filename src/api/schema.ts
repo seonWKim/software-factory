@@ -6,7 +6,7 @@
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
 /** The text a string leaves the server as (a route's Withholder). */
-export type TextOut = (value: string) => Promise<string>;
+type TextOut = (value: string) => Promise<string>;
 export type JsonSchema = Record<string, unknown>;
 /** How a GET query parameter's text becomes the field's value. */
 type QueryKind = "string" | "number" | "boolean";
@@ -27,7 +27,7 @@ export type Infer<S> = S extends Schema<infer T> ? T : never;
 type Shape = Record<string, Schema<unknown>>;
 type OptionalKeys<S extends Shape> = { [K in keyof S]: S[K] extends { optional: true } ? K : never }[keyof S];
 type Flat<T> = { [K in keyof T]: T[K] };
-export type ObjectOf<S extends Shape> = Flat<{ [K in Exclude<keyof S, OptionalKeys<S>>]: Infer<S[K]> } & { [K in OptionalKeys<S>]?: Exclude<Infer<S[K]>, undefined> }>;
+type ObjectOf<S extends Shape> = Flat<{ [K in Exclude<keyof S, OptionalKeys<S>>]: Infer<S[K]> } & { [K in OptionalKeys<S>]?: Exclude<Infer<S[K]>, undefined> }>;
 
 export interface ObjectSchema<T> extends Schema<T> {
   readonly fields: Shape;

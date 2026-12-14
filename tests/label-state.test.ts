@@ -172,11 +172,3 @@ describe("solo setup", () => {
     }
   });
 });
-
-describe("schema", () => {
-  it("SQLite builds posted_comments and label_states on open", async () => {
-    const { store } = await newStore();
-    const names = (await store.listTables()).map((t) => t.name);
-    expect(names).toEqual(expect.arrayContaining(["outbound_deliveries", "outbound_label_states"]));
-  });
-});

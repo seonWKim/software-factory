@@ -34,7 +34,7 @@ export interface GenLlm {
 }
 
 /** What gen reads of the G5 scanner (EgressScanner). */
-export interface GenScanner {
+interface GenScanner {
   scan(channel: "commit", content: string): Promise<{ clean: true } | { clean: false; findings: { rule: string }[] }>;
 }
 
@@ -47,7 +47,7 @@ export interface GenDeps {
   draftsDir: string;
 }
 
-export interface GenOptions { from: string; force: boolean }
+interface GenOptions { from: string; force: boolean }
 
 const USAGE = "usage: factory golden gen role/triage --from <closed item id> [--force]";
 const ITEM_ID = /^[A-Za-z0-9_-]+$/;

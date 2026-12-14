@@ -25,6 +25,11 @@ const SETTINGS_OUTPUT = object({
   ignored: array(jsonObject()), history: array(jsonObject()), auto_stop: nullable(jsonObject()),
 });
 
+const HISTORY_OUTPUT = object({
+  setting: optional(object({ key: string(), says: string(), value: string(), default_value: string(), description: string(), projects: array(jsonObject()) })),
+  history: array(jsonObject()),
+});
+
 /** The roles a tool may be granted to and each capability source's row. */
 const CAPABILITIES_OUTPUT = object({ as_of: string(), roles: array(string()), capabilities: array(jsonObject()) });
 
@@ -48,6 +53,12 @@ export const SETTINGS: readonly Declared[] = [
       if (s === undefined) return notFound();
       return asOutput<Infer<typeof SETTINGS_OUTPUT>>(await (await import("../../ui/settings-api.js")).readSettings(c.d, s));
     },
+  }),
+  declare({
+    id: "settings.history", area: "settings", description: "The settings change history alone, newest first (seq, at, when and by in words, actor, key, project, old and new value), with an optional key filter. "
+      + "With the key of a setting it also answers setting: the value in force now, who set it and when (says), its default and what it does. Read this for any question on a setting's value or on what the owner decided about it.",
+    permission: "read", method: "GET", path: "/api/v1/settings/history", input: object({ key: optional(string()) }), output: HISTORY_OUTPUT,
+    run: async (c, i) => asOutput<Infer<typeof HISTORY_OUTPUT>>(await (await import("../../ui/settings-api.js")).readSettingsHistory(c.d, i.key)),
   }),
   declare({
     id: "settings.capabilities", area: "settings", description: "Every capability source (plugins, skills, MCP servers) with what it gives, and the roles a tool may be granted to.",

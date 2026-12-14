@@ -9,6 +9,7 @@ import { issue, newStore, system } from "./helpers/store.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, silent } from "./helpers/fakes/config.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // The routine run kind (phase 1 of the routines split): a read-only run with the routine role's prompt and tools.
 // No scheduler queues one yet; these tests queue it by hand. Every answer comes from a FakeRunner.
@@ -25,7 +26,7 @@ async function routineRun(opts: { prompt: boolean }) {
     id: "w1" as WorkerId, store, sandbox: new FakeSandbox(), runner, broker: new FakeBroker(), storage: new MemoryStorage(), clock, config,
     prompts: opts.prompt ? { ...prompts, routine: "ROUTINE" } : prompts, log: silent, scanner: cleanScanner, toolEnv: { PATH: "/usr/bin" }, awake: new NoKeepAwake(),
   });
-  while (await worker.tick()) { /* the one routine run */ }
+  while (await requestThenTick(store, clock, () => worker.tick())) { /* the one routine run */ }
   const run = (await store.listRuns(item.id)).find((r) => r.kind === "routine")!;
   return { run, runner, worker };
 }

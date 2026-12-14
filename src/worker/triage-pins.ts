@@ -5,7 +5,7 @@ import { isRecord } from "../shared/is-record.js";
 // ones that import a changed module or assert on a list or count it shrinks or grows (2026-11-30).
 
 /** A double-quoted string of at least this many characters names text a base test may assert. */
-export const MIN_PIN_CHARS = 4;
+const MIN_PIN_CHARS = 4;
 
 // Every quoted string, short ones too, so a short one's closing quote never opens the next; the length is checked after.
 const QUOTED = /"([^"\n]*)"/g;
@@ -15,15 +15,6 @@ const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is st
 /** The distinct double-quoted strings of four or more characters in `text`, in order: the pin rule. */
 export function pinStrings(text: string): string[] {
   return [...new Set([...text.matchAll(QUOTED)].map((m) => m[1]!).filter((s) => s.trim().length >= MIN_PIN_CHARS))];
-}
-
-/**
- * The pin strings of `text` (a test file) that a removed line of `diff` (`git diff -U0` output: a line starting with
- * `-`, not `---`) contains, in order. Empty: the file quotes no text the diff removed (design 04-pre-push-gates).
- */
-export function removedPins(text: string, diff: string): string[] {
-  const removed = diff.split("\n").filter((l) => l.startsWith("-") && !l.startsWith("---")).map((l) => l.slice(1));
-  return removed.length === 0 ? [] : pinStrings(text).filter((s) => removed.some((l) => l.includes(s)));
 }
 
 /** The distinct double-quoted strings of four or more characters in an answer's problem, done criteria and desired output, in order. */

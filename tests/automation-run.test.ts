@@ -1,4 +1,4 @@
-// The confirm card's answers (design 08-schedules-actions, phase 1 of local-task-tk_e51d0a15): automation.run, the one
+// The confirm card's answers (design 08-automation, phase 1 of local-task-tk_e51d0a15): automation.run, the one
 // capability in src/api/capabilities/automation.ts, on a held write (`automation run`) that stores an accepted
 // suggestion's recorded steps. Nothing runs before Confirm; Confirm checks every stored step (the browse guards, the
 // secret rule, a value for each input or select, the egress scanner) before any hand-off, queues the run as one pending
@@ -274,6 +274,15 @@ describe("plugins.step_browser selects the step browser Confirm hands runs to", 
     selectStepBrowser({ registry: withPlugin(PLUGINS, "step_browser", "fake", () => fake), plugins: { step_browser: "fake" } as never }, ctxOf(h));
     expect(await callWrite(REGISTRY, h.d, AUTOMATION_CAPABILITY, { id: h.held.id, answer: "confirm", values: MONTH }, OWNER)).toMatchObject({ status: 409, value: { error: NO_ACTIVITY_SOURCE } });
     expect([fake.runs, await h.queued()]).toEqual([[], null]);
+  });
+
+  it("with plugins.activity_source left out, an integrations entry turns a source on for the next Confirm, with no restart", async () => {
+    const h = await harness();
+    const fake = new FakeStepBrowser();
+    selectStepBrowser({ registry: withPlugin(PLUGINS, "step_browser", "fake", () => fake), plugins: { step_browser: "fake" } as never }, ctxOf(h));
+    await h.store.setSettingOverride({ key: "integrations", project: "", value: JSON.stringify({ activity_source: "chrome" }), actor: OWNER });
+    expect(await callWrite(REGISTRY, h.d, AUTOMATION_CAPABILITY, { id: h.held.id, answer: "confirm", values: MONTH }, OWNER)).toMatchObject({ status: 200, value: { state: "running" } });
+    expect(fake.runs.map((r) => r.steps)).toEqual([STEPS]);
   });
 
   it("left out selects none: the declared capability refuses Confirm and queues nothing", async () => {

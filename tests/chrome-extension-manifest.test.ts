@@ -53,8 +53,8 @@ describe("extension/chrome/manifest.json", () => {
     }
   });
 
-  it("asks for tabs, storage, alarms and scripting plus localhost, every http and https host only as optional, with no static content_scripts", () => {
-    expect([...(manifest.permissions as string[])].sort()).toEqual(["alarms", "scripting", "storage", "tabs"]);
+  it("asks for tabs, tabGroups, storage, alarms and scripting plus localhost, every http and https host only as optional, with no static content_scripts", () => {
+    expect([...(manifest.permissions as string[])].sort()).toEqual(["alarms", "scripting", "storage", "tabGroups", "tabs"]);
     expect(manifest.host_permissions).toEqual(["http://localhost/*"]);
     expect([...(manifest.optional_host_permissions as string[])].sort()).toEqual(["http://*/*", "https://*/*"]);
     expect(manifest).not.toHaveProperty("content_scripts");

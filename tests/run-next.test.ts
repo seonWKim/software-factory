@@ -2,9 +2,6 @@
 // same app request; the controller checks the owner, moves the item's queued run to queue position 1 and answers in
 // the item's thread. It starts nothing and changes no item field; with no queued run it changes nothing and says so.
 
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import RUN_NEXT from "../src/cli/handlers/run-next/run-next.command.js";
 import type { CliEnvironment } from "../src/shared/cli-identity.js";
@@ -18,6 +15,8 @@ import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { cleanScanner, config, silent } from "./helpers/fakes/config.js";
 import { issue, newStore, system } from "./helpers/store.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const OWNER = "github:1" as UserId;
 const READER = "github:666" as UserId;
@@ -90,14 +89,14 @@ describe("the two ways in", () => {
     const { store } = await newStore();
     const { item } = await store.createWorkItem(issue(1), system, { enqueue: { kind: "triage", idempotency_key: "1:triage" } });
     const run = async (args: string[]) => {
-      const dir = mkdtempSync(join(tmpdir(), "sf-run-next-"));
+      const dir = tempDir("sf-run-next-");
       const loaded = { root: dir, stateDir: dir, file: {}, config: { repo: { owner: "o", name: "r" }, local_only: true }, registry: REGISTRY, plugins: { clock: "system" } } as unknown as Loaded;
       const kept = new Proxy(store, { get: (t, k) => (k === "close" ? async () => {} : Reflect.get(t, k, t)) }) as FactoryStore;
       const out: string[] = [];
       vi.spyOn(console, "log").mockImplementation((l: string) => void out.push(l));
       vi.spyOn(console, "error").mockImplementation((l: string) => void out.push(l));
       const env: CliEnvironment = { gitEmail: "me@example.com", osUser: "me" };
-      const code = await RUN_NEXT.run(args, { name: "run-next", usage: "", load: async () => loaded, environment: async () => env, openStore: async () => kept });
+      const code = await RUN_NEXT.run(args, { name: "run-next", usage: "", wiring: buildCliWiring(), load: async () => loaded, environment: async () => env, openStore: async () => kept });
       vi.restoreAllMocks();
       return { code, out };
     };

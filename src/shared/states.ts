@@ -17,7 +17,7 @@ export const GROUP_LABELS: Readonly<Record<StateGroup, string>> = {
   finished: "Finished",
 };
 
-export interface StateInfo {
+interface StateInfo {
   label: string;
   /** The Work filter group; absent for a state no filter lists (`system`). */
   group?: StateGroup;
@@ -49,7 +49,7 @@ export const STATES = {
   system: { label: "System", tone: "neutral", sort: 17, action: "Open" },
 } as const satisfies Record<string, StateInfo>;
 
-export type StateKey = keyof typeof STATES;
+type StateKey = keyof typeof STATES;
 
 /** Every state key in sort order. */
 export const STATE_KEYS: readonly StateKey[] = (Object.keys(STATES) as StateKey[]).sort((a, b) => STATES[a].sort - STATES[b].sort);
@@ -61,7 +61,7 @@ export type ItemState = Exclude<StateKey, (typeof NOT_ITEM)[number]>;
 /** A work item's states in sort order: the levels the ranking gives (src/ui/priority.ts levelOf). */
 export const ITEM_STATES: readonly ItemState[] = STATE_KEYS.filter((k): k is ItemState => !(NOT_ITEM as readonly string[]).includes(k));
 
-export const isState = (key: string): key is StateKey => Object.hasOwn(STATES, key);
+const isState = (key: string): key is StateKey => Object.hasOwn(STATES, key);
 export const isGroup = (value: string): value is StateGroup => (STATE_GROUPS as readonly string[]).includes(value);
 
 /** The state's label; an unknown key as words (underscores to spaces); none as "". */

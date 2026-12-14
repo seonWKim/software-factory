@@ -1,4 +1,3 @@
-import { Plugins, loadConfig, localProject, ownerRefusal, resolveProject, sandboxEnforcement, settingsBase } from "../../../compose.js";
 import { MODE_USAGE, SETTINGS_TOP_WORDS, SETTINGS_USAGE, parseModeArgs, parseSettingsArgs, runSettings } from "../../../settings-cmd.js";
 import { configWriter, storeProjectResolver } from "../../../ui/settings-api.js";
 import { defineCommand } from "../../command.js";
@@ -30,6 +29,7 @@ export default defineCommand({
       return 1;
     }
     const identity = await ctx.identity();
+    const { Plugins, loadConfig, localProject, ownerRefusal, resolveProject, sandboxEnforcement, settingsBase } = ctx.wiring;
     // withStore migrates the store first, as for the other commands.
     return ctx.withStore(async (store, loaded) => {
       // The configured egress scanner (G5): a message_style it flags is refused before anything is stored.

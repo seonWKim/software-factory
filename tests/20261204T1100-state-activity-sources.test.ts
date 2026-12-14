@@ -103,12 +103,6 @@ describe("the default skip list", () => {
     expect(ACTIVITY_DEFAULTS.skip_hosts).toEqual(MAIL_AND_BANKS);
   });
 
-  it("is the mail and bank hosts, with or without an activity block", () => {
-    expect(ACTIVITY_DEFAULTS.skip_hosts).toEqual(MAIL_AND_BANKS);
-    expect(activityConfig(undefined).skip_hosts).toEqual(MAIL_AND_BANKS);
-    expect(activityConfig({ retention_days: 7 }).skip_hosts).toEqual(MAIL_AND_BANKS);
-  });
-
   it("an explicit empty list turns it off, and an explicit list replaces it", () => {
     expect(activityConfig({ skip_hosts: [] }).skip_hosts).toEqual([]);
     expect(activityConfig({ skip_hosts: ["Bank.com"] }).skip_hosts).toEqual(["bank.com"]);

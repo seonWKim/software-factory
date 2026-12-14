@@ -2,7 +2,7 @@
 // dependency. Finds the system Chrome (macOS app, or google-chrome / chromium on PATH as on CI's ubuntu runners;
 // CHROME_PATH overrides), starts it with a throwaway profile and talks to one page target.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,6 +13,9 @@ const MAC_APPS = [
   "/Applications/Chromium.app/Contents/MacOS/Chromium",
 ];
 const ON_PATH = ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"];
+
+/** The media feature that turns motion off, so a page is measured or shot as it settles, never half way through opening. */
+export const STILL = { name: "prefers-reduced-motion", value: "reduce" };
 
 /** The Chrome binary to run, or null when none is installed. */
 export function findChrome() {
@@ -32,13 +35,87 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PORT_TIMEOUT_MS = process.env.CI ? 30_000 : 15_000;
 const LAUNCH_ATTEMPTS = 3;
 const STDERR_TAIL_LINES = 20;
+// How long one DevTools step may take before the tab is woken, and then again before the check fails. A step takes
+// under a second, and a page's PREPARE script at most about 10s, so a minute leaves room for a Mac at load 50.
+const STEP_MS = 60_000;
+const PROFILE_PREFIX = "sf-responsive-chrome-";
 
-/** Starts headless Chrome and returns a Page on a fresh tab, plus close(). Tries up to LAUNCH_ATTEMPTS times. */
-export async function launch(binary) {
+class Late extends Error {}
+
+/** Chrome, or the tab in it, died: nothing more can be asked of this Page. */
+export class Gone extends Error {}
+
+/** `promise`, or after `ms` an error saying that `what` did not answer. */
+export async function limit(promise, ms, what) {
+  let timer;
+  const late = new Promise((_, reject) => (timer = setTimeout(() => reject(new Late(`${what} did not answer within ${ms / 1000}s`)), ms)));
+  try {
+    return await Promise.race([promise, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The Chromes this process started and has not closed: proc -> profile. */
+const running = new Map();
+
+/** Ends them and removes their profiles; synchronous, for the process's own exit. */
+function reap() {
+  for (const [proc, profile] of running) {
+    killGroup(proc, "SIGKILL");
+    try {
+      rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    } catch {
+      // Chrome's last writes: a temp folder stays, no process does
+    }
+  }
+}
+
+let reaping = false;
+/** From the first launch on, Chrome (its own process group) ends with this process: on its exit, SIGTERM, SIGINT or SIGHUP. */
+function reapOnExit() {
+  if (reaping) return;
+  reaping = true;
+  process.on("exit", reap);
+  for (const [signal, number] of [["SIGHUP", 1], ["SIGINT", 2], ["SIGTERM", 15]]) process.on(signal, () => process.exit(128 + number));
+}
+
+/**
+ * The Chromes a SIGKILLed check left, from `ps -axo pid=,ppid=,command=`: a main process (no --type) whose parent is
+ * pid 1 and whose profile is a PROFILE_PREFIX folder. A running check's Chrome has that check as its parent.
+ */
+export function orphans(ps) {
+  return ps.split("\n").flatMap((line) => {
+    const m = /^\s*(\d+)\s+1\s+(.*)$/.exec(line);
+    const profile = m && !/\s--type=/.test(m[2]) && new RegExp(`\\s--user-data-dir=(/\\S*/${PROFILE_PREFIX}[A-Za-z0-9]{6})(?=\\s|$)`).exec(m[2]);
+    return profile ? [{ pid: Number(m[1]), profile: profile[1] }] : [];
+  });
+}
+
+async function endOrphans() {
+  const ps = spawnSync("ps", ["-axo", "pid=,ppid=,command="], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 10_000 });
+  for (const { pid, profile } of orphans(ps.stdout ?? "")) {
+    try {
+      process.kill(-pid, "SIGKILL"); // Chrome leads its own process group (spawned detached)
+    } catch {
+      continue; // gone already
+    }
+    console.warn(`check:responsive: warning: ended Chrome ${pid}, left by a check that was killed`);
+    await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
+  }
+}
+
+/**
+ * Starts headless Chrome and returns a Page on a fresh tab, plus close(). Tries up to LAUNCH_ATTEMPTS times.
+ * `mouse: false` runs it as on a machine with no mouse (GitHub's runners): no pointer, and (hover: hover) never matches.
+ */
+export async function launch(binary, { mouse = true } = {}) {
+  reapOnExit();
+  await endOrphans();
   const failures = [];
   for (let attempt = 1; attempt <= LAUNCH_ATTEMPTS; attempt++) {
     try {
-      return await launchOnce(binary);
+      return await launchOnce(binary, mouse);
     } catch (e) {
       const reason = e instanceof Error ? e.message : String(e);
       failures.push(`attempt ${attempt}: ${reason}`);
@@ -49,14 +126,19 @@ export async function launch(binary) {
 }
 
 /** One launch with its own profile; on any failure Chrome's process group and profile are removed before it throws. */
-async function launchOnce(binary) {
-  const profile = await mkdtemp(join(tmpdir(), "sf-responsive-chrome-"));
+async function launchOnce(binary, mouse) {
+  const profile = await mkdtemp(join(tmpdir(), PROFILE_PREFIX));
   const proc = spawn(
     binary,
     [
       "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run",
       "--no-default-browser-check", "--disable-gpu", "--hide-scrollbars", "--mute-audio",
       "--disable-background-networking", "--disable-extensions", "--force-color-profile=srgb",
+      // macOS calls a window behind others, or on a screen that is off, occluded, and its page stops drawing: the first
+      // flag counts it as visible, the second keeps its timers on time. Page.connect's focus emulation covers the rest.
+      "--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling",
+      // Blink's own values: 1 is "none" for a pointer and for hover.
+      ...(mouse ? [] : ["--blink-settings=primaryPointerType=1,availablePointerTypes=1,primaryHoverType=1,availableHoverTypes=1"]),
       // CI runners start Chrome as root in a container-like VM, where the setuid sandbox is unavailable.
       ...(process.getuid?.() === 0 || process.env.CI ? ["--no-sandbox"] : []),
       "about:blank",
@@ -64,6 +146,7 @@ async function launchOnce(binary) {
     // Its own process group, so close() can kill the helper processes with it.
     { stdio: ["ignore", "ignore", "pipe"], detached: true },
   );
+  running.set(proc, profile);
   let stderr = "";
   let spawnError = null;
   proc.on("error", (e) => (spawnError = e)); // e.g. ENOENT: without a listener it would crash the check
@@ -82,8 +165,8 @@ async function launchOnce(binary) {
     const started = Date.now();
     const port = await devtoolsPort(proc, profile, () => stderr, () => spawnError);
     if (port === null) throw new Error(`Chrome did not open its DevTools port (waited ${((Date.now() - started) / 1000).toFixed(1)}s of ${PORT_TIMEOUT_MS / 1000}s)`);
-    const { webSocketDebuggerUrl: browserUrl } = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
-    const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+    const { webSocketDebuggerUrl: browserUrl } = await json(port, "version");
+    const targets = await json(port, "list");
     const tab = targets.find((t) => t.type === "page");
     if (!tab) throw new Error(`Chrome opened port ${port} but has no page target`);
     const page = await Page.connect(tab.webSocketDebuggerUrl);
@@ -94,7 +177,7 @@ async function launchOnce(binary) {
         page.close();
         // Browser.close lets Chrome stop its helper processes and flush the profile; killing only the main
         // process leaves them writing into Default/ while it is removed (ENOTEMPTY on CI).
-        await closeBrowser(browserUrl).catch(() => {});
+        await limit(closeBrowser(browserUrl), 10_000, "Browser.close").catch(() => {});
         await stop(proc, exited, profile, 5_000);
       },
     };
@@ -104,6 +187,9 @@ async function launchOnce(binary) {
     throw new Error(why(e instanceof Error ? e.message : String(e), state));
   }
 }
+
+/** One of the DevTools port's JSON pages. */
+const json = async (port, path) => (await fetch(`http://127.0.0.1:${port}/json/${path}`, { signal: AbortSignal.timeout(STEP_MS) })).json();
 
 /**
  * The DevTools port, from whichever comes first: the "DevTools listening on ws://127.0.0.1:<port>/..." line on
@@ -132,6 +218,7 @@ async function stop(proc, exited, profile, grace_ms) {
     killGroup(proc, "SIGKILL");
     await within(exited, 5_000);
   }
+  running.delete(proc);
   try {
     await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch (e) {
@@ -168,9 +255,17 @@ function killGroup(proc, signal) {
 /** True when `promise` settles within `ms`. */
 const within = (promise, ms) => Promise.race([promise.then(() => true), sleep(ms).then(() => false)]);
 
-/** One page target: send(method, params), events by name, and the waits the check needs. */
+/**
+ * One page target: send(method, params), events by name, and the waits the check needs. No wait is endless: a step that
+ * has no answer after `step_ms` wakes the tab and gets the same time once more, then fails naming `where`.
+ */
 export class Page {
+  /** What is being looked at (a page, size and theme), for the message of a step that does not answer. */
+  where = "about:blank";
+  #step_ms;
   #ws;
+  /** Rejects once Chrome closed the connection or the tab crashed; every wait is raced with it. */
+  #gone;
   #seq = 0;
   #pending = new Map();
   #listeners = new Map();
@@ -181,17 +276,26 @@ export class Page {
 
   static async connect(url) {
     const ws = new WebSocket(url);
-    await new Promise((resolve, reject) => {
+    const open = new Promise((resolve, reject) => {
       ws.onopen = resolve;
       ws.onerror = () => reject(new Error(`could not connect to ${url}`));
     });
+    await limit(open, STEP_MS, url);
     const page = new Page(ws);
-    await Promise.all([page.send("Page.enable"), page.send("Runtime.enable"), page.send("Network.enable"), page.send("Log.enable")]);
+    // A tab behind another one is "hidden" and draws no frame, so a requestAnimationFrame never runs (2026-12-13). With
+    // focus emulation it counts as shown and focused whatever is over it.
+    await Promise.all([page.send("Emulation.setFocusEmulationEnabled", { enabled: true }), page.send("Page.enable"), page.send("Inspector.enable"), page.send("Runtime.enable"), page.send("Network.enable"), page.send("Log.enable")]);
     return page;
   }
 
-  constructor(ws) {
+  constructor(ws, { step_ms = STEP_MS } = {}) {
     this.#ws = ws;
+    this.#step_ms = step_ms;
+    this.#gone = new Promise((_, reject) => {
+      ws.onclose = () => reject(new Gone("Chrome closed the connection"));
+      this.on("Inspector.targetCrashed", () => reject(new Gone("the tab crashed")));
+    });
+    this.#gone.catch(() => {}); // with nothing waiting, its end is no error
     ws.onmessage = (m) => {
       const msg = JSON.parse(m.data);
       if (msg.id !== undefined) {
@@ -223,9 +327,41 @@ export class Page {
   }
 
   send(method, params = {}) {
+    return this.#answered(this.#post(method, params), method);
+  }
+
+  #post(method, params) {
     const id = ++this.#seq;
     this.#ws.send(JSON.stringify({ id, method, params }));
     return new Promise((resolve, reject) => this.#pending.set(id, { resolve, reject, method }));
+  }
+
+  /**
+   * `step`'s answer within the limit. The step is not sent a second time: a hidden tab goes on with it once it is woken,
+   * and a script that clicks must not run twice.
+   */
+  async #answered(answer, what) {
+    const where = this.where;
+    const step = Promise.race([answer, this.#gone.catch((e) => Promise.reject(new Gone(`${where}: ${e.message} during ${what}`)))]);
+    try {
+      return await limit(step, this.#step_ms, what);
+    } catch (e) {
+      if (!(e instanceof Late)) throw e;
+      console.warn(`check:responsive: warning: ${where}: ${e.message}; waking the tab and waiting once more`);
+    }
+    this.#wake();
+    try {
+      return await limit(step, this.#step_ms, what);
+    } catch (e) {
+      throw e instanceof Late ? new Error(`${where}: ${e.message} again after the tab was woken`) : e;
+    }
+  }
+
+  /** Brings the tab to the front, focused and running. Nothing waits for the answers: a stuck tab may not give any. */
+  #wake() {
+    for (const [method, params] of [["Page.bringToFront", {}], ["Page.setWebLifecycleState", { state: "active" }], ["Emulation.setFocusEmulationEnabled", { enabled: true }]]) {
+      this.#post(method, params).catch(() => {});
+    }
   }
 
   on(event, fn) {
@@ -252,6 +388,19 @@ export class Page {
     return r.result.value;
   }
 
+  /** Waits until the page has drawn twice, so what is measured or shot next is laid out. */
+  async frames() {
+    await this.#awake();
+    await this.eval(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`);
+  }
+
+  /** Wakes a tab that says it is hidden, at once: its frames would only come after the step's limit. */
+  async #awake() {
+    if ((await this.eval("document.visibilityState")) !== "hidden") return;
+    console.warn(`check:responsive: warning: ${this.where}: the tab was hidden; waking it`);
+    this.#wake();
+  }
+
   /** Navigates and waits for the load event, then for the network to stay idle for `idle_ms` (at most `max_ms`). */
   async goto(url, { idle_ms = 400, max_ms = 3_000 } = {}) {
     const loaded = this.once("Page.loadEventFired");
@@ -260,7 +409,8 @@ export class Page {
     const { loaderId, errorText } = await this.send("Page.navigate", { url });
     if (errorText) throw new Error(`navigating to ${url}: ${errorText}`);
     this.#loader = loaderId;
-    await loaded;
+    await this.#answered(loaded, `the load of ${url}`);
+    await this.#awake();
     await this.idle({ idle_ms, max_ms });
   }
 

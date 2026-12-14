@@ -6,16 +6,16 @@ import { DAY_MS } from "../shared/time.js";
 import type { SourceRef, Tier, WorkItemId } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { TierRuleResult } from "../shared/policy.js";
-import type { StatsRecord } from "../shared/stores/stats.js"; import { TIER_RULE_MAX_BAD, TIER_RULE_SAMPLE, bad, tierRule } from "../shared/merge-stats.js";
+import type { StatsRecord } from "../shared/stores/stats.js"; import { TIER_RULE_MAX_BAD, TIER_RULE_SAMPLE, bad, ruleBad, rejectedOnAudit, tierRule } from "../shared/merge-stats.js";
 
 // Per-tier human-correction numbers and the per-tier merge record for `factory stats` (design §6 Measurement).
 // Read-only: nothing here writes, and no dial or merge reads these numbers or the rule.
 
 /** The state_changes reasons a human command writes when it is applied. A refused command writes none. */
-export const STATS_REASONS = { reject: "spec_rejected", retry: "retry_requested" } as const;
+const STATS_REASONS = { reject: "spec_rejected", retry: "retry_requested" } as const;
 
 /** Autonomy (design §6): the share of merged factory items that merged with no person's push. */
-export interface AutonomyReport {
+interface AutonomyReport {
   /** Merged factory items: CLOSED with close_reason completed, not adopted. */
   merged: number;
   /** Of those, the items with a stored push verdict. */
@@ -24,7 +24,7 @@ export interface AutonomyReport {
   autonomy: number | null;
 }
 
-export interface StatsRow {
+interface StatsRow {
   /** 1–5, or null for items with no tier (the `untiered` row). */
   tier: Tier | null;
   /** CLOSED items in this tier (merged, rejected or otherwise closed). */
@@ -46,7 +46,7 @@ export interface StatsRow {
   token_cost: number;
 }
 
-export interface StatsReport {
+interface StatsReport {
   config: StatsConfig;
   /** Factory items only, one row per tier 1–5 plus untiered. */
   tiers: StatsRow[];
@@ -65,14 +65,16 @@ export interface StatsReport {
   interactive?: { runs: number; tokens: number };
   /** What the factory filed on itself in the last 30 days, per kind (design 07-self-improvement). Absent in reports built before it existed. */
   filings?: FilingKindRow[];
+  /** Rule of Two approvals (`approve` command rows) of the last 30 days, the owner's and agent sessions' (design 10-event-outbound). Absent in reports built before it existed. */
+  approvals?: { owner: number; agent: number };
 }
 
 /** The kinds of item the factory files on itself: a hot file, a recurring failure pattern, a promoted entity proposal. */
 export const FILING_KINDS = ["hotspot", "failure_pattern", "proposal"] as const;
-export type FilingKind = (typeof FILING_KINDS)[number];
+type FilingKind = (typeof FILING_KINDS)[number];
 
 /** One kind's filings in the window: items filed, and of those, closed as completed (`done`) or as rejected. */
-export interface FilingKindRow {
+interface FilingKindRow {
   kind: FilingKind;
   filed: number;
   done: number;
@@ -80,14 +82,14 @@ export interface FilingKindRow {
 }
 
 /** The window of the filings block: the last 30 days. */
-export const FILING_WINDOW_DAYS = 30;
+const FILING_WINDOW_DAYS = 30;
 
 /**
  * The filings block: the filed patterns of every project claimed in the last 30 days (a hot file's row is `hotspot`, any
  * other `failure_pattern`; a refiled pattern counts only its latest filing, the one its row holds) and the promoted
  * proposals with a filed item decided in the window (from `since`, the store clock's). Each filed item's `close_reason` is read now: one item read per filing.
  */
-export async function collectFilings(store: Pick<FactoryStore, "listFiledPatternsWithin" | "listProposals" | "getWorkItemBySource">): Promise<FilingKindRow[]> {
+async function collectFilings(store: Pick<FactoryStore, "listFiledPatternsWithin" | "listProposals" | "getWorkItemBySource">): Promise<FilingKindRow[]> {
   const { since, rows: patterns } = await store.listFiledPatternsWithin(FILING_WINDOW_DAYS * DAY_MS);
   const filed: { kind: FilingKind; ref: SourceRef }[] = [];
   for (const p of patterns) if (p.filed_ref) filed.push({ kind: isHotspot(p) ? "hotspot" : "failure_pattern", ref: p.filed_ref });
@@ -105,7 +107,7 @@ export async function collectFilings(store: Pick<FactoryStore, "listFiledPattern
   return [...rows.values()];
 }
 
-export const STATS_TIERS: readonly (Tier | null)[] = [1, 2, 3, 4, 5, null];
+const STATS_TIERS: readonly (Tier | null)[] = [1, 2, 3, 4, 5, null];
 
 /** Pure: one row per tier 1–5 plus untiered, over CLOSED factory items only (adopted items are left out). */
 export function aggregateStats(records: readonly StatsRecord[], config: StatsConfig): StatsRow[] {
@@ -114,7 +116,7 @@ export function aggregateStats(records: readonly StatsRecord[], config: StatsCon
 }
 
 /** Pure: the `adopted` row, over CLOSED adopted items of any tier. */
-export function aggregateAdopted(records: readonly StatsRecord[], config: StatsConfig): StatsRow {
+function aggregateAdopted(records: readonly StatsRecord[], config: StatsConfig): StatsRow {
   return row(null, records.filter((r) => r.origin === "adopted"), config);
 }
 
@@ -145,9 +147,9 @@ export function aggregateAutonomy(records: readonly StatsRecord[]): AutonomyRepo
 }
 
 /** The merge window of the per-tier figures: the last 30 days. */
-export const MERGE_WINDOW_DAYS = 30;
+const MERGE_WINDOW_DAYS = 30;
 
-export interface TierMergeRow {
+interface TierMergeRow {
   tier: Tier | null;
   /** Merges in the last 30 days. */
   merged: number;
@@ -155,6 +157,12 @@ export interface TierMergeRow {
   reverted_or_fixed: number;
   /** Explicit owner verdicts (`/verdict`) other than accept on those merges. */
   not_accept: number;
+  /** Of those, merges with a stored audit sample. */
+  audited: number;
+  /** Of the audited, merges with at least one explicit verdict (accept, changes or reject). */
+  answered: number;
+  /** Of the audited, merges with an explicit reject. */
+  rejected: number;
   /** The tier's merges the rule read (at most 50, of any age). */
   sample: number;
   /** Of the sample, merges with a revert or a fix-forward. */
@@ -177,8 +185,11 @@ export function aggregateTierMerges(all: readonly MergeEvaluation[], recent: rea
       merged: window.length,
       reverted_or_fixed: window.filter(bad).length,
       not_accept: sum(window.map((m) => m.explicit.changes + m.explicit.reject)),
+      audited: window.filter((m) => m.audited).length,
+      answered: window.filter((m) => m.audited && m.explicit.accept + m.explicit.changes + m.explicit.reject > 0).length,
+      rejected: window.filter(rejectedOnAudit).length,
       sample: sample.length,
-      sample_bad: sample.filter(bad).length,
+      sample_bad: sample.filter(ruleBad).length,
       sample_critical: sum(sample.map((m) => m.critical)),
       rule,
       qualifies: rule === "met",
@@ -197,7 +208,7 @@ export async function collectTierMerges(store: Pick<FactoryStore, "listMergeEval
  * The owner figures of the last 30 days' merges: one merge evaluations read and one state changes read per merged
  * item. An item merged twice counts once, at its latest merge.
  */
-export async function collectOwnerFigures(store: Pick<FactoryStore, "listMergeEvaluations" | "listStateChanges">): Promise<OwnerFigures> {
+async function collectOwnerFigures(store: Pick<FactoryStore, "listMergeEvaluations" | "listStateChanges">): Promise<OwnerFigures> {
   const latest = new Map<WorkItemId, MergeEvaluation>();
   for (const e of await store.listMergeEvaluations({ within_ms: MERGE_WINDOW_DAYS * DAY_MS })) latest.set(e.work_item_id, e);
   const merged = [];
@@ -210,9 +221,23 @@ export async function collectAutonomy(store: Pick<FactoryStore, "listStatsRecord
   return aggregateAutonomy(await store.listStatsRecords([]));
 }
 
+/** The window of the Rule of Two approval counts: the last 30 days. */
+const APPROVAL_WINDOW_DAYS = 30;
+
+/** The Rule of Two approval lines of `factory stats`: the owner's and agent sessions' counts, then what they count. */
+function formatApprovals(a: { owner: number; agent: number }): string[] {
+  const window = `last ${APPROVAL_WINDOW_DAYS} days`;
+  return [
+    "",
+    `Rule of Two approvals by the owner (${window}): ${a.owner}`,
+    `Rule of Two approvals by agent sessions (${window}): ${a.agent}`,
+    "approvals: approve commands as stored, by the agent-session marker the CLI read (self-reported); approvals stored before the marker count as the owner's.",
+  ];
+}
+
 /** Reads through read-only store methods; the narrow type keeps every write method out of reach. */
 export async function collectStats(
-  store: Pick<FactoryStore, "listStatsRecords" | "listRunsByKind" | "listMergeEvaluations" | "listStateChanges" | "listFiledPatternsWithin" | "listProposals" | "getWorkItemBySource">,
+  store: Pick<FactoryStore, "listStatsRecords" | "listRunsByKind" | "listMergeEvaluations" | "listStateChanges" | "listFiledPatternsWithin" | "listProposals" | "getWorkItemBySource" | "countApprovalsByOrigin">,
   config: StatsConfig,
 ): Promise<StatsReport> {
   const records = await store.listStatsRecords([STATS_REASONS.reject, STATS_REASONS.retry]);
@@ -222,7 +247,8 @@ export async function collectStats(
   const merges = await collectTierMerges(store);
   const owner = await collectOwnerFigures(store);
   const filings = await collectFilings(store);
-  return { config, tiers: aggregateStats(records, config), adopted: aggregateAdopted(records, config), autonomy, merges, owner, interactive, filings };
+  const { owner: byOwner, agent } = await store.countApprovalsByOrigin(APPROVAL_WINDOW_DAYS * DAY_MS);
+  return { config, tiers: aggregateStats(records, config), adopted: aggregateAdopted(records, config), autonomy, merges, owner, interactive, filings, approvals: { owner: byOwner, agent } };
 }
 
 /** The one Autonomy line of `factory stats`. */
@@ -252,7 +278,7 @@ export function tierLabel(tier: Tier | null): string {
 function ruleText(r: TierMergeRow): string {
   if (r.rule === "never") return "never";
   if (r.rule === "too_few") return `too few merges (${r.sample} of ${TIER_RULE_SAMPLE})`;
-  return r.rule === "met" ? "met" : `not met (${r.sample_bad} reverted or fixed, ${r.sample_critical} critical)`;
+  return r.rule === "met" ? "met" : `not met (${r.sample_bad} reverted, fixed or rejected, ${r.sample_critical} critical)`;
 }
 
 /** Lines laid out in columns, two spaces apart. */
@@ -265,15 +291,15 @@ function columns(header: string[], rows: string[][]): string[] {
 /** The merge table of `factory stats`: one row per tier, then what it counts. */
 function formatTierMerges(rows: readonly TierMergeRow[]): string[] {
   const table = columns(
-    ["tier", "merged_30d", "reverted_or_fixed", "not_accept", "rule"],
-    rows.map((r) => [tierLabel(r.tier), String(r.merged), String(r.reverted_or_fixed), String(r.not_accept), ruleText(r)]),
+    ["tier", "merged_30d", "reverted_or_fixed", "not_accept", "audited_30d", "answered_30d", "rejected_30d", "rule"],
+    rows.map((r) => [tierLabel(r.tier), String(r.merged), String(r.reverted_or_fixed), String(r.not_accept), String(r.audited), String(r.answered), String(r.rejected), ruleText(r)]),
   );
   return [
     "",
     ...table,
     "",
-    `merged_30d: merges in the last ${MERGE_WINDOW_DAYS} days; reverted_or_fixed and not_accept (explicit /verdict other than accept) count those merges.`,
-    `rule: met when a tier's last ${TIER_RULE_SAMPLE} merges have at most ${TIER_RULE_MAX_BAD} reverted or fixed forward and no critical /verdict; tiers 4 and 5 never. Nothing merges on it yet.`,
+    `merged_30d: merges in the last ${MERGE_WINDOW_DAYS} days; reverted_or_fixed and not_accept (explicit /verdict other than accept) count those merges; audited_30d, answered_30d (audited with an explicit verdict) and rejected_30d (audited with an explicit reject) count the audited ones.`,
+    `rule: met when a tier's last ${TIER_RULE_SAMPLE} merges have at most ${TIER_RULE_MAX_BAD} reverted, fixed forward or audited and rejected and no critical /verdict; tiers 4 and 5 never. Nothing merges on it yet.`,
   ];
 }
 
@@ -321,6 +347,7 @@ export function formatStatsText(report: StatsReport): string {
     ...(report.merges ? formatTierMerges(report.merges) : []),
     ...(report.owner ? formatOwner(report.owner) : []),
     ...(report.filings ? formatFilings(report.filings) : []),
+    ...(report.approvals ? formatApprovals(report.approvals) : []),
   ].join("\n");
 }
 

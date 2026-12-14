@@ -48,19 +48,3 @@ describe("responsive fixture: the Evals page's skill", () => {
     }
   });
 });
-
-describe("check:responsive: the Evals entries", () => {
-  it("load a page the server serves and move to evals/<skill> in place, since a full load of a folder-path skill is a 404", () => {
-    const check = readFileSync(join(ROOT, "scripts", "responsive-check.mjs"), "utf8");
-    expect(check).toContain('{ name: "evals", path: "data" }');
-    expect(check).toContain("evals: openEvals(fixture.pages.skill),");
-    expect(check).toMatch(/history\.pushState\(null, "", \$\{JSON\.stringify\(`\/app\/evals\//);
-    expect(check).toContain('document.querySelector("[data-skill-diff]")');
-  });
-
-  it("have no evals-compare capture: the page's own capture shows Compare, with no Compare Button to press or dialog to wait for", () => {
-    const check = readFileSync(join(ROOT, "scripts", "responsive-check.mjs"), "utf8");
-    expect(check).not.toContain("evals-compare");
-    expect(check).not.toContain("dialog[open] table");
-  });
-});

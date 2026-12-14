@@ -51,7 +51,7 @@ CREATE TABLE ext_skill_refs (
     sha256      TEXT NOT NULL,
     added_by    TEXT NOT NULL,
     created_at  TEXT NOT NULL,
-    updated_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL, folder_sha256 TEXT, run_kinds TEXT, file_patterns TEXT,
     UNIQUE (source, path)
   );
 

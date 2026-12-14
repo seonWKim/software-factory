@@ -58,6 +58,12 @@ CREATE TABLE controller_attachments (
     created_at    TEXT NOT NULL
   , chat_session_id TEXT, chat_seq INTEGER);
 
+CREATE TABLE controller_audit_samples (
+      merge_sha     TEXT PRIMARY KEY,
+      work_item_id  TEXT NOT NULL,
+      sampled_at    TEXT NOT NULL
+    );
+
 CREATE TABLE controller_automation_pending_runs (
     id           TEXT PRIMARY KEY,
     held_id      TEXT NOT NULL UNIQUE,
@@ -68,7 +74,7 @@ CREATE TABLE controller_automation_pending_runs (
     claimed_at   TEXT,
     claimed_by   TEXT,
     finished_at  TEXT
-  , typed_values TEXT, step_results TEXT);
+  , typed_values TEXT, step_results TEXT, screenshot TEXT);
 
 CREATE TABLE controller_budget_checkpoints (
     id                   TEXT PRIMARY KEY,
@@ -98,6 +104,11 @@ CREATE TABLE controller_chat_messages (
     PRIMARY KEY (session_id, seq)
   );
 
+CREATE TABLE controller_chat_removals (
+    session_id  TEXT NOT NULL PRIMARY KEY,
+    removed_at  TEXT NOT NULL
+  );
+
 CREATE TABLE controller_chat_spend (
     turn_id     TEXT NOT NULL PRIMARY KEY,
     session_id  TEXT NOT NULL,
@@ -114,7 +125,7 @@ CREATE TABLE controller_chat_turns (
     reason       TEXT,
     created_at   TEXT NOT NULL,
     finished_at  TEXT
-  , phase TEXT CHECK (phase IN ('writing', 'reading', 'adding_task')));
+  , phase TEXT CHECK (phase IN ('writing', 'reading', 'adding_task')), trajectory TEXT, item_ids TEXT);
 
 CREATE TABLE controller_claim_decisions (
     run_id               TEXT PRIMARY KEY,
@@ -181,7 +192,7 @@ CREATE TABLE controller_computer_runs (
     run_id      TEXT NOT NULL,
     claimed_at  TEXT NOT NULL,
     expires_at  TEXT NOT NULL
-  );
+  , front_app TEXT);
 
 CREATE TABLE controller_coordinator_actions (
     cycle_id         TEXT NOT NULL,
@@ -300,6 +311,15 @@ CREATE TABLE controller_held_writes (
     created_at  TEXT NOT NULL
   , write_origin TEXT CHECK (write_origin IN ('agent')));
 
+CREATE TABLE controller_host_samples (
+      slot_at              TEXT PRIMARY KEY,
+      sampled_at           TEXT NOT NULL,
+      swap_used_mb         INTEGER NOT NULL,
+      swap_total_mb        INTEGER NOT NULL,
+      free_memory_percent  INTEGER NOT NULL,
+      processes            TEXT NOT NULL
+    );
+
 CREATE TABLE controller_improve_proposals (
     id                 TEXT PRIMARY KEY,
     project            TEXT NOT NULL,
@@ -386,7 +406,7 @@ CREATE TABLE controller_merge_queue_entries (
     version       INTEGER NOT NULL,
     created_at    TEXT NOT NULL,
     updated_at    TEXT NOT NULL
-  , heads TEXT);
+  , heads TEXT, batch_id TEXT, suspect_head TEXT);
 
 CREATE TABLE controller_merge_queues (
     queue_id     TEXT PRIMARY KEY,
@@ -684,15 +704,15 @@ CREATE TABLE controller_state_changes (
     UNIQUE (work_item_id, version)
   );
 
-CREATE TABLE controller_suggestions (
+CREATE TABLE "controller_suggestions" (
     id               TEXT NOT NULL PRIMARY KEY,
-    kind             TEXT NOT NULL CHECK (kind IN ('automate', 'feedback', 'link')),
+    kind             TEXT NOT NULL CHECK (kind IN ('automate', 'feedback', 'link', 'skill', 'plugin', 'rule')),
     title            TEXT NOT NULL,
     body             TEXT NOT NULL,
     evidence         TEXT NOT NULL,
     proposed_action  TEXT NOT NULL,
     created_at       TEXT NOT NULL,
-    state            TEXT NOT NULL DEFAULT 'new' CHECK (state IN ('new', 'accepted', 'dismissed')),
+    state            TEXT NOT NULL DEFAULT 'new' CHECK (state IN ('new', 'accepted', 'dismissed', 'became')),
     answer_reason    TEXT,
     answered_at      TEXT,
     answered_by      TEXT

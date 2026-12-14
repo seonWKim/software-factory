@@ -25,9 +25,9 @@ export interface NewProject {
 }
 
 /** `project`: the one holding the slug. */
-export type SlugTaken = { ok: false; reason: "slug_taken"; project: Project };
+type SlugTaken = { ok: false; reason: "slug_taken"; project: Project };
 
-export type InvalidName = { ok: false; reason: "invalid_name"; error: string };
+type InvalidName = { ok: false; reason: "invalid_name"; error: string };
 
 export type CreateProjectResult = { ok: true; project: Project } | InvalidName | SlugTaken;
 

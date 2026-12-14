@@ -3,7 +3,7 @@
 import type { UserId } from "./types.js";
 
 /** Where the CLI identity came from. */
-export type CliIdentitySource = "cli_user" | "git user.email" | "OS user" | "anonymous" | "linked chat account";
+type CliIdentitySource = "cli_user" | "git user.email" | "OS user" | "anonymous" | "linked chat account";
 
 export interface CliIdentity {
   /** The factory user ID every CLI command acts as: `cli_user`, or `local:<value>`. */

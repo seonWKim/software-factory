@@ -7,6 +7,7 @@ import { PackEntriesStore, addPack, canonicalJson, descriptionHash, moduleHash }
 import type { WorkerDeps } from "../src/worker/index.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { REGISTRY } from "../src/plugins.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeSandbox } from "./helpers/fakes/runner.js";
@@ -20,7 +21,7 @@ import { storeSql } from "../src/impl/store/sql/store-sql.js";
 import { buildAgentEnv } from "../src/impl/runner/claude-code-runner.js";
 import type { AgentRunSpec } from "../src/shared/agent-runner.js";
 import { type Secret, type SecretName, type SecretStore, secretName } from "../src/shared/secret-store.js";
-import type { Run, RunId, UserId, WorkItemId, WorkerId } from "../src/shared/types.js";
+import type { Run, RunId, UserId, WorkItemId } from "../src/shared/types.js";
 import { ScriptedLLM, ScriptedRunner } from "./helpers/scripted-runner.js";
 import { fixture, load, loadError, temp, write } from "./helpers/git-fixture.js";
 
@@ -202,7 +203,7 @@ describe("packs: the pack tool broker (approval before the call, no credential t
       const [added] = await addPack({ path: f.project, store: new PackEntriesStore(db, now), scanner: cleanScanner, added_by: ME });
       expect(added).toMatchObject({ outcome: "stored", name: NAME });
       await built.store.createWorkItem(issue(1), system, { enqueue: { kind: "triage", idempotency_key: "t1" } });
-      const run = (await built.store.claimRun({ worker_id: "w1" as WorkerId, kinds: ["triage"], lease_ms: 60_000 }))!;
+      const run = (await claimNext(built.store, built.clock, "w1", ["triage"]))!;
       const spec: AgentRunSpec = {
         run_id: run.id, work_item_id: run.work_item_id, role: "triage", sandbox: { id: "s", workdir: temp("sf-pack-composed-run-") },
         system_prompt: loaded.prompts.triage, prompt: "Look up the tracker.", tools: [], tool_grants: [GRANT], lease_token: run.lease!.token,
@@ -256,7 +257,7 @@ describe("packs: the pack tool broker (approval before the call, no credential t
       const now = () => built.clock.now().toISOString();
       const added = (await addPack({ path: f.project, store: new PackEntriesStore(db, now), scanner: cleanScanner, added_by: ME }))[0] as { outcome: string; description_hash: string };
       await built.store.createWorkItem(issue(n), system, { enqueue: { kind: "triage", idempotency_key: `t${n}` } });
-      const run = (await built.store.claimRun({ worker_id: "w1" as WorkerId, kinds: ["triage"], lease_ms: 60_000 }))!;
+      const run = (await claimNext(built.store, built.clock, "w1", ["triage"]))!;
       const spec = {
         run_id: run.id, work_item_id: run.work_item_id, role: "triage", sandbox: { id: "s", workdir: temp("sf-pack-module-run-") }, system_prompt: "", prompt: "",
         tools: [], tool_grants: [GRANT], lease_token: run.lease!.token, env_allowlist: {}, deny_paths: [], writable_paths: [], model_class: "cheap", timeout_ms: 30_000, signal: new AbortController().signal,

@@ -19,7 +19,7 @@ import { LiveTacit } from "../src/runtime/live-tacit.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
 import { Worker } from "../src/worker/index.js";
 import { LearnedRules, joinGuidance } from "../src/core/learned-rules.js";
-import type { LogFields, Logger } from "../src/core/log.js";
+import type { LogFields, Logger } from "../src/shared/log.js";
 import type { UserId, WorkerId } from "../src/shared/types.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -38,6 +38,7 @@ import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, prompts, silent, triageSpec } from "./helpers/fakes/config.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 const HOST = "127.0.0.1:4310";
 const ORIGIN = `http://${HOST}`;
@@ -257,7 +258,7 @@ async function nextRunPrompt(tacit: TacitLedger): Promise<string> {
   });
   source.queue.push({ kind: "item_requested", source: issueRef(5), requester: alice, title: "CLI rename", body: "please" });
   await controller.tickIntake();
-  while (await worker.tick()) await controller.tickRuns();
+  while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
   expect(runner.specs.map((s) => s.role)).toEqual(["triage"]);
   return runner.specs[0]!.prompt;
 }

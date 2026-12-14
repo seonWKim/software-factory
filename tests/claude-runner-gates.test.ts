@@ -8,8 +8,9 @@ import { NO_COMMITS_DETAIL } from "../src/worker/index.js";
 import { buildClaudeArgs } from "../src/impl/runner/claude-code-runner.js";
 import { GATE_HOOKS_DIR, HOOK_SCRIPT, HOOK_SPEC, PATH_REFUSAL, editCovered, hookScript, specFile } from "../src/impl/runner/gate-hooks.js";
 import {
-  BIN, GATES, MODES, OTHER, canListen, drive, scanner, secrets, setup, stopper, runHook, type HookCall, type Hooks,
+  GATES, MODES, OTHER, canListen, drive, scanner, secrets, setup, stopper,
 } from "./helpers/gate-hooks-fixture.js";
+import { BIN, runHook, type HookCall, type Hooks } from "./helpers/gate-hooks-sandbox.js";
 
 // The gate hooks (design §4 Pre-push gates, issue #302): a fake `claude` reads the --settings the runner passes and
 // runs the hook commands it finds there, as Claude Code would, against a fake git and fake check commands.

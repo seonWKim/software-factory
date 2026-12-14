@@ -28,7 +28,7 @@ const WRITE_PATH = "/api/v1/projects/files/write";
 const FOLDER_PATH = "/api/v1/projects/folder";
 
 /** How long after the last keystroke a save is sent. */
-export const SAVE_DELAY_MS = 1000;
+const SAVE_DELAY_MS = 1000;
 
 interface Entry {
   name: string;
@@ -58,7 +58,7 @@ function Folder({ project, token, dir, entries, open, onOpen }: { project: strin
               variant="ghost"
               size="sm"
               aria-current={open === under(dir, e.name) ? "true" : undefined}
-              className="w-full justify-start text-left break-all aria-[current=true]:bg-surface-2"
+              className="w-full justify-start text-left break-all aria-[current=true]:bg-selected aria-[current=true]:enabled:hover:bg-selected"
               onClick={() => onOpen(under(dir, e.name))}
             >
               {e.name}
@@ -214,7 +214,7 @@ function Editor({ project, token, path, canWrite }: { project: string; token: st
 }
 
 /** The Set folder dialog: one absolute path; the server stores its resolved real path, and a refusal stays in the dialog. */
-export function SetFolderDialog({ project, name, current, token, returnFocusTo, onSaved, onClose }: {
+function SetFolderDialog({ project, name, current, token, returnFocusTo, onSaved, onClose }: {
   project: string; name: string; current: string | null; token: string; returnFocusTo: RefObject<HTMLElement | null>; onSaved: (folder: string) => void; onClose: () => void;
 }) {
   const [folder, setFolder] = useState(current ?? "");
@@ -290,7 +290,7 @@ export function ProjectFiles({ project, name, token, canWrite }: { project: stri
     token === null ? <p className={muted}>{t("tasks.filesOff")}</p>
     : error !== null ? <p role="alert" className={ALERT}>{error}</p>
     : root === null ? <Loading rows={3} label="loading.projectFiles" onRetry={() => setReads((n) => n + 1)} />
-    : root.folder === null ? <EmptyState icon={FolderOpen} title={t("tasks.noFolder")} description={t("tasks.noFolderHint")} action={setFolder} />
+    : root.folder === null ? <EmptyState icon={FolderOpen} title={t("tasks.noFolder")} description={t("tasks.noFolderHint")} action={setFolder} chatExample={t("tasks.noFolderExample")} />
     : (
       <div className="flex min-w-0 flex-col gap-4 md:flex-row">
         <nav aria-label={t("tasks.filesTree")} className="max-h-96 min-w-0 overflow-y-auto md:max-h-[40rem] md:w-64 md:shrink-0">

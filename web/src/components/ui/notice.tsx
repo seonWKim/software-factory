@@ -1,12 +1,13 @@
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { t } from "../../i18n/index.js";
 import { cn } from "../../lib/cn.js";
 import { InToolbar } from "./button.js";
 import { READ_WIDTH } from "./card.js";
 
 // Message pieces: Notice, EmptyState, Kbd, PageHeader and PageToolbar. Colours come from the pill tokens; the badge is badge.tsx.
 
-export type NoticeTone = "info" | "ok" | "warn" | "bad";
+type NoticeTone = "info" | "ok" | "warn" | "bad";
 
 const NOTICE_TONE: Record<NoticeTone, string> = {
   info: "bg-pill-info-bg text-pill-info-fg",
@@ -28,14 +29,18 @@ export function Notice({ tone = "info", title, children }: { tone?: NoticeTone; 
 /** EmptyState's box: dashed, centred. A list whose action must keep its place in the tree (Plugins' Import) draws it itself. */
 export const EMPTY_BOX = "flex flex-col items-center rounded-box border border-dashed border-border-strong px-4 py-8 text-center";
 
-/** What a list shows when it has nothing, centred: an optional icon, a title, an optional description and an optional action (a button or link). */
-export function EmptyState({ icon: Icon, title, description, action }: { icon?: LucideIcon; title: ReactNode; description?: ReactNode; action?: ReactNode }) {
+/**
+ * What a list shows when it has nothing, centred: a title and up to four optional parts round it, in this order: an
+ * icon, the title, a description, an action (a button or link) and `chatExample`, words the owner can say in chat instead.
+ */
+export function EmptyState({ icon: Icon, title, description, action, chatExample }: { icon?: LucideIcon; title: ReactNode; description?: ReactNode; action?: ReactNode; chatExample?: string }) {
   return (
     <div data-empty className={EMPTY_BOX}>
-      {Icon && <Icon aria-hidden className="mb-3 size-6 text-text-3" />}
+      {Icon && <Icon aria-hidden className="mb-3 size-8 text-text-3" />}
       <p className="text-sm font-semibold text-pretty">{title}</p>
       {description && <p className={cn("mt-1 text-sm text-pretty text-text-2", READ_WIDTH)}>{description}</p>}
       {action && <div className="mt-4 flex justify-center">{action}</div>}
+      {chatExample !== undefined && <p className={cn("mt-4 text-xs text-pretty text-text-3", READ_WIDTH)}>{t("common.askChat", { example: chatExample })}</p>}
     </div>
   );
 }
@@ -52,7 +57,7 @@ export function Kbd({ children, hint }: { children?: ReactNode; hint?: string })
 }
 
 /** The page's width (design-system/tokens.json `page`): `wide` (--page-wide) for lists and tables, `read` (--page-read) for forms and reading. */
-export type PageWidth = "wide" | "read";
+type PageWidth = "wide" | "read";
 
 /**
  * A page's title (the one h1) with an optional badge beside it (a count, such as "3 waiting"), an optional description

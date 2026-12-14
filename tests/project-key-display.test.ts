@@ -12,6 +12,7 @@ import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, recordingLog, triageSpec } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, system, w1 } from "./helpers/store.js";
 import { KEY, NODE_ID, rawStore } from "./helpers/project-key.js";
 
@@ -71,7 +72,7 @@ describe("the label, never the key, is shown", () => {
     await controller.run(stop.signal);
     source.queue.push({ kind: "item_requested", source: issueRef(7), requester: alice, title: "t", body: "b" });
     await controller.tickIntake();
-    const run = (await f.store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: 60_000 }))!;
+    const run = (await claimNext(f.store, f.clock, w1, ["triage"]))!;
     await f.store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary: "s", data: { spec: triageSpec } });
     await controller.tickRuns();
     forge.queue.push({ kind: "change_merged", change_ref: "77", head_branch: "feature/x", merge_sha: "m77", merger: alice });

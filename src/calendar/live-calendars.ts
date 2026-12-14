@@ -5,7 +5,7 @@
 
 import type { CalendarFeed, NamedFeed } from "./calendar-sync.js";
 
-export interface LiveCalendarsLog {
+interface LiveCalendarsLog {
   warn(msg: string, fields: Record<string, string>): void;
 }
 

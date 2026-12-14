@@ -1,11 +1,11 @@
 // scripts/build-icons.mjs on a temp folder: every PNG size, icon.icns through iconutil on macOS only (iconutil
 // faked: the test never needs it installed), and the ember dot at every size.
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
+import { tempDir } from "../helpers/temp-dir.js";
 
 const REPO = join(import.meta.dirname, "..", "..");
 const SVG = join(REPO, "design-system", "icon.svg");
@@ -42,7 +42,7 @@ function png(file: string) {
 /** The pixel under master-SVG point (x, y) in a `size` px render. */
 const at = (p: ReturnType<typeof png>, size: number, x: number, y: number) => p.pixel(Math.floor((x * size) / 1024), Math.floor((y * size) / 1024));
 
-const temp = () => mkdtempSync(join(tmpdir(), "sf-icons-"));
+const temp = () => tempDir("sf-icons-");
 const SQUARE = [0x1a, 0x1f, 0x1d, 255];
 const WHITE = [255, 255, 255, 255];
 

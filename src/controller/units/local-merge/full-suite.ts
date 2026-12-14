@@ -1,4 +1,4 @@
-// The batched full suite on main (design 03-risk, owner decision 2026-12-05): the merge check runs only the tests a
+// The batched full suite on main (design 03-main-checks, owner decision 2026-12-05): the merge check runs only the tests a
 // change reaches (design 04-pre-push-gates, test tiers), so the full check list runs on the local base tip after
 // merges, in batches: once `repo.full_suite_every_merges` merges are untested, or once the oldest untested merge is
 // `repo.full_suite_max_wait_minutes` old, whichever comes first, and at once after a merge while a red main is open.
@@ -18,7 +18,7 @@ import { type Reverted, firstRound, hasOpenRedMain, revertedRound, roundOf } fro
 /** The store cursor holding the batch (one local base per controller). */
 export const FULL_SUITE_CURSOR = "full_suite";
 /** Defaults of `repo.full_suite_every_merges` and `repo.full_suite_max_wait_minutes` (fullSuiteConfig in load-config.ts). */
-const EVERY_MERGES = 5;
+const EVERY_MERGES = 10;
 const MAX_WAIT_MINUTES = 60;
 /** Conditional writes tried before a lost race gives up until the next merge or poll. */
 const TRIES = 3;
@@ -43,7 +43,7 @@ export interface PendingRun {
 }
 
 /** The cursor's value: the project, the last tip the full suite ran on, the untested merges, the run in flight. */
-export interface FullSuiteState {
+interface FullSuiteState {
   project: string | null;
   tested: string | null;
   merges: UntestedMerge[];
@@ -179,6 +179,16 @@ async function apply(c: Ctx, run: Run): Promise<void> {
     await revertedRound(c, s.project, round, pending.reverted, roundOf(c, run, "the reverted tip"));
   } else {
     const batch = s.merges.filter((m) => pending.merges.includes(m.sha));
+    // A red result on a tip main has moved past (design 03-risk): the alert on that tip, no stop and no revert; the batch
+    // stays untested, so the open red main makes the next poll queue the suite on the current tip.
+    if (round.failed !== null && !round.env && round.tip !== null) {
+      const now = await c.unit("local-merge").baseTip();
+      if (now !== null && now !== round.tip) {
+        await c.unit("local-merge").redMain(s.project, round.tip, `${round.failed}; ${batchText(batch)}`, round.output, undefined, { stop: false });
+        await update(c, (cur) => (cur.run?.id === run.id ? { ...cur, run: null } : null));
+        return;
+      }
+    }
     const sole = batch.length === 1 ? await c.unit("local-merge").item(batch[0]!.item as WorkItemId) : null;
     const reverted = await firstRound(c, s.project, sole, batchText(batch), round);
     if (reverted) {

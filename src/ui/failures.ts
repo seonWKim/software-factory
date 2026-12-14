@@ -55,7 +55,7 @@ export const FAILURE_DESCRIPTIONS: Readonly<Record<string, string>> = {
   tool_error: "A tool call failed.",
 };
 
-export interface FailuresCtx {
+interface FailuresCtx {
   store: Pick<FactoryStore, "listRunsFinishedWithin" | "listRunAttempts">;
   /** The value, or the withheld marker (Withholder, run-outcome channel). */
   text(value: string): Promise<string>;

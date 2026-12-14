@@ -3,7 +3,7 @@ import { givenValues, missingAnswers, missingValues, specText } from "../src/sha
 import { parseTriage } from "../src/shared/outputs.js";
 import { renderSpec } from "../src/shared/spec-comment.js";
 import { LiveSettings, baseFromConfig } from "../src/core/settings.js";
-import type { WorkItem, WorkerId } from "../src/shared/types.js";
+import type { WorkItem } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { SourceEvent } from "../src/shared/source-adapter.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
@@ -12,6 +12,7 @@ import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, silent, triageSpec } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { newStore } from "./helpers/store.js";
 
 // Given values (design 04-agents.md): a request's exact values must reach the spec verbatim, else the spec waits.
@@ -41,6 +42,24 @@ describe("givenValues", () => {
   it("takes no issue number for a colour, and no value from a fenced block but its hex colours", () => {
     const found = givenValues("Fixes #570 and #1234.\n\n```\n| a | b |\n|---|---|\n`x` #abc\n```\n");
     expect(found).toEqual(["#abc"]);
+  });
+
+  it("takes no file reference or ID from a code span, and still every other code span, a bare file name among them", () => {
+    const refs = [
+      "src/shared/given-values.ts",
+      "src/x.ts:42",
+      "src/x.ts:42-50",
+      "docs/design/04-agents.md#L39",
+      "wi_b4c769eba2cc4666ba09e0288d752f91",
+      "run_0530e5dc",
+      "al_17ef4867",
+      "tk_b404619e-950e-4fd2-b981-df44d2b40b0b",
+      "cmd_0123abcd",
+      "pj_deadbeef01",
+      "wi_b96d",
+    ];
+    const kept = ["message_style", "npm run build:tokens", "Upcoming 7 days", "given-values.ts", "wi_new", "src/shared", "scripts/x.sh --dry-run"];
+    expect(givenValues([...refs, ...kept].map((v) => `See \`${v}\`.`).join("\n"))).toEqual(kept);
   });
 });
 
@@ -180,8 +199,7 @@ describe("holding a spec that drops a value", () => {
       const src = issueRef(++n);
       await send({ kind: "item_requested", source: src, requester: alice, title: `t${n}`, body: REQUEST });
       const out = { ...triageSpec, problem, tier: 1, allowed_paths: ["docs/guide.md"], files_to_change: ["docs/guide.md"] };
-      for (let run = await store.claimRun({ worker_id: "w1" as WorkerId, kinds: ["triage"], lease_ms: 60_000 }); run;
-        run = await store.claimRun({ worker_id: "w1" as WorkerId, kinds: ["triage"], lease_ms: 60_000 })) {
+      for (let run = await claimNext(store, clock, "w1", ["triage"]); run; run = await claimNext(store, clock, "w1", ["triage"])) {
         await store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary: "s", data: { spec: out, tokens: 10 } });
       }
       clock.advance(1000);

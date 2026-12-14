@@ -11,6 +11,7 @@ import { FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.j
 import { cleanScanner, config, prompts, recordingLog, runComments, triageSpec, waitFor } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
 import { PROJECT_KEY, issue, newStore, system } from "./helpers/store.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { runDevChild } from "../src/supervisor.js";
 import { alarmStep } from "../src/core/alarms.js";
 import { ALARM_DEFAULTS, STALL_DEFAULTS } from "../src/core/config.js";
@@ -48,6 +49,8 @@ class SessionRunner implements AgentRunner {
   holdAt: number | null = null;
   held = false;
   fail = false;
+  /** An aborted call also reports this as its final answer (the agent had already answered when the pause came). */
+  answerOnAbort: unknown = null;
   private release: (() => void) | null = null;
 
   constructor(private readonly steps: readonly string[] = STEPS) {}
@@ -73,7 +76,7 @@ class SessionRunner implements AgentRunner {
         });
         this.held = false;
       }
-      if (spec.signal.aborted) return result("aborted", { last_note: `next: ${this.steps[done]}` });
+      if (spec.signal.aborted) return result("aborted", { last_note: `next: ${this.steps[done]}`, output: this.answerOnAbort });
       lines.push(`step: ${this.steps[done]}`);
       tokens += TOKENS_PER_STEP;
       done++;
@@ -111,7 +114,8 @@ async function world() {
       id: id as WorkerId, store, sandbox, runner: r, broker, storage, clock, config, prompts, log,
       scanner: cleanScanner, toolEnv: {}, awake: new NoKeepAwake(),
     });
-  return { clock, store, broker, storage, log, runner, hosts, worker };
+  const tick = (wk: Worker) => requestThenTick(store, clock, () => wk.tick());
+  return { clock, store, broker, storage, log, runner, hosts, worker, tick };
 }
 
 async function implementItem(store: FactoryStore, n: number): Promise<WorkItem> {
@@ -127,7 +131,7 @@ async function pauseMidRun(w: Awaited<ReturnType<typeof world>>, worker: Worker,
   w.hosts.hostA.status = " M src/core/worker.ts\0";
   w.hosts.hostA.commitHead = "wip1";
   w.runner.holdAt = at;
-  const tick = worker.tick();
+  const tick = w.tick(worker);
   await waitFor(() => w.runner.held, "the agent to reach the hold");
   expect((await w.store.pauseWorkers({ count: 1 }, BY)).paused).toEqual([worker.id]);
   const asked = w.clock.now().getTime();
@@ -161,7 +165,7 @@ describe("workers pause <n>", () => {
     const ticks: Promise<boolean>[] = [];
     for (const w of workers) {
       clock.advance(1);
-      ticks.push(w.tick());
+      ticks.push(requestThenTick(store, clock, () => w.tick()));
       await waitFor(() => runner.specs.length === ticks.length, "the run to start");
     }
 
@@ -178,8 +182,8 @@ describe("workers pause <n>", () => {
     for (const r of runs.slice(0, 3)) expect(r).toMatchObject({ status: "running", paused_at: null });
 
     // The paused workers claim nothing, though their runs wait in the queue: no run beyond the three slots left.
-    expect(await workers[3]!.tick()).toBe(false);
-    expect(await workers[4]!.tick()).toBe(false);
+    expect(await requestThenTick(store, clock, () => workers[3]!.tick())).toBe(false);
+    expect(await requestThenTick(store, clock, () => workers[4]!.tick())).toBe(false);
     for (const r of runs.slice(0, 3)) releases.get(r.id)!();
     await Promise.all(ticks.slice(0, 3));
     for (const it of items.slice(0, 3)) expect(await onlyRun(store, it)).toMatchObject({ status: "succeeded" });
@@ -194,13 +198,13 @@ describe("workers pause <n>", () => {
       spec.signal.addEventListener("abort", () => resolve({ status: "aborted" }), { once: true });
     });
     const it0 = await f.submit();
-    await f.w1.tick(); // triage
+    await requestThenTick(f.store, f.clock, () => f.w1.tick()); // triage
     await f.controller.tickRuns(); // the spec is approved at once: implement is queued
     const before = await f.item(it0);
     expect(before).toMatchObject({ stage: "RUNNING", blocked_on: "none" });
     const changes = (await f.store.listStateChanges(it0.id)).length;
 
-    const tick = f.w1.tick();
+    const tick = requestThenTick(f.store, f.clock, () => f.w1.tick());
     await waitFor(() => started, "the implement agent to start");
     await f.store.pauseWorkers({ count: 1 }, BY);
     f.clock.advance(f.config.tick_ms);
@@ -246,7 +250,7 @@ describe("workers pause <n>", () => {
     const item = await implementItem(w.store, 1);
     const worker = w.worker("hostA:1:0", w.hosts.hostA);
     w.runner.holdAt = 0;
-    const tick = worker.tick();
+    const tick = w.tick(worker);
     await waitFor(() => w.runner.held, "the agent to start");
     await w.store.pauseWorkers({ count: 1 }, BY);
     w.clock.advance(tick_ms);
@@ -263,7 +267,7 @@ describe("workers pause <n>", () => {
     const { run } = await pauseMidRun(w, w.worker("hostA:1:0", w.hosts.hostA), item);
     expect(run.attempt).toBe(1);
     await w.store.resumeWorkers();
-    const tick = w.worker("hostA:1:1", w.hosts.hostA).tick();
+    const tick = w.tick(w.worker("hostA:1:1", w.hosts.hostA));
     // The resumed run can finish between two polls, so "running" may never be seen: wait for the claim either way.
     await waitFor(async () => ["running", "succeeded"].includes((await onlyRun(w.store, item)).status), "the resume claim");
     expect(await onlyRun(w.store, item)).toMatchObject({ attempt: 1 });
@@ -274,6 +278,42 @@ describe("workers pause <n>", () => {
 });
 
 describe("workers resume", () => {
+  it("a pause that carries the final answer resumes with no agent call and finishes the run from the stored answer", async () => {
+    const w = await world();
+    const item = await implementItem(w.store, 1);
+    w.runner.answerOnAbort = IMPLEMENTED;
+    const { run } = await pauseMidRun(w, w.worker("hostA:1:0", w.hosts.hostA), item);
+    expect(run.resume?.answer).toEqual(IMPLEMENTED);
+    const before = w.runner.calls.length;
+
+    await w.store.resumeWorkers();
+    await w.tick(w.worker("hostA:1:1", w.hosts.hostA));
+
+    expect(w.runner.calls).toHaveLength(before);
+    expect(await onlyRun(w.store, item)).toMatchObject({ status: "succeeded", attempt: 1 });
+  });
+
+  it("a pause with no answer, and a flagged answer, store none and resume the session", async () => {
+    for (const flagged of [false, true]) {
+      const w = await world();
+      const item = await implementItem(w.store, 1);
+      if (flagged) w.runner.answerOnAbort = IMPLEMENTED;
+      const scanner = { ...cleanScanner, scan: async (kind: string, text: string) => (kind === "handoff" && flagged && text.includes("summary") ? { clean: false, findings: [] } : cleanScanner.scan(kind as never, text)) } as typeof cleanScanner;
+      const worker = new Worker({
+        id: "hostA:1:0" as WorkerId, store: w.store, sandbox: w.hosts.hostA, runner: w.runner, broker: w.broker, storage: w.storage,
+        clock: w.clock, config, prompts, log: w.log, scanner: flagged ? scanner : cleanScanner, toolEnv: {}, awake: new NoKeepAwake(),
+      });
+      const { run } = await pauseMidRun(w, worker, item);
+      expect(run.resume?.answer).toBeUndefined();
+      const session = run.session_id!;
+      const before = w.runner.calls.length;
+      await w.store.resumeWorkers();
+      await w.tick(w.worker("hostA:1:1", w.hosts.hostA));
+      expect(w.runner.calls.length).toBeGreaterThan(before);
+      expect(flag(w.runner.calls.at(-1)!.args, "--resume")).toBe(session);
+    }
+  });
+
   it("same host: reattaches the folder and resumes the stored session with --resume; finished steps are not redone", async () => {
     const w = await world();
     const item = await implementItem(w.store, 1);
@@ -281,9 +321,9 @@ describe("workers resume", () => {
     const session = run.session_id!;
 
     // Still paused: nobody on the paused worker claims it.
-    expect(await w.worker("hostA:1:0", w.hosts.hostA).tick()).toBe(false);
+    expect(await w.tick(w.worker("hostA:1:0", w.hosts.hostA))).toBe(false);
     await w.store.resumeWorkers();
-    expect(await w.worker("hostA:1:1", w.hosts.hostA).tick()).toBe(true);
+    expect(await w.tick(w.worker("hostA:1:1", w.hosts.hostA))).toBe(true);
 
     const resumed = w.runner.calls.at(-1)!;
     expect(flag(resumed.args, "--resume")).toBe(session);
@@ -305,7 +345,7 @@ describe("workers resume", () => {
     // A fresh run of the same task, for comparison: the resumed session used fewer tokens.
     const fresh = await world();
     const other = await implementItem(fresh.store, 2);
-    await fresh.worker("hostA:1:0", fresh.hosts.hostA).tick();
+    await fresh.tick(fresh.worker("hostA:1:0", fresh.hosts.hostA));
     expect((await onlyRun(fresh.store, other)).status).toBe("succeeded");
     const freshTokens = fresh.runner.calls[0]!.tokens;
     expect(freshTokens).toBe(STEPS.length * TOKENS_PER_STEP);
@@ -318,7 +358,7 @@ describe("workers resume", () => {
     const { run } = await pauseMidRun(w, w.worker("hostA:1:0", w.hosts.hostA), item);
     await w.store.resumeWorkers();
     w.hosts.hostB.refs["FETCH_HEAD"] = "wip1";
-    expect(await w.worker("hostB:2:0", w.hosts.hostB).tick()).toBe(true);
+    expect(await w.tick(w.worker("hostB:2:0", w.hosts.hostB))).toBe(true);
 
     const resumed = w.runner.calls.at(-1)!;
     expect(resumed.args).not.toContain("--resume");
@@ -340,7 +380,7 @@ describe("workers resume", () => {
     await pauseMidRun(w, w.worker("hostA:1:0", w.hosts.hostA), item);
     await w.store.resumeWorkers();
     w.hosts.hostB.refs["FETCH_HEAD"] = "tampered";
-    expect(await w.worker("hostB:2:0", w.hosts.hostB).tick()).toBe(true);
+    expect(await w.tick(w.worker("hostB:2:0", w.hosts.hostB))).toBe(true);
     expect(w.hosts.hostB.gitCalls.some((c) => c.includes("-B factory/") && c.endsWith("tampered"))).toBe(false);
     expect(w.runner.calls.at(-1)!.spec.prompt).toContain("could not be restored");
     expect(w.log.lines.some((l) => l.msg.includes("did not restore"))).toBe(true);
@@ -353,7 +393,7 @@ describe("workers resume", () => {
     await pauseMidRun(w, w.worker("hostA:1:0", w.hosts.hostA), item);
     w.runner.sessions.clear(); // deleted or unreadable: the runner no longer has it
     await w.store.resumeWorkers();
-    expect(await w.worker("hostA:1:1", w.hosts.hostA).tick()).toBe(true);
+    expect(await w.tick(w.worker("hostA:1:1", w.hosts.hostA))).toBe(true);
 
     const resumed = w.runner.calls.at(-1)!;
     expect(resumed.args).not.toContain("--resume");
@@ -372,7 +412,7 @@ describe("workers resume", () => {
     });
     expect(r.ok).toBe(true);
     w.runner.holdAt = 1;
-    const tick = w.worker("hostA:1:0", w.hosts.hostA).tick();
+    const tick = w.tick(w.worker("hostA:1:0", w.hosts.hostA));
     await waitFor(() => w.runner.held, "the review to reach the hold");
     await w.store.pauseWorkers({ count: 1 }, BY);
     w.clock.advance(tick_ms);
@@ -383,7 +423,7 @@ describe("workers resume", () => {
     expect(w.hosts.hostA.gitCalls.some((c) => c.includes(" commit "))).toBe(false);
 
     await w.store.resumeWorkers();
-    await w.worker("hostA:1:1", w.hosts.hostA).tick();
+    await w.tick(w.worker("hostA:1:1", w.hosts.hostA));
     expect(flag(w.runner.calls.at(-1)!.args, "--resume")).toBe(paused.session_id);
     expect(await onlyRun(w.store, item)).toMatchObject({ status: "succeeded" });
     expect((await runComments(w.store, item.id)).filter((c) => c.marker.includes("factory:review:"))).toHaveLength(1);
@@ -395,17 +435,17 @@ describe("workers pause --all", () => {
     const w = await world();
     const item = await implementItem(w.store, 1);
     await w.store.pauseWorkers({ all: true }, BY);
-    for (const id of ["hostA:1:0", "hostA:1:1", "hostB:2:0"]) expect(await w.worker(id, w.hosts.hostA).tick()).toBe(false);
+    for (const id of ["hostA:1:0", "hostA:1:1", "hostB:2:0"]) expect(await w.tick(w.worker(id, w.hosts.hostA))).toBe(false);
     expect(await onlyRun(w.store, item)).toMatchObject({ status: "queued", paused_at: null });
     await w.store.resumeWorkers();
-    expect(await w.worker("hostB:2:0", w.hosts.hostB).tick()).toBe(true);
+    expect(await w.tick(w.worker("hostB:2:0", w.hosts.hostB))).toBe(true);
   });
 
   it("stops a running implement run like pause <n>", async () => {
     const w = await world();
     const item = await implementItem(w.store, 1);
     w.runner.holdAt = 1;
-    const tick = w.worker("hostA:1:0", w.hosts.hostA).tick();
+    const tick = w.tick(w.worker("hostA:1:0", w.hosts.hostA));
     await waitFor(() => w.runner.held, "the agent to start");
     await w.store.pauseWorkers({ all: true }, BY);
     w.clock.advance(tick_ms);
@@ -420,14 +460,14 @@ describe("workers pause --all", () => {
     const { item } = await w.store.createWorkItem(issue(1), system, { enqueue: { kind: "triage", idempotency_key: "t" } });
     await implementItem(w.store, 2);
     const worker = w.worker("hostA:1:0", w.hosts.hostA, runner);
-    const tick = worker.tick();
+    const tick = w.tick(worker);
     await waitFor(() => runner.specs.length === 1, "triage to start");
     await w.store.pauseWorkers({ all: true }, BY);
     w.clock.advance(tick_ms * 3);
     release();
     await tick;
     expect(await onlyRun(w.store, item)).toMatchObject({ status: "succeeded", paused_at: null });
-    expect(await worker.tick()).toBe(false);
+    expect(await w.tick(worker)).toBe(false);
   });
 });
 
@@ -438,7 +478,7 @@ describe("a run's session and folder go when it ends, whatever the outcome", () 
     const worker = w.worker("hostA:1:0", w.hosts.hostA);
     if (how === "failed") w.runner.fail = true;
     if (how === "cancelled" || how === "expired") w.runner.holdAt = 1;
-    const tick = worker.tick();
+    const tick = w.tick(worker);
     if (how === "cancelled") {
       await waitFor(() => w.runner.held, "the agent to start");
       const cur = (await w.store.getWorkItem(item.id))!;
@@ -515,7 +555,7 @@ describe("drain hands pausable runs over", () => {
   it("the new child resumes the handed-over run from its WIP: same folder, --resume, no step redone, attempt unchanged", async () => {
     const { w, item } = await drainMidRun();
     const session = (await onlyRun(w.store, item)).session_id!;
-    expect(await w.worker("hostA:2:0", w.hosts.hostA).tick()).toBe(true);
+    expect(await w.tick(w.worker("hostA:2:0", w.hosts.hostA))).toBe(true);
     const resumed = w.runner.calls.at(-1)!;
     expect(flag(resumed.args, "--resume")).toBe(session);
     expect(resumed.transcript.split("\n")).toEqual(["step: edit the store", "step: run the tests", "step: commit the work"]);

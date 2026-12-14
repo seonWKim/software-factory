@@ -10,13 +10,13 @@
 // putting them back in the queue with their attempt, folder and commits kept. Ending it clears every worker pause, as
 // `workers resume` does.
 
-import type { Logger } from "./core/log.js";
+import type { Logger } from "./shared/log.js";
 import type { Timestamp } from "./shared/types.js";
 import type { FactoryStore } from "./interfaces/factory-store.js";
 
 /** The claim pauses an owner may end. `model_stall_since` and `model_answered` are parts of `model_stall`. */
 export const RESUMABLE_PAUSES = ["rate_limit", "forge_auth", "preflight_access", "model_stall"] as const;
-export type ClaimResumable = (typeof RESUMABLE_PAUSES)[number];
+type ClaimResumable = (typeof RESUMABLE_PAUSES)[number];
 
 /** `factory stop`'s pause: every worker loop paused by the owner (the `*` row of worker_pauses). */
 export const OWNER_PAUSE = "owner";
@@ -42,7 +42,7 @@ export function parseResumeArgs(args: readonly string[]): { pauses: ResumablePau
   return { error: `unknown pause ${JSON.stringify(arg)}; known: ${RESUME_NAMES.join(", ")}` };
 }
 
-export interface ResumeDeps {
+interface ResumeDeps {
   store: Pick<FactoryStore, "endClaimPause" | "resumeWorkers">;
   /** Who resumes, as an ID (the CLI identity's user on the CLI, the factory user ID in the UI), never a display name. */
   actor: string;
@@ -79,7 +79,7 @@ export async function ownerPause(store: Pick<FactoryStore, "listWorkerPauses">):
   return row ? { by: row.paused_by, since: row.paused_at } : null;
 }
 
-export interface StopDeps {
+interface StopDeps {
   store: Pick<FactoryStore, "pauseWorkers" | "listWorkerPauses">;
   /** Who stops, as an ID, never a display name; kept in the pause row. */
   actor: string;

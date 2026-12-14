@@ -22,7 +22,7 @@ const RESPONSES: Record<string, unknown> = {
 };
 
 beforeEach(() => {
-  history.replaceState(null, "", "/app/");
+  history.replaceState(null, "", "/app/tasks");
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     const closedRow = { ...row("wi_9", "Transfer actor second", "closed"), stage: "CLOSED", close_reason: "completed" };
     const body = url === "/api/v1/items?closed=1"
@@ -51,7 +51,11 @@ const fields = () => [screen.getByLabelText("field"), screen.getByLabelText("are
 const press = (key: string, init: KeyboardEventInit = {}, target: Element | Document = document.body) => fireEvent.keyDown(target, { key, ...init });
 
 describe("shortcuts", () => {
-  it("g w and g a both open the Tasks page's Work tab, from Tasks too; g n, g i, g t and g u do nothing", async () => {
+  // Below 820px the page has no second column, so its own switch says which tab is open.
+  const narrow = () => vi.stubGlobal("innerWidth", 819);
+
+  it("g w and g a both open the Tasks page's Work tab, from Tasks too; g n, g i and g u do nothing", async () => {
+    narrow();
     history.replaceState(null, "", "/app/tasks");
     mount();
     expect(await screen.findByRole("radio", { name: "Tasks", checked: true })).toBeTruthy();
@@ -66,7 +70,7 @@ describe("shortcuts", () => {
     expect(location.pathname + location.search).toBe("/app/tasks?tab=work");
     press("g");
     press("w");
-    for (const k of ["n", "i", "t", "u"]) {
+    for (const k of ["n", "i", "u"]) {
       press("g");
       press(k);
       expect(location.pathname + location.search).toBe("/app/tasks?tab=work");
@@ -78,6 +82,7 @@ describe("shortcuts", () => {
   });
 
   it("g w opens the Work tab again after the Tasks segment switched back", async () => {
+    narrow();
     history.replaceState(null, "", "/app/tasks");
     mount();
     expect(await screen.findByRole("radio", { name: "Tasks", checked: true })).toBeTruthy();
@@ -182,10 +187,13 @@ describe("shortcuts", () => {
     mount();
     press("?");
     const box = screen.getByRole("dialog", { name: "Keyboard shortcuts" });
-    expect(within(box).getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual(["General", "Navigation", "Lists", "Tasks page", "Commands"]);
+    expect(within(box).getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual(["General", "Navigation", "In the chat’s message box", "Lists", "Tasks page", "Commands"]);
     // g w and g a do the same thing: one Go to Work row with both.
     const work = within(within(box).getByRole("region", { name: "Navigation" })).getAllByRole("listitem");
-    expect(work.map((li) => [li.firstElementChild!.textContent, [...li.querySelectorAll("kbd")].map((k) => k.textContent)])).toEqual([["Go to Work", ["g", "w", "g", "a"]]]);
+    expect(work.map((li) => [li.firstElementChild!.textContent, [...li.querySelectorAll("kbd")].map((k) => k.textContent)])).toEqual([
+      ["Go to Chat", ["g", "c"]], ["Go to Tasks", ["g", "t"]], ["Go to Calendar", ["g", "e"]], ["Go to Health", ["g", "h"]],
+      ["Go to Rules", ["g", "r"]], ["Go to Plugins", ["g", "p"]], ["Go to Settings", ["g", "s"]], ["Go to Work", ["g", "w", "g", "a"]],
+    ]);
   });
 
   it("j and k move the selected row, Enter opens it", async () => {

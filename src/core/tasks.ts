@@ -1,6 +1,4 @@
-import type { NewNotice } from "../shared/stores/notifications.js";
-import type { Project, ProjectStore } from "../shared/stores/projects.js";
-import type { Timestamp, UserId, WorkItemId } from "../shared/types.js";
+import type { Timestamp } from "../shared/types.js";
 import type { DoneWindow, DueDay, Recurrence, Task, TaskEdit, TaskTime } from "../shared/stores/tasks.js";
 
 /**
@@ -87,20 +85,32 @@ export function nextDueDate(date: string, every: Recurrence): string {
   return next.toISOString().slice(0, 10);
 }
 
+/** A task's short ID, as work items have one: the 8 hex characters after `tk_`; any other ID as it is. */
+export const shortTaskId = (id: string): string => /^tk_([0-9a-f]{8})/.exec(id)?.[1] ?? id;
+
+const DUE_DAY = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" });
+const DUE_TIME = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+/** A due date (and time) in the dashboard's words: "Tue, Dec 8" or "Tue, Dec 8, 9:00 AM". Pure: the fields as given, no time zone. */
+export function dueWords(date: string, time: string | null): string {
+  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
+  const [h, min] = (time ?? "00:00").split(":").map(Number) as [number, number];
+  return (time === null ? DUE_DAY : DUE_TIME).format(new Date(Date.UTC(y, m - 1, d, h, min))).replace(/\u202f/g, " ");
+}
+
 /**
- * One line per task: ID, title, due, priority, list (as `#label`), with `projects` given (`task list`) the projects
- * column (`+a,+b`, sorted), and recurrence, `-` for each unset; a sub-task's parent last.
+ * One line per task: its short ID, title, due words, priority (`!1`), list (`#label`), with `projects` given (`task list`)
+ * its projects (`+a,+b`, sorted), recurrence and a sub-task's parent; an unset field prints nothing.
  */
 export function taskLine(t: Task, projects?: readonly string[]): string {
-  const due = t.due_date === null ? "-" : t.due_time === null ? t.due_date : `${t.due_date} ${t.due_time}`;
-  const list = t.list === null ? "-" : "#" + t.list;
-  const column = projects === undefined ? [] : [projects.length === 0 ? "-" : [...projects].sort().map((s) => `+${s}`).join(",")];
-  return [t.id, t.title, due, t.priority === null ? "-" : `!${t.priority}`, list, ...column, t.recurrence === null ? "-" : `every ${t.recurrence}`,
-    ...(t.parent_task_id === null ? [] : [`sub of ${t.parent_task_id}`])].join("\t");
+  return [shortTaskId(t.id), t.title, t.due_date === null ? null : dueWords(t.due_date, t.due_time), t.priority === null ? null : `!${t.priority}`,
+    t.list === null ? null : "#" + t.list, projects && projects.length > 0 ? [...projects].sort().map((s) => `+${s}`).join(",") : null,
+    t.recurrence === null ? null : `every ${t.recurrence}`, t.parent_task_id === null ? null : `sub of ${shortTaskId(t.parent_task_id)}`]
+    .filter((x) => x !== null).join("\t");
 }
 
 /** The longest duration a task takes: one day. */
-export const MAX_DURATION_MINUTES = 24 * 60;
+const MAX_DURATION_MINUTES = 24 * 60;
 
 /** Why `n` is not a duration in minutes (a whole number from 1 to MAX_DURATION_MINUTES), or null. */
 export function durationError(n: unknown): string | null {
@@ -109,7 +119,7 @@ export function durationError(n: unknown): string | null {
 }
 
 /** The poll window: how long after its time a task's reminder may still be sent; a controller down longer sends none for it. */
-export const REMINDER_LOOKBACK_MS = 5 * 60 * 1000;
+const REMINDER_LOOKBACK_MS = 5 * 60 * 1000;
 
 /** `HH:MM` on the local day `date`, as an instant in this process's time zone. */
 function localInstant(date: string, time: string): Date {
@@ -129,10 +139,10 @@ export function reminderDue(t: Task, now: Date): t is Task & TaskTime {
 }
 
 /** How many days after today the Upcoming view runs to; it starts today. */
-export const UPCOMING_DAYS = 7;
+const UPCOMING_DAYS = 7;
 
 /** A stored calendar event as the views take it (the calendar component's read, design 02-tasks). Times are ISO instants. */
-export interface CalendarEventInput {
+interface CalendarEventInput {
   source: string;
   id: string;
   title: string;
@@ -142,7 +152,7 @@ export interface CalendarEventInput {
 }
 
 /** An event placed on one day beside the tasks. `time`: local `HH:MM` it starts that day ("00:00" when it began on an earlier day); null all day. */
-export interface DayEvent extends CalendarEventInput {
+interface DayEvent extends CalendarEventInput {
   kind: "event";
   time: string | null;
 }
@@ -150,9 +160,9 @@ export interface DayEvent extends CalendarEventInput {
 /** One entry of a day: a task, or an event (`kind: "event"`). */
 export type DayEntry = Task | DayEvent;
 
-export const isEvent = (e: DayEntry): e is DayEvent => "kind" in e && e.kind === "event";
+const isEvent = (e: DayEntry): e is DayEvent => "kind" in e && e.kind === "event";
 
-export interface TaskDay {
+interface TaskDay {
   date: string;
   /** The day's tasks and events, in the order dayEntries gives. */
   tasks: DayEntry[];
@@ -168,7 +178,7 @@ export interface TaskDay {
  * shows the days after today). Projects: every task, undated included, by its
  * list label (unlabelled last), each by due date (undated last): the Tasks page's All view.
  */
-export interface TaskViews {
+interface TaskViews {
   today_date: string;
   today: { overdue: Task[]; due: DayEntry[] };
   upcoming: TaskDay[];

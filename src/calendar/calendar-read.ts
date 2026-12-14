@@ -17,7 +17,7 @@ export function calendarSql(store: object): SqlDriver {
 }
 
 /** One stored event, keyed by its source's name and the source's own ID. */
-export interface StoredEvent {
+interface StoredEvent {
   readonly source: string;
   readonly id: string;
   readonly title: string;
@@ -28,11 +28,19 @@ export interface StoredEvent {
   readonly details: EventDetails | null;
 }
 
-/** A source's last sync: when it last succeeded (null: never) and whether its last read failed. */
+/**
+ * The stored error that means a source's sign-in expired or was revoked (the OAuth code a source stores alone): only the
+ * owner can clear it, by reconnecting. The web app holds the same value (web/src/api/calendar.ts RECONNECT_ERROR).
+ */
+export const RECONNECT_ERROR = "invalid_grant";
+
+/** A source's last sync: when it last succeeded (null: never), and whether its last read failed. */
 export interface SourceSync {
   readonly source: string;
   readonly synced_at: string | null;
   readonly failed: boolean;
+  /** Only on a failed source: its last read's error, as the sync stored it. */
+  readonly error?: string;
 }
 
 /** A window an on-demand sync read successfully for one source (calendar-sync.ts runSyncRequests), as ISO instants. */
@@ -42,7 +50,7 @@ export interface SyncedRange {
   readonly to: string;
 }
 
-export interface StoredCalendar {
+interface StoredCalendar {
   readonly events: readonly StoredEvent[];
   readonly sources: readonly SourceSync[];
   readonly ranges: readonly SyncedRange[];
@@ -56,7 +64,7 @@ export interface StoredCalendar {
  */
 export async function readCalendar(db: SqlDriver): Promise<StoredCalendar> {
   const events = await db.all("SELECT source, event_id, title, starts_at, ends_at, all_day, details FROM calendar_events ORDER BY starts_at, source, event_id");
-  const sources = await db.all("SELECT source, synced_at, error_at FROM calendar_sync_state ORDER BY source");
+  const sources = await db.all("SELECT source, synced_at, error, error_at FROM calendar_sync_state ORDER BY source");
   const ranges = await db.all("SELECT source, from_at, to_at FROM calendar_synced_ranges ORDER BY source, from_at");
   const pending = await db.all("SELECT from_date, to_date FROM calendar_sync_requests WHERE done_at IS NULL ORDER BY requested_at");
   return {
@@ -65,12 +73,12 @@ export async function readCalendar(db: SqlDriver): Promise<StoredCalendar> {
     events: events.map((r) => ({
       source: String(r.source), id: String(r.event_id), title: String(r.title), starts_at: String(r.starts_at), ends_at: String(r.ends_at), all_day: Number(r.all_day) === 1, details: readDetails(r.details),
     })),
-    sources: sources.map((r) => ({ source: String(r.source), synced_at: r.synced_at == null ? null : String(r.synced_at), failed: r.error_at != null })),
+    sources: sources.map((r) => ({ source: String(r.source), synced_at: r.synced_at == null ? null : String(r.synced_at), failed: r.error_at != null, ...(r.error_at == null ? {} : { error: String(r.error ?? "") }) })),
   };
 }
 
 /** A source's sync state for the Settings page's Calendar section: its last success and its last error's text. */
-export interface SourceSyncState {
+interface SourceSyncState {
   readonly source: string;
   readonly synced_at: string | null;
   /** The last read's error, as the sync stored it (it never holds a secret value); null after a success. */

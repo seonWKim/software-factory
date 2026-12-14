@@ -63,7 +63,7 @@ function rectPath(a) {
 }
 
 /** A path's closed polygons; each curve becomes 24 straight segments. */
-export function flatten(d) {
+function flatten(d) {
   const tokens = d.match(/[MLHVCZ]|-?(?:\d+\.?\d*|\.\d+)/g) ?? [];
   const bad = d.replace(/[MLHVCZ\s,]|-?(?:\d+\.?\d*|\.\d+)/g, "");
   if (bad) throw new Error(`path command not supported: ${bad[0]}`);

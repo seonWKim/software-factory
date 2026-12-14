@@ -14,7 +14,7 @@ interface Clock {
 }
 
 /** What a read answers. `refreshing`: a refresh is running, so a newer result is on its way. */
-export type StoredRead<T> =
+type StoredRead<T> =
   | { state: "ready"; value: T; /** When the refresh that produced `value` finished. */ as_of: Date; refreshing: boolean }
   | { state: "pending" }
   | { state: "failed"; error: unknown; /** When the failed refresh finished. */ at: Date };

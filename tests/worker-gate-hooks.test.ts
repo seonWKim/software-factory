@@ -10,8 +10,9 @@ import { SqlHookAudit } from "../src/runtime/index.js";
 import { HOOK_REFUSED, Worker } from "../src/worker/runner.js";
 import { MemoryStorage } from "./helpers/fakes/runner.js";
 import { PROJECT, cleanScanner, config, prompts } from "./helpers/fakes/config.js";
-import { markGenerated } from "./helpers/gate-hooks-fixture.js";
+import { markGenerated } from "./helpers/gate-hooks-sandbox.js";
 import { pipeline } from "./helpers/harness.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // The gate hooks (design §4 Pre-push gates, issue #302): the worker gives the implement run's main and fix steps
 // the values its own gates use, logs one line per block, and its gates still decide.
@@ -47,9 +48,20 @@ describe("worker: gate hooks in the run spec", () => {
       check_env: {},
       stop_checks: AGENT_STOP_CHECKS_DEFAULT,
       stop_blocks_used: 0,
+      results: expect.any(Object),
     });
     expect(AGENT_STOP_CHECKS_DEFAULT).toBe(3);
     expect(main!.gate_hooks!.allowed_paths).toEqual([".github/workflows/"]);
+  });
+
+  it("the Stop check results are bound to the run's item in the store: what the hooks store, the store keeps for that item", async () => {
+    const f = await pipeline();
+    const item = await f.submit();
+    await f.step();
+    const results = implementSpecs(f)[0]!.gate_hooks!.results!;
+    expect(await results.put("h1", "c1", { passed: true })).toBe(true);
+    expect(await f.store.getStopCheckResult({ work_item_id: item.id, head_sha: "h1", checks: "c1" })).toEqual({ passed: true });
+    expect(await results.get("h1", "c1")).toEqual({ passed: true });
   });
 
   it("agent_stop_checks sets the cap", async () => {
@@ -194,7 +206,7 @@ describe("worker: the Stop check's limit", () => {
       prRef: (pr) => f.forge.prRef(pr), settings,
     });
     return async () => {
-      while (await w.tick()) await f.controller.tickRuns();
+      while (await requestThenTick(f.store, f.clock, () => w.tick())) await f.controller.tickRuns();
       await f.controller.tickRuns();
     };
   }
@@ -241,7 +253,8 @@ describe("worker: the Stop check's limit", () => {
     const item = await f.submit();
     await f.step();
     const [run] = await f.runs(item, "implement");
-    expect(run!.outcome).toMatchObject({ status: "failed", error_code: "agent_failed" });
+    // An infra failure with its own code (design 04-pre-push-gates): retried with backoff, toward max_restart.
+    expect(run!.outcome).toMatchObject({ status: "failed", error_code: STOP_CHECK_TIMED_OUT, infra: true });
     const detail = (run!.outcome as { detail: string }).detail;
     expect(detail).toContain("`npm test`");
     expect(detail).toContain("2400000 ms limit");
@@ -299,7 +312,7 @@ async function packPipeline(checks: PackCheckSpec[], o: { toolEnv?: Record<strin
     prRef: (pr) => f.forge.prRef(pr),
   }, { pack_checks });
   const step = async () => {
-    while (await pw.tick()) await f.controller.tickRuns();
+    while (await requestThenTick(f.store, f.clock, () => pw.tick())) await f.controller.tickRuns();
     await f.controller.tickRuns();
   };
   return { ...f, order, checkRuns, refuse, audit, step };
@@ -324,7 +337,9 @@ describe("worker: pack checks in the implement run", () => {
     const gates = f.order.findIndex((l, i) => i > at("bf") && l.startsWith("git diff"));
     expect(gates).toBeGreaterThan(at("bf"));
     expect(f.order.lastIndexOf("npm test")).toBeGreaterThan(at("bf"));
-    expect(f.order.slice(0, at("bf")).filter((l) => l.startsWith("git diff --name-only") || l === "npm test")).toEqual([]);
+    // The one diff before it reads only the package files, for the install after an early base merge.
+    const installDiff = (l: string) => / -- package\.json package-lock\.json$/.test(l);
+    expect(f.order.slice(0, at("bf")).filter((l) => (l.startsWith("git diff --name-only") && !installDiff(l)) || l === "npm test")).toEqual([]);
     // Triage and review steps run no pack check: only the implement run's step is wrapped.
     expect(f.checkRuns.map((r) => r.argv[0])).toEqual(["ba", "aa", "bf"]);
   });

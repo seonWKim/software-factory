@@ -1,8 +1,9 @@
-// Red main after merges (design 03-risk): what the batched full suite's runs (full-suite.ts) found on the base tip,
+// Red main after merges (design 03-main-checks): what the batched full suite's runs (full-suite.ts) found on the base tip,
 // the last green base they store, and the revert of a bad automatic merge. Kept out of local-merge.unit.ts, which may not grow (file budget); its I/O
 // (the sandbox, the green bases table) is inline, as the unit's.
 
 import { checkCommands, missingToolchain } from "../../../shared/checks.js"; import { failureClass, runKey } from "../../../shared/policy.js"; import { canRevertLocal } from "../../../shared/local-merge-sandbox.js"; import { LOCAL_SOURCE } from "../../../shared/local-commands.js";
+import { REVERTED_TO_GREEN } from "../../../shared/alerts.js";
 import type { Run } from "../../../shared/types.js";
 import { AUTO, SYSTEM } from "../support.js";
 import type { Ctx } from "../context.js";
@@ -151,7 +152,7 @@ export async function revertedRound(c: Ctx, project: string, first: Round, r: Re
   const lm = c.unit("local-merge");
   if (again.failed === null && again.tip !== null) await greenBases(c)?.set(project, again.tip);
   const reverted = `the factory reverted the merge of ${r.item} (\`${r.merge_sha}\`) as \`${r.revert_sha}\``;
-  if (again.failed === null) await lm.redMain(project, first.tip, `${first.failed}; ${reverted}, and the checks pass on it`, first.output, r.revert_sha);
+  if (again.failed === null) await lm.redMain(project, first.tip, `${first.failed}; ${reverted}, ${REVERTED_TO_GREEN}`, first.output, r.revert_sha);
   else await lm.redMain(project, again.tip ?? r.revert_sha, `${again.failed}; ${reverted} after \`${first.command}\` ${first.how} on the merge`, again.output);
 }
 
@@ -166,7 +167,7 @@ export async function hasOpenRedMain(c: Ctx): Promise<boolean> {
  * `resolveRedMain`. A red tip that `tip` does not descend from stays open. Called after a red-main check and a merge
  * check that pass.
  */
-export async function redMainPassed(c: Ctx, tip: string, check: string): Promise<void> {
+async function redMainPassed(c: Ctx, tip: string, check: string): Promise<void> {
   const open = await openRedMains(c);
   if (open.length === 0) return;
   const below = await ancestorsOf(c, open.map(redSha), tip);

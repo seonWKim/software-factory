@@ -29,7 +29,7 @@ export function colourOf(source: string): string {
 export const titleOf = (e: CalendarEvent) => (e.title.trim() === "" ? t("calendarPage.untitled") : e.title);
 
 /** What the Calendar page lets its grids and event details do: open the New event dialog for a day, edit an event, re-read. */
-export interface CalendarActions {
+interface CalendarActions {
   newOn(date: string): void;
   edit(event: CalendarEvent): void;
   refetch(): Promise<unknown>;
@@ -199,7 +199,7 @@ function openLabel(link: string): string {
 }
 
 /** The event's details, row by row; rows the event has nothing for are left out. */
-export function EventDetail({ event, showSource }: { event: CalendarEvent; showSource: boolean }) {
+function EventDetail({ event, showSource }: { event: CalendarEvent; showSource: boolean }) {
   const d = event.details;
   const when = eventWhen(event);
   const zone = d?.time_zone && !event.all_day && d.time_zone !== browserZone() ? d.time_zone : null;
@@ -257,7 +257,7 @@ export function EventDetail({ event, showSource }: { event: CalendarEvent; showS
 }
 
 /** The link to the event in its own calendar: the Popover's footer, pinned under the details so it stays in view. */
-export function EventLink({ link }: { link: string }) {
+function EventLink({ link }: { link: string }) {
   return (
     <a href={link} target="_blank" rel="noopener noreferrer" data-event-link className={cn(LINK_CLASS, "inline-flex min-h-6 items-center gap-1.5")}>
       {openLabel(link)}

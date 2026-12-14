@@ -13,15 +13,27 @@ export function fitsSlot(used: number, count: number, kind: RunKind): boolean {
   return used < count || (count > 0 && used === count && EXTRA_SLOT_KINDS.includes(kind));
 }
 
+/** A project's cap on runs holding a worker (`project_workers`, held to `workers`): null for a project with none. */
+export type ProjectCap = (project: string) => number | null;
+
+/** The per-project cap (design 05-dependencies, Parallel workers): whether one more run of a project fits with `used` of its runs taken. No merge-check slot beyond it. */
+export function fitsProject(used: number, cap: number | null): boolean {
+  return cap === null || used < cap;
+}
+
+/** Each project's running, non-interactive runs (every process's), read in the claim's own transaction. Columns: project, n. */
+export const PROJECT_RUNNING_SQL =
+  "SELECT w.project AS project, COUNT(*) AS n FROM worker_runs r JOIN controller_work_items w ON w.id = r.work_item_id WHERE r.status = 'running' AND r.kind <> 'interactive' GROUP BY w.project";
+
 /** The claim pause for a usage or rate limit: no claim of any kind until its time. */
 export const RATE_LIMIT_PAUSE: ClaimPauseName = "rate_limit";
 /** The claim pause for a forge 401/403: no implement-type claim. A second row of the same table (migration 4, both backends), so no schema change. */
-export const FORGE_AUTH_PAUSE: ClaimPauseName = "forge_auth";
+const FORGE_AUTH_PAUSE: ClaimPauseName = "forge_auth";
 /**
  * The claim pause for a push_access or pr_api preflight check that failed other than with a 401/403 (issue #216):
  * no implement-type claim, as for forge_auth. Its own row of the same table, so no schema change.
  */
-export const PREFLIGHT_ACCESS_PAUSE: ClaimPauseName = "preflight_access";
+const PREFLIGHT_ACCESS_PAUSE: ClaimPauseName = "preflight_access";
 /** The `worker_claim_pauses` rows the claim reads (pauseAllows). */
 export const CLAIM_PAUSES: readonly ClaimPauseName[] = [
   RATE_LIMIT_PAUSE, FORGE_AUTH_PAUSE, PREFLIGHT_ACCESS_PAUSE, GITHUB_RATE_LIMIT,

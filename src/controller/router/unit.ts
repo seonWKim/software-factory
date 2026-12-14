@@ -43,12 +43,12 @@ interface StepTiming {
 }
 
 /** A legacy step: reads and writes inline. */
-export interface LegacyStep<O> extends StepTiming {
+interface LegacyStep<O> extends StepTiming {
   run(u: O): Promise<void>;
 }
 
 /** A pure step: `load` reads through `R`, `decide` returns the writes. */
-export interface PureStep<O, R, W, L = unknown> extends StepTiming {
+interface PureStep<O, R, W, L = unknown> extends StepTiming {
   load(u: O, r: R, tick: Tick): Promise<L>;
   decide(u: O, loaded: L, tick: Tick): UnitDecision<W>;
 }
@@ -62,7 +62,7 @@ export interface PureEvent<O, M, R, W, L = unknown> {
   decide(u: O, e: M, loaded: L, tick: Tick): UnitDecision<W>;
 }
 
-export type UnitEvents<E extends { kind: string }, O, R = unknown, W = unknown> = {
+type UnitEvents<E extends { kind: string }, O, R = unknown, W = unknown> = {
   readonly [T in E["kind"]]?:
     | ((u: O, e: Extract<E, { kind: T }>) => Promise<void>)
     | PureEvent<O, Extract<E, { kind: T }>, R, W, unknown>;
@@ -72,7 +72,7 @@ export type UnitEvents<E extends { kind: string }, O, R = unknown, W = unknown> 
  * The bus messages a unit decides on, by message type (one unit per type): what a unit emitted earlier (a delayed
  * timer such as MergeCheckTimedOut) comes back here through the controller's consumer.
  */
-export type UnitMessages<O> = Readonly<Record<string, (u: O, m: Envelope) => Promise<void>>>;
+type UnitMessages<O> = Readonly<Record<string, (u: O, m: Envelope) => Promise<void>>>;
 
 export interface UnitDescriptor<K = unknown, E extends { kind: string } = { kind: string }, O = unknown, R = unknown, W = unknown> {
   readonly kind: "unit";

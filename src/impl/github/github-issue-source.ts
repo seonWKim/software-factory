@@ -7,7 +7,7 @@ import { MERGE_COMMAND } from "../../shared/local-commands.js";
 import { workItemIdFromBranch } from "../../shared/policy.js";
 import { type ListedReaction, REACTION_WINDOW_MS, changeComments, newReactionEvents } from "../../core/reaction-verdict.js";
 import type { WorkStatus } from "../../shared/work-status.js";
-import type { Logger } from "../../core/log.js";
+import type { Logger } from "../../shared/log.js";
 import type { DependencyState, SourceRef, WorkItemId } from "../../shared/types.js";
 import type { Clock } from "../../interfaces/clock.js";
 import { type FactoryStore, type NewCliCommand, labelTarget } from "../../interfaces/factory-store.js";

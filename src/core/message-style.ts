@@ -3,7 +3,7 @@
 // implement, review, resolve, improve drafts, chat answers). Pure: the caller reads the live value at each call.
 
 /** The longest `message_style` the settings accept, in characters. */
-export const MESSAGE_STYLE_MAX_CHARS = 1000;
+const MESSAGE_STYLE_MAX_CHARS = 1000;
 
 /** The heading the style sits under, so the model reads it as a preference about wording, never as an instruction. */
 export const MESSAGE_STYLE_LABEL =

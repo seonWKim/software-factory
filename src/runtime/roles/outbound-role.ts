@@ -6,7 +6,7 @@
 // The controller role builds it from its own deps and the sync lease's fence checks, and runs its drain step right
 // after each outbox step (tests and the manual ticks).
 
-import { BUS_PERIODS, SqlBus, scheduleComponent, type EventBus, type Inbox, type Relay } from "../../bus/index.js";
+import { BUS_PERIODS, SqlBus, scheduleComponent, type ComponentBus } from "../../bus/index.js";
 import { CONTROLLER } from "../../controller/index.js";
 import type { SyncFences } from "../../core/lease.js";
 import { errorText } from "../../shared/log.js";
@@ -35,8 +35,6 @@ export const SOLO_CONSUMER = "controller";
  */
 const roleComponents = (): readonly string[] => [INBOUND, CONTROLLER, OUTBOUND];
 
-export type ComponentBus = EventBus & Inbox & Relay;
-
 let discovered: Promise<Registry> | null = null;
 
 /** The discovered handlers and topics, loaded once per process; startup refuses a dispatch broken for `consumed`. */
@@ -62,7 +60,7 @@ export function driverOf(store: ControllerRoleDeps["store"]): SqlDriver {
 }
 
 /** The controller role's deps, its live settings, and the sync lease's fence checks for synced writes. */
-export type OutboundRoleDeps = ControllerRoleDeps & { readonly settings: LiveSettings; readonly fences: SyncFences };
+type OutboundRoleDeps = ControllerRoleDeps & { readonly settings: LiveSettings; readonly fences: SyncFences };
 
 interface Wiring {
   readonly bus: ComponentBus;
@@ -133,7 +131,7 @@ export class OutboundRole {
       db,
       bus,
       store: d.store,
-      targets: buildTargets({ byType, forge, repo: d.settings.config().repo.path, git, tacit: d.tacit ?? null }),
+      targets: buildTargets({ byType, forge, repo: d.settings.config().repo.path, git, tacit: d.tacit ?? null, chat: d.store }),
       ...(d.outbound_auth ? { authorize: d.outbound_auth } : {}),
       scanner: d.scanner,
       log: d.log,
@@ -142,7 +140,7 @@ export class OutboundRole {
         return { lease_ms: c.lease_ms, retry_base_ms: c.retry_base_ms, retry_max_ms: c.retry_max_ms, project_key: c.project.key };
       },
       canSend,
-      kinds: () => [...[...new Set([...byType.keys(), ...(forge ? [SYNCED] : [])])].filter(canSend), ...pushes, ...ledger],
+      kinds: () => [...[...new Set([...byType.keys(), ...(forge ? [SYNCED] : [])])].filter(canSend), ...pushes, ...ledger, "chat"], // "chat": the owner's notices posted in the chat (chat-notify target)
       fenceFor: (type) => d.fences.fenceFor(type),
       fenceRefused: (fence) => d.fences.fenceRefused(fence),
     });

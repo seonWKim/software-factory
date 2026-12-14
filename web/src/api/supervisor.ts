@@ -17,7 +17,7 @@ export interface PauseRow {
 }
 
 /** One of Migrate now, Start and Restart now: offered, or why not in plain words. */
-export interface SupervisorOffer {
+interface SupervisorOffer {
   offered: boolean;
   reason: string | null;
 }

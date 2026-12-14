@@ -1,10 +1,10 @@
-// The dashboard's Add model credential dialog (design 09-status-page, Needs you): GET /api/v1/model-credential names
+// The dashboard's Add model credential dialog (design 09-needs-you, Needs you): GET /api/v1/model-credential names
 // the declared secrets; POST writes the pasted value to the secret store behind the write routes' guards and the owner
 // check, then ends the model_credential pause so Needs you clears. Write-only: no response or log line carries the
 // value. The secret store is an in-memory fake behind the dialog's `save`; the clock is a FakeClock.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { LogFields, Logger } from "../src/core/log.js";
+import type { LogFields, Logger } from "../src/shared/log.js";
 import { MODEL_CREDENTIAL, MODEL_CREDENTIAL_UNTIL } from "../src/shared/policy.js";
 import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

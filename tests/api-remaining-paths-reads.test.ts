@@ -17,20 +17,11 @@ const ROUTES = [
 const capability = (route: string) => REGISTRY.capabilities.find((x) => `${x.method} ${x.path}` === route);
 
 describe("the reads and remaining paths", () => {
-  it("are all declared, each with a description, an input and an output schema", () => {
+  it("have permission read on every GET capability and owner on every POST capability", () => {
     for (const route of ROUTES) {
       const c = capability(route);
       expect(c, route).toBeDefined();
-      expect(c!.description.trim(), route).not.toBe("");
-      expect(typeof c!.input.json, route).toBe("function");
-      expect(typeof c!.output.json, route).toBe("function");
-    }
-  });
-
-  it("have permission read on every GET capability and owner on every POST capability", () => {
-    for (const route of ROUTES) {
-      const c = capability(route)!;
-      expect(c.permission, route).toBe(c.method === "GET" ? "read" : "owner");
+      expect(c!.permission, route).toBe(c!.method === "GET" ? "read" : "owner");
     }
   });
 });

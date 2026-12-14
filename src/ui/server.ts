@@ -66,7 +66,7 @@ export interface UiRequest {
 }
 
 /** The largest body the write route reads. A set or reset is a few hundred bytes. */
-export const MAX_BODY = 64 * 1024;
+const MAX_BODY = 64 * 1024;
 
 export interface UiResponse {
   status: number;
@@ -79,7 +79,7 @@ export interface UiResponse {
 }
 
 /** True when `host` (a Host header) names 127.0.0.1 or localhost, with or without a port. */
-export function allowedHost(host: string | undefined): boolean {
+function allowedHost(host: string | undefined): boolean {
   if (!host) return false;
   const m = /^([^:]+)(?::(\d{1,5}))?$/.exec(host.trim().toLowerCase());
   return m !== null && ALLOWED_HOSTS.has(m[1]!);

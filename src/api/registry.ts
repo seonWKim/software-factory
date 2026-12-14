@@ -13,6 +13,7 @@ import type { ApiResult } from "../ui/api.js";
 import type { ServerDeps } from "../ui/server.js";
 import type { Withholder } from "../ui/withhold.js";
 import { FEATURE_MAP_PREFIX, isFeatureMapPath, readFeatureMap } from "./feature-map.js";
+import { withFullItemId } from "./item-id.js";
 import { type ObjectSchema, type Schema, fromQuery, object } from "./schema.js";
 
 /**
@@ -111,6 +112,16 @@ export interface Capability<I, O> {
    * document names that content too; the typed client gets a second call that reads it.
    */
   streams?: true;
+  /**
+   * For a POST: whether its write can be undone (design 08-permissions). The chat's call_write runs a reversible one
+   * without asking in `ask_irreversible` and holds any other; undeclared counts as irreversible.
+   */
+  reversible?: boolean;
+  /**
+   * For a POST: the chat's call_write may run it in `full` without the owner's confirm (design 08-permissions).
+   * Absent, call_write holds it in `full`; `ask_all` and `ask_irreversible` decide as before.
+   */
+  without_asking?: boolean;
   run(c: CapabilityCtx, input: I): O | Refusal | Streamed<O> | Promise<O | Refusal | Streamed<O>>;
 }
 
@@ -133,7 +144,7 @@ export interface RegistryDeps {
   api_registry?: Registry;
 }
 
-const ID = /^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/;
+const ID = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$/;
 
 /** The names of a declared path's `:name` segments, in order. */
 const pathFields = (path: string): string[] => path.split("/").filter((s) => s.startsWith(":")).map((s) => s.slice(1));
@@ -200,12 +211,14 @@ function withParams(raw: unknown, params: Record<string, string>): unknown {
   return typeof raw === "object" && raw !== null && !Array.isArray(raw) ? { ...raw, ...params } : raw;
 }
 
-/** Parses the input, runs the capability and renders its answer through the Withholder by its output schema. */
+/** Parses the input, makes a read's short item ID full (item-id.ts), runs the capability and renders its answer through the Withholder by its output schema. */
 async function serve(m: Match, d: ServerDeps, raw: unknown, w: Pick<Withholder, "plain">): Promise<ApiResult> {
   const { c } = m;
   const input = c.input.parse(withParams(raw, m.params));
   if (!input.ok) return { status: 400, value: { error: input.error } };
-  const result = await c.run({ d, now: d.clock.now() }, input.value);
+  const named = await withFullItemId(c, d, input.value);
+  if ("ambiguous" in named) return { status: 400, value: { error: named.ambiguous } };
+  const result = await c.run({ d, now: d.clock.now() }, named.input);
   const text = c.scanned ? async (v: string) => v : async (v: string) => (await w.plain(v)).text;
   if (isStreamed(result)) return { status: c.status ?? 200, value: null, stream: eventsOf(c, result, w, text) };
   if (isRefusal(result)) return { status: result.status, value: { error: await text(result.error) } };
@@ -362,8 +375,8 @@ function byId(r: Registry, id: string, method: Method): Match | { answer: ApiRes
   return c.method === method ? { c, params: {} } : { answer: { status: 405, value: { error: `${id} is a ${c.method} feature; only ${method} features are called here.` } } };
 }
 
-/** What a POST capability called in process is given: the store, the egress scanner and the clock. */
-export type WriteCallDeps = Pick<ServerDeps, "store" | "scanner" | "clock">;
+/** What a POST capability called in process is given: the store, the egress scanner, the clock, and the caller's owner decision, if any. */
+export type WriteCallDeps = Pick<ServerDeps, "store" | "scanner" | "clock"> & { pauses?: Pick<NonNullable<ServerDeps["pauses"]>, "authorize"> };
 
 /**
  * A POST capability called in process by its id as `actor` (a held write's `confirm <id>`, design 08-permissions):
@@ -376,8 +389,10 @@ export async function callWrite(r: Registry, d: WriteCallDeps, id: string, input
   const m = byId(r, id, "POST");
   if (!("c" in m)) return m.answer;
   const { Withholder } = await import("../ui/withhold.js");
-  // The in-process caller has no page: the capabilities called here read only these, and the acting user.
-  const deps = { ...d, commands: { actor, source: "config", token: "" }, pauses: { principal: async () => actor } } as unknown as ServerDeps;
+  // The in-process caller has no page: the capabilities called here read only these, and the acting user. The owner
+  // check a capability makes (ownerOf) reads the caller's own decision (`d.pauses.authorize`); with none it refuses.
+  const authorize = d.pauses?.authorize ?? (async () => ({ allow: false, reason: "no owner check in process" }));
+  const deps = { ...d, commands: { actor, source: "config", token: "" }, pauses: { principal: async () => actor, authorize } } as unknown as ServerDeps;
   return serve(m, deps, input, new Withholder(d.scanner));
 }
 

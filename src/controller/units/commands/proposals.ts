@@ -11,7 +11,7 @@ import { sha256Hex } from "../../../shared/hash.js";
 import { COMMAND, type CommandEvent } from "../support.js";
 import type { Ctx } from "../context.js";
 import type { CommandsUnit } from "./commands.unit.js";
-import { HELD_CAPABILITIES, runHeldCapability } from "./held-writes.js";
+import { runHeldCapability, runsByCapability } from "./held-writes.js";
 
 type Store = Ctx["k"]["d"]["store"];
 type Proposal = Awaited<ReturnType<Store["listCommandProposals"]>>[number];
@@ -28,7 +28,7 @@ interface Answer {
 }
 
 /** What the confirm path needs from the legacy core, bound by the commands unit to the presser's command row. */
-export interface ConfirmDeps {
+interface ConfirmDeps {
   /** The proposed command as the event its typed line is, from the presser, on `source`; null when it maps to none. */
   event: (row: Proposal, source: Item["source"]) => { kind: string } | null;
   /** The refusal reply's text: `command` was not applied, and why. */
@@ -36,7 +36,7 @@ export interface ConfirmDeps {
 }
 
 /** What the dashboard's requests need beside a confirm's: the request's user as an identity, and the item's command list. */
-export interface AppProposalDeps extends ConfirmDeps {
+interface AppProposalDeps extends ConfirmDeps {
   /** The request's user, `local` with its edge passport, as a typed command from it is checked. */
   who: PlainMessage["author"];
   /** The commands that apply to the item now, for an answer with no command in it. */
@@ -170,7 +170,7 @@ export type HeldRun = (held: Held, item: Item) => Promise<{ refusal: string | nu
  * A held write's `confirm <id>` row (`args.held`), modelled on confirmProposal, the one confirm path of the CLI, the
  * chat and the dashboard: the held write is read by its own ID and claimed (pending → confirmed, conditional, so a
  * second confirm, a redelivery or another replica runs it once). A command HELD_CAPABILITIES maps (the chat's
- * `task add`, `plugins import`) passes the owner check a typed command passes, then runs through its declared
+ * `task add`, `plugins import`), or the chat's `call write` (runsByCapability), passes the owner check a typed command passes, then runs through its declared
  * capability as the confirmer (runHeldCapability), whatever its first argument is. Any other command runs through the
  * typed command's path (`run`) on the item its first argument names. A refusal stores it refused and gets one reply
  * saying why, keyed on the held write. A confirm that finds it already confirmed or refused applies nothing and gets
@@ -182,12 +182,12 @@ export async function confirmHeldWrite(c: Ctx, cmd: Pick<InboxCommand, "id" | "k
   const id = typeof cmd.args.held === "string" ? cmd.args.held : "";
   const held = await store.getHeldWrite(id);
   if (!held) return log.info("held write not applied: it is not stored", { held_write: id, by: cmd.actor });
-  const viaCapability = Object.hasOwn(HELD_CAPABILITIES, held.command);
+  const viaCapability = await runsByCapability(held.command);
   const item = !viaCapability && held.args[0] ? await c.k.reader.getWorkItem(held.args[0] as Item["id"]) : null;
   const line = `\`${[held.command, ...held.args].join(" ")}\``;
   const say = async (body: string, marker: string) => {
     if (item) await c.unit("outbox").post(item, item.source, body, marker);
-    else await store.refuseCommand(cmd.id, body);
+    await store.refuseCommand(cmd.id, body);
   };
   if (!(await store.answerHeldWrite({ id, from: "pending", to: "confirmed" }))) {
     const now = await store.getHeldWrite(id);

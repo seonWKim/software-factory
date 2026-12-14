@@ -13,10 +13,10 @@ type Store = Ctx["k"]["d"]["store"];
 type Item = Awaited<ReturnType<Store["createWorkItem"]>>["item"];
 type UserId = Parameters<Store["createWorkItem"]>[0]["requester_id"];
 /** A work request's image, fetched and checked (png, jpeg, gif or webp, at most 5 MB), not yet stored. */
-export type Fetched = { file: SourceFile; bytes: Uint8Array };
+type Fetched = { file: SourceFile; bytes: Uint8Array };
 
 /** The most image files of one message fetched (design 05-slack-intake); any beyond are not attached. */
-export const MAX_REQUEST_IMAGES = 5;
+const MAX_REQUEST_IMAGES = 5;
 
 /**
  * The image files of a top-level work request, each fetched once through its source's `downloadFile`, which holds

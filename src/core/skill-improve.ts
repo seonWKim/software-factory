@@ -1,4 +1,4 @@
-// Skill improvement (design 07-self-improvement): the improve run reads each seeded skill's measured eval runs and,
+// Skill improvement (design 07-skill-drafts): the improve run reads each seeded skill's measured eval runs and,
 // for a skill below skill_improve_target whose score dropped or stalled, drafts one new SKILL.md with one plain model
 // call that sees only the failed check names of `dev` cases, only when the owner's labels calibrate the skill's judge
 // (judgeCalibrated: labels, and agreement at 80% or more; else skipped `uncalibrated`, before a day slot is taken). The draft is measured in scratch (the suite's dev cases
@@ -14,7 +14,7 @@
 
 import { cyrb53 } from "../shared/hash.js";
 import { judgeCalibrated } from "./skill-eval-calibration.js";
-import { errorText, type Logger } from "./log.js";
+import { errorText, type Logger } from "../shared/log.js";
 import { MODEL_CLASSES, type ModelClass } from "../shared/model-choice.js";
 import type { SkillImproveConfig } from "./skill-improve-config.js";
 import type { UserId } from "../shared/types.js";
@@ -26,7 +26,7 @@ import type { SkillEvalReplay, SkillEvalRun, SkillEvalSplit } from "../shared/st
 import type { TacitChangeProposal, TacitHandOff, TacitLedger, TacitVerdictRecord } from "../interfaces/tacit-ledger.js";
 
 /** Who starts the scratch runs. */
-export const SKILL_IMPROVER = "system:skill-improve" as UserId;
+const SKILL_IMPROVER = "system:skill-improve" as UserId;
 /** The skill_version of a scratch run: never a folder's version, so no trigger or baseline reads it as the skill's. */
 export const scratchVersion = (draft_id: string) => `draft:${draft_id}`;
 /** The skill_version of a held-out run before a promotion, of the draft text or the current SKILL.md text: a scratch run too. */
@@ -65,7 +65,7 @@ export interface SkillImproveWiring {
 type Store = Pick<FactoryStore,
   "listSkillEvalSuites" | "listSkillEvalCases" | "listSkillEvalRuns" | "listSkillEvalReplays" | "listSkillEvalLabels" | "getSkillDraft" | "addSkillDraft" | "setSkillDraftState" | "takeSkillDraftSlot" | "recordAlert">;
 
-export interface SkillImproveDeps {
+interface SkillImproveDeps {
   store: Store;
   scanner: EgressScanner;
   /** The improve run's metered provider: the draft call's usage counts toward the run's. */
@@ -121,12 +121,12 @@ export async function withHandOff<H extends { readonly enabled: boolean }>(
 const skillTarget = (skill_ref: string) => `${skill_ref}/SKILL.md`;
 
 /** Why a skill fell below its target: its newest measured run dropped, or its last runs gained nothing. */
-export type SkillTrigger = "drop" | "stall";
+type SkillTrigger = "drop" | "stall";
 /** Why a draft is `tried` (or `held`, for token_budget). */
-export type DraftReason = "failed_call" | "withheld" | "failed_replay" | "no_baseline" | "no_gain" | "token_budget" | "untrusted";
+type DraftReason = "failed_call" | "withheld" | "failed_replay" | "no_baseline" | "no_gain" | "token_budget" | "untrusted";
 
 /** What one improve run did per seeded skill below its target. */
-export interface SkillImproveResult {
+interface SkillImproveResult {
   skill_ref: string;
   trigger: SkillTrigger;
   /** The draft stored, or why none was taken. */
@@ -151,7 +151,7 @@ export function skillTrigger(runs: readonly SkillEvalRun[], c: SkillImproveConfi
 }
 
 /** Whether `folder` is inside (or is) one of the skill folders. */
-export function insideSkillFolders(folder: string, folders: readonly string[]): boolean {
+function insideSkillFolders(folder: string, folders: readonly string[]): boolean {
   return folders.some((f) => folder === f || folder.startsWith(f.endsWith("/") ? f : `${f}/`));
 }
 

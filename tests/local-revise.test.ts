@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { localProject } from "../src/load-config.js";
@@ -20,6 +19,7 @@ import { FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, silent, triageSpec } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // `/revise <feedback>` on a local item waiting for its merge (issue #563): no PR, so the feedback goes to one
 // implement run on the item's local branch, a review follows, and the item waits for its merge again.
@@ -30,7 +30,7 @@ const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd,
 const ident = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
 
 async function localFactory(cfgPatch: Partial<FactoryConfig> = {}) {
-  const root = mkdtempSync(join(tmpdir(), "sf-local-revise-"));
+  const root = tempDir("sf-local-revise-");
   const repo = join(root, "repo");
   git(root, "init", "--quiet", "-b", "main", repo);
   writeFileSync(join(repo, "README.md"), "hi\n");
@@ -195,7 +195,7 @@ describe("revise on a local item at the merge wait (issue #563)", { timeout: 60_
     expect(await f.store.getWorkItem(id)).toEqual(blocked);
     const refused = await f.messages(id, "<!-- factory:refused:");
     expect(refused).toHaveLength(1);
-    expect(refused[0]).toContain("the spec is not waiting for approval (the item is blocked by a failed review run)");
+    expect(refused[0]).toContain("the plan is not waiting for approval (the item is blocked by a failed review run)");
     expect(refused[0]).not.toContain("PR #");
   });
 
@@ -234,7 +234,7 @@ describe("revise on a local item at the merge wait (issue #563)", { timeout: 60_
     expect(await f.store.getWorkItem(id)).toEqual(reviewing);
     const refused = await f.messages(id, "<!-- factory:refused:");
     expect(refused).toHaveLength(1);
-    expect(refused[0]).toContain("the spec is not waiting for approval");
+    expect(refused[0]).toContain("the plan is not waiting for approval");
   });
 
   it("while implementing: the /revise is queued, then applied as one more implement run on the local branch before review", async () => {

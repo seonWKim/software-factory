@@ -3,7 +3,7 @@
 import { execFile } from "node:child_process";
 import { userInfo } from "node:os";
 import { promisify } from "node:util";
-import { type CleanupStore, type Loaded, Plugins, cleanupReport, hostCleaner } from "../compose.js";
+import type { Loaded } from "./command.js";
 import { cliUserConfig } from "../shared/cli-user-config.js";
 import { type CliEnvironment, type CliIdentity, cliIdentity } from "../shared/cli-identity.js";
 
@@ -12,6 +12,21 @@ export function stopOnSignals(): AbortSignal {
   const stop = new AbortController();
   for (const sig of ["SIGINT", "SIGTERM"] as const) process.once(sig, () => stop.abort());
   return stop.signal;
+}
+
+/**
+ * Whether the CLI runs in an agent session (design 10-event-outbound, Rule of Two): `SF_AGENT_SESSION` set (the factory's
+ * own marker), `CLAUDECODE=1` (Claude Code sets it in every agent shell) or `CODEX_SANDBOX` set (Codex). Self-reported:
+ * the factory reads it, it cannot prove it.
+ */
+export function agentSession(env: Readonly<Record<string, string | undefined>>): boolean {
+  const set = (k: string) => (env[k] ?? "").trim() !== "";
+  return set("SF_AGENT_SESSION") || env.CLAUDECODE?.trim() === "1" || set("CODEX_SANDBOX");
+}
+
+/** The write origin every command row of this CLI stores: `agent` in an agent session, else the owner's `human_command`. */
+export function cliWriteOrigin(env: Readonly<Record<string, string | undefined>>): "agent" | "human_command" {
+  return agentSession(env) ? "agent" : "human_command";
 }
 
 /** What the environment says about the operator (issue #318): git's user.email in the repo, then the OS user. */
@@ -45,18 +60,4 @@ async function gitConfig(root: string, key: string): Promise<string | null> {
   } catch {
     return null;
   }
-}
-
-/**
- * `factory cleanup` (design 08-cleanup): this host's sweep of closed items' leftovers now, or (`dryRun`) what it would
- * remove and what it keeps, with each reason, changing nothing. Each printed line goes to `print`. Exit 0.
- */
-export async function runCleanup(loaded: Loaded, store: CleanupStore, dryRun: boolean, print: (line: string) => void): Promise<number> {
-  const cleaner = await hostCleaner(loaded, store, await new Plugins(loaded).clock());
-  if (!cleaner.enabled()) {
-    print("cleanup: off (cleanup.enabled is false in factory.config.json). Nothing was removed.");
-    return 0;
-  }
-  for (const line of cleanupReport(await cleaner.sweep({ dryRun }), dryRun)) print(line);
-  return 0;
 }

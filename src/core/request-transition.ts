@@ -1,4 +1,4 @@
-// The checks of Approve and Merge that read only the store (design 04-gate-commands, 2026-11-15): the approve gate
+// The checks of Approve and Merge that read only the store (design 04-app-requests, 2026-11-15): the approve gate
 // (the spec gate, the revision limit, the floor block, the Rule of Two, a split, a dependency hold, the decision
 // answers), the note scan and `+paths`, and the merge gate. The controller's comment command path and the dashboard's
 // request path both call them, so both refuse with the same words. `requestTransition` is the request path: the
@@ -12,7 +12,7 @@ import type { AuthDecision } from "../shared/auth-provider.js";
 import { refusalReply } from "../shared/owner-refusal.js";
 import { BUDGET_CHECKPOINT } from "../shared/budget.js";
 import { prNumber } from "../shared/change-ref.js";
-import { CHECKPOINT_REFUSAL, CLOSED_REFUSAL, commandPhase, dependencyHoldRefusal, latestSpec, parseCommandPaths, phaseLabel, refusalText, specNotWaiting } from "../shared/commands.js"; import { retryPathsReply } from "../shared/command-paths.js";
+import type { RefusalCode } from "../shared/commands.js"; import { CHECKPOINT_REFUSAL, CLOSED_REFUSAL, commandPhase, dependencyHoldRefusal, latestSpec, parseCommandPaths, phaseLabel, refusalText, specNotWaiting } from "../shared/commands.js"; import { retryPathsReply } from "../shared/command-paths.js";
 import { LOCAL_SOURCE } from "../shared/local-commands.js";
 import { effectiveTier, isCovered, runKey } from "../shared/policy.js";
 import { MERGE_CONFLICT_PENDING } from "../shared/resolve.js";
@@ -21,18 +21,18 @@ import { SPLIT_FILING } from "../shared/split-rule.js";
 import { SPEC_DECISIONS, specChanged } from "./standing.js"; import { specDecisionDetail, specKind } from "../shared/standing-rules.js";
 import { CLOSES_ITEM_REASON, type SpecDecision, type TriagePhase, optionChange } from "../shared/outputs.js";
 import { closingAnswer, closingNote } from "../shared/spec-comment.js";
-import { type Actor, RECURRING_FAILURE, type Run, type RunInput, type RunKind, type SpecKind, type StateChange, type StateChangeDetail, type Tier, type Timestamp, type WipRef, type WorkItem, type WorkItemPatch } from "../shared/types.js"; import { awaitingSpec, splitFilingFailed } from "../shared/phase.js"; import { APP_REQUEST, FLOOR_TIER, MERGE_QUEUED, MERGE_REQUESTED, RULE_OF_TWO, awaitingMerge, mergeQueued, splitFiling, splitOpen } from "../shared/phase.js";
+import { type Actor, RECURRING_FAILURE, type Run, type RunInput, type RunKind, type SpecKind, type StateChange, type StateChangeDetail, type Tier, type Timestamp, type WipRef, type WorkItem, type WorkItemPatch } from "../shared/types.js"; import { awaitingSpec, splitFilingFailed } from "../shared/phase.js"; import { APP_REQUEST, FLOOR_TIER, MERGE_QUEUED, MERGE_REQUESTED, RULE_OF_TWO, awaitingMerge, mergeQueued, splitFiling, splitOpen, waitsOnDeparture, waitsOnGoal } from "../shared/phase.js";
 
 /** A transition as a check decides it: the store's input without the item and its version. */
-export type Transition = Omit<TransitionInput, "id" | "expected_version">;
+type Transition = Omit<TransitionInput, "id" | "expected_version">;
 /** A refusal, in the words the controller replies with. */
-export type Refused = { refuse: string };
+export type Refused = { refuse: string; code: RefusalCode };
 /** A check's answer: the transition, a refusal, or null (nothing to do: the same command was answered already). */
-export type Checked = Transition | Refused | null;
+export type Checked = Transition | (Pick<Refused, "refuse"> & Partial<Refused>) | null;
 /** What a `+paths` adds to a transition (issue #280): the widened allowed_paths and a raised tier, and the added paths. */
-export type Widened = { patch: Pick<WorkItemPatch, "allowed_paths" | "tier">; detail: StateChangeDetail };
+type Widened = { patch: Pick<WorkItemPatch, "allowed_paths" | "tier">; detail: StateChangeDetail };
 /** The store reads the checks make. */
-export type ItemReads = Pick<FactoryStore, "listRuns" | "listStateChanges">;
+type ItemReads = Pick<FactoryStore, "listRuns" | "listStateChanges">;
 
 /**
  * The detail key of a request-time approval's run, as JSON (kind, key, input, not_before): the request path records
@@ -66,8 +66,13 @@ const RULE_OF_TWO_WAITS = "the item waits for a person to approve its run (Rule 
 /** An app request reads no `+paths`, so it widens nothing. */
 const NOT_WIDENED: Widened = { patch: {}, detail: {} };
 
-/** Whether the item's newest change, at its current version, is an approval: a further Approve is a repeat of it. */
+/**
+ * Whether the item's newest change, at its current version, is an approval that settled it: a further Approve is a
+ * repeat of it. Never while the item waits for a person: the approval (auto mode's, or an agent session's) is then the
+ * change that held its run (Rule of Two), and a person's Approve answers that hold.
+ */
 function approvedAlready(changes: readonly StateChange[], it: WorkItem): boolean {
+  if (it.blocked_on === "human") return false;
   const last = changes.at(-1);
   return last?.version === it.version && APPROVALS.includes(last.reason);
 }
@@ -91,7 +96,7 @@ export async function scanNote(
   const r = await scan(text);
   if (!r.clean) {
     const rules = r.findings.map((f) => f.rule).join(",");
-    return { rules, refuse: `the note was blocked by the leak scanner (\`${rules}\`), so it was not stored and nothing changed; post \`${command}\` again without the secret` };
+    return { rules, code: "note_blocked", refuse: `the note was blocked by the leak scanner (\`${rules}\`), so it was not stored and nothing changed; post \`${command}\` again without the secret` };
   }
   return { note: text.slice(0, MAX_NOTE_CHARS).trim() };
 }
@@ -107,25 +112,25 @@ export async function commandNote(
   const scanned = await scanNote(scan, text, command);
   if ("refuse" in scanned) return scanned;
   const split = paths ? parseCommandPaths(text ?? "", command) : { note: text ?? "", paths: [] };
-  if ("refuse" in split) return split;
+  if ("refuse" in split) return { refuse: split.refuse, code: "paths_invalid" };
   const note = split.note.slice(0, MAX_NOTE_CHARS).trim();
   return { note: note || null, paths: split.paths };
 }
 
 /** What the approve gate reads of one decision's answer: the answer given (else the default) and whether it is the default. */
-export interface GateAnswer {
+interface GateAnswer {
   answer: string | null;
   accepted_default: boolean;
 }
 
 /** The decision answers of an approval note (src/shared/command-notes.ts): its parser and its state change detail. */
 export interface NoteAnswers<A extends GateAnswer> {
-  split(note: string | null, decisions: readonly { text: string; default: string | null }[]): { note: string | null; answers: A[] } | Refused;
+  split(note: string | null, decisions: readonly { text: string; default: string | null }[]): { note: string | null; answers: A[] } | { refuse: string };
   detail(answers: readonly A[]): StateChangeDetail;
 }
 
 /** What an `/approve` carries into the approve gate. */
-export interface ApproveArgs<A extends GateAnswer> {
+interface ApproveArgs<A extends GateAnswer> {
   actor: Actor;
   note: string | null;
   paths: readonly string[];
@@ -137,7 +142,7 @@ export interface ApproveArgs<A extends GateAnswer> {
 }
 
 /** The approve gate's answer: a check's, or a split spec whose filing the controller claims (`approveSplit`). */
-export type ApproveChecked = Checked | { split: TriagePhase[]; note: string | null; tag: StateChangeDetail | null };
+type ApproveChecked = Checked | { split: TriagePhase[]; note: string | null; tag: StateChangeDetail | null };
 
 /** The latest claim of a split's filing (its `comment_id` names the approval that claimed it). */
 export async function splitClaim(r: ItemReads, it: WorkItem): Promise<StateChange | null> {
@@ -160,8 +165,8 @@ export async function floorTierNeeded(r: ItemReads, it: WorkItem): Promise<numbe
  * closes_item, else RUNNING with one implement run.
  */
 export async function approveCheck<A extends GateAnswer>(r: ItemReads, it: WorkItem, a: ApproveArgs<A>): Promise<ApproveChecked> {
-  if (it.stage === "CLOSED") return { refuse: CLOSED_REFUSAL };
-  if (it.blocked_reason === BUDGET_CHECKPOINT) return { refuse: CHECKPOINT_REFUSAL };
+  if (it.stage === "CLOSED") return { refuse: CLOSED_REFUSAL, code: "closed" };
+  if (it.blocked_reason === BUDGET_CHECKPOINT) return { refuse: CHECKPOINT_REFUSAL, code: "budget_checkpoint" };
   // A schedule's token-cap checkpoint (design 08-schedules): closed as completed; the schedule's next pass raises the cap and runs the held occurrence.
   if (it.blocked_reason === SCHEDULE_CHECKPOINT) {
     return { patch: { stage: "CLOSED", close_reason: "completed", blocked_on: "none", blocked_reason: null }, actor: a.actor, reason: SCHEDULE_CHECKPOINT_APPROVED, ...(a.note ? { detail: { note: a.note } } : {}) };
@@ -173,16 +178,16 @@ export async function approveCheck<A extends GateAnswer>(r: ItemReads, it: WorkI
     // the pass that claimed the filing answers it.
     if ((await splitClaim(r, it))?.detail?.comment_id === a.comment_id) return null;
     // Outbound files them and retries a failure; a stopped process leaves nothing for a person to take over.
-    if (splitFiling(it)) return { refuse: "an earlier `/approve` queued this split's phases for filing; this issue lists them once all are filed" };
+    if (splitFiling(it)) return { refuse: "an earlier `/approve` queued this split's phases for filing; this issue lists them once all are filed", code: "split_filing" };
   }
-  if (it.blocked_on === "dependency") return { refuse: dependencyHoldRefusal(it.blocked_reason) };
-  if (!awaitingSpec(it)) return { refuse: specNotWaiting(commandPhase(it)) };
+  if (it.blocked_on === "dependency") return { refuse: dependencyHoldRefusal(it.blocked_reason), code: "dependency_hold" };
+  if (!awaitingSpec(it)) return { refuse: specNotWaiting(commandPhase(it)), code: "spec_not_waiting" };
   const spec = latestSpec(await r.listRuns(it.id));
   const phases = spec?.phases ?? null;
-  if (phases && a.paths.length > 0) return { refuse: SPLIT_PATHS };
+  if (phases && a.paths.length > 0) return { refuse: SPLIT_PATHS, code: "split_paths" };
   // `N: <answer>` lines answer the spec's decisions (issue #526); a split's answers stay on its approval's tag.
   const ans = a.answers.split(a.note, spec?.decision_items ?? []);
-  if ("refuse" in ans) return ans;
+  if ("refuse" in ans) return { refuse: ans.refuse, code: "decision_answer" };
   if (phases) return { split: phases, note: ans.note, tag: ans.answers.length ? { ...a.tag, ...a.answers.detail(ans.answers) } : a.tag };
   // An answer picking an option marked closes_item (design 04-spec-gate-commands, 2026-11-30): closed, nothing queued.
   const closing = closingAnswer(spec?.decision_items ?? [], ans.answers);
@@ -191,7 +196,7 @@ export async function approveCheck<A extends GateAnswer>(r: ItemReads, it: WorkI
     return { patch: { stage: "CLOSED", close_reason: CLOSES_ITEM_REASON, blocked_on: "none", blocked_reason: null }, actor: a.actor, reason: "spec_approved", detail: { note, ...a.answers.detail(ans.answers) } };
   }
   const uncovered = uncoveredOptionPaths(spec?.decision_items ?? [], ans.answers, [...it.allowed_paths, ...a.paths]);
-  if (uncovered.length > 0) return { refuse: optionPathsRefusal(uncovered) };
+  if (uncovered.length > 0) return { refuse: optionPathsRefusal(uncovered), code: "option_paths" };
   const w = a.widen(a.paths);
   const detail = { ...(ans.note ? { note: ans.note } : {}), ...a.answers.detail(ans.answers), ...w.detail };
   return {
@@ -204,13 +209,13 @@ export async function approveCheck<A extends GateAnswer>(r: ItemReads, it: WorkI
 }
 
 /** A non-default answer's option paths outside the allowed paths: the decision's number and those paths. */
-export type UncoveredOption = { n: number; paths: string[] };
+type UncoveredOption = { n: number; paths: string[] };
 
 /**
  * The extra paths of each non-default answer's option (design 04-spec-gate-commands, 2026-11-21) that `allowed` does
  * not cover, by decision. A default needs none: its paths are the spec's allowed_paths.
  */
-export function uncoveredOptionPaths(decisions: readonly SpecDecision[], answers: readonly GateAnswer[], allowed: readonly string[]): UncoveredOption[] {
+function uncoveredOptionPaths(decisions: readonly SpecDecision[], answers: readonly GateAnswer[], allowed: readonly string[]): UncoveredOption[] {
   return decisions.flatMap((d, i) => {
     const a = answers[i];
     if (!a || a.accepted_default) return [];
@@ -223,7 +228,7 @@ export function uncoveredOptionPaths(decisions: readonly SpecDecision[], answers
  * The one refusal of an approval whose answer needs a path outside the allowed paths: it names each path and the
  * `/approve +paths` reply that allows them. Nothing widens on its own (owner answer, wi_80ba9d05).
  */
-export function optionPathsRefusal(uncovered: readonly UncoveredOption[]): string {
+function optionPathsRefusal(uncovered: readonly UncoveredOption[]): string {
   const paths = [...new Set(uncovered.flatMap((u) => u.paths))];
   const which = uncovered.map((u) => `decision ${u.n}`).join(", ");
   const reply = retryPathsReply(paths, "/approve") ?? `/approve +paths ${paths.join(" ")}`;
@@ -246,12 +251,12 @@ type GateKind = "spec_approved" | "spec_rejected" | "revise_requested" | "retry_
  * Restarts) so it starts from them. `/reject` closes the item. `/retry` is refused: a floor block is not a failed run.
  */
 export function floorCommand(kind: GateKind, it: WorkItem, actor: Actor, need: number | null, note: string | null, w: Widened, wip?: WipRef): Checked {
-  if (kind === "retry_requested") return { refuse: `the item is ${phaseLabel("floor_tier")}, which is not a failed run; reply \`/approve\` to raise its tier` };
+  if (kind === "retry_requested") return { refuse: `the item is ${phaseLabel("floor_tier")}, which is not a failed run; reply \`/approve\` to raise its tier`, code: "floor_tier" };
   if (kind === "revise_requested") {
-    return { refuse: `the item is ${phaseLabel("floor_tier")}, not waiting on a spec; reply \`/approve\` to raise its tier or \`/reject <reason>\` to close` };
+    return { refuse: `the item is ${phaseLabel("floor_tier")}, not waiting on a spec; reply \`/approve\` to raise its tier or \`/reject <reason>\` to close`, code: "floor_tier" };
   }
   if (kind === "spec_rejected") return { patch: { stage: "CLOSED", close_reason: "rejected", blocked_on: "none", blocked_reason: null }, actor, reason: "floor_rejected" };
-  if (it.stage !== "RUNNING" || need === null) return { refuse: "the floor block has no recorded tier to approve" };
+  if (it.stage !== "RUNNING" || need === null) return { refuse: "the floor block has no recorded tier to approve", code: "floor_tier" };
   const next = { ...it, tier: effectiveTier(it.tier, need as Tier, w.patch.tier), restart_count: it.restart_count + 1 };
   return {
     patch: { ...w.patch, tier: next.tier, restart_count: next.restart_count, blocked_on: "none", blocked_reason: null },
@@ -271,9 +276,9 @@ export function ruleOfTwoCommand(kind: GateKind, it: WorkItem, actor: Actor, not
   if (kind === "spec_rejected") {
     return { patch: { stage: "CLOSED", close_reason: "rejected", blocked_on: "none", blocked_reason: null }, actor, reason: "rule_of_two_rejected" };
   }
-  if (kind !== "spec_approved" || paths.length > 0) return { refuse: RULE_OF_TWO_WAITS };
+  if (kind !== "spec_approved" || paths.length > 0) return { refuse: RULE_OF_TWO_WAITS, code: "rule_of_two" };
   const held = changes.filter((c) => c.detail?.held_by === RULE_OF_TWO).at(-1)?.detail;
-  if (typeof held?.held_run_kind !== "string" || typeof held.held_run_key !== "string") return { refuse: "the Rule of Two block has no held run" };
+  if (typeof held?.held_run_kind !== "string" || typeof held.held_run_key !== "string") return { refuse: "the Rule of Two block has no held run", code: "rule_of_two" };
   const run: Omit<NewRun, "work_item_id"> = {
     kind: held.held_run_kind as RunKind,
     idempotency_key: held.held_run_key,
@@ -361,7 +366,7 @@ export function mergeRoute(it: Pick<WorkItem, "source" | "change_ref">): "local"
 }
 
 /** How a refusal names a change by its ref: the forge's form (core writes no ref form of its own: tests/change-ref-forms). */
-export type ChangeName = (change_ref: string) => string;
+type ChangeName = (change_ref: string) => string;
 
 /**
  * Why the local merge does not apply to `it` (`canMerge`: a sandbox that merges locally), or null. A local item parked
@@ -405,7 +410,7 @@ export function mergeEntered(it: WorkItem, actor: Actor, detail: StateChangeDeta
 }
 
 /** Whether a dashboard Merge for the item, other than request `seq`, is stored and not handled yet: the item reads "Merging…". */
-export function mergeRequested(requests: readonly AppCommandRequest[], seq: number | null = null): boolean {
+function mergeRequested(requests: readonly AppCommandRequest[], seq: number | null = null): boolean {
   return requests.some((q) => q.command === "merge" && q.handled_at === null && q.seq !== seq && (seq === null || q.seq < seq));
 }
 
@@ -438,7 +443,7 @@ export function mergeReturned(it: WorkItem, refusal: string, actor: Actor): Tran
 // The request path.
 
 /** What the request path needs: the store, the egress scanner, the owner check and the merge facts of this process. */
-export interface RequestDeps<A extends GateAnswer> {
+interface RequestDeps<A extends GateAnswer> {
   store: Pick<FactoryStore, "getWorkItem" | "listRuns" | "listStateChanges" | "transition" | "markAppCommandRequest" | "listAppCommandRequestsForItem">;
   scanner: EgressScanner;
   /** The owner check of the request's actor: approve_spec for Approve, approve_merge for Merge. */
@@ -456,9 +461,9 @@ export interface RequestDeps<A extends GateAnswer> {
  * `refused` (the controller's words), or `queued` (left to the controller: a Merge that passed its gate, a split's
  * filing, a coordination hold).
  */
-export type RequestOutcome =
+type RequestOutcome =
   | { outcome: "applied" | "already_done" | "queued"; item: WorkItem; label: string | null }
-  | { outcome: "refused"; item: WorkItem; label: null; refusal: string };
+  | { outcome: "refused"; item: WorkItem; label: null; refusal: string; code: RefusalCode | null };
 
 /** Conflict retries of the request's conditional write. */
 const MAX_TRIES = 5;
@@ -476,13 +481,13 @@ const MAX_TRIES = 5;
 export async function requestTransition<A extends GateAnswer>(d: RequestDeps<A>, r: AppCommandRequest, item: WorkItem): Promise<RequestOutcome> {
   const merge = r.command === "merge";
   const name = merge ? "merge" : "/approve";
-  const finish = async (it: WorkItem, refusal: string | null): Promise<RequestOutcome> => {
+  const finish = async (it: WorkItem, refusal: string | null, code: RefusalCode | null): Promise<RequestOutcome> => {
     const text = refusal === null ? null : refusalText(name, refusal);
     await d.store.markAppCommandRequest(r.seq, text);
-    return text === null ? { outcome: "already_done", item: it, label: null } : { outcome: "refused", item: it, label: null, refusal: text };
+    return text === null ? { outcome: "already_done", item: it, label: merge ? null : ROW_LABELS.approved } : { outcome: "refused", item: it, label: null, refusal: text, code };
   };
   const grant = await d.allowed(merge ? "approve_merge" : "approve_spec");
-  if (!grant.allow) return finish(item, refusalReply(grant.reason));
+  if (!grant.allow) return finish(item, refusalReply(grant.reason), "not_allowed");
   if (merge) {
     const it = (await d.store.getWorkItem(item.id)) ?? item;
     if (mergeQueued(it) || mergeRequested(await d.store.listAppCommandRequestsForItem(it.id, MERGE_REQUESTS_READ), r.seq)) {
@@ -492,20 +497,21 @@ export async function requestTransition<A extends GateAnswer>(d: RequestDeps<A>,
     const refusal = mergeRoute(it) === "local"
       ? localMergeRefusal(it, d.localMerge !== false, d.changeName, it.blocked_reason === RECURRING_FAILURE && resolveHeld(it, await d.store.listRuns(it.id)))
       : prMergeRefusal(it, d.forge !== false, d.changeName);
-    return refusal !== null ? finish(it, refusal) : { outcome: "queued", item: it, label: ROW_LABELS.merging };
+    return refusal !== null ? finish(it, refusal, "merge") : { outcome: "queued", item: it, label: ROW_LABELS.merging };
   }
   const actor: Actor = { kind: "user", id: r.actor };
   const tag = { [APP_REQUEST]: r.seq };
   const input = await commandNote((t) => d.scanner.scan("comment", t), typeof r.args.note === "string" ? r.args.note : undefined, name, false);
-  if ("refuse" in input) return finish(item, input.refuse);
+  if ("refuse" in input) return finish(item, input.refuse, input.code);
   for (let i = 0; i < MAX_TRIES; i++) {
     const it = await d.store.getWorkItem(item.id);
-    if (!it) return finish(item, "the work item was not found");
-    if (approvedAlready(await d.store.listStateChanges(it.id), it)) return finish(it, null);
-    if (approvesHold(it)) return { outcome: "queued", item: it, label: null };
+    if (!it) return finish(item, "the work item was not found", "not_allowed");
+    if (approvedAlready(await d.store.listStateChanges(it.id), it)) return finish(it, null, null);
+    // The controller's to answer: a coordination hold, a goal split waiting for the owner (design 04-split-specs), a review's departures (04-review).
+    if (approvesHold(it) || waitsOnGoal(it) || waitsOnDeparture(it)) return { outcome: "queued", item: it, label: null };
     const a = await approveCheck(d.store, it, { actor, note: input.note, paths: [], comment_id: `app-${r.seq}`, tag, widen: () => NOT_WIDENED, answers: d.answers });
-    if (a === null) return finish(it, null);
-    if ("refuse" in a) return finish(it, a.refuse);
+    if (a === null) return finish(it, null, null);
+    if ("refuse" in a) return finish(it, a.refuse, a.code ?? null);
     if ("split" in a) return { outcome: "queued", item: it, label: null };
     const want = withTag(await specDecision(it, a, () => specKindOf(d.store, it)), tag)!;
     const { enqueue, ...rest } = want;

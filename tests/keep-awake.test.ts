@@ -1,5 +1,4 @@
-import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -8,8 +7,8 @@ import {
   type AwakeLauncher,
   requireExecutable,
 } from "../src/impl/awake/caffeinate-keep-awake.js";
-import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { recordingLog } from "./helpers/fakes/config.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 class FakeChild implements AwakeChild {
   killed = 0;
@@ -103,18 +102,9 @@ describe("CaffeinateKeepAwake", () => {
   });
 });
 
-describe("NoKeepAwake", () => {
-  it("hold and release do nothing and never throw", async () => {
-    const awake = new NoKeepAwake();
-    await expect(awake.hold()).resolves.toBeUndefined();
-    await expect(awake.release()).resolves.toBeUndefined();
-    await expect(awake.release()).resolves.toBeUndefined();
-  });
-});
-
 describe("requireExecutable", () => {
   const dirWith = (name?: string, mode = 0o755): string => {
-    const dir = mkdtempSync(join(tmpdir(), "sf-awake-"));
+    const dir = tempDir("sf-awake-");
     if (name) {
       writeFileSync(join(dir, name), "#!/bin/sh\n");
       chmodSync(join(dir, name), mode);

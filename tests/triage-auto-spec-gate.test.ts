@@ -18,7 +18,7 @@ describe("auto mode and a spec that changes no file in this repo", () => {
     expect(r.changes.map((c) => c.reason)).not.toContain("spec_approved");
     expect((await r.store.listRuns(r.it.id)).map((x) => x.kind)).toEqual(["triage"]);
     const spec = r.source.comments.find((c) => c.marker.includes("spec:"))!.body;
-    expect(spec).toContain(`This spec cannot be approved: ${NO_FILES_REFUSAL}.`);
+    expect(spec).toContain(`This plan cannot be approved: ${NO_FILES_REFUSAL}.`);
     expect(spec).not.toContain("Auto mode is on");
     expect(spec).not.toContain("/approve");
   });

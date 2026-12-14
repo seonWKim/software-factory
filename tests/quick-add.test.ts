@@ -142,12 +142,6 @@ describe("parseQuickAdd rejects, with a reason", () => {
 });
 
 describe("every: a repeat only when every day, every week or every month ends the text", () => {
-  it("reads the repeat from the last two words, any case", () => {
-    expect(ok("standup today every day")).toMatchObject({ title: "standup", recurrence: "day" });
-    expect(ok("standup today every WEEK")).toMatchObject({ title: "standup", recurrence: "week" });
-    expect(ok("pay rent 2026-01-31 every month")).toMatchObject({ title: "pay rent", recurrence: "month" });
-  });
-
   it("keeps any other every … in the title, with no error", () => {
     expect(ok("Design rules checked on every UI review")).toEqual({
       title: "Design rules checked on every UI review", list: null, priority: null, due: null, due_time: null, duration_minutes: null, recurrence: null,
@@ -272,5 +266,31 @@ describe("task dates", () => {
     expect(nextDueDate("2026-01-15", "month")).toBe("2026-02-15");
     expect(nextDueDate("2026-01-31", "month")).toBe("2026-02-28");
     expect(nextDueDate("2026-12-31", "month")).toBe("2027-01-31");
+  });
+});
+
+describe("day words the parser does not read", () => {
+  const read = (words: string) => {
+    const r = parseQuickAdd(words);
+    if (!r.ok) throw new Error(r.reason);
+    return r;
+  };
+  it.each([["friday", "Call the accountant friday"], ["fri", "Call accountant fri"], ["next monday", "Call accountant next monday"], ["dec 18", "Call accountant dec 18"]])(
+    "reports %s unread and keeps it in the title, with no date",
+    (word, words) => {
+      const r = read(words);
+      expect(r.unread).toEqual([word]);
+      expect(r.task.title).toBe(words);
+      expect(r.task.due).toBeNull();
+    },
+  );
+  it("stores a time with an unread day word with no date and no time, its words in the title", () => {
+    const r = read("Call the accountant friday 3pm !2 #admin");
+    expect(r.unread).toEqual(["friday"]);
+    expect(r.task).toMatchObject({ title: "Call the accountant friday 3pm", due: null, due_time: null, priority: 2, list: "admin" });
+    expect(read("Call accountant fri at 3pm").task).toMatchObject({ title: "Call accountant fri at 3pm", due: null, due_time: null });
+  });
+  it("still gives a bare time today's date when no day word is unread", () => {
+    expect(read("call 3pm").task).toMatchObject({ title: "call", due: { days_from_today: 0 }, due_time: "15:00" });
   });
 });

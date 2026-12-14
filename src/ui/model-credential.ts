@@ -1,4 +1,4 @@
-// The dashboard's Add model credential dialog (design 09-status-page, Needs you; 09-dashboard-system, Failures). GET
+// The dashboard's Add model credential dialog (design 09-needs-you, Needs you; 09-dashboard-system, Failures). GET
 // /api/v1/model-credential names the secrets the selected runners declare for their model credential (the `oneOf`
 // group compose.ts modelCredentialSecrets reads) and the page's CSRF token; POST /api/v1/model-credential writes the
 // pasted values to the factory's secret file through the setup writer (the one `npm run setup` and the calendar connect
@@ -10,7 +10,7 @@
 // passes in (rules-api.ts ownerOf: the store's owner only); every refusal comes before any write. Write-only: no value is returned, logged or stored in the store;
 // answers and log lines name secrets, never values.
 
-import { errorText } from "../core/log.js";
+import { errorText } from "../shared/log.js";
 import { type ApiResult, apiError } from "./api.js";
 import type { PauseDeps } from "./pause-api.js";
 import { Withholder } from "./withhold.js";
@@ -20,7 +20,7 @@ export const MODEL_CREDENTIAL_PATH = "/api/v1/model-credential";
 const MAX_VALUE = 4096;
 
 /** The dialog's parts, as the UI composition gives them (compose.ts buildUiParts). */
-export interface UiModelCredential {
+interface UiModelCredential {
   /** The model credential's declared secret names, in declaration order: any one of them is enough. */
   secrets: readonly string[];
   /** Writes each value under its name in the secret file; a refusal throws before any write. */
@@ -42,7 +42,7 @@ export function readModelCredential(d: PauseDeps): ApiResult {
 }
 
 /** Who acts from the page when it is the store's owner, else why not (rules-api.ts ownerOf, given what the action does). */
-export type OwnerCheck = (does: string) => Promise<{ user: string } | { error: string }>;
+type OwnerCheck = (does: string) => Promise<{ user: string } | { error: string }>;
 
 /** POST /api/v1/model-credential after server.ts's guards: the owner check, the body, the write; the next worker tick that sees it ends the pause. */
 export async function writeModelCredential(d: PauseDeps, owner: OwnerCheck | null, body: unknown): Promise<ApiResult> {

@@ -1,4 +1,4 @@
-import type { OverCap } from "./split.js"; import type { SplitLimits } from "../shared/split-rule.js";
+import type { RefusalCode } from "../shared/commands.js"; import type { OverCap } from "./split.js";import type { SplitLimits } from "../shared/split-rule.js";
 import type { Actor, StateChangeDetail, WorkItemPatch } from "../shared/types.js";
 import type { LearnedSettingsStore } from "../shared/stores/learned-settings.js";
 import type { OverrideSource, SettingsBase } from "./settings.js"; import { SIZE_CAP_APPROVED, type SizeCapApproval, sizeCaps } from "../shared/size-caps.js"; import { settingValues } from "../shared/settings-values.js";
@@ -39,13 +39,13 @@ export const OVER_CAP_NO_SIZE =
  * `size_cap_approved` record, which holds the one-time cap, in the detail; it sets no field of the item. Not
  * over the caps, or `d` is no transition (a refusal, nothing to do): `d` as it is.
  */
-export function overCapApproval<D extends { refuse: string } | { patch: WorkItemPatch; detail?: StateChangeDetail } | null>(
+export function overCapApproval<D extends { refuse: string; code?: RefusalCode } | { patch: WorkItemPatch; detail?: StateChangeDetail } | null>(
   over: OverCap | { sizes: null } | null, actor: Actor, note: string | null, d: D,
-): D | { refuse: string } {
+): D | { refuse: string; code: RefusalCode } {
   if (over === null) return d;
-  if (!("at" in over)) return { refuse: OVER_CAP_NO_SIZE };
+  if (!("at" in over)) return { refuse: OVER_CAP_NO_SIZE, code: "over_cap_no_size" };
   const why = note?.trim() ?? "";
-  if (why === "") return { refuse: overCapNoteRequired(over) };
+  if (why === "") return { refuse: overCapNoteRequired(over), code: "over_cap_note" };
   if (d === null || "refuse" in d) return d;
   const record: SizeCapApproval = { actor: actor.id, sizes: over.sizes, project_cap: over.project_cap, one_time_cap: over.one_time_cap, note: why };
   return { ...d, detail: { ...d.detail, [SIZE_CAP_APPROVED]: JSON.stringify(record) } };

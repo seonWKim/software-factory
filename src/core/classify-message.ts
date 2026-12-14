@@ -9,7 +9,7 @@ import type { LLMProvider, LLMRequest } from "../shared/llm-provider.js";
  * through the egress scan.
  */
 
-export type MessageLabel = "plain" | "command";
+type MessageLabel = "plain" | "command";
 
 /** The fixed system prompt. Kept short: the call should cost little. */
 export const CLASSIFY_SYSTEM = [

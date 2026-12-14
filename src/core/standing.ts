@@ -71,7 +71,7 @@ export function gateEvents(changes: readonly StateChange[]): GateEvent[] {
 }
 
 /** The run check's answer for one (gate, tier). */
-export interface RunCheck {
+interface RunCheck {
   gate: StandingGate;
   tier: Tier;
   /** Approvals in a row with the spec unchanged, since the last revise, reject, retry or changed approval. */
@@ -109,7 +109,7 @@ export function parseRuleId(id: string): { gate: StandingGate; tier: Tier } | nu
 }
 
 /** What `/standing` asks for: the rules' state, or to accept or decline one rule. */
-export type StandingRequest = { action: "show" } | { action: "accept" | "decline"; gate: StandingGate; tier: Tier };
+type StandingRequest = { action: "show" } | { action: "accept" | "decline"; gate: StandingGate; tier: Tier };
 
 const STANDING_USAGE = "reply `/standing`, `/standing accept <rule>` or `/standing decline <rule>`";
 
@@ -215,7 +215,7 @@ export function protectedCategory(paths: readonly string[], floors: readonly Flo
  * held (dropped request values or owner answers, or no file changed), and its allowed paths touch no protected
  * category. The same conditions the triage outcome checks before it asks the rule (run-results.unit.ts).
  */
-export function ruleWouldApprove(
+function ruleWouldApprove(
   it: Pick<WorkItem, "stage" | "blocked_on" | "blocked_reason" | "tier" | "allowed_paths">,
   spec: { split: boolean; held: boolean },
   floors: readonly Floor[],

@@ -2,10 +2,10 @@
 // 04-chat-agent): src/core/chat-eval.ts and scripts/chat-eval.ts, with a fake Ask model and a fake judge only. No real
 // model is called.
 
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readFor } from "../src/core/chat-digest.js";
 import {
   CHAT_EVAL_PASS_BAR, CHAT_EVAL_QUESTIONS, type ChatEvalDeps, type ChatEvalQuestion, chatEvalJson, chatEvalLines, compareChatEval, parseChatEvalArgs,
   parseChatEvalQuestions, runChatEval,
@@ -13,11 +13,15 @@ import {
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { main } from "../scripts/chat-eval.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const ROOT = join(import.meta.dirname, "..");
 const QUESTIONS_TEXT = readFileSync(join(ROOT, CHAT_EVAL_QUESTIONS), "utf8");
 const QUESTIONS = parseChatEvalQuestions(QUESTIONS_TEXT);
-const ARGS: Record<string, string> = { call_feature: '{"id":"items.list","input":{}}', list_features: '{"area":"chat"}', get_feature: '{"id":"chat.send"}', get_feature_schema: '{"id":"chat.send"}' };
+// The questions alone: the file's sessions have their own tests, with a fake simulator.
+const QUESTIONS_ONLY = JSON.stringify({ questions: QUESTIONS });
+const callsOf = (q: ChatEvalQuestion) => [...q.tools, ...(q.writes ?? [])];
+const ARGS: Record<string, string> = { build_change: '{"title":"Say Node 22","body":"README.md must say Node 22."}', call_feature: '{"id":"items.list","input":{}}', list_features: '{"area":"chat"}', get_feature: '{"id":"chat.send"}', get_feature_schema: '{"id":"chat.send"}' };
 /** Each Ask call reports 3 input and 4 output tokens; each judge call 100 and 100 (never counted). */
 const ASK_USAGE = { input_tokens: 3, output_tokens: 4, cost_usd: 0 };
 const JUDGE_USAGE = { input_tokens: 100, output_tokens: 100, cost_usd: 0 };
@@ -30,8 +34,8 @@ function fakeAsk(questions: readonly ChatEvalQuestion[]) {
     async complete(req): Promise<LLMResponse> {
       seen.push(req);
       const q = questions.find((x) => x.question === req.messages[0]!.content)!;
-      if (req.messages.at(-1)!.role === "user" && q.tools.length > 0) {
-        return { text: "", tool_calls: q.tools.map((name, i) => ({ id: `${q.id}_${i}`, name, arguments: ARGS[name] ?? "{}" })), stop_reason: "end", usage: ASK_USAGE };
+      if (req.messages.at(-1)!.role === "user" && callsOf(q).length > 0) {
+        return { text: "", tool_calls: callsOf(q).map((name, i) => ({ id: `${q.id}_${i}`, name, arguments: ARGS[name] ?? "{}" })), stop_reason: "end", usage: ASK_USAGE };
       }
       const n = replies.get(q.id) ?? 0;
       replies.set(q.id, n + 1);
@@ -59,11 +63,11 @@ function deps(llm: LLMProvider, judge: LLMProvider): ChatEvalDeps {
   return { llm, judge, read: () => null, scanner: new PatternEgressScanner(async () => []), clock: { now: () => new Date("2026-12-05T09:00:00Z") }, newId: () => `id${n++}` };
 }
 
-/** Ask calls of one turn: one for the tool calls when the question lists tools, then the reply. */
-const callsPerTurn = (q: ChatEvalQuestion) => (q.tools.length > 0 ? 2 : 1);
+/** Ask calls of one turn: one for the tool calls when the question lists tools and is sent with no read, then the reply. */
+const callsPerTurn = (q: ChatEvalQuestion) => (callsOf(q).length > 0 && readFor(q.question) === null ? 2 : 1);
 const turnTokens = (q: ChatEvalQuestion) => callsPerTurn(q) * (ASK_USAGE.input_tokens + ASK_USAGE.output_tokens);
 
-const tmp = () => mkdtempSync(join(tmpdir(), "chat-eval-"));
+const tmp = () => tempDir("chat-eval-");
 const never: () => Promise<never> = async () => { throw new Error("the run must call no model"); };
 
 describe("--replays", () => {
@@ -80,7 +84,7 @@ describe("--replays", () => {
   it("the script passes --replays through to the run", async () => {
     const judge = fakeJudge(() => true);
     const lines: string[] = [];
-    await main(async () => ({ deps: deps(fakeAsk(QUESTIONS).llm, judge.judge), questions: QUESTIONS_TEXT }), (l) => lines.push(l), ["--replays", "2"]);
+    await main(async () => ({ deps: deps(fakeAsk(QUESTIONS).llm, judge.judge), questions: QUESTIONS_ONLY }), (l) => lines.push(l), ["--replays", "2"]);
     expect(judge.seen).toHaveLength(QUESTIONS.length * 2);
     expect(lines.filter((l) => l.startsWith("PASS")).every((l) => l.includes("2/2"))).toBe(true);
   });
@@ -136,7 +140,7 @@ describe("pass rate, tokens and the pass rule", () => {
   it("with no --replays the script prints one PASS or FAIL line per question, then the passed count with the bar", async () => {
     const pass = new Set(QUESTIONS.slice(0, CHAT_EVAL_PASS_BAR - 1).map((q) => q.id));
     const lines: string[] = [];
-    const code = await main(async () => ({ deps: deps(fakeAsk(QUESTIONS).llm, fakeJudge((id) => pass.has(id)).judge), questions: QUESTIONS_TEXT }), (l) => lines.push(l));
+    const code = await main(async () => ({ deps: deps(fakeAsk(QUESTIONS).llm, fakeJudge((id) => pass.has(id)).judge), questions: QUESTIONS_ONLY }), (l) => lines.push(l));
     expect(code).toBe(1);
     expect(lines).toHaveLength(QUESTIONS.length + 1);
     expect(lines.slice(0, -1).every((l) => /^(PASS|FAIL) {2}/.test(l))).toBe(true);
@@ -148,7 +152,7 @@ describe("--json", () => {
   it("writes the report: each question's replays, pass rate, tokens and passed", async () => {
     const file = join(tmp(), "head.json");
     const [a] = QUESTIONS;
-    await main(async () => ({ deps: deps(fakeAsk(QUESTIONS).llm, fakeJudge((id, n) => id === a!.id && n === 0).judge), questions: QUESTIONS_TEXT }), () => {}, ["--replays", "2", "--json", file]);
+    await main(async () => ({ deps: deps(fakeAsk(QUESTIONS).llm, fakeJudge((id, n) => id === a!.id && n === 0).judge), questions: QUESTIONS_ONLY }), () => {}, ["--replays", "2", "--json", file]);
     const json = JSON.parse(readFileSync(file, "utf8"));
     expect(json.questions.map((q: { id: string }) => q.id)).toEqual(QUESTIONS.map((q) => q.id));
     expect(json.questions[0]).toEqual({ id: a!.id, replays: 2, passes: 1, pass_rate: 0.5, tokens: 2 * turnTokens(a!), passed: false });
@@ -191,7 +195,7 @@ describe("--compare and --margin", () => {
     const base = join(dir, "base.json");
     const all = () => true;
     const passing = new Set(QUESTIONS.slice(0, CHAT_EVAL_PASS_BAR + 1).map((q) => q.id));
-    const wire = (yes: (id: string, n: number) => boolean) => async () => ({ deps: deps(fakeAsk(QUESTIONS).llm, fakeJudge(yes).judge), questions: QUESTIONS_TEXT });
+    const wire = (yes: (id: string, n: number) => boolean) => async () => ({ deps: deps(fakeAsk(QUESTIONS).llm, fakeJudge(yes).judge), questions: QUESTIONS_ONLY });
     expect(await main(wire(all), () => {}, ["--json", base])).toBe(0);
     expect(JSON.parse(readFileSync(base, "utf8")).questions).toHaveLength(QUESTIONS.length);
 

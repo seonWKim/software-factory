@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { localProject } from "../src/load-config.js";
@@ -26,6 +25,7 @@ import { newStore } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 import { seedMergeRecord } from "./helpers/merge-record.js";
 import { alarmCommand, alarmFullText, alarmText } from "../src/ui/alarms.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // Red main after an automatic merge (design 03-risk): a merge-time check that fails because the host's tools are
 // missing, or whose command could not run, is an environment problem, not the merge's fault. A local factory over a
@@ -58,7 +58,7 @@ const uiCheck = (out: string) => ({
 const UI_CHANGE = { allowed_paths: ["web/"], files_to_change: ["web/app.css"] };
 
 async function factory(o: { ui_check: NonNullable<FactoryConfig["repo"]["ui_check"]>; workerSandbox?: (s: NoOpSandbox) => Sandbox; beforeSecond?: () => void }) {
-  const root = mkdtempSync(join(tmpdir(), "sf-redenv-"));
+  const root = tempDir("sf-redenv-");
   const repo = join(root, "repo");
   git(root, "init", "--quiet", "-b", "main", repo);
   commitIn(repo, { "README.md": "hi\n" }, "init");

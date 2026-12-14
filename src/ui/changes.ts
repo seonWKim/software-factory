@@ -13,7 +13,7 @@ import type { UiDeps } from "./deps.js";
 import { Withholder } from "./withhold.js";
 
 /** Decision 1: a file's diff loads up to 256 KiB, then a `truncated` note. */
-export const DIFF_MAX_BYTES = 256 * 1024;
+const DIFF_MAX_BYTES = 256 * 1024;
 
 /** The sandbox's readChanges with the factory repo and its base branch bound (compose.ts). */
 export type UiChanges = (spec: Pick<ChangesSpec, "head_sha" | "path" | "max_bytes">) => Promise<ChangesRead>;

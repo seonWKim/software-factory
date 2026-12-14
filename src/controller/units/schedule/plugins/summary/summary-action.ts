@@ -8,7 +8,7 @@
 import type { ScheduleActionRoute, SummaryDeps, SummarySlotName, SummaryWindow } from "../ports.js";
 
 /** A summary slot: its name, local date (`YYYY-MM-DD`) and time. */
-export interface SummarySlot { name: SummarySlotName; date: string; at: Date }
+interface SummarySlot { name: SummarySlotName; date: string; at: Date }
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const localDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -27,7 +27,7 @@ function slots(at: Date, times: { morning: string; evening: string }, from: numb
 }
 
 /** The latest slot at or before `at`, and the slot before it (where its window starts). */
-export function dueSummarySlot(at: Date, times: { morning: string; evening: string }): { slot: SummarySlot; since: Date } {
+function dueSummarySlot(at: Date, times: { morning: string; evening: string }): { slot: SummarySlot; since: Date } {
   const past = slots(at, times, -2, 0).filter((s) => s.at.getTime() <= at.getTime());
   const slot = past[past.length - 1]!;
   const before = past.filter((s) => s.at.getTime() < slot.at.getTime());

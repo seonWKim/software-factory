@@ -113,11 +113,9 @@ describe("English catalog wording", () => {
     expect(bad).toEqual([]);
   });
 
-  it("the chat greeting says the chat can add a task, and promises nothing automatic", () => {
-    const body = String(en["chat.greetingBody"]);
-    expect(body).not.toContain("makes no task");
-    expect(body).toContain("add a task");
-    expect(body).toContain("when you ask");
-    expect(body).not.toMatch(/automatically|without asking/i);
+  it("the empty chat's line and the message box's hint read as the owner gave them, and the old greeting and examples are gone", () => {
+    expect(en["chat.greeting"]).toBe("What should we do?");
+    expect(en["chat.placeholder"]).toBe("Ask, or type / for commands, @ for a task");
+    expect(Object.keys(en).filter((k) => /^chat\.(example|greetingBody|greetingMode)/.test(k))).toEqual([]);
   });
 });

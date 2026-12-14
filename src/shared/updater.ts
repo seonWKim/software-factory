@@ -40,7 +40,7 @@ export const CHILD_ERROR_MESSAGE = "factory:error";
 export const ROLE_MESSAGE = "factory:role";
 
 /** The outbound loop in the child: running, or waiting out its backoff after a crash. */
-export type RoleState = "running" | "restarting";
+type RoleState = "running" | "restarting";
 /** The loops inside the running child that the status file reports apart from the child itself. */
 export interface RoleStates {
   outbound: RoleState;

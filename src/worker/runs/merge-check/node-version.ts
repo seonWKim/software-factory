@@ -13,7 +13,7 @@ type SandboxHandle = NonNullable<RunCall["handle"]>;
 const CHECKS_ENV = "checks_env";
 
 /** Where the project's Node major came from. */
-export interface NodeWant {
+interface NodeWant {
   major: string;
   from: ".nvmrc" | "package.json engines";
 }
@@ -25,7 +25,7 @@ export interface NodeChoice {
 }
 
 /** The leading major of `v22`, `22.13.0`, `>=22.13` or `^22 || ^24` (the first one named); null when none. */
-export function nodeMajor(text: string, loose: boolean): string | null {
+function nodeMajor(text: string, loose: boolean): string | null {
   const t = text.trim().split("\n")[0]!.trim();
   const m = loose ? /(\d+)/.exec(t) : /^v?(\d+)(?:\.|$)/.exec(t);
   return m ? String(Number(m[1])) : null;

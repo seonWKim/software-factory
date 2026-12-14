@@ -19,7 +19,7 @@ export interface TimeRange {
 const DURATION = /^([1-9]\d{0,5})([hd])$/;
 
 /** A duration's length in ms ("36h", "7d"), or null when it is not one. */
-export function durationMs(text: string): number | null {
+function durationMs(text: string): number | null {
   const m = DURATION.exec(text);
   return m ? Number(m[1]) * (m[2] === "h" ? HOUR_MS : DAY_MS) : null;
 }

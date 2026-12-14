@@ -150,7 +150,7 @@ function adapter(type: string, notify: boolean): SourceAdapter & { calls: Source
 }
 
 async function intents(store: SqlFactoryStore) {
-  const rows = await store.db.all("SELECT action, source_type, target, intent_key, args FROM outbound_actions ORDER BY seq");
+  const rows = await store.db.all("SELECT action, source_type, target, intent_key, args FROM outbound_actions WHERE source_type <> 'chat' ORDER BY seq"); // the chat's own intent is tests/notices-chat.test.ts's
   return rows.map((r) => ({ ...r, target: JSON.parse(String(r.target)), args: JSON.parse(String(r.args)) }));
 }
 

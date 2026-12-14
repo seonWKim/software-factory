@@ -55,7 +55,7 @@ export type LocalMergeResult =
  * (never the owner's checkout), runs the checks on it in a temporary worktree, and moves only
  * `refs/heads/<base_ref>`, conditionally on the base it merged.
  */
-export type LocalMergeSandbox = Sandbox & {
+type LocalMergeSandbox = Sandbox & {
   mergeLocal(spec: LocalMergeSpec): Promise<LocalMergeResult>;
   /**
    * The paths `branch` conflicts in when merged into the local `base_ref` (sorted; empty: it merges cleanly), from
@@ -112,7 +112,7 @@ export type BasePullResult =
  * update, only when the local base is its ancestor. Never merges, never pushes. Throws on a failed fetch or a base
  * that moved under it: the caller retries.
  */
-export type BasePullSandbox = Sandbox & { pullBase(spec: { repo: string; base_ref: string }): Promise<BasePullResult> };
+type BasePullSandbox = Sandbox & { pullBase(spec: { repo: string; base_ref: string }): Promise<BasePullResult> };
 
 export function canPullBase(sandbox: Sandbox | undefined): sandbox is BasePullSandbox {
   return !!sandbox && typeof (sandbox as Partial<BasePullSandbox>).pullBase === "function";
@@ -123,7 +123,7 @@ export function canPullBase(sandbox: Sandbox | undefined): sandbox is BasePullSa
  * forge selected, the controller's base read is the remote's, so a local item's merge check and its automatic
  * resolve key read the local base and branch here. No fetch, no network call.
  */
-export type LocalReadSandbox = Sandbox & {
+type LocalReadSandbox = Sandbox & {
   /** The commit of the factory repo's local branch `branch`, or null when there is none. */
   localBranch(spec: { repo: string; branch: string }): Promise<string | null>;
 };
@@ -136,7 +136,7 @@ export function canReadLocal(sandbox: Sandbox | undefined): sandbox is LocalRead
  * A sandbox that reads which files changed between two commits of the factory repo, from objects only (no fetch, no
  * checkout): the red-main check runs the UI check only when the merge's own change touches its paths (design 03-risk).
  */
-export type ChangedFilesSandbox = Sandbox & {
+type ChangedFilesSandbox = Sandbox & {
   /** The paths changed from `from` (absent: `to`'s first parent) to `to`, sorted; null when either commit cannot be read. */
   localChangedFiles(spec: { repo: string; to: string; from?: string }): Promise<string[] | null>;
 };
@@ -175,7 +175,7 @@ export type LocalRevertResult =
  * local merge): no checkout, no hook, no push. Optional, checked at runtime (`canRevertLocal`), so a sandbox
  * without it keeps today's stop.
  */
-export type LocalRevertSandbox = Sandbox & { revertLocal(spec: LocalRevertSpec): Promise<LocalRevertResult> };
+type LocalRevertSandbox = Sandbox & { revertLocal(spec: LocalRevertSpec): Promise<LocalRevertResult> };
 
 export function canRevertLocal(sandbox: Sandbox | undefined): sandbox is LocalRevertSandbox {
   return !!sandbox && typeof (sandbox as Partial<LocalRevertSandbox>).revertLocal === "function";

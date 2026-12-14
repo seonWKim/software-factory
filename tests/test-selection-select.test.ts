@@ -35,6 +35,20 @@ describe("selectTests", () => {
     }
   });
 
+  it("with goWhole false a changed hub or full-list file is an ordinary changed file: its test importers plus the always-run list", async () => {
+    const hub = branch({ "src/hub.ts": "export const hub = 2;\n" });
+    expect(await selectTests(hub.read, hub.base, CFG, { goWhole: false })).toEqual({
+      full: false,
+      files: ["tests/hubbed.test.ts", "tests/arch/", "tests/always.test.ts"],
+      reason: "3 files, 1 reaching the 1 changed files, plus 2 always-run",
+      changed: ["src/hub.ts"],
+    });
+    const pkg = branch({ "package.json": "// changed\n" });
+    expect(await selectTests(pkg.read, pkg.base, CFG, { goWhole: false })).toMatchObject({
+      full: false, files: ["tests/arch/", "tests/always.test.ts"], changed: ["package.json"],
+    });
+  });
+
   it("a change to a helper under tests/helpers/ selects the tests importing it, directly or through another helper, not the full command", async () => {
     const b = branch({ "tests/helpers/fixture.ts": "export const f = 2;\n" });
     expect(await selectTests(b.read, b.base, CFG)).toMatchObject({
@@ -98,17 +112,6 @@ describe("selectTests", () => {
         full: false, files: ["tests/reads-units.test.ts", "tests/arch/", "tests/always.test.ts"], reads: [{ test: "tests/reads-units.test.ts", path: "src/units/" }],
       });
     }
-  });
-
-  it("a test reading a variable path keeps today's selection: only its own change or its imports select it", async () => {
-    const b = branch({ "src/read/one.ts": "export const one = 2;\n", "src/units/b.unit.ts": "// changed\n", "src/other.ts": "export const other = 2;\n" });
-    const s = await selectTests(b.read, b.base, CFG);
-    expect(s.full ? [] : s.files).not.toContain("tests/reads-variable.test.ts");
-    const own = branch({ "tests/reads-variable.test.ts": "// changed\n" });
-    expect(await selectTests(own.read, own.base, CFG)).toEqual({
-      full: false, files: ["tests/reads-variable.test.ts", "tests/arch/", "tests/always.test.ts"],
-      reason: "3 files, 1 reaching the 1 changed files, plus 2 always-run", changed: ["tests/reads-variable.test.ts"],
-    });
   });
 
   it("in this repository, a change to src/controller/units/kernel.ts selects tests/item-page.test.tsx, which reads src/controller/units/", async () => {

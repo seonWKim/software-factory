@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import migration from "../src/controller/migrations/20261111T1610-controller-tasks.migration.js";
 import { type CliAction, type LocalCliDeps, parseLocalCliArgs, runLocalCli } from "../src/core/local-cli.js";
-import { localDate, taskViews } from "../src/core/tasks.js";
+import { localDate, shortTaskId, taskViews } from "../src/core/tasks.js";
 import { type NewTask } from "../src/shared/stores/tasks.js";
 import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -44,7 +44,7 @@ describe("factory task add", () => {
       id: "tk_id1", title: "pay rent", list: "home", priority: 1, due_date: "2026-12-01", due_time: "08:30", recurrence: "month",
       done_at: null, parent_id: null,
     });
-    expect(r.lines).toEqual(["tk_id1\tpay rent\t2026-12-01 08:30\t!1\t#home\tevery month"]);
+    expect(r.lines).toEqual(["tk_id1\tpay rent\tTue, Dec 1, 8:30 AM\t!1\t#home\tevery month"]);
     expect(await store.listWorkItems(10)).toEqual([]);
     expect(await store.db.all("SELECT id FROM worker_runs")).toEqual([]);
   });
@@ -93,7 +93,7 @@ describe("factory task list", () => {
     await cli("add", "first");
     await cli("add", "second", "!2");
     await cli("done", "tk_id1");
-    expect((await cli("list")).lines).toEqual(["no local work items", "", "Tasks", "tk_id2\tsecond\t-\t!2\t-\t-\t-"]);
+    expect((await cli("list")).lines).toEqual(["no local work items", "", "Tasks", "tk_id2\tsecond\t!2"]);
     await runLocalCli({ ...d, project: async () => PROJECT_KEY }, { action: "create", title: "Item", bodyFile: "b" });
     const lines = (await cli("list")).lines;
     expect(lines.indexOf("Tasks")).toBeGreaterThan(0);
@@ -124,7 +124,7 @@ describe("factory task done and recurring completion", () => {
     expect(rows[0]).toMatchObject({ id: "tk_id1", done_at: "2026-11-12T12:00:00.000Z" });
     expect(rows[1]).toMatchObject({ done_at: null, due_date: "2026-11-18", parent_id: "tk_id1", list: "home", recurrence: "week" });
     expect(first.lines[1]).toBe(second.lines[1]);
-    expect(first.lines[1]).toContain(`next: ${String(rows[1]!.id)}\twater plants\t2026-11-18`);
+    expect(first.lines[1]).toContain(`next: ${shortTaskId(String(rows[1]!.id))}\twater plants\tWed, Nov 18\t#home\tevery week`);
   });
 
   it("a task that is not recurring gets no next occurrence; an unknown ID fails", async () => {
@@ -132,7 +132,7 @@ describe("factory task done and recurring completion", () => {
     await cli("add", "once");
     expect((await cli("done", "tk_id1")).lines).toEqual(["done tk_id1"]);
     expect(await store.listTasks(10)).toEqual([]);
-    expect(await cli("done", "tk_nope")).toEqual({ code: 1, lines: ["no task tk_nope"] });
+    expect(await cli("done", "tk_nope")).toEqual({ code: 1, lines: ["No task tk_nope"] });
   });
 });
 

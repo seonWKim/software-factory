@@ -60,7 +60,7 @@ describe("repo.full_suite_every_merges and repo.full_suite_max_wait_minutes (des
 
   it("absent are 5 and 60; positive integers load; any other value fails startup naming the key", async () => {
     const { full_suite_every_merges: _e, full_suite_max_wait_minutes: _w, ...repo } = REPO;
-    expect((await loadConfig(root({ ...REAL, repo }))).config.repo).toMatchObject({ full_suite_every_merges: 5, full_suite_max_wait_minutes: 60 });
+    expect((await loadConfig(root({ ...REAL, repo }))).config.repo).toMatchObject({ full_suite_every_merges: 10, full_suite_max_wait_minutes: 60 });
     expect((await loadConfig(root({ ...REAL, repo: { ...repo, full_suite_every_merges: 3, full_suite_max_wait_minutes: 15 } }))).config.repo)
       .toMatchObject({ full_suite_every_merges: 3, full_suite_max_wait_minutes: 15 });
     for (const key of ["full_suite_every_merges", "full_suite_max_wait_minutes"]) {

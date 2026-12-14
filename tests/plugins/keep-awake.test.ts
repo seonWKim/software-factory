@@ -1,7 +1,4 @@
 // Plugin registry: KeepAwake startup check.
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../../src/load-config.js";
 import { build } from "../../src/compose.js";
@@ -11,6 +8,7 @@ import { NoKeepAwake } from "../../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
 import { fakeRepoLookup } from ".././helpers/fakes/config.js";
 import { REAL, pathWithFakeCaffeinate, root } from "./support.js";
+import { tempDir } from "../helpers/temp-dir.js";
 
 describe("plugin registry: KeepAwake startup check", () => {
   const caffeinateConfig = () =>
@@ -18,7 +16,7 @@ describe("plugin registry: KeepAwake startup check", () => {
 
   it("build() rejects caffeinate when no caffeinate executable is on PATH, naming the key and the none alternative", async () => {
     const loaded = await loadConfig(caffeinateConfig());
-    vi.stubEnv("PATH", mkdtempSync(join(tmpdir(), "sf-empty-bin-")));
+    vi.stubEnv("PATH", tempDir("sf-empty-bin-"));
     const err = await build(loaded, { clock: new FakeClock(), repoLookup: fakeRepoLookup }).then(
       async (b) => {
         await b.close();
@@ -44,7 +42,7 @@ describe("plugin registry: KeepAwake startup check", () => {
 
   it("build() wires none without looking for caffeinate", async () => {
     const loaded = await loadConfig(root({ ...REAL, store: { type: "sqlite" }, plugins: { ...(REAL.plugins as object), awake: "none" } }));
-    vi.stubEnv("PATH", mkdtempSync(join(tmpdir(), "sf-empty-bin-")));
+    vi.stubEnv("PATH", tempDir("sf-empty-bin-"));
     const built = await build(loaded, { clock: new FakeClock(), repoLookup: fakeRepoLookup });
     try {
       expect((built.worker as unknown as { d: WorkerDeps }).d.awake).toBeInstanceOf(NoKeepAwake);

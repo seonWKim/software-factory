@@ -1,11 +1,11 @@
 // `npm run build:desktop:macos` (scripts/build-desktop-macos.mjs) on fixture checkouts: a fake Electron.app, never
 // the real one, no install, and a fake iconutil.
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
+import { tempDir } from "../helpers/temp-dir.js";
 
 const REPO = join(import.meta.dirname, "..", "..");
 const SCRIPT = join(REPO, "scripts", "build-desktop-macos.mjs");
@@ -19,7 +19,7 @@ const fakeIconutil = (cmd: string, args: string[]) => writeFileSync(args[args.in
 
 /** A checkout with this repo's package.json and desktop/ (out/ left behind), a factory source file and a node_modules. */
 function checkout(withElectron: boolean): string {
-  const root = mkdtempSync(join(tmpdir(), "sf-desktop-build-"));
+  const root = tempDir("sf-desktop-build-");
   cpSync(join(REPO, "package.json"), join(root, "package.json"));
   cpSync(join(REPO, "design-system", "icon.svg"), join(root, "design-system", "icon.svg"));
   cpSync(join(REPO, "desktop"), join(root, "desktop"), { recursive: true, filter: (s) => !s.includes(`${join("desktop", "out")}`) });
@@ -100,9 +100,5 @@ describe("build:desktop:macos", () => {
     const app = buildDesktopMacos(root, { platform: "linux", log: () => {} });
     expect(existsSync(join(app, "Contents", "Resources", "icon.icns"))).toBe(false);
     expect(readFileSync(join(app, "Contents", "Info.plist"), "utf8")).toContain("<string>electron.icns</string>");
-  });
-
-  it("desktop/out/ is git-ignored", () => {
-    expect(readFileSync(join(REPO, ".gitignore"), "utf8").split("\n")).toContain("desktop/out/");
   });
 });

@@ -1,4 +1,4 @@
-// Goal splits (design 04-split-specs): the reasons a goal split records, the fix cap, and the pure readers of what
+// Goal splits (design 04-goal-splits): the reasons a goal split records, the fix cap, and the pure readers of what
 // the store recorded (goal lines, fix phases, judgeable phases). Kept out of phases.unit.ts, which may not grow past
 // the file budget; the unit's I/O and its readers that need core parsers stay there. Types come through the unit, so
 // this file adds no import of legacy code.
@@ -19,10 +19,6 @@ export const JUDGE_VERDICT = "judge_verdict";
 export const JUDGE_SKIPPED = "judge_skipped";
 /** State change reason on the parent when its judge run reached a retry limit: the goal stops as a goal question. */
 export const JUDGE_FAILED = "judge_failed";
-/** blocked_reason (with `blocked_on: human`) of a goal split whose judge answered ask, or next on its last phase, or failed. */
-export const GOAL_QUESTION = "goal_question";
-/** blocked_reason (with `blocked_on: human`) of a goal split whose judge proposed a fix with the fix cap reached. */
-export const GOAL_LIMIT = "goal_limit";
 /** State change reason on the parent recording a fix phase: detail the judged `phase`, the verdict, `added_phase`, `sub_issue`. */
 export const GOAL_PHASE_ADDED = "goal_phase_added";
 /** Fix phases a goal files before the owner decides on the next one (design 04-split-specs, decision 3). */

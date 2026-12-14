@@ -35,12 +35,12 @@ export const ACTION_PROPOSAL_CANCEL = "sf_proposal_cancel";
 /** "Make this a task" (the chat answer): its value is the top-level message's text, at most SLACK_VALUE_MAX characters. */
 export const ACTION_MAKE_TASK = "sf_make_task";
 /** A one-tap verdict button (`sf_verdict:good|bad|feedback`); its value names nothing, the message is read from the store. */
-export const ACTION_VERDICT = "sf_verdict";
+const ACTION_VERDICT = "sf_verdict";
 /** The Feedback modal's callback ID and its text input (block and action IDs). */
 export const FEEDBACK_CALLBACK = "sf_feedback";
 export const FEEDBACK_INPUT = "feedback";
 /** The most characters the Feedback modal takes. */
-export const FEEDBACK_MAX = 3000;
+const FEEDBACK_MAX = 3000;
 /**
  * A spec waiting for approval (design 05-sources, "Slack spec messages"): Approve with defaults, Other… (the answers
  * modal) and Reject… (the reason modal). Their value is the item ID, for reading only: a press acts on its thread's item.
@@ -54,12 +54,12 @@ export const ACTION_SPEC_REJECT = "sf_spec_reject";
  */
 export const ACTION_VIEW = "sf_view";
 /** The two modals' callback IDs; each input's element has the action ID MODAL_INPUT. */
-export const VIEW_SPEC_ANSWERS = "sf_spec_answers";
-export const VIEW_SPEC_REJECT = "sf_spec_reject";
+const VIEW_SPEC_ANSWERS = "sf_spec_answers";
+const VIEW_SPEC_REJECT = "sf_spec_reject";
 const MODAL_INPUT = "answer";
 const REASON_BLOCK = "reason";
 /** Slack's modal holds at most 100 blocks: one field per decision for the first 99; the rest are typed. */
-export const MODAL_FIELDS_MAX = 99;
+const MODAL_FIELDS_MAX = 99;
 /** The most characters Slack takes in a block label and in a text input. */
 const LABEL_MAX = 2000;
 const INPUT_MAX = 3000;
@@ -387,14 +387,14 @@ export function dashboardBase(url: string | undefined): string | null {
 }
 
 /** One numbered decision of a spec: its text and its proposed default (null: none proposed). */
-export interface SpecDecisionLine {
+interface SpecDecisionLine {
   n: number;
   text: string;
   default: string | null;
 }
 
 /** What Slack shows of a spec waiting for approval: its In short lines and its numbered decisions. */
-export interface SpecSummary {
+interface SpecSummary {
   in_short: string[];
   decisions: SpecDecisionLine[];
 }
@@ -495,7 +495,7 @@ export function modal(callback_id: string, title: string, submit: string | null,
  * The Other… modal: one optional text field per decision (the first MODAL_FIELDS_MAX), labelled with the decision's
  * text and prefilled with its proposed default. `meta`: the thread's source ID, read back on submit.
  */
-export function answersModal(decisions: readonly SpecDecisionLine[], meta: string): Record<string, unknown> {
+function answersModal(decisions: readonly SpecDecisionLine[], meta: string): Record<string, unknown> {
   const blocks = decisions.slice(0, MODAL_FIELDS_MAX).map((d) => ({
     type: "input",
     block_id: `d${d.n}`,
@@ -513,7 +513,7 @@ export function specModal(action: string, bodies: readonly string[], meta: strin
 }
 
 /** The Reject… modal: one required reason field. */
-export function rejectModal(meta: string): Record<string, unknown> {
+function rejectModal(meta: string): Record<string, unknown> {
   const reason = { type: "input", block_id: REASON_BLOCK, label: plain("Reason", LABEL_MAX), element: { type: "plain_text_input", action_id: MODAL_INPUT, multiline: true, max_length: INPUT_MAX } };
   return modal(VIEW_SPEC_REJECT, "Reject spec", "Reject", meta, [reason]);
 }

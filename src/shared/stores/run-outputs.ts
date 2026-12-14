@@ -1,4 +1,4 @@
-// Store contract types split out of src/core/stall.ts so the FactoryStore contract imports only shared/ (RFC 0015 burn-down).
+// Store contract types for run outputs, kept in shared/ so the FactoryStore contract imports only shared/ (RFC 0015 burn-down).
 
 import type { RunId, Timestamp } from "../types.js";
 

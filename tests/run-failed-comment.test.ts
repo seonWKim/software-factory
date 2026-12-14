@@ -9,6 +9,7 @@ import { alice, cleanScanner, config, issueRef, prompts, silent } from "./helper
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { newStore } from "./helpers/store.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // The run-failed comment (issue #758): the sentence names the failure in plain English; the error code is only in
 // code under the comment's Details fold, never in the sentence.
@@ -26,7 +27,7 @@ describe("the run-failed comment of a repeated failure", () => {
     source.queue.push({ kind: "item_requested", source: issueRef(1), requester: alice, title: "t", body: "b" });
     await controller.tickIntake();
     for (let i = 0; i < 3; i++) {
-      while (await worker.tick()) await controller.tickRuns();
+      while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
       await controller.tickRuns();
       clock.advance(config.retry_max_ms);
     }

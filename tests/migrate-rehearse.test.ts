@@ -1,10 +1,10 @@
-import { copyFileSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { rehearseSqlite } from "../src/impl/store/sqlite/rehearse.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
 import { fingerprintTables, lostRows, renameTablesByCopy, type MigrationDb } from "../src/state/index.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // RFC 0015 §12 D8: `npm run migrate -- --rehearse` applies the pending migrations to a copy and checks that
 // every row survived; the live database is only read.
@@ -30,7 +30,7 @@ describe("rehearsal check", () => {
   });
 
   it("SQLite: rehearses on a copy of the file and leaves the file as it was", async () => {
-    const file = join(mkdtempSync(join(tmpdir(), "sf-rehearse-")), "factory.db");
+    const file = join(tempDir("sf-rehearse-"), "factory.db");
     const d = new SqliteDriver(file, { baselineOnly: true });
     await d.migrate();
     await d.run("INSERT INTO cursors (name, value) VALUES ('c1', 'v1')");

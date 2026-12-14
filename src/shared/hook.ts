@@ -27,7 +27,7 @@ export interface HookInput {
   readonly at: string;
 }
 
-export type HookVerdict = { readonly kind: "pass" } | { readonly kind: "veto"; readonly reason: string } | { readonly kind: "annotate"; readonly note: string };
+type HookVerdict = { readonly kind: "pass" } | { readonly kind: "veto"; readonly reason: string } | { readonly kind: "annotate"; readonly note: string };
 
 export interface HookDescriptor {
   readonly kind: "hook";
@@ -40,7 +40,7 @@ export interface HookDescriptor {
 }
 
 /** The longest budget a hook may ask for. */
-export const MAX_HOOK_BUDGET_MS = 10_000;
+const MAX_HOOK_BUDGET_MS = 10_000;
 export const HOOK_NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
 export function defineHook(h: Omit<HookDescriptor, "kind">): HookDescriptor {

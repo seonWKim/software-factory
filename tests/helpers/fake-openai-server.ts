@@ -11,7 +11,7 @@ export type ScriptedResponse =
   /** Read the request, then destroy the socket with no response: a network error for the client. */
   | { destroy: true };
 
-export interface RecordedRequest {
+interface RecordedRequest {
   method: string;
   path: string;
   headers: IncomingHttpHeaders;

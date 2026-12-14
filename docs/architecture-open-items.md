@@ -7,7 +7,7 @@ Open proposals and pressure points, for the reviewer to weigh. The RFCs are the 
 | Area | Today | Proposal |
 |---|---|---|
 | Maintenance | No regular GC, DRY or deprecation pass; done as manual sweeps | RFC 0001: Maintenance loop (garbage collection, DRY, deprecation) |
-| Sandbox dependencies | `noop`: a host worktree that can resolve `node_modules` from the owner's main checkout | RFC 0002: Sandboxes get dependencies from the lockfile, not the main checkout |
+| Sandbox dependencies | `noop`: every install and warm step clones the lockfile's cached `node_modules` (a miss installs in the warm step, never in an agent step), and this repo's run folders sit outside the checkout (`~/.worktrees/software-factory/runs`), so they cannot resolve a package from it (design 05-sandbox). Still open: a project whose `worktrees_dir` sits inside `repo.path` (the default `.worktrees`) can still resolve from its checkout, a cache miss still installs over the network, and only `noop` exists (no container sandbox) | RFC 0002: Sandboxes get dependencies from the lockfile, not the main checkout |
 | Coordination | An open PR waiting on a person still holds overlapping queued runs; `hold_policy` can time out a cost hold, but the default keeps it | RFC 0004: PRs waiting on a human don't hold other runs |
 | Self-update | A schema step stops the supervisor until `npm run migrate`, unless `updater.auto_migrate` (default false) is set | RFC 0005: Additive migrations don't stall an unattended factory |
 | Human waits | Some `blocked_reason` values list no command that moves the item | RFC 0007: Every human wait has a way forward |
@@ -22,7 +22,7 @@ Open proposals and pressure points, for the reviewer to weigh. The RFCs are the 
 | Forge writes outside outbound | `forge-writes` ratchet: empty (sub-issue filing moved to outbound's `file_sub_issue`, 2026-11-09). No operator command writes to the forge today | Decide whether operator commands go through outbound |
 | Legacy seams | `dependency-direction` ratchet: 298 `component-imports-legacy` entries (controller 118, worker 81, cli 72, inbound 11, outbound 9, runtime 7): components still import `src/core/` helpers and `src/interfaces/` types. The legacy `FactoryStore` still writes component tables for them (the worker's thread entries and intents through `recordItemMessage` / `recordRunIntent`; outbound claims and finishes its thread intents through `claimDelivery` / `finishDelivery`), and the `github-issues` source writes `inbound_commands` and `controller_item_thread` during its poll | Move each helper into its component as its milestone rewrites it (RFC 0015 M2 re-plan); the list only shrinks |
 | Clock reads | `no-clock` ratchet: legacy files still read the clock or set timers, and five units read `clock.now()` (`run-results`, `coordination`, `model-probe`, `commands`, `improve`) | Time from ticks only |
-| Golden cases | `rule-of-two` ratchet: the `triage`, `implement` and `resolve` roles have no golden case; auto mode does not call `ruleOfTwoRefusal` yet (owner decision) | Golden cases per role; wire the Rule of Two into auto mode |
+| Golden cases | `rule-of-two` ratchet: every role has a golden case; auto mode does not call `ruleOfTwoRefusal` yet (owner decision) | Golden cases per role; wire the Rule of Two into auto mode |
 | Passport key and sessions | The passport key is a file in the state folder; `SF_PASSPORT_KEY` through the SecretStore is not wired; `factory session` stores its branch through a broker with no passport | Declare `SF_PASSPORT_KEY` and read it through the SecretStore; give sessions a passport |
 | Identity leftovers | No `paths` caveat (no git proxy at the sandbox edge sees the files); the web app does not show `actor.name` and `merged_by_name`; components take their SQL driver from the legacy store (`storeSql`), not the runtime | A `paths` caveat once a proxy sees the files; show the names in the app; the runtime hands components their driver |
 | Dead letters | A dead letter raises an alarm, but no CLI replays it (`SqlRetryScheduler.replay` exists) and the router does not mark the actor `blocked_on: dead_letter` | `factory dead-letters replay`; `blocked_on: dead_letter` in the router |
@@ -34,3 +34,16 @@ Open proposals and pressure points, for the reviewer to weigh. The RFCs are the 
 | Store reads for tests | `listInboxAfter` and `listCliCommandsAfter` are read only by tests; the store's command-row mapping duplicates `commandOf` in `src/inbound/records.ts` | Remove them as `FactoryStore` shrinks (M4 follow-up, with M5/M11) |
 | Merge queue leftovers | No `github-change` merge delivery, no batches with bisect or partitions, no `paused` state; a removed entry's queued check run is not cancelled | Build them (M8 leftovers) |
 | Outbound follow-ups | Outbound's given-up deliveries have no `alarmCommand` hint (group `outbound`); a batch whose intents no process can send (a `push_base` after the forge was switched off) still waits at its destination's head | The hint, pointing at the bus's dead-letter table; drop or fail such a batch |
+
+## Carried over from PLAN.md (removed 2026-12-06)
+
+`PLAN.md` described the build phases (0 decisions, 1 by hand, 2 self-build, 3 autonomy). It stopped being updated on 2026-11-19, and the north star changed on 2026-12-04. These rows were still open when it was removed. The roadmap now lives in the factory's projects and tasks.
+
+| Area | Today | Open |
+|---|---|---|
+| CI scope gate | The scope, size and floor gates run before every push (`04-pre-push-gates.md`, `05-ci-gate.md`) | A hard CI scope gate |
+| Golden set | The reviewer's golden set exists | Seeding it from rejected or reverted changes, and replay on prompt changes (#317, #369) |
+| Capability search | BM25 (`bm25` plugin) | A vector search |
+| Dials | Auto mode with `auto_merge_max_tier` and automatic return to manual (`03-risk.md`, `08-settings.md`) | Sampled audits of automatic merges |
+| Self-improvement | The improve run groups failures and files issues (`07-self-improvement.md`) | Replay evidence on its proposals, after the golden set |
+| Sandboxes and tools | `noop` and `pool` sandboxes on the host; an `openai-compatible` LLM provider | Container sandboxes (Docker, then gVisor or Kata) and user-added tools with approval |

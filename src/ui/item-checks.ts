@@ -4,10 +4,10 @@ import type { DoneCheck, Run, WorkItem } from "../shared/types.js";
 // checks (RFC 0024 WP3 phase 3), each done-when line with its check and its latest result, read from the item's
 // done_checks and the newest implement run that stored results.
 
-export type ItemCheckResult = "pass" | "fail" | "manual" | "not_run";
+type ItemCheckResult = "pass" | "fail" | "manual" | "not_run";
 
 /** One done-when line as `item.checks` serves it. `output_tail`: the failed run's output, on a failed line only. */
-export interface ItemCheckRow {
+interface ItemCheckRow {
   line: string;
   check: { kind: "command" | "test" | "manual"; text: string };
   result: ItemCheckResult;
@@ -35,7 +35,7 @@ function storedResults(run: Run): { results: { line: string; result: ItemCheckRe
  * line is `manual`; any other line takes the result the newest implement run stored for it (by place, when that run's
  * line there is the same text), else `not_run`. A failed line carries that run's output tail. Each text passes `text`.
  */
-export async function itemChecks(checks: readonly DoneCheck[] | null, runs: readonly Run[], text: (v: string, outcome?: boolean) => Promise<string>): Promise<ItemCheckRow[] | null> {
+async function itemChecks(checks: readonly DoneCheck[] | null, runs: readonly Run[], text: (v: string, outcome?: boolean) => Promise<string>): Promise<ItemCheckRow[] | null> {
   if (!checks) return null;
   const newest = [...runs]
     .filter((r) => r.kind === "implement")

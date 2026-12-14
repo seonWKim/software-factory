@@ -40,7 +40,7 @@ export function plainText(text: string): string {
 }
 
 /** A run of plain text, or an http(s) address to draw as a link. */
-export type TextPart = { text: string } | { url: string };
+type TextPart = { text: string } | { url: string };
 
 /** `text` cut into text and http(s) address parts; a trailing `.`, `,`, `;`, `:`, `!`, `?` or `)` stays text. */
 export function linkParts(text: string): TextPart[] {

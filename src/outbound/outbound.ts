@@ -7,7 +7,7 @@
 
 import { DEAD_LETTERED, type EventBus } from "../bus/index.js";
 import { retryDelayMs } from "../shared/policy.js";
-import { errorText, type Logger } from "../core/log.js";
+import { errorText, type Logger } from "../shared/log.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { FactoryStore, SyncFence } from "../interfaces/factory-store.js";
 import { envelope, type Envelope } from "../shared/envelope.js";
@@ -20,7 +20,7 @@ import type { Delivery, DeliveryTarget } from "./targets/target.js";
 import DELIVERIES_REQUESTS from "./topics/deliveries-requests.topic.js";
 import { DELIVERY_COMPLETED } from "./topics/deliveries-results.topic.js";
 
-export interface OutboundDeps {
+interface OutboundDeps {
   readonly db: SqlDriver;
   /** Outbound's bus: DeliveryCompleted goes to its outbox. */
   readonly bus: EventBus;

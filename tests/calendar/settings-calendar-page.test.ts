@@ -15,7 +15,7 @@ const { CalendarSection } = (await import(/* @vite-ignore */ SECTION_MODULE)) as
 const TOKEN = "tok_cal";
 const NAME = "fixture-calendar";
 const URL_ = "https://consent.example/auth?state=s1";
-const plugin = (over: Partial<CalendarPluginView> = {}): CalendarPluginView => ({ name: NAME, connected: false, default_client: true, synced_at: null, error: null, attempt: null, ...over });
+const plugin = (over: Partial<CalendarPluginView> = {}): CalendarPluginView => ({ name: NAME, label: NAME, connected: false, default_client: true, synced_at: null, error: null, attempt: null, ...over });
 
 let view: CalendarView;
 let posts: { url: string; body: Record<string, unknown>; token: string | null }[];

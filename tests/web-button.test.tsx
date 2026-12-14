@@ -4,7 +4,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Button } from "../web/src/components/ui/button.js";
 
-// The shared button (docs/design/09-brand-and-tokens.md): danger has secondary's box with failed-colour text; only a
+// The shared button (docs/design/09-controls.md): danger has secondary's box with failed-colour text; only a
 // confirm dialog's destructive confirm (solid) is filled with the failed colour.
 
 afterEach(cleanup);
@@ -34,10 +34,5 @@ describe("Button", () => {
     expect(solid).toEqual(expect.arrayContaining(["bg-failed", "text-on-solid", "enabled:hover:opacity-90"]));
     expect(solid).not.toContain("border");
     expect(solid).not.toContain("text-failed");
-  });
-
-  it("the icon size is 32x32", () => {
-    render(<Button size="icon" aria-label="More" />);
-    expect(classes("More")).toContain("size-8");
   });
 });

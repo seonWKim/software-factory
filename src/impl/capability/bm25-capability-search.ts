@@ -21,7 +21,7 @@ import { LEARNINGS_FILE } from "./project-guidance.js";
  */
 
 /** Roots searched below the code root. */
-export const INDEX_ROOTS = ["docs", "skills"] as const;
+const INDEX_ROOTS = ["docs", "skills"] as const;
 /** Directory names never descended into (dot-directories are skipped too). */
 const SKIP_DIRS = new Set(["prompts", "node_modules"]);
 
@@ -32,11 +32,11 @@ const B = 0.75;
  * Fixed field boost: a term in the name or a heading counts as HEADING_BOOST occurrences, a term in the
  * rest of the body as one. So a heading-only match outranks the same term in body text only.
  */
-export const HEADING_BOOST = 3;
+const HEADING_BOOST = 3;
 /** The snippet (Capability.summary) is at most this many characters, ending in "…" when cut. */
 export const SNIPPET_MAX = 200;
 
-export interface IndexedDoc {
+interface IndexedDoc {
   /** Repo-relative path with `/` separators. */
   id: string;
   kind: "doc" | "skill";
@@ -122,7 +122,7 @@ export class Bm25CapabilitySearch implements CapabilitySearch {
 }
 
 /** Lowercased runs of ASCII letters and digits. */
-export function tokenize(text: string): string[] {
+function tokenize(text: string): string[] {
   return text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
 }
 

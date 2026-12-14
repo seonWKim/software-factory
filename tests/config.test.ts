@@ -1,10 +1,10 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/load-config.js";
 import { SKILL_IMPROVE_DEFAULTS, skillImproveConfig } from "../src/core/config.js";
 import { ConfigKeyError } from "../src/shared/config-errors.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
 const REAL = JSON.parse(readFileSync(join(REPO_ROOT, "factory.config.json"), "utf8")) as Record<string, unknown>;
@@ -16,7 +16,7 @@ afterEach(() => {
 
 /** A throwaway repo root with its own config, prompts and secret file. */
 function root(config: Record<string, unknown>): string {
-  const dir = mkdtempSync(join(tmpdir(), "sf-config-"));
+  const dir = tempDir("sf-config-");
   mkdirSync(join(dir, "prompts"));
   for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
   writeFileSync(join(dir, "factory.config.json"), JSON.stringify(config));

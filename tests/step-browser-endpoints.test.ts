@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { UserId } from "../src/shared/types.js";
 import { ACTIVITY } from "../src/api/capabilities/activity.js";
 import { REGISTRY } from "../src/api/index.js";
-import { callWrite, registryWrites } from "../src/api/registry.js";
+import { callWrite, registryMaxBody, registryWrites } from "../src/api/registry.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { AutomationStep } from "../src/shared/step-browser.js";
 import { PENDING_RUN_PATH, isSourcePath } from "../src/ui/activity-ingest.js";
@@ -70,6 +70,39 @@ describe("POST /api/v1/automation/pending/:id/step", () => {
       expect((await post(s.d, stepPath(run.id), { token: s.token, step, ok: true })).status).toBe(400);
     }
     expect((await row(s, run.id))!.step_results).toBeNull();
+  });
+});
+
+const shotPath = (id: string) => `${PENDING_RUN_PATH}/${id}/screenshot`;
+const SHOT = "data:image/jpeg;base64,/9j/AAAA";
+
+describe("POST /api/v1/automation/pending/:id/screenshot", () => {
+  it("is a source path, stores the claimed run's one screenshot, and answers 409 for a second", async () => {
+    const s = await setup();
+    const run = await claimed(s);
+    expect(isSourcePath(shotPath(run.id))).toBe(true);
+    const r = await post(s.d, shotPath(run.id), { token: s.token, screenshot: SHOT });
+    expect(r.status).toBe(200);
+    expect(JSON.parse(r.body)).toEqual({ recorded: true });
+    expect((await s.store.db.all(`SELECT screenshot FROM ${TABLE} WHERE id = ?`, [run.id]))[0]).toEqual({ screenshot: SHOT });
+    expect((await post(s.d, shotPath(run.id), { token: s.token, screenshot: SHOT })).status).toBe(409);
+  });
+
+  it("refuses a missing or unknown token, an unknown or unclaimed run, a finished run, and a body that is not a JPEG data URL", async () => {
+    const s = await setup();
+    const run = await claimed(s, "hw_2");
+    const queued = (await s.store.enqueuePendingRun({ held_id: "hw_q", steps: STEPS })).run;
+    expect((await post(s.d, shotPath(queued.id), { token: s.token, screenshot: SHOT })).status).toBe(409);
+    expect((await post(s.d, shotPath(run.id), { screenshot: SHOT })).status).toBe(401);
+    expect((await post(s.d, shotPath(run.id), { token: "nope", screenshot: SHOT })).status).toBe(401);
+    expect((await post(s.d, shotPath("apr_unknown"), { token: s.token, screenshot: SHOT })).status).toBe(404);
+    expect((await post(s.d, shotPath(run.id), { token: s.token, screenshot: "data:text/html;base64,AA" })).status).toBe(400);
+    await post(s.d, finishPath(run.id), { token: s.token, status: "done", reason: "" });
+    expect((await post(s.d, shotPath(run.id), { token: s.token, screenshot: SHOT })).status).toBe(409);
+  });
+
+  it("declares a 1 MB body limit, so the server answers 413 for a larger body before the route runs", () => {
+    expect(registryMaxBody(REGISTRY, shotPath("apr_1"))).toBe(1_048_576);
   });
 });
 

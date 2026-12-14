@@ -89,21 +89,37 @@ describe("the Coordinator card", () => {
     expect(await screen.findByRole("menuitem", { name: "Copy transcript link" })).toBeTruthy();
   });
 
-  it("shows the off state: no next check and no actions", async () => {
+  it("shows the off state: no cadence, no next check and no empty state", async () => {
     answer = status({ on: false, next_check_at: null, actions: [] });
     const c = await card();
     const sw = await within(c).findByRole("switch", { name: "Coordinator on" });
     expect(sw.getAttribute("aria-checked")).toBe("false");
     expect(sw.getAttribute("aria-readonly")).toBeNull();
-    expect(within(c).getByText("Off: it starts no check.")).toBeTruthy();
+    expect(within(c).getByText("Off. Turn it on to start checking waiting work.")).toBeTruthy();
     expect(within(c).queryByText(/^Next check/)).toBeNull();
+    expect(within(c).queryByText("Checks every 15 minutes.")).toBeNull();
+    expect(within(c).queryByText("No actions yet")).toBeNull();
+  });
+
+  it("shows the on state with no action: the cadence, the activity and the empty state", async () => {
+    answer = status({ on: true, next_check_at: null, actions: [] });
+    const c = await card();
+    expect(await within(c).findByText("On: waiting for its first check.")).toBeTruthy();
+    expect(within(c).getByText("Checks every 15 minutes.")).toBeTruthy();
     expect(within(c).getByText("No actions yet")).toBeTruthy();
+  });
+
+  it("lists the recent actions when off", async () => {
+    answer = status({ on: false, next_check_at: null });
+    const c = await card();
+    await within(c).findByText("Off. Turn it on to start checking waiting work.");
+    expect(rows(c).length).toBe(2);
   });
 
   it("turns the coordinator on with one press: one settings write of coordinator=true, then the card reads it again", async () => {
     answer = status({ on: false, next_check_at: null, actions: [] });
     const c = await card();
-    await within(c).findByText("Off: it starts no check.");
+    await within(c).findByText("Off. Turn it on to start checking waiting work.");
     fireEvent.click(within(c).getByRole("switch", { name: "Coordinator on" }));
     expect(await within(c).findByText("On: waiting for its first check.")).toBeTruthy();
     expect(writes.map((w) => w.body)).toEqual([{ action: "set", key: "coordinator", value: "true" }]);
@@ -115,7 +131,7 @@ describe("the Coordinator card", () => {
     const c = await card();
     await within(c).findByText("On: checking the work items.");
     fireEvent.click(within(c).getByRole("switch", { name: "Coordinator on" }));
-    expect(await within(c).findByText("Off: it starts no check.")).toBeTruthy();
+    expect(await within(c).findByText("Off. Turn it on to start checking waiting work.")).toBeTruthy();
     expect(writes.map((w) => w.body)).toEqual([{ action: "set", key: "coordinator", value: "false" }]);
   });
 
@@ -123,13 +139,13 @@ describe("the Coordinator card", () => {
     answer = status({ on: false, next_check_at: null, actions: [] });
     refusal = "Only the owner can change coordinator.";
     const c = await card();
-    await within(c).findByText("Off: it starts no check.");
+    await within(c).findByText("Off. Turn it on to start checking waiting work.");
     const sw = within(c).getByRole("switch", { name: "Coordinator on" });
     fireEvent.click(sw);
     expect((await within(c).findByRole("alert")).textContent).toBe("Only the owner can change coordinator.");
     expect(writes).toHaveLength(1);
     expect(sw.getAttribute("aria-checked")).toBe("false");
-    expect(within(c).getByText("Off: it starts no check.")).toBeTruthy();
+    expect(within(c).getByText("Off. Turn it on to start checking waiting work.")).toBeTruthy();
     expect((sw as HTMLButtonElement).disabled).toBe(false);
   });
 

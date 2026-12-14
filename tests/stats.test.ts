@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { STATS_MIN_SAMPLE_DEFAULT, statsConfig } from "../src/config-values.js";
@@ -16,6 +15,7 @@ import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { HOTSPOT } from "../src/core/hotspots.js";
 import { FILING_KINDS } from "../src/core/stats.js";
 import { OTHER_PROJECT_KEY, PROJECT_KEY, human, issue, newStore, system } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const WEIGHTS = { none: 0, minor: 1, major: 3, critical: 10 };
 const REPO_ROOT = join(import.meta.dirname, "..");
@@ -216,7 +216,7 @@ describe("factory stats", () => {
     });
     await collectStats(spy, config);
     await collectAutonomy(spy);
-    expect(new Set(calls)).toEqual(new Set(["listStatsRecords", "listRunsByKind", "listMergeEvaluations", "listFiledPatternsWithin", "listProposals"]));
+    expect(new Set(calls)).toEqual(new Set(["listStatsRecords", "listRunsByKind", "listMergeEvaluations", "listFiledPatternsWithin", "listProposals", "countApprovalsByOrigin"]));
     expect(await snapshot()).toEqual(before);
   });
 });
@@ -317,7 +317,7 @@ describe("factory stats: per-tier merge record and rule (design 06-measurement)"
   /** One merge evaluation of `tier`, clean unless `over` says otherwise. */
   const ev = (tier: Tier | null, over: Partial<MergeEvaluation> = {}): MergeEvaluation => ({
     work_item_id: `wi_${++n}` as WorkItemId, project: "p", merge_sha: `s${n}`, tier, merged_by: "system:merge", merged_at: "2026-11-01T00:00:00.000Z" as Timestamp,
-    token_cost: 0, title: null, reverted: 0, fixed_forward: 0, verdicts: noVerdicts(), explicit: noVerdicts(), critical: 0, ...over,
+    token_cost: 0, title: null, reverted: 0, fixed_forward: 0, verdicts: noVerdicts(), explicit: noVerdicts(), critical: 0, audited: false, ...over,
   });
   const clean = (count: number, tier: Tier | null = 1) => Array.from({ length: count }, () => ev(tier));
 
@@ -327,6 +327,24 @@ describe("factory stats: per-tier merge record and rule (design 06-measurement)"
     expect(tierRule(2, [...clean(48), ev(2, { reverted: 1 }), ev(2, { fixed_forward: 2 })])).toBe("not_met");
     expect(tierRule(3, [...clean(49), ev(3, { critical: 1 })])).toBe("not_met");
     expect(tierRule(null, clean(50, null))).toBe("met");
+  });
+
+  it("the rule counts an audited explicit reject as bad; a changes verdict, or a reject on an unaudited merge, does not", () => {
+    const reject = { ...noVerdicts(), reject: 1 };
+    const changes = { ...noVerdicts(), changes: 1 };
+    expect(tierRule(1, [...clean(49), ev(1, { audited: true, explicit: reject })])).toBe("met");
+    expect(tierRule(1, [...clean(47), ev(1, { audited: true, explicit: reject }), ev(1, { audited: true, explicit: reject }), ev(1)])).toBe("not_met");
+    expect(tierRule(1, [...clean(47), ev(1, { audited: true, explicit: changes }), ev(1, { audited: true, explicit: changes }), ev(1, { explicit: reject })])).toBe("met");
+    expect(tierRule(1, [...clean(47), ev(1, { audited: true, explicit: reject }), ev(1, { reverted: 1 }), ev(1, { fixed_forward: 1 })])).toBe("not_met");
+  });
+
+  it("aggregateTierMerges counts audited, answered and rejected merges", () => {
+    const e = (o: Partial<MergeEvaluation>) => ev(1, o);
+    const rows = aggregateTierMerges([], [
+      e({ audited: true, explicit: { ...noVerdicts(), accept: 1 } }), e({ audited: true, explicit: { ...noVerdicts(), reject: 1 } }),
+      e({ audited: true }), e({ explicit: { ...noVerdicts(), reject: 1 } }),
+    ]);
+    expect(rows.find((r) => r.tier === 1)).toMatchObject({ merged: 4, audited: 3, answered: 2, rejected: 1 });
   });
 
   it("the rule reads only the last 50 merges: an older revert or critical verdict no longer counts", () => {
@@ -365,7 +383,7 @@ describe("factory stats: per-tier merge record and rule (design 06-measurement)"
     const rows = aggregateTierMerges([...clean(50, 2), ...recent], recent);
     expect(rows.map((r) => r.tier)).toEqual([1, 2, 3, 4, 5, null]);
     expect(rows.find((r) => r.tier === 2)).toEqual({
-      tier: 2, merged: 3, reverted_or_fixed: 2, not_accept: 3, sample: 50, sample_bad: 2, sample_critical: 0, rule: "not_met", qualifies: false,
+      tier: 2, merged: 3, reverted_or_fixed: 2, not_accept: 3, audited: 0, answered: 0, rejected: 0, sample: 50, sample_bad: 2, sample_critical: 0, rule: "not_met", qualifies: false,
     });
     expect(rows.find((r) => r.tier === null)).toMatchObject({ merged: 1, reverted_or_fixed: 0, not_accept: 0, sample: 1, rule: "too_few", qualifies: false });
     expect(rows.find((r) => r.tier === 1)).toMatchObject({ merged: 0, sample: 0, rule: "too_few", qualifies: false });
@@ -381,6 +399,16 @@ describe("factory stats: per-tier merge record and rule (design 06-measurement)"
     if (!r.ok) throw new Error(r.reason);
     return r.item;
   }
+
+  it("counts a merge with a reverted row or a fixed_forward row in reverted_or_fixed", async () => {
+    const { store } = await newStore(new FakeClock("2026-10-01T00:00:00.000Z"));
+    const reverted = await merge(store, 300, 2);
+    const fixed = await merge(store, 301, 2);
+    await merge(store, 302, 2);
+    await store.transition({ id: reverted.id, expected_version: reverted.version, patch: {}, actor: system, reason: "reverted", detail: { reverting_commit: "r1" } });
+    await store.transition({ id: fixed.id, expected_version: fixed.version, patch: {}, actor: system, reason: "fixed_forward", detail: { fix_work_item_id: "wi_f1" } });
+    expect((await collectTierMerges(store)).find((r) => r.tier === 2)).toMatchObject({ merged: 3, reverted_or_fixed: 2 });
+  });
 
   it("factory stats shows the record in text and --json, from the store, counting only the last 30 days as merged", async () => {
     const clock = new FakeClock("2026-10-01T00:00:00.000Z");
@@ -399,21 +427,21 @@ describe("factory stats: per-tier merge record and rule (design 06-measurement)"
     const report = await collectStats(store, config);
     expect(report.merges).toEqual(await collectTierMerges(store));
     expect(report.merges!.find((r) => r.tier === 1)).toEqual({
-      tier: 1, merged: 1, reverted_or_fixed: 1, not_accept: 0, sample: 50, sample_bad: 1, sample_critical: 0, rule: "met", qualifies: true,
+      tier: 1, merged: 1, reverted_or_fixed: 1, not_accept: 0, audited: 0, answered: 0, rejected: 0, sample: 50, sample_bad: 1, sample_critical: 0, rule: "met", qualifies: true,
     });
     expect(report.merges!.find((r) => r.tier === 3)).toMatchObject({ merged: 1, not_accept: 1, sample_critical: 1, rule: "too_few", qualifies: false });
     expect(JSON.parse(JSON.stringify(report)).merges).toEqual(report.merges);
 
     const lines = formatStatsText(report).split("\n");
-    const head = lines.findIndex((l) => /^tier\s+merged_30d\s+reverted_or_fixed\s+not_accept\s+rule$/.test(l));
+    const head = lines.findIndex((l) => /^tier\s+merged_30d\s+reverted_or_fixed\s+not_accept\s+audited_30d\s+answered_30d\s+rejected_30d\s+rule$/.test(l));
     expect(head).toBeGreaterThan(0);
     expect(lines.slice(head + 1, head + 7).map((l) => l.split(/\s{2,}/))).toEqual([
-      ["1", "1", "1", "0", "met"],
-      ["2", "0", "0", "0", "too few merges (0 of 50)"],
-      ["3", "1", "0", "1", "too few merges (1 of 50)"],
-      ["4", "0", "0", "0", "never"],
-      ["5", "0", "0", "0", "never"],
-      ["untiered", "0", "0", "0", "too few merges (0 of 50)"],
+      ["1", "1", "1", "0", "0", "0", "0", "met"],
+      ["2", "0", "0", "0", "0", "0", "0", "too few merges (0 of 50)"],
+      ["3", "1", "0", "1", "0", "0", "0", "too few merges (1 of 50)"],
+      ["4", "0", "0", "0", "0", "0", "0", "never"],
+      ["5", "0", "0", "0", "0", "0", "0", "never"],
+      ["untiered", "0", "0", "0", "0", "0", "0", "too few merges (0 of 50)"],
     ]);
   });
 });
@@ -583,7 +611,7 @@ describe("the stats store", () => {
 
 /** A throwaway repo root with its own config, prompts, state dir and an empty secret file. */
 function tempRoot(config: Record<string, unknown>): string {
-  const dir = mkdtempSync(join(tmpdir(), "sf-stats-"));
+  const dir = tempDir("sf-stats-");
   mkdirSync(join(dir, "prompts"));
   for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
   writeFileSync(join(dir, "factory.config.json"), JSON.stringify({ ...config, state_dir: "state", worktrees_dir: "wt" }));

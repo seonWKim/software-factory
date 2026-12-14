@@ -10,6 +10,7 @@ import type { Loaded } from "../src/load-config.js";
 import type { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { AUTO, ME, autoFactory } from "./helpers/classifier.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
 
 // The store the mocked `build` hands `factory status <id>`; set by the test that runs it.
 let current: { store: FactoryStore; clock: FakeClock };
@@ -117,7 +118,7 @@ describe("a late /approve", { timeout: 60_000 }, () => {
     expect((await f.store.getWorkItem(id))!.blocked_reason).not.toBe("spec_pending");
     const late = await f.cli(ME, { action: "command", command: "approve", id, text: "1: Fail the job" });
     expect(late.code).toBe(1);
-    expect(late.lines.join("\n")).toMatch(new RegExp(`^\`/approve\` was not applied: the spec was already approved by \`${AUTO_ACTOR}\` at ${a.at} through auto mode \\(source \`auto\`\\), so this \`/approve\` changed nothing \\(the item is [^)]+\\)\\.$`));
+    expect(late.lines.join("\n")).toMatch(new RegExp(`^\`/approve\` was not applied: the plan was already approved by \`${AUTO_ACTOR}\` at ${a.at} through auto mode \\(source \`auto\`\\), so this \`/approve\` changed nothing \\(the item is [^)]+\\)\\.$`));
   });
 
   it("the controller's refusal of a late /approve on an implementing item names the approval too", async () => {
@@ -134,7 +135,7 @@ describe("a late /approve", { timeout: 60_000 }, () => {
     await f.controller.tickIntake();
     await f.controller.tickRuns();
     const refused = (await f.store.listItemMessages(id)).filter((m) => m.marker.startsWith("<!-- factory:refused:")).map((m) => m.body);
-    expect(refused).toContain(`\`/approve\` was not applied: the spec was already approved by \`${ME}\` at ${a.at} through the CLI (source \`cli\`), so this \`/approve\` changed nothing (the item is implementing).`);
+    expect(refused).toContain(`\`/approve\` was not applied: the plan was already approved by \`${ME}\` at ${a.at} through the CLI (source \`cli\`), so this \`/approve\` changed nothing (the item is implementing).`);
   });
 
   it("keeps a refusal that is not about an approved spec, and one with no approval before it", () => {
@@ -162,7 +163,7 @@ describe("factory status <id>", { timeout: 60_000 }, () => {
     vi.spyOn(console, "log").mockImplementation((l: string) => void out.push(l));
     const loaded = { root: "/x", stateDir: "/x", file: {}, config: { repo: { owner: "o", name: "r" }, local_only: true, settings: { defaults: {}, projects: {} } } } as unknown as Loaded;
     const cmd = (await loadCommands()).get("status")!;
-    expect(await cmd.run([id, "--json"], { name: "status", usage: "", load: async () => loaded })).toBe(0);
+    expect(await cmd.run([id, "--json"], { name: "status", usage: "", wiring: buildCliWiring(), load: async () => loaded })).toBe(0);
     const shown = JSON.parse(out.join("\n")) as { state_changes: StateChange[] };
     const a = shown.state_changes.find((c) => c.reason === "spec_approved")!;
     expect(a.detail).toMatchObject({ [APPROVAL_SOURCE]: "auto" });

@@ -34,7 +34,7 @@ export async function tableColumns(db: MigrationDb, table: string): Promise<stri
 }
 
 /** A renamed index: the old table's prefix swapped for the new one, else the new table's name in front. */
-export function renamedObject(name: string, r: Rename): string {
+function renamedObject(name: string, r: Rename): string {
   return name.startsWith(`${r.from}_`) ? `${r.to}${name.slice(r.from.length)}` : `${r.to}_${name}`;
 }
 
@@ -188,7 +188,7 @@ export async function dropLegacyTables(db: MigrationDb, sources: Readonly<Record
   }
 }
 
-export interface CopyReport {
+interface CopyReport {
   readonly table: string;
   readonly to: string;
   readonly rows: number;

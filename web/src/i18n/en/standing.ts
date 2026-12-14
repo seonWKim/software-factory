@@ -37,9 +37,6 @@ export const standing = {
   "standing.thresholdHelp": "A whole number, 1 or more. Plans count only when you approved them unchanged.",
   "standing.previewTitle": "Waiting items this rule covers",
   "standing.previewNone": "none",
-  "standing.pending": "Pending proposals",
-  "standing.title": "Standing approvals",
-  "standing.rules": "Standing rules",
-  "standing.intro": "A rule that is on approves the plans of its risk level that wait at its gate without a reply. Changing one needs the permission to approve plans.",
+  "standing.intro": "While an auto-approve rule is on, plans of its risk level go ahead without waiting for you, except plans that change the factory's own checks, instructions, permissions, tools or settings. Only someone who may approve plans can change it.",
   "standing.noWrite": " This server has no write route; use /standing on a work item.",
 } as const;

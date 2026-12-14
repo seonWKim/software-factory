@@ -25,7 +25,7 @@ export interface HookAudit {
   record(decisions: readonly HookDecision[]): Promise<void>;
 }
 
-export interface HookResult {
+interface HookResult {
   readonly allowed: boolean;
   /** Why it is refused: the guard's reason, or the first veto (`hook <name>: <reason>`); null when allowed. */
   readonly reason: string | null;

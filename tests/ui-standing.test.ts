@@ -4,7 +4,7 @@
 // refusal leaves the standing_rules table as it was.
 
 import { describe, expect, it } from "vitest";
-import type { LogFields, Logger } from "../src/core/log.js";
+import type { LogFields, Logger } from "../src/shared/log.js";
 import type { UserId } from "../src/shared/types.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";

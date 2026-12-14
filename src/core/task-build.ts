@@ -3,7 +3,7 @@ import type { FactoryStore } from "../interfaces/factory-store.js";
 export { localItemOf } from "./coordination.js"; export { LOCAL_ID, dependsOnId } from "../shared/stores/coordination.js";
 import { ProjectRefused, projectRefusal, taskBody } from "./tasks.js";
 import { type Task } from "../shared/stores/tasks.js";
-import type { UserId, WorkItem } from "../shared/types.js"; import { answersYes, proposedDependency } from "../shared/dependency-proposal.js";
+import type { UserId, WorkItem } from "../shared/types.js";
 
 /**
  * Records `item`'s edge to `dep` (the local item a `--depends-on` id names, by its source id) as soon as the item is
@@ -33,6 +33,9 @@ export const CREATE_HELP = "--title <t> --body-file <f> [--project <project_slug
 /** Why a local item cannot be made yet: the configured repo's project key is not stored. */
 export const NO_PROJECT_KEY = "no project is stored yet: start the factory once (`npm run factory -- dev`) so it records the configured repo";
 
+/** The source ID prefix of a work item the chat built (build_change): `local-chat-<turn id>`. */
+export const CHAT_BUILD_SOURCE = "local-chat-";
+
 /** A local work item with its triage run queued: `task create` and `task build` both make one. */
 export function createLocalItem(
   store: Pick<FactoryStore, "createWorkItem">,
@@ -46,12 +49,12 @@ export function createLocalItem(
   );
 }
 
-export type BuildTaskResult =
+type BuildTaskResult =
   | { ok: false; reason: string }
   /** `created`: false when the task already had its item (nothing written). */
   | { ok: true; task: Task; item: WorkItem; created: boolean };
 
-export const taskSourceId = (taskId: string) => `local-task-${taskId}`;
+const taskSourceId = (taskId: string) => `local-task-${taskId}`;
 
 /**
  * Builds task `id` as `user` in `project`, its stored description below the title in the item's problem (a later edit
@@ -103,4 +106,20 @@ export async function createProjectTask(
     throw err;
   }
   return buildTask(store, i.task_id, i.project, i.user);
+}
+
+/**
+ * Task `id`, built as a local work item (buildTask), with the stored chat images `image_ids` copied onto it as its
+ * attachments (design 04-chat-agent, 02-attachments): the picture a chat message carried goes to the item's triage.
+ * Refused: what buildTask refuses, an image ID that is not stored, and an item that left New (nothing is copied).
+ * A retry adds no second copy.
+ */
+export async function buildTaskWithImages(
+  store: Pick<FactoryStore, "getTask" | "linkTask" | "createWorkItem" | "getWorkItem" | "copyChatImages">,
+  id: string, project: string | null, user: UserId, image_ids: readonly string[],
+): Promise<BuildTaskResult> {
+  const built = await buildTask(store, id, project, user);
+  if (!built.ok) return built;
+  const copied = await store.copyChatImages(built.item.id, [...new Set(image_ids)], user);
+  return copied === null ? { ok: false, reason: `the images were not attached: one is not stored, or ${built.item.id} left triage` } : built;
 }

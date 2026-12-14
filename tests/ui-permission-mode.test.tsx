@@ -8,7 +8,7 @@ import { SettingsPage } from "../web/src/views/settings.js";
 import { Thread } from "../web/src/views/thread.js";
 
 // Phase 2 of the permission modes (design 08-permissions): the item timeline shows the mode each owner command ran
-// under, and the Settings page has one Permission mode row with three segments that writes through the settings API.
+// under, and the Settings page has one "When agents change things, ask me" row with three segments that writes through the settings API.
 
 const AT = "2026-11-28T00:00:00.000Z";
 
@@ -44,8 +44,8 @@ describe("the timeline", () => {
     render(<Thread entries={[entry(1, "ask_all"), entry(2, "full"), entry(3)]} now={Date.parse(AT)} />);
     const marks = (anchor: string) => document.getElementById(anchor)!.querySelectorAll("[data-permission-mode]");
     expect(marks("command-1")[0]!.getAttribute("data-permission-mode")).toBe("ask_all");
-    expect(marks("command-1")[0]!.textContent).toBe("Ask all");
-    expect(marks("command-2")[0]!.textContent).toBe("Full");
+    expect(marks("command-1")[0]!.textContent).toBe("Every time");
+    expect(marks("command-2")[0]!.textContent).toBe("Never");
     expect(marks("command-3")).toHaveLength(0);
   });
 });
@@ -94,28 +94,44 @@ describe("the Settings row", () => {
     return group.querySelector<HTMLElement>('tr[data-key="permission_mode"]')!;
   };
 
-  it("is one row named Permission mode with three segments in order", async () => {
+  it("is one row with the plain label, three segments in order and a line for the stored choice", async () => {
     const row = await open();
-    expect(row.textContent).toContain("Permission mode");
-    const segments = within(within(row).getByRole("radiogroup", { name: "Permission mode" })).getAllByRole("radio");
-    expect(segments.map((s) => s.textContent)).toEqual(["Ask all", "Ask irreversible", "Full"]);
+    expect(row.textContent).toContain("When agents change things, ask me");
+    expect(row.textContent).not.toContain("Permission mode");
+    expect(row.textContent).toContain("Agents ask before a change that cannot be undone.");
+    const segments = within(within(row).getByRole("radiogroup", { name: "When agents change things, ask me" })).getAllByRole("radio");
+    expect(segments.map((s) => s.textContent)).toEqual(["Every time", "Only if it can't be undone", "Never"]);
     expect(segments.map((s) => s.getAttribute("aria-checked"))).toEqual(["false", "true", "false"]);
   });
 
   it("a press sends a set through POST /api/v1/settings and the stored value shows after the save", async () => {
     const row = await open();
-    fireEvent.click(within(row).getByRole("radio", { name: "Ask all" }));
+    fireEvent.click(within(row).getByRole("radio", { name: "Every time" }));
     await waitFor(() => expect(posts).toEqual([{ action: "set", key: "permission_mode", value: '"ask_all"' }]));
-    await waitFor(() => expect(within(row).getByRole("radio", { name: "Ask all" }).getAttribute("aria-checked")).toBe("true"));
+    await waitFor(() => expect(within(row).getByRole("radio", { name: "Every time" }).getAttribute("aria-checked")).toBe("true"));
     expect(stored).toBe('"ask_all"');
   });
 
-  it("shows the server's refusal on the row and stores nothing", async () => {
+  it("Never asks first: Cancel saves nothing, Choose Never saves", async () => {
+    const row = await open();
+    fireEvent.click(within(row).getByRole("radio", { name: "Never" }));
+    expect(await screen.findByText("Let agents change things without asking?")).toBeTruthy();
+    expect(screen.getByText(/Agents make every change without asking\. Full needs your merge approval\. To undo this, pick another choice here\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(posts).toEqual([]);
+    fireEvent.click(within(row).getByRole("radio", { name: "Never" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Choose Never" }));
+    await waitFor(() => expect(posts).toEqual([{ action: "set", key: "permission_mode", value: '"full"' }]));
+  });
+
+  it("shows the server's refusal in the open confirmation and keeps the old choice", async () => {
     refuse = "Full needs approve_merge on the project.";
     const row = await open();
-    fireEvent.click(within(row).getByRole("radio", { name: "Full" }));
-    expect((await within(row).findByRole("alert")).textContent).toContain("Full needs approve merge on the project.");
+    fireEvent.click(within(row).getByRole("radio", { name: "Never" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Choose Never" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Full needs approve merge on the project.");
+    expect(screen.getByText("Let agents change things without asking?")).toBeTruthy();
     expect(stored).toBe('"ask_irreversible"');
-    expect(within(row).getByRole("radio", { name: "Ask irreversible" }).getAttribute("aria-checked")).toBe("true");
+    expect(within(row).getByRole("radio", { name: "Only if it can't be undone" }).getAttribute("aria-checked")).toBe("true");
   });
 });

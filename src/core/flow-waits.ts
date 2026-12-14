@@ -17,13 +17,13 @@ const HOUR_MS = 3_600_000;
 
 /** Every cause, in the order the read lists them. */
 export const WAIT_CAUSES = ["owner", "dependency", "phase_hold", "phases_open", "ci", "main_red", "queued", "running", "other"] as const;
-export type WaitCause = (typeof WAIT_CAUSES)[number];
+type WaitCause = (typeof WAIT_CAUSES)[number];
 
 /**
  * The causes whose time is another item's too: a split parent's open phases are counted on the phases themselves, so
  * the parent's `phases_open` time is shown on its own and left out of the shares.
  */
-export const COUNTED_ELSEWHERE: readonly WaitCause[] = ["phases_open"];
+const COUNTED_ELSEWHERE: readonly WaitCause[] = ["phases_open"];
 
 /** One interval of an item's time, [from, to) in ms, with its stage and cause; `reason` is the owner's ask reason. */
 export interface WaitInterval {
@@ -118,7 +118,7 @@ export function waitCauses(changes: readonly StateChange[], runs: readonly Run[]
 }
 
 /** One cause's hours and share. `counted` false: the time is another item's too, so it has no share. */
-export interface CauseHours {
+interface CauseHours {
   hours: number;
   /** hours ÷ the hours of the counted causes; null when not counted. */
   share: number | null;

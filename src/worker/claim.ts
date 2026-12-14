@@ -10,7 +10,7 @@
 
 import { type Claimed, type EventBus, SqlBus, ensureTopicTables } from "../bus/index.js";
 import { runRequestLive } from "../controller/index.js";
-import { ALL_WORKERS, CLAIM_PAUSES, fitsSlot, pauseAllows } from "../shared/claim-rules.js";
+import { ALL_WORKERS, CLAIM_PAUSES, PROJECT_RUNNING_SQL, type ProjectCap, fitsProject, fitsSlot, pauseAllows } from "../shared/claim-rules.js";
 import { IMPLEMENT_KINDS, INTERACTIVE } from "../shared/policy.js";
 import { addMs } from "../shared/time.js";
 import type { Run, RunId, RunKind, Timestamp, WorkerId } from "../shared/types.js";
@@ -21,7 +21,7 @@ import RUNS_REQUESTS from "./topics/runs-requests.topic.js";
 /** The consumer group of every worker: runs.requests is competing, one queue for all. */
 const CLAIM_GROUP = "worker";
 
-export interface BusClaimOptions {
+interface BusClaimOptions {
   db: SqlDriver;
   id: WorkerId;
   clock: { now(): Date };
@@ -31,12 +31,14 @@ export interface BusClaimOptions {
   offers?: Omit<WorkerCapabilities, "kinds">;
 }
 
-export interface ClaimRequest {
+interface ClaimRequest {
   /** The kinds this loop claims now (claimableKinds). */
   kinds: readonly RunKind[];
   lease_ms: number;
   /** The factory's slot cap (the live `workers`). */
   workers: number;
+  /** The per-project cap (`project_workers`, held to `workers`), checked at the lease over the project's running runs. Absent: none. */
+  project_workers?: ProjectCap;
 }
 
 export class BusClaim {
@@ -78,6 +80,15 @@ export class BusClaim {
     if (!(await runRequestLive(tx, p))) return null;
     const now = this.now();
     if (!(await startableKinds(tx, now, this.o.id, kinds, r.workers)).includes(p.kind)) return undefined;
+    // The project's cap, counted here in the lease's transaction under the claim lock (design 05-dependencies, Parallel workers).
+    if (r.project_workers) {
+      const [item] = await tx.all("SELECT project FROM controller_work_items WHERE id = ?", [p.work_item_id]);
+      const cap = item ? r.project_workers(item.project as string) : null;
+      if (cap !== null) {
+        const used = (await tx.all(PROJECT_RUNNING_SQL)).find((x) => x.project === item!.project);
+        if (!fitsProject(Number(used?.n ?? 0), cap)) return undefined;
+      }
+    }
     // One branch writer per item (architecture §4): an implement-type run waits while its item has one running.
     if (IMPLEMENT_KINDS.includes(p.kind) && (await tx.all(
       `SELECT id FROM worker_runs WHERE work_item_id = ? AND status = 'running' AND kind IN (${IMPLEMENT_KINDS.map(() => "?").join(", ")})`,

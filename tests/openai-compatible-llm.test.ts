@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Plugins } from "../src/plugin-set.js";
@@ -15,6 +14,7 @@ import { REGISTRY } from "../src/plugins.js";
 import { doctor } from "../src/setup.js";
 import { buildStatsStore } from "../src/compose.js";
 import { type FakeOpenAIServer, type ScriptedResponse, completion, startFakeOpenAIServer } from "./helpers/fake-openai-server.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const KEY = "sk-openai-compatible-test-key-0123456789";
 const REPO_ROOT = join(import.meta.dirname, "..");
@@ -185,7 +185,7 @@ describe("OpenAICompatibleLLMProvider", () => {
 // Through the registry: a throwaway repo root selecting openai-compatible.
 
 function root(opts: { baseUrl?: string }): string {
-  const dir = mkdtempSync(join(tmpdir(), "sf-openai-llm-"));
+  const dir = tempDir("sf-openai-llm-");
   mkdirSync(join(dir, "prompts"));
   for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
   const plugins = { ...(REAL.plugins as Record<string, unknown>), llm: "openai-compatible", updater: "none" };
@@ -193,11 +193,11 @@ function root(opts: { baseUrl?: string }): string {
   if (opts.baseUrl) config.openai_compatible = { base_url: opts.baseUrl, models: MODELS };
   else delete config.openai_compatible;
   writeFileSync(join(dir, "factory.config.json"), JSON.stringify(config));
-  const secrets = mkdtempSync(join(tmpdir(), "sf-openai-llm-secrets-"));
+  const secrets = tempDir("sf-openai-llm-secrets-");
   writeFileSync(join(secrets, ".env"), `CLAUDE_CODE_OAUTH_TOKEN=\nOPENAI_COMPATIBLE_API_KEY=${KEY}\n`, { mode: 0o600 });
   vi.stubEnv("SOFTWARE_FACTORY_SECRETS_FILE", join(secrets, ".env"));
   // doctor's `claude --version` finds nothing: no process is started by these tests.
-  vi.stubEnv("PATH", mkdtempSync(join(tmpdir(), "sf-empty-path-")));
+  vi.stubEnv("PATH", tempDir("sf-empty-path-"));
   return dir;
 }
 

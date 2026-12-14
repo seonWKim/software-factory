@@ -1,11 +1,10 @@
-// The new-version gate of an imported skill (design 07-self-improvement, src/core/skill-eval-gate.ts): a gate row in
+// The new-version gate of an imported skill (design 07-skill-drafts, src/core/skill-eval-gate.ts): a gate row in
 // pending written with each new version, the gate pass (3 replays per case, paired with the current version's latest
 // run on the same model class: only a paired verdict worse holds; runs that are not comparable pass), the held state with the cases that fell and one owner question, the 30-minute lease
 // and its token, and versions recorded before the gate. The store is the real SQLite store; the suite run is a fake
 // that stores a run with the verdicts it is given: no test calls a model.
 
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { GATE_LEASE_MS, GATE_REPLAYS, type SkillGateWiring, runSkillVersionGates } from "../src/core/skill-eval-gate.js";
@@ -19,6 +18,7 @@ import { settleHeldSkillVersion } from "../src/core/commands.js";
 import { alarmCommand } from "../src/ui/alarms.js";
 import { cleanScanner } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const OWNER = "local:owner" as UserId;
 const REF = "sr_a";
@@ -93,7 +93,7 @@ describe("skill version gate: the gate row", () => {
 
   it("the plugin import writes the gate row of the version it records", async () => {
     const { store, clock } = await setup();
-    const home = realpathSync(mkdtempSync(join(tmpdir(), "sf-gate-")));
+    const home = tempDir("sf-gate-", { real: true });
     const path = join(home, "skills", "a", "SKILL.md");
     mkdirSync(join(home, "skills", "a"), { recursive: true });
     writeFileSync(path, "# A\n");

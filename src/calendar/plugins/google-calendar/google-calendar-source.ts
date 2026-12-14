@@ -43,7 +43,7 @@ export interface HttpRequest {
   body?: string;
 }
 
-export interface HttpResponse {
+interface HttpResponse {
   status: number;
   headers: { get(name: string): string | null };
   text(): Promise<string>;
@@ -62,7 +62,7 @@ export interface SecretReader<N extends string> {
   get(name: N): Promise<{ reveal(): string } | null>;
 }
 
-export interface GoogleCalendarOptions<N extends string> {
+interface GoogleCalendarOptions<N extends string> {
   http: HttpClient;
   now: () => Date;
   secrets: SecretReader<N>;

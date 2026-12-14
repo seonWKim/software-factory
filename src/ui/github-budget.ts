@@ -7,7 +7,7 @@ import { GITHUB_BUDGET_CURSOR } from "../inbound/index.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 
 /** What the API returns: the stored budget as of `now`, and why GitHub work waits (null: it does not). */
-export type GitHubBudgetView = GitHubBudgetStatus & {
+type GitHubBudgetView = GitHubBudgetStatus & {
   /** The process that stored it (`host:pid`): the count is per process. */
   replica_id: string | null;
   wait_reason: string | null;

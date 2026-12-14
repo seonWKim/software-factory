@@ -60,7 +60,7 @@ describe("factory task edit", () => {
     await cli("add", "pay", "rent", "2026-12-01", "08:30", "!2", "#home");
     const before = (await store.getTask("tk_id1"))!;
     const r = await cli("edit", "tk_id1", "!1");
-    expect(r).toEqual({ code: 0, lines: ["edited tk_id1\tpay rent\t2026-12-01 08:30\t!1\t#home\t-"] });
+    expect(r).toEqual({ code: 0, lines: ["edited tk_id1\tpay rent\tTue, Dec 1, 8:30 AM\t!1\t#home"] });
     expect(await store.getTask("tk_id1")).toEqual({ ...before, priority: 1 });
     await cli("edit", "tk_id1", "#work", "every", "month");
     expect(await store.getTask("tk_id1")).toEqual({ ...before, priority: 1, list: "work", recurrence: "month" });
@@ -81,7 +81,7 @@ describe("factory task edit", () => {
     await cli("add", "twice");
     await cli("done", "tk_id2");
     const before = await rows();
-    expect(await cli("edit", "tk_nope", "!1")).toEqual({ code: 1, lines: ["no task tk_nope"] });
+    expect(await cli("edit", "tk_nope", "!1")).toEqual({ code: 1, lines: ["No task tk_nope"] });
     expect(await cli("edit", "tk_id2", "!1")).toEqual({ code: 1, lines: ["tk_id2 is done: a done task cannot be edited"] });
     expect(parseLocalCliArgs("task", ["edit", "tk_id1", "25:00"])).toMatchObject({ error: expect.stringContaining("task edit: not a time: 25:00") });
     expect(parseLocalCliArgs("task", ["edit", "tk_id1"])).toMatchObject({ error: expect.stringContaining("task edit needs a task ID and quick-add words") });
@@ -120,7 +120,7 @@ describe("factory task delete", () => {
     expect(await cli("delete", "tk_id1")).toEqual({ code: 0, lines: ["deleted tk_id1"] });
     expect((await rows()).map((r) => r.id)).toEqual(["tk_id2"]);
     const before = await rows();
-    expect(await cli("delete", "tk_id1")).toEqual({ code: 1, lines: ["no task tk_id1"] });
+    expect(await cli("delete", "tk_id1")).toEqual({ code: 1, lines: ["No task tk_id1"] });
     expect(await rows()).toEqual(before);
   });
 
@@ -160,7 +160,7 @@ describe("factory task sub", () => {
     const { store, cli } = await setup();
     await cli("add", "move");
     const r = await cli("sub", "tk_id1", "pack", "!1");
-    expect(r).toEqual({ code: 0, lines: ["tk_id2\tpack\t-\t!1\t-\t-\tsub of tk_id1"] });
+    expect(r).toEqual({ code: 0, lines: ["tk_id2\tpack\t!1\tsub of tk_id1"] });
     expect(await store.getTask("tk_id2")).toMatchObject({ title: "pack", priority: 1, parent_task_id: "tk_id1", parent_id: null, created_by: USER });
   });
 
@@ -170,7 +170,7 @@ describe("factory task sub", () => {
     await cli("sub", "tk_id1", "pack");
     const before = await rows();
     expect(await cli("sub", "tk_id2", "tape")).toEqual({ code: 1, lines: ["tk_id2 is a sub-task: a sub-task cannot have sub-tasks"] });
-    expect(await cli("sub", "tk_nope", "tape")).toEqual({ code: 1, lines: ["no task tk_nope"] });
+    expect(await cli("sub", "tk_nope", "tape")).toEqual({ code: 1, lines: ["No task tk_nope"] });
     expect(parseLocalCliArgs("task", ["sub", "tk_id1", "!1"])).toMatchObject({ error: expect.stringContaining("task sub: the title is empty") });
     expect(await rows()).toEqual(before);
   });
@@ -202,7 +202,7 @@ describe("factory task list with sub-tasks", () => {
     const { cli } = await setup();
     await cli("add", "move");
     await cli("sub", "tk_id1", "pack");
-    expect((await cli("list")).lines).toEqual(["no local work items", "", "Tasks", "tk_id1\tmove\t-\t-\t-\t-\t-", "tk_id2\tpack\t-\t-\t-\t-\t-\tsub of tk_id1"]);
+    expect((await cli("list")).lines).toEqual(["no local work items", "", "Tasks", "tk_id1\tmove", "tk_id2\tpack\tsub of tk_id1"]);
   });
 });
 

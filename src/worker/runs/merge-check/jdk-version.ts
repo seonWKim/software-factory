@@ -16,7 +16,7 @@ type SandboxHandle = NonNullable<RunCall["handle"]>;
 const CHECKS_ENV = "checks_env";
 
 /** Where the project's JDK major came from: `.java-version` or a build file's path, such as `backend/build.gradle.kts`. */
-export interface JdkWant {
+interface JdkWant {
   major: string;
   from: string;
 }

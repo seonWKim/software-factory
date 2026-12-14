@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COMMANDS, commandSpec } from "../src/core/commands.js"; import { approveRefusal, chatHelpReply, helpReply, parseComment, refusalText, withSlash } from "../src/shared/commands.js";
+import { COMMANDS, commandSpec } from "../src/core/commands.js"; import { approveRefusal, chatHelpReply, commandState, commandsFor, helpReply, parseComment, refusalText, withSlash } from "../src/shared/commands.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import type { UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
 import { runLocalCli } from "../src/core/local-cli.js";
@@ -76,6 +76,14 @@ describe("one refusal and help text on every surface (issue #528)", () => {
     for (const s of states) expect(approveRefusal(s), s.blocked_reason ?? "held").toBeNull();
   });
 
+  it("approve and reject apply to a goal split waiting for the owner (goal_question, goal_limit), on every client's table", () => {
+    for (const blocked_reason of ["goal_question", "goal_limit"]) {
+      const it = { stage: "READY", blocked_on: "human", blocked_reason, change_ref: null } as const;
+      expect(approveRefusal(it), blocked_reason).toBeNull();
+      expect(commandsFor(commandState(it)).map((c) => c.name), blocked_reason).toEqual(expect.arrayContaining(["approve", "reject"]));
+    }
+  });
+
   it("`factory help <id>` prints the issue's /help reply for the item's state; `factory help` the same list with nothing marked", async () => {
     const h = await harness();
     for (const patch of [{}, { stage: "READY", blocked_on: "human", blocked_reason: "spec_pending" }, { stage: "REVIEW", blocked_on: "human", blocked_reason: "merge_pending", change_ref: "9" }] as WorkItemPatch[]) {
@@ -98,5 +106,20 @@ describe("one refusal and help text on every surface (issue #528)", () => {
     expect(withSlash("approve")).toBe("/approve");
     expect(withSlash("Approve ship it\nnow")).toBe("/Approve ship it\nnow");
     for (const t of ["approved it", "retry", "reject no", "please approve", "/approve"]) expect(withSlash(t), t).toBeNull();
+  });
+});
+
+describe("refusal codes", () => {
+  it("each shared refusal text maps to its code, and the texts are unchanged", async () => {
+    const c = await import("../src/shared/commands.js");
+    expect(c.refusalCodeOf(c.CLOSED_REFUSAL)).toBe("closed");
+    expect(c.refusalCodeOf(c.CHECKPOINT_REFUSAL)).toBe("budget_checkpoint");
+    expect(c.refusalCodeOf(c.dependencyHoldRefusal("x"))).toBe("dependency_hold");
+    expect(c.refusalCodeOf(c.specNotWaiting("merge_pending"))).toBe("spec_not_waiting");
+    expect(c.refusalCodeOf(c.NO_FILES_REFUSAL)).toBe("no_files");
+    expect(c.refusalCodeOf(c.RECHECK_PATHS_REFUSAL)).toBe("recheck_paths");
+    expect(c.refusalCodeOf("something else")).toBeNull();
+    expect(c.CLOSED_REFUSAL).toBe("the work item is closed");
+    expect(c.specNotWaiting("merge_pending")).toMatch(/^the plan is not waiting for approval \(the item is /);
   });
 });

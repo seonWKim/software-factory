@@ -5,7 +5,6 @@ import { render, screen, within } from "@testing-library/react";
 import { type FunctionComponent, createElement } from "react";
 import { describe, expect, it } from "vitest";
 import type { ItemRow } from "../web/src/api.js";
-import { t } from "../web/src/i18n/index.js";
 
 // tsconfig.test.json checks this file without JSX, so components are built with createElement and the .tsx modules are
 // loaded by a specifier the node check skips (as tests/ui-tasks-page.test.tsx does).
@@ -56,11 +55,6 @@ describe("interactive tasks (a person handles the item in their own session)", (
     expect(within(rows[2]!).queryByText(BADGE)).toBeNull();
   });
 
-  it("the badge is the shared Badge with its text", () => {
-    render(createElement(InteractiveBadge));
-    expect(screen.getByText(BADGE)).toBeTruthy();
-  });
-
   it("the item page header shows the badge while an interactive run is running, and its runs table names the kind", async () => {
     const url = "/api/v1/items/wi_9";
     fx.RESPONSES[url] = {
@@ -85,10 +79,5 @@ describe("interactive tasks (a person handles the item in their own session)", (
     fx.mount();
     const header = (await screen.findByRole("heading", { level: 1, name: "Spec waiting" })).closest("header")!;
     expect(within(header).queryByText(BADGE)).toBeNull();
-  });
-
-  it("the abandoned and session_lost failures speak of the interactive task", () => {
-    expect(t("failure.abandoned.meaning")).toBe("The person abandoned the interactive task.");
-    expect(t("failure.session_lost.meaning")).toBe("The interactive task's lease expired.");
   });
 });

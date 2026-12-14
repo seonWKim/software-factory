@@ -7,7 +7,7 @@ import { Tooltip } from "./menu.js";
  * One point of a Chart: `value` sets its bar's height, `caption` is its short label on the axis (`captionTitle` the
  * full text for an axis end's title, when the short label hides it), `text` says it in words.
  */
-export interface ChartPoint {
+interface ChartPoint {
   key: string;
   value: number;
   caption: string;

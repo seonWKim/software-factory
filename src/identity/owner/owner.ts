@@ -1,4 +1,4 @@
-// The one owner (design 08-permissions, One owner; issue #577): the store's identity_owner table holds at most one
+// The one owner (design 08-owner-check, One owner; issue #577): the store's identity_owner table holds at most one
 // row, the owner's user ID, claimed by the first local identity that writes. Each owner-check decision writes one
 // authz_audit row with no passport (`none`), as Identity's own decisions write theirs. Plain SQL on the caller's
 // executor.
