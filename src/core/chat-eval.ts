@@ -322,7 +322,7 @@ export const CHAT_EVAL_FIXTURE_LARGE = {
     red: { sha: "579e8c6a6010139036e0b7840bef6ff571522f23", at: "2026-11-26T23:30:00.000Z", open: true, failing_tests: ["tests/spend-page.test.ts > the week's total"] },
   } satisfies MainRuns,
   load: {
-    host: { load_1m: 21, load_5m: 20, load_15m: 19, cores: 10, top: [{ name: "node", kind: "test run", processes: 14, cpu_percent: 512, folders: ["ci-green", "slot-0"], items: [] }, { name: "Safari", kind: "other", processes: 9, cpu_percent: 40, folders: [], items: [] }] } satisfies HostLoad,
+    host: { load_1m: 21, load_5m: 20, load_15m: 19, cores: 10, top: [{ name: "node", kind: "test run", processes: 14, cpu_percent: 512, folders: ["ci-green", "slot-0"], items: [], places: ["in ci-green", "in slot-0"] }, { name: "Safari", kind: "other", processes: 9, cpu_percent: 40, folders: [], items: [], places: [] }] } satisfies HostLoad,
     memory: { free_memory_percent: 64, swap_used_mb: 5632, swap_total_mb: 7168 } satisfies MemorySample,
   },
 };
