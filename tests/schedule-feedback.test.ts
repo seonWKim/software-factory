@@ -49,7 +49,7 @@ async function setup(action: ScheduleActionSpec, answer: (spec: AgentRunSpec) =>
 
 /** Grant deps with no disk: every path exists, folders made are recorded, no command runs. */
 function fakeGrantDeps(made: string[] = []): GrantBrokerDeps {
-  return { exists: () => true, mkdir: async (p) => void made.push(p), exec: async () => "", tools: GRANT_TOOLS };
+  return { exists: () => true, mkdir: async (p) => void made.push(p), exec: async () => "", tools: GRANT_TOOLS, read: async () => ({ status: 200, value: {} }) };
 }
 
 /** A task the feedback agent reports: with evidence unless `evidence` is false. */

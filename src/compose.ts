@@ -236,7 +236,7 @@ export async function build(
   const { guard, passports } = brokerGuard(loaded, { store, secrets, identity: identity.passports, tool_grants });
   const local = { ...unguardedLocal, broker: guard(unguardedLocal.broker) };
   const guarded = guard(broker);
-  const grants = feedbackGrants({ store, deps: { ...nodeGrantDeps, tools: GRANT_TOOLS }, passports, base: { tools: READ_TOOLS, repo: resolve(loaded.config.repo.path), base_ref: loaded.config.repo.base_branch } });
+  const grants = feedbackGrants({ store, deps: { ...nodeGrantDeps, tools: GRANT_TOOLS, read: async (id, input) => (await import("./api/registry.js")).callCapability(REGISTRY, { store, clock, scanner } as unknown as import("./ui/server.js").ServerDeps, id, input, new (await import("./ui/withhold.js")).Withholder(scanner)) }, passports, base: { tools: READ_TOOLS, repo: resolve(loaded.config.repo.path), base_ref: loaded.config.repo.base_branch } });
   const runner = extraDenyRunner(loaded, await p.runner(sandbox, secrets, { broker: guard(grants.broker(broker)), scanner })); // a feedback schedule's shell grant reaches its run through the tool bridge, inside G2
   const granted = [...new Set(Object.values(tool_grants ?? {}).flat())];
   if (granted.length > 0 && !runner.exposes_tools) {
