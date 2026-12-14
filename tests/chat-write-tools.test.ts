@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { readFeatureMap } from "../src/api/feature-map.js";
 import { buildRegistry } from "../src/api/registry.js";
 import { ChatToolBroker, featureMapTools, type ChatWriteTool } from "../src/core/chat-agent-tools.js";
-import { addedLine, CHAT_WRITE_TOOLS, makeWriteTools, refusedLines, type WriteToolContext } from "../src/core/chat-write-tools.js";
+import { addedLine, CHAT_WRITE_TOOLS, makeWriteTools, openLines, refusedLines, type WriteToolContext } from "../src/core/chat-write-tools.js";
 import { toolPhase } from "../src/core/chat-tool-call.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
@@ -73,5 +73,18 @@ describe("CHAT_WRITE_TOOLS", () => {
     // A resumed turn's built item outranks add_task's.
     expect(addedLine(made([add, null, null]), { id: "wi_8", title: "y", built: true })?.id).toBe("wi_8");
     expect(refusedLines(made([add, change, revise]))).toEqual([]);
+  });
+
+  it("adds call_write's refusals and add_task's open work, only from offered tools", () => {
+    const fake = (n: string): ChatWriteTool => ({ descriptor: { name: n } as never, call: async () => ({ ok: true, content: null }) });
+    const eCall = CHAT_WRITE_TOOLS.find((e) => e.refused)!;
+    const eAdd = CHAT_WRITE_TOOLS.find((e) => e.open)!;
+    const call = { ...fake("call_write"), refused: () => ["Refused: x."] };
+    const open = [{ kind: "task" as const, id: "tk_2", title: "o", stage: "task" }];
+    const add = { ...fake("add_task"), added: () => null, open: () => open };
+    expect(refusedLines([{ entry: eCall, tool: call }])).toEqual(["Refused: x."]);
+    expect(refusedLines([{ entry: eCall, tool: null }])).toEqual([]);
+    expect(openLines([{ entry: eAdd, tool: add }])).toEqual(open);
+    expect(openLines([{ entry: eAdd, tool: null }])).toEqual([]);
   });
 });
