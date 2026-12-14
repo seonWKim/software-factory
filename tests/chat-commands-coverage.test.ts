@@ -88,7 +88,6 @@ const NOT_IN_CHAT: readonly { id: string; reason: string }[] = [
   E("projects.read-file", "the project file browser"),
   E("projects.tree", "the project file browser"),
   E("projects.write-file", "the project file editor"),
-  E("proposals.verdict", GAP),
   E("routines.retired", "a retired routine's notice"),
   E("rules.dismiss-pushback", GAP),
   E("rules.edit", GAP),
