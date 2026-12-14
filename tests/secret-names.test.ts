@@ -7,6 +7,7 @@ import migrate from "../src/cli/handlers/migrate/migrate.command.js";
 import type { CommandContext } from "../src/cli/command.js";
 import { PASSPORT_KEY } from "../src/identity/index.js";
 import { PASSPORT_KEY_STEP, passportKeyCheck } from "../src/identity/plugins/local/local-key.js";
+import { parseEnvFile } from "../src/impl/secrets/env-file-secret-store.js";
 import { type Loaded, loadConfig } from "../src/load-config.js";
 import { Plugins } from "../src/plugin-set.js";
 import { declaredSecretNames } from "../src/plugins.js";
@@ -163,6 +164,16 @@ describe("the migrate passport key step", () => {
     noKeyIn([...dry.out, ...r.out], KEY_A, KEY_B);
   });
 
+  it("a set value followed by an empty SF_PASSPORT_KEY= line is read as the store loads it: refused, nothing changed", async () => {
+    const f = await fixture(`SF_PASSPORT_KEY=${KEY_B}\nSF_PASSPORT_KEY=\n`, KEY_A);
+    const before = f.snapshot();
+    const r = await runMigrate(f.loaded, ["--no-drain"]);
+    expect(r.code).toBe(1);
+    expect(r.out.some((l) => l.startsWith(`${PASSPORT_KEY_STEP}: refused`))).toBe(true);
+    expect(f.snapshot()).toEqual(before);
+    noKeyIn(r.out, KEY_A, KEY_B);
+  });
+
   it("no secret file: the step is off, not pending, and holds no update", async () => {
     const f = await fixture("", KEY_A);
     rmSync(f.loaded.secretsFile);
@@ -200,6 +211,6 @@ describe("the declared name, setup's prompt and doctor", () => {
     expect(lines[0]).toMatchObject({ ok: false, fix: "run npm run migrate" });
     noKeyIn(checks.map((c) => c.msg), KEY_A, KEY_B);
     writeFileSync(f.loaded.secretsFile, `SF_PASSPORT_KEY=${KEY_A}\n`);
-    expect(await passportKeyCheck(f.loaded, PASSPORT_KEY)).toMatchObject({ ok: true, msg: "SF_PASSPORT_KEY and passport.key hold the same key" });
+    expect(await passportKeyCheck(f.loaded, PASSPORT_KEY, parseEnvFile)).toMatchObject({ ok: true, msg: "SF_PASSPORT_KEY and passport.key hold the same key" });
   });
 });

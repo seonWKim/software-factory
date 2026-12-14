@@ -8,6 +8,7 @@ import { randomBytes } from "node:crypto";
 import { link, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { SecretProvider } from "../../passport/keys.js";
+import { type SecretName, secretName } from "../../../shared/secret-store.js";
 
 export const LOCAL_KEY_FILE = "passport.key";
 
@@ -19,6 +20,9 @@ const newPassportKey = (): string => randomBytes(32).toString("hex");
 
 /** Writes `value` to the secret file's line of the passport key (setup's `setSecret`). */
 export type WriteSecret = (value: string) => Promise<void>;
+
+/** The env-file store's parser (`parseEnvFile`), passed in so the step reads the value the SecretStore loads. */
+export type ParseSecrets = (text: string, names: Iterable<SecretName>) => Map<SecretName, string>;
 
 /** What the two sources hold. `secretFile`: the secret file exists. An empty value is null. */
 export interface KeySources {
@@ -75,18 +79,6 @@ async function writeKeyFile(path: string, value: string): Promise<void> {
   await linkKey(path, value);
 }
 
-/** The last non-empty `name=` value in an env file's text (quotes removed), or null. */
-function secretValue(text: string, name: string): string | null {
-  let value: string | null = null;
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim().replace(/^export\s+/, "");
-    if (!line.startsWith(`${name}=`)) continue;
-    const v = line.slice(name.length + 1).trim().replace(/^(["'])(.*)\1$/, "$2");
-    value = v || null;
-  }
-  return value;
-}
-
 /** A SecretProvider for `name` backed by the key file at `path`, created once (an atomic link into place, so two processes agree). */
 export function localKeyFile(path: string, name: string): SecretProvider {
   const read = async (): Promise<string> => (await readFile(path, "utf8")).trim();
@@ -114,23 +106,24 @@ export interface KeyPlaces {
 
 const keyPath = (at: KeyPlaces): string => join(at.stateDir, LOCAL_KEY_FILE);
 
-/** What passport.key and the secret file's `name` line hold. */
-async function readSources(at: KeyPlaces, name: string): Promise<KeySources> {
+/** What passport.key and the secret file's `name` line hold; `parse` is the env-file store's, so it is the value the store loads. */
+async function readSources(at: KeyPlaces, name: string, parse: ParseSecrets): Promise<KeySources> {
   const text = await readOrNull(at.secretsFile);
   const key = (await readOrNull(keyPath(at))) || null;
-  return { secretFile: text !== null, key, secret: text === null ? null : secretValue(text, name) };
+  const secret = text === null ? null : (parse(text, [secretName(name)]).get(secretName(name)) ?? null);
+  return { secretFile: text !== null, key, secret };
 }
 
-/** The passport key step of the state folder's passport.key against the secret file's `name` line. */
-export function statePassportKeyStep(at: KeyPlaces, name: string, writeSecret: WriteSecret): PassportKeyStep {
+/** The passport key step of the state folder's passport.key against the secret file's line. */
+export function statePassportKeyStep(at: KeyPlaces, name: string, writeSecret: WriteSecret, parse: ParseSecrets): PassportKeyStep {
   return {
     name: PASSPORT_KEY_STEP,
     async pending() {
-      const s = await readSources(at, name);
+      const s = await readSources(at, name, parse);
       return s.secretFile && !inStep(s);
     },
     async run(mode, print) {
-      const s = await readSources(at, name);
+      const s = await readSources(at, name, parse);
       if (!s.secretFile) {
         print(`${PASSPORT_KEY_STEP}: off (no secret file at ${at.secretsFile}; run npm run setup)`);
         return 0;
@@ -157,7 +150,7 @@ export function statePassportKeyStep(at: KeyPlaces, name: string, writeSecret: W
         await mkdir(at.stateDir, { recursive: true, mode: 0o700 });
         await writeKeyFile(keyPath(at), value);
       }
-      const after = await readSources(at, name);
+      const after = await readSources(at, name, parse);
       if (after.key !== value || after.secret !== value) {
         print(`${PASSPORT_KEY_STEP}: read-back failed: ${LOCAL_KEY_FILE} and ${name} do not hold the same key; run npm run migrate again`);
         return 1;
@@ -169,8 +162,8 @@ export function statePassportKeyStep(at: KeyPlaces, name: string, writeSecret: W
 }
 
 /** Doctor's one `name` line: ok when it and passport.key hold the same key. Never prints a value. */
-export async function passportKeyCheck(at: KeyPlaces, name: string): Promise<{ ok: boolean; msg: string; fix?: string }> {
-  return inStep(await readSources(at, name))
+export async function passportKeyCheck(at: KeyPlaces, name: string, parse: ParseSecrets): Promise<{ ok: boolean; msg: string; fix?: string }> {
+  return inStep(await readSources(at, name, parse))
     ? { ok: true, msg: `${name} and ${LOCAL_KEY_FILE} hold the same key` }
     : { ok: false, msg: `${name} and ${LOCAL_KEY_FILE} do not hold the same key`, fix: "run npm run migrate" };
 }
@@ -180,8 +173,8 @@ export async function passportKeyCheck(at: KeyPlaces, name: string): Promise<{ o
  * neither holds one; passport.key from the secret file when only it holds the key. A passport.key alone is left for
  * `npm run migrate`, and a set value is never overwritten. Prints no key.
  */
-export async function ensurePassportKey(at: KeyPlaces, name: string, writeSecret: WriteSecret, print: (line: string) => void): Promise<void> {
-  const s = await readSources(at, name);
+export async function ensurePassportKey(at: KeyPlaces, name: string, writeSecret: WriteSecret, parse: ParseSecrets, print: (text: string) => void): Promise<void> {
+  const s = await readSources(at, name, parse);
   if (s.key !== null) {
     if (!inStep(s)) print(`   ${LOCAL_KEY_FILE} is not in step with ${name} yet: run npm run migrate`);
     return;

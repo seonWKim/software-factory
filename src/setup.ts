@@ -18,7 +18,7 @@ import { baseEnv, runProcess } from "./impl/process/run-process.js";
 import { SANDBOX_LINES, type SandboxEnforcement, probeOsSandbox } from "./impl/runner/os-sandbox.js";
 import type { FactoryStore } from "./interfaces/factory-store.js";
 import type { GitHubApi } from "./interfaces/github-credentials.js";
-import { storeSql, storeSqlOrNull } from "./impl/store/sql/store-sql.js";
+import { storeSql, storeSqlOrNull } from "./impl/store/sql/store-sql.js"; import { parseEnvFile } from "./impl/secrets/env-file-secret-store.js";
 import { type SecretName, type SecretStore, secretName } from "./shared/secret-store.js";
 import { type ConnectContext, selectedRunners } from "./plugin-api.js";
 import { REGISTRY, type SecretDeclaration, connectHooks, createPlugin, declaredSecrets, selectedSetups } from "./plugins.js";
@@ -99,7 +99,7 @@ export async function doctorChecks(loaded: Loaded, opts: { github?: boolean; san
   const plugins = new Plugins(loaded);
   const secrets = await plugins.secrets(); // one check per declared secret (or group of alternatives), one for SF_PASSPORT_KEY
   checks.push(...(await secretChecks(neededSecrets(loaded, github), secrets, SECRET_WORDS)));
-  checks.push(await passportKeyCheck(loaded, PASSPORT_KEY), anthropicKeyCheck(process.env.ANTHROPIC_API_KEY));
+  checks.push(await passportKeyCheck(loaded, PASSPORT_KEY, parseEnvFile), anthropicKeyCheck(process.env.ANTHROPIC_API_KEY));
 
   const claude = await runProcess(["claude", "--version"], { cwd: loaded.root, env: baseEnv() }).catch(() => null);
   checks.push({ ok: claude?.exit_code === 0, msg: `claude CLI: ${claude?.stdout.trim() || "not found"}`, fix: "install Claude Code and put `claude` on PATH" });
@@ -404,7 +404,7 @@ export const secretFileStep: SetupStep<SetupState> = {
       return { ok: false, stop: true, line: "secret file not written: setup needs it (run npm run setup again)" };
     }
     await ensureSecretFile(file, join(loaded.root, ".env.example"), neededSecrets(loaded, github).map((d) => d.name), io.print);
-    await ensurePassportKey(loaded, PASSPORT_KEY, (v) => setSecret(file, secretName(PASSPORT_KEY), v), io.print);
+    await ensurePassportKey(loaded, PASSPORT_KEY, (v) => setSecret(file, secretName(PASSPORT_KEY), v), parseEnvFile, io.print);
     return { ok: true, line: `${file} is ready (folder 700, file 600, outside the repository)` };
   },
 };
