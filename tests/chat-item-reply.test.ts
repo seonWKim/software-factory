@@ -1,6 +1,6 @@
-// The chat turn keeps the items its cards show (design 04-chat-agent, 2026-12-12): chat.send answers a card for each
-// item its items.list read returned that needs the owner (up to 8, read order), not for the items the reply names, and
-// stores their ids with an answered turn; a refused or failed turn stores none. Through respond() with a SQLite store
+// The chat turn keeps the items its cards show (design 04-chat-agent, 2026-12-14): chat.send answers a card for each
+// item the turn's show_cards call named that its items.list read returned and that needs the owner (up to 8), and
+// stores their ids with an answered turn; a turn with no show_cards call has no cards; a refused or failed turn stores none. Through respond() with a SQLite store
 // in memory and a scripted model; no live model call.
 
 import { describe, expect, it } from "vitest";
@@ -43,14 +43,15 @@ async function setup() {
     if (!r.ok) throw new Error("setup");
     return r.item;
   };
-  /** The model reads items.list, then answers `reply`; or `fail` throws at the answer. */
-  const ask = async (reply: string, fail = false) => {
+  /** The model reads items.list, calls show_cards with `show` (none: no call), then answers `reply`; or `fail` throws at the answer. */
+  const ask = async (reply: string, fail = false, show?: string[]) => {
     const steps: LLMResponse[] = [
       { text: "", tool_calls: [{ id: "c0", name: "call_feature", arguments: JSON.stringify({ id: "items.list", input: {} }) }], stop_reason: "end", usage },
+      ...(show ? [{ text: "", tool_calls: [{ id: "c1", name: "show_cards", arguments: JSON.stringify({ ids: show }) }], stop_reason: "end" as const, usage }] : []),
       { text: reply, stop_reason: "end", usage },
     ];
     let at = 0;
-    const llm: LLMProvider = { async complete() { if (fail && at === 1) throw new Error("model down"); return steps[at++]!; } };
+    const llm: LLMProvider = { async complete() { if (fail && at === steps.length - 1) throw new Error("model down"); return steps[at++]!; } };
     d.settings = { ask: { llm, log: silent }, resolveProject: async () => null, repo: { owner: "o", name: "r" } } as unknown as NonNullable<PauseDeps["settings"]>;
     const r = await respond(d, { method: "POST", url: "/api/v1/chat/send", host: HOST, origin: `http://${HOST}`, contentType: "application/json", csrfToken: TOKEN, body: JSON.stringify({ text: "Tell me about the items." }) });
     return JSON.parse(r.body) as { turn_id: string; session_id: string; outcome: string; items?: { cards: { id: string; title: string; why: { reason_code: string } }[]; bulk?: { rows: { id: string }[] } } };
@@ -61,11 +62,12 @@ async function setup() {
 }
 
 describe("the items a chat turn answers and keeps", () => {
-  it("answers a card for each item the turn read that needs the owner, named by the reply or not, and keeps their ids", async () => {
+  it("answers a card for each item show_cards named that needs the owner, and keeps their ids", async () => {
     const h = await setup();
     const [a, b] = [await h.spec("Add a chat panel"), await h.spec("Export the spend table")];
+    await h.spec("Not asked about");
     await h.running("Building now");
-    const r = await h.ask("Two things need you.");
+    const r = await h.ask("Two things need you.", false, [a.id, b.id]);
     expect(r.outcome).toBe("answered");
     expect(r.items!.cards.map((c) => c.id).sort()).toEqual([a.id, b.id].sort());
     expect(r.items!.cards[0]).toMatchObject({ title: expect.any(String), why: { reason_code: expect.any(String) } });
@@ -76,7 +78,7 @@ describe("the items a chat turn answers and keeps", () => {
   it("chat.transcript gives the reply of that turn its cards again, rebuilt from the stored ids, and no other message", async () => {
     const h = await setup();
     const [a, b] = [await h.spec("Add a chat panel"), await h.spec("Export the spend table")];
-    const r = await h.ask("Two things need you.");
+    const r = await h.ask("Two things need you.", false, [a.id, b.id]);
     const messages = await h.transcript(r.session_id);
     const withItems = messages.filter((m) => m.items !== undefined);
     expect(withItems.map((m) => m.role)).toEqual(["assistant"]);
@@ -85,16 +87,33 @@ describe("the items a chat turn answers and keeps", () => {
 
   it("answers no items, and keeps no ids, when the turn read none that needs the owner", async () => {
     const h = await setup();
-    await h.running("Building now");
-    const r = await h.ask("Nothing needs you.");
+    const w = await h.running("Building now");
+    const r = await h.ask("Nothing needs you.", false, [w.id]);
     expect(r.items).toBeUndefined();
     expect((await h.turns())[0]!.item_ids).toBeNull();
   });
 
+  it("answers no items when the turn made no show_cards call, though its read returned items that need the owner", async () => {
+    const h = await setup();
+    await h.spec("A plan");
+    const r = await h.ask("Main is green.");
+    expect(r.items).toBeUndefined();
+    expect((await h.turns())[0]!.item_ids).toBeNull();
+  });
+
+  it("answers one item's card only, and no card for an id the turn did not read", async () => {
+    const h = await setup();
+    const [a] = [await h.spec("Add a chat panel"), await h.spec("Other plan")];
+    const r = await h.ask("It waits for you.", false, [a.id, "wi_notreadatall"]);
+    expect(r.items!.cards.map((c) => c.id)).toEqual([a.id]);
+    expect(r.items!.bulk).toBeUndefined();
+  });
+
   it("gives at most 8 items a card, and keeps those ids", async () => {
     const h = await setup();
-    for (let i = 0; i < 10; i++) await h.spec(`Plan number ${i}`);
-    const r = await h.ask("Ten things need you.");
+    const ids: string[] = [];
+    for (let i = 0; i < 10; i++) ids.push((await h.spec(`Plan number ${i}`)).id);
+    const r = await h.ask("Ten things need you.", false, ids);
     expect(r.items!.cards).toHaveLength(8);
     expect((await h.turns())[0]!.item_ids).toHaveLength(8);
   });
@@ -119,11 +138,17 @@ describe("the items a chat turn answers and keeps", () => {
     expect(rows.find((t) => t.turn_id === "ct_b")!.item_ids).toEqual(["wi_x"]);
   });
 
-  it("builds cards from the items read that need the owner, not from the reply", async () => {
-    const read = Array.from({ length: 10 }, (_, i) => ({ id: `wi_${i}`, title: `Item ${i}`, merge: false, needs: i !== 0 }));
+  it("builds cards only from the named items the turn read that need the owner", async () => {
+    const read = Array.from({ length: 12 }, (_, i) => ({ id: `wi_${i}`, title: `Item ${i}`, merge: false, needs: i !== 0 }));
     const seen: string[] = [];
-    await itemCards(read, async (id) => (seen.push(id), { status: 404 }));
+    // wi_11 is read but not named; wi_x is named but not read; wi_0 is named and does not need the owner.
+    await itemCards(read, ["wi_0", "wi_x", ...read.slice(1, 11).map((r) => r.id)], async (id) => (seen.push(id), { status: 404 }));
     expect(seen).toEqual(read.slice(1, 9).map((r) => r.id));
+  });
+
+  it("tells the model to name the items its question is about in show_cards, and none for the factory as a whole", () => {
+    expect(CHAT_SYSTEM).toMatch(/show_cards with the ids of the items the question is about/);
+    expect(CHAT_SYSTEM).toMatch(/with none on a question about the factory as a whole/);
   });
 
   it("tells the model to count the items with a card in one short sentence and to name an item only when it has none", () => {

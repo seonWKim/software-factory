@@ -58,7 +58,7 @@ import { windowHistory } from "./chat-history.js";
 import { CHAT_INVENTED_ID_NOTE, addedIn, contextFile, idGate, inventedIdFeedback, inventedIds, namingAdded, namingOpen, namingRefused, namingSources, resultsOf } from "./chat-reply.js";
 import { CHAT_SYSTEM } from "./chat-system.js";
 import { type AgentStep, errorOf, failedLabel, stepLabel } from "./chat-steps.js";
-import { type HeldInTurn, runTool, toolPhase } from "./chat-tool-call.js";
+import { type HeldInTurn, SHOW_CARDS, runTool, showCardsTool, toolPhase } from "./chat-tool-call.js";
 import { addedLine, builtIn, makeWriteTools, openLines, refusedLines } from "./chat-write-tools.js";
 import { redactDeep, redactMessage, redactText } from "./secret-guard.js";
 import { utcDay } from "./spend.js";
@@ -102,8 +102,8 @@ export interface ChatDeps {
 type Withheld = { images_withheld?: string[] };
 
 export type ChatTurnResult = (
-  /** `held`: the writes the turn held, in call order; absent when it held none. `built`: the work item ID build_change started, absent when none. `cost_usd`: its spend row's cost, null when a call reported none. */
-  | { ok: true; reply: string; cost_usd: number | null; held?: HeldInTurn[]; built?: string }
+  /** `held`: the writes the turn held, in call order; absent when it held none. `built`: the work item ID build_change started, absent when none. `shown`: the ids the turn's show_cards calls named, absent when none. `cost_usd`: its spend row's cost, null when a call reported none. */
+  | { ok: true; reply: string; cost_usd: number | null; held?: HeldInTurn[]; built?: string; shown?: string[] }
   /**
    * `withheld`: the scanner found something in the message, a tool result or a reply. `model_refused`: the provider
    * refused the call. `model_cut_off`: the answer hit max_tokens. `model_error`: the call failed (stop_reason
@@ -242,7 +242,9 @@ async function runSteps(
   // The memory block, read once per turn; a block the scanner flags is left out.
   const block = d.memory ? await d.memory() : "";
   const system = block !== "" && (await clean(d.scanner, "tool_result", block)) ? `${CHAT_SYSTEM}\n\n${block}` : CHAT_SYSTEM;
-  const toolsNow = () => [...offered, ...writes.map((w) => w.tool.descriptor)].map((t) => ({ name: t.name, description: t.description, parameters: t.input_schema }));
+  // show_cards names the items the reply gets cards for; a resumed turn keeps the ids its earlier calls named.
+  const cards = showCardsTool(turn.flatMap((m) => m.tool_calls ?? []).filter((c) => c.name === SHOW_CARDS).flatMap((c) => { try { const ids = (JSON.parse(c.arguments) as { ids?: unknown }).ids; return Array.isArray(ids) ? ids.filter((i): i is string => typeof i === "string") : []; } catch { return []; } }));
+  const toolsNow = () => [...offered, ...writes.map((w) => w.tool.descriptor), cards.descriptor].map((t) => ({ name: t.name, description: t.description, parameters: t.input_schema }));
   const ctx = chatCallContext(session_id);
   // The phase on the turn's row (chat.turns): a fixed word, written only while the row runs; chat.send clears it at the end.
   const phase = async (p: ChatTurnPhase | null): Promise<void> => {
@@ -320,18 +322,18 @@ async function runSteps(
       const reply = namingRefused(namingSources(namingOpen(namingAdded(namingMergedTotal(text, digest.length > 0 ? opts.digest : undefined), addedLine(offeredWrites, resumedAdd)), openLines(offeredWrites)), read), refusedLines(offeredWrites));
       if (onText && reply.length > text.length && reply.startsWith(text)) onText(reply.slice(text.length));
       turn.push({ seq: seq + turn.length, role: "assistant", content: reply });
-      result = { ok: true, reply, cost_usd: usage.cost_usd, ...(held.length > 0 && { held }), ...(started !== null && { built: started.id }) };
+      result = { ok: true, reply, cost_usd: usage.cost_usd, ...(held.length > 0 && { held }), ...(started !== null && { built: started.id }), ...(cards.shown().length > 0 && { shown: cards.shown() }) };
       break;
     }
     stream?.flush();
     turn.push({ seq: seq + turn.length, role: "assistant", content: r.text, tool_calls: calls });
     let withheld = false;
     for (const call of calls) {
-      await phase(toolPhase(call, allowed, writes));
+      await phase(toolPhase(call, allowed, [...writes, { tool: cards, phase: "reading" as const }]));
       const began = d.clock.now().getTime();
       const step = (s: Omit<AgentStep, "id" | "ms">) => ({ id: call.id, ms: d.clock.now().getTime() - began, ...s });
       onStep?.(step({ label: stepLabel(call), state: "running" }));
-      const raw = await runTool(d.broker, allowed, ctx, call, writes.map((w) => w.tool), held);
+      const raw = await runTool(d.broker, allowed, ctx, call, [...writes.map((w) => w.tool), cards], held);
       if (!(await clean(d.scanner, "tool_result", raw))) {
         withheld = true;
         break;
