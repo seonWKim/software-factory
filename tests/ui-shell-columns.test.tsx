@@ -55,6 +55,12 @@ describe("the second column", () => {
     expect(hrefs("Plugins")).toEqual(all);
     expect(open("Plugins")).toEqual(["Tools"]);
     expect(screen.getByRole("tablist", { name: "Kind" })).toBeTruthy();
+    // The groups are taller than 40% of a 768px window, so they scroll with the page: check:responsive fails a sticky
+    // box that tall (tall-fixed). A short tab list (Tasks) stays sticky.
+    expect(column("Plugins").querySelector(".sticky")).toBeNull();
+    cleanup();
+    at("/app/tasks");
+    expect(column("Tasks").querySelector(".sticky")).not.toBeNull();
   });
 
   it("a page with nothing to list has none", () => {

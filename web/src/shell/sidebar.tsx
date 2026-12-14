@@ -59,7 +59,9 @@ export function SecondColumn<T extends string>({ column, page, tabs, value, onCh
       data-second-column={column.collapsed ? "collapsed" : "open"}
       className={column.collapsed ? "absolute top-0 left-0 py-4 pl-2" : "w-60 border-r border-border p-4"}
     >
-      <div className="sticky top-16 flex flex-col gap-4">
+      {/* A short tab list stays in view; a page's own list (the Customize groups) is taller than check:responsive allows a
+          sticky box (tall-fixed: 40% of the window), so it scrolls with the page. */}
+      <div className={cn("flex flex-col gap-4", tabs !== undefined && "sticky top-16")}>
         <div className="flex h-8 items-center justify-between gap-2">
           {!column.collapsed && <p className="min-w-0 truncate px-2 text-sm font-semibold">{page}</p>}
           <SideToggle side="left" column={column} name={t("nav.column", { page })} title={t(column.collapsed ? "nav.columnShow" : "nav.columnHide", { page })} controls={id} />
