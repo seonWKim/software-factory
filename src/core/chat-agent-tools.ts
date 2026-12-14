@@ -239,6 +239,28 @@ export interface ChatWriteTool {
   call(args: unknown): Promise<ToolResult>;
 }
 
+/** The name of the tool that names the items a reply gets cards for (design 04-chat-agent). */
+export const SHOW_CARDS = "show_cards";
+
+/** show_cards for one chat turn: its descriptor, its call (writes nothing), and the ids the calls named (`earlier`: those of a resumed turn's calls), each once, in call order. */
+export function showCardsTool(earlier: readonly string[] = []): ChatWriteTool & { shown(): string[] } {
+  const shown: string[] = [...earlier];
+  return {
+    descriptor: {
+      name: SHOW_CARDS, read_only: true,
+      description: "Names the items the owner's question is about, so the page shows their cards under your reply. Call it once, with the short or full ids of those items, for a question about an item or items, and for every item that needs the owner when asked what needs them. Call it with no ids or not at all for a question about the factory as a whole (main, the load, the queue). Only an item you read in this turn gets a card.",
+      input_schema: { type: "object", properties: { ids: { type: "array", items: { type: "string" }, description: "The ids of the items the question is about." } }, required: ["ids"], additionalProperties: false },
+    },
+    call: async (args) => {
+      const ids = (args as { ids?: unknown } | null)?.ids;
+      if (!Array.isArray(ids) || !ids.every((i) => typeof i === "string")) return { ok: false, error_code: "bad_args", message: "ids must be a list of item ids" };
+      for (const id of ids as string[]) if (!shown.includes(id)) shown.push(id);
+      return { ok: true, content: { shown: ids.length } };
+    },
+    shown: () => shown,
+  };
+}
+
 /** Who a chat-added task is created by, and who its gate row names: the chat agent. */
 export const CHAT_ACTOR = "service:chat" as UserId;
 
