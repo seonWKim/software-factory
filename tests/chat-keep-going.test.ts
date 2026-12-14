@@ -6,8 +6,8 @@ import { CHAT } from "../src/api/capabilities/chat.js";
 import { Router, type ControllerUnits } from "../src/controller/index.js";
 import { Kernel } from "../src/controller/units/kernel.js";
 import autoWindowUnit from "../src/controller/units/auto-window/auto-window.unit.js";
-import { CHAT_DENIED, CHAT_WRITE_DENIED, OwnerAuth, permissionGate, readPermissionMode } from "../src/core/authorize.js";
-import { KEEP_GOING_MAX_HOURS, endKeepGoing, keepGoingCardOf } from "../src/core/chat-keep-going.js";
+import { CHAT_DENIED, CHAT_WRITES, CHAT_WRITE_DENIED, OwnerAuth, permissionGate, readPermissionMode } from "../src/core/authorize.js";
+import { KEEP_GOING_MAX_HOURS, chatWritesInWindow, endKeepGoing, keepGoingCardOf } from "../src/core/chat-keep-going.js";
 import type { ControllerDeps } from "../src/core/controller-deps.js";
 import { type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -33,7 +33,7 @@ import { PROJECT_KEY, newStore } from "./helpers/store.js";
 
 // The card's lines, from the page's own module (a .tsx file, so loaded by its path).
 const PAGE = "../web/src/views/chat-keep-going.js";
-type Info = { window: { id: string; ends_at: string } | null; without_asking: string[]; max_hours: number };
+type Info = { window: { id: string; ends_at: string } | null; without_asking: string[]; chat_runs: string[]; chat_asks: string[]; max_hours: number };
 const { keepGoingLines } = (await import(/* @vite-ignore */ PAGE)) as { keepGoingLines: (hours: number | null, info: Info, now: number) => string[] };
 
 const OWNER = "local:owner" as UserId;
@@ -129,7 +129,7 @@ describe("the length cap", () => {
     expect(keepGoingCardOf(["chat.keep-going.start", JSON.stringify({ hours: 6 })])).toEqual({ hours: null });
     expect(keepGoingCardOf(["chat.keep-going.start", "{}"])).toEqual({ hours: 1 });
     expect(keepGoingCardOf(["contexts.set", "{}"])).toBeUndefined();
-    const info = { window: null, without_asking: ["tasks"], max_hours: KEEP_GOING_MAX_HOURS };
+    const info = { window: null, without_asking: ["tasks"], chat_runs: [], chat_asks: [], max_hours: KEEP_GOING_MAX_HOURS };
     const now = Date.parse(START);
     const over = keepGoingLines(null, info, now);
     expect(over).toEqual([expect.stringContaining("at most 4 hours")]);
@@ -202,14 +202,34 @@ describe("the card's words", () => {
   it("names what runs without asking from the features marked without_asking, what still asks, and the end", async () => {
     const clock = new FakeClock(START);
     const { store } = await newStore(clock);
-    const read = (await (await pageDeps(store, clock))("GET", "/api/v1/chat/keep-going")).value as { window: null; without_asking: string[]; max_hours: number };
+    const read = (await (await pageDeps(store, clock))("GET", "/api/v1/chat/keep-going")).value as Info;
     const areas = [...new Set(DECLARATIONS.filter((c) => c.method === "POST" && c.without_asking === true).map((c) => c.area))];
-    expect(read).toEqual({ window: null, without_asking: areas, max_hours: 4 });
+    const own = chatWritesInWindow();
+    expect(read).toEqual({ window: null, without_asking: areas, chat_runs: own.runs, chat_asks: own.asks, max_hours: 4 });
     expect(areas).toEqual(expect.arrayContaining(["tasks", "calendar"]));
     const lines = keepGoingLines(2, read, Date.parse(START));
     for (const area of areas) expect(lines[1]).toContain(area);
-    expect(lines).toContain("Still asks: approve, merge, retry, removing a chat, desktop runs.");
+    for (const words of ["adding a to-do", "answering a suggestion", "remembering a rule", "changing the appearance"]) expect(lines[1]).toContain(words);
+    expect(lines[2]).toMatch(/^Still asks: approve, merge, retry, removing a chat, /);
+    for (const words of ["desktop runs", "building a change", "importing plugins"]) {
+      expect(lines[2]).toContain(words);
+      expect(lines[1]).not.toContain(words);
+    }
     expect(lines.at(-1)).toMatch(/^Ends at /);
+  });
+
+  it("in a window (mode full) each of the chat's own writes runs or is held as the card says", () => {
+    const { runs, asks } = chatWritesInWindow();
+    const lines = keepGoingLines(1, { window: null, without_asking: [], chat_runs: runs, chat_asks: asks, max_hours: 4 }, Date.parse(START));
+    expect(runs).toEqual(expect.arrayContaining(["add_task", "suggestion_answer", "remember_rule", "appearance_set"]));
+    expect(asks).toEqual(expect.arrayContaining(["build_change", "plugins_import", "computer_goal"]));
+    for (const w of CHAT_WRITES.filter((x) => x.tool !== "call_write")) {
+      const outcome = permissionGate({ mode: "full", reversible: undefined, origin: "agent", in_chat_turn: true, command: w.command, chat_tool: w.tool }).outcome;
+      expect([w.tool, outcome]).toEqual([w.tool, asks.includes(w.tool) ? "hold" : "run"]);
+      expect(runs.includes(w.tool) !== asks.includes(w.tool), w.tool).toBe(true);
+    }
+    // Each tool has its own words on the card: a new chat write without them shows as "another chat action".
+    expect(lines.join("\n")).not.toContain("another chat action");
   });
 });
 

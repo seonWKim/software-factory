@@ -458,8 +458,8 @@ export const CHAT: readonly Declared[] = [
   }),
   // The Keep going window (design 04-chat-agent); its rules are src/core/chat-keep-going.ts.
   declare({
-    id: "chat.keep-going", area: "chat", description: "The Keep going window that runs now (its id and end, an ISO time), or null; the areas of the POST features that declare without_asking (what runs without asking in it); the longest a start may ask for, in hours. A read.",
-    permission: "owner", method: "GET", path: "/api/v1/chat/keep-going", input: object({}), output: object({ window: KEEP_GOING_WINDOW, without_asking: array(string()), max_hours: integer() }),
+    id: "chat.keep-going", area: "chat", description: "The Keep going window that runs now (its id and end, an ISO time), or null; the areas of the POST features that declare without_asking (what runs without asking in it); the chat's own tools the gate runs in it (chat_runs) and holds in it (chat_asks), read from the gate in mode full; the longest a start may ask for, in hours. A read.",
+    permission: "owner", method: "GET", path: "/api/v1/chat/keep-going", input: object({}), output: object({ window: KEEP_GOING_WINDOW, without_asking: array(string()), chat_runs: array(string()), chat_asks: array(string()), max_hours: integer() }),
     run: async (c) => (await keepGoing()).readKeepGoing(c.d.store, c.d.clock.now(), (await import("../index.js")).registryOf(c.d).capabilities),
   }),
   declare({

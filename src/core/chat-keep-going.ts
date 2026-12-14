@@ -10,7 +10,7 @@ import { windowOfJson } from "../controller/settings/permission-window.setting.j
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import { newMessageId } from "../shared/envelope.js";
 import type { PermissionWindow } from "../shared/settings-keys.js";
-import { CHAT_CALL_WRITE } from "./authorize.js";
+import { CHAT_CALL_WRITE, CHAT_WRITES, permissionGate } from "./authorize.js";
 
 const KEY = "permission_window";
 /** The longest window a start may ask for, in hours: a longer one is refused in code. */
@@ -65,11 +65,22 @@ type Shown = { id: string; ends_at: string };
 const shownOf = (w: PermissionWindow): Shown => ({ id: w.id, ends_at: w.ends_at });
 const NO_ACTOR: Refusal = { status: 503, error: "No acting user: the window was not changed." };
 
-/** chat.keep-going's answer: the running window, the areas of `capabilities` (POST) that declare without_asking, and the cap. */
+/**
+ * The chat's own tools (CHAT_WRITES but call_write, whose capabilities are the without_asking areas) as the gate
+ * decides them in a window, mode full: `runs` it runs without asking, `asks` it holds for the owner's click.
+ */
+export function chatWritesInWindow(): { runs: string[]; asks: string[] } {
+  const own = CHAT_WRITES.filter((w) => w.tool !== CHAT_CALL_WRITE.tool);
+  const held = (w: (typeof own)[number]) => permissionGate({ mode: "full", reversible: undefined, origin: "agent", in_chat_turn: true, command: w.command, chat_tool: w.tool }).outcome === "hold";
+  return { runs: own.filter((w) => !held(w)).map((w) => w.tool), asks: own.filter(held).map((w) => w.tool) };
+}
+
+/** chat.keep-going's answer: the running window, the areas of `capabilities` (POST) that declare without_asking, the chat's own tools the window runs and holds (chatWritesInWindow), and the cap. */
 export async function readKeepGoing(store: Reads, now: Date, capabilities: readonly { method: string; area: string; without_asking?: boolean }[]) {
   const w = await runningWindow(store, now);
   const areas = capabilities.filter((c) => c.method === "POST" && c.without_asking === true).map((c) => c.area);
-  return { window: w && shownOf(w), without_asking: [...new Set(areas)], max_hours: KEEP_GOING_MAX_HOURS };
+  const { runs, asks } = chatWritesInWindow();
+  return { window: w && shownOf(w), without_asking: [...new Set(areas)], chat_runs: runs, chat_asks: asks, max_hours: KEEP_GOING_MAX_HOURS };
 }
 
 /** chat.keep-going.start's answer as acting user `actor` (none: 503): startKeepGoing under a new `win_` id. */

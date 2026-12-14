@@ -2771,7 +2771,7 @@
     "/api/v1/chat/keep-going": {
       "get": {
         "operationId": "chat.keep-going",
-        "summary": "The Keep going window that runs now (its id and end, an ISO time), or null; the areas of the POST features that declare without_asking (what runs without asking in it); the longest a start may ask for, in hours. A read.",
+        "summary": "The Keep going window that runs now (its id and end, an ISO time), or null; the areas of the POST features that declare without_asking (what runs without asking in it); the chat's own tools the gate runs in it (chat_runs) and holds in it (chat_asks), read from the gate in mode full; the longest a start may ask for, in hours. A read.",
         "tags": [
           "chat"
         ],
@@ -2814,6 +2814,18 @@
                         "type": "string"
                       }
                     },
+                    "chat_runs": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "chat_asks": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "max_hours": {
                       "type": "integer"
                     }
@@ -2821,6 +2833,8 @@
                   "required": [
                     "window",
                     "without_asking",
+                    "chat_runs",
+                    "chat_asks",
                     "max_hours"
                   ],
                   "additionalProperties": false

@@ -173,8 +173,8 @@ export type ChatImageOutput = { "id": string; "name": string; "media_type": stri
 export const chatImage = (input: ChatImageInput): Promise<ChatImageOutput> => getJson<ChatImageOutput>("/api/v1/chat/image" + query(input));
 
 export type ChatKeepGoingInput = { [key: string]: never };
-export type ChatKeepGoingOutput = { "window": { "id": string; "ends_at": string } | null; "without_asking": Array<string>; "max_hours": number };
-/** The Keep going window that runs now (its id and end, an ISO time), or null; the areas of the POST features that declare without_asking (what runs without asking in it); the longest a start may ask for, in hours. A read. (GET /api/v1/chat/keep-going, permission owner) */
+export type ChatKeepGoingOutput = { "window": { "id": string; "ends_at": string } | null; "without_asking": Array<string>; "chat_runs": Array<string>; "chat_asks": Array<string>; "max_hours": number };
+/** The Keep going window that runs now (its id and end, an ISO time), or null; the areas of the POST features that declare without_asking (what runs without asking in it); the chat's own tools the gate runs in it (chat_runs) and holds in it (chat_asks), read from the gate in mode full; the longest a start may ask for, in hours. A read. (GET /api/v1/chat/keep-going, permission owner) */
 export const chatKeepGoing = (input: ChatKeepGoingInput): Promise<ChatKeepGoingOutput> => getJson<ChatKeepGoingOutput>("/api/v1/chat/keep-going" + query(input));
 
 export type ChatKeepGoingEndInput = { [key: string]: never };
