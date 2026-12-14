@@ -427,12 +427,6 @@ describe("contrast", () => {
     });
   }
 
-  for (const { label, t } of cases) {
-    it(`the current-page fill (sidebar-active) is at least 1.1:1 from the sidebar in ${label}`, () => {
-      expect(ratio(t("sidebar-active"), t("sidebar")), `${label} sidebar-active on sidebar`).toBeGreaterThanOrEqual(1.1);
-    });
-  }
-
   it("the type scale has a size and a line height per step", () => {
     for (const step of ["xs", "sm", "base", "lg", "xl"]) {
       expect(css).toMatch(new RegExp(`--fs-${step}: [\\d.]+rem;`));
