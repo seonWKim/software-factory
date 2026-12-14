@@ -151,7 +151,7 @@ async function setup(scenario: Scenario, opts: { testCommand?: string[]; localIt
   });
   const step = async () => {
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   const event = (head_sha = "h1", base_sha = "b1"): ForgeEvent => ({

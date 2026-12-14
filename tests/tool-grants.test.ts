@@ -204,7 +204,7 @@ async function flow(cfg: FactoryConfig, runner: AgentRunner & { specs?: unknown[
   });
   const step = async () => {
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   const src = issueRef(7);
