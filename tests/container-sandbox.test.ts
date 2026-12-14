@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { REGISTRY } from "../src/plugins.js";
@@ -112,7 +112,6 @@ describe("ContainerSandbox", { timeout: 30_000 }, () => {
       [join(w.state, "run-deps"), /state folder/],
       [w.root, /denied path|state folder|owner's home/],
       [w.o.home, /denied path|owner's home/],
-      [join(w.o.home, ".npm"), /overlaps the owner's home/],
     ];
     for (const [cache, why] of cases) {
       const e = engine();
@@ -121,12 +120,55 @@ describe("ContainerSandbox", { timeout: 30_000 }, () => {
       expect(e.sub("run")).toEqual([]);
     }
     expect(existsSync(w.worktrees) ? readdirSync(w.worktrees).filter((n) => n.startsWith("sbx_")) : []).toEqual([]);
-    // The run's own mounts (the run folder, the repo) may lie inside the home, never be or hold it.
-    const inHome = join(w.o.home, "worktrees", "sbx_1");
-    expect(mountRefusal([{ host: inHome, target: inHome, readonly: false }], w.o, false)).toBeNull();
-    expect(mountRefusal([{ host: w.o.home, target: w.o.home, readonly: false }], { ...w.o, deny_paths: [] }, false)).toMatch(/is or holds the owner's home/);
-    expect(mountRefusal([{ host: "relative/path", target: "/x", readonly: true }], w.o, true)).toMatch(/absolute/);
-    expect(mountRefusal([{ host: "/a,b", target: "/x", readonly: true }], w.o, true)).toMatch(/commas/);
+    const rules = { ...w.o, worktrees_dir: w.worktrees };
+    expect(await mountRefusal([{ host: "relative/path", target: "/x", readonly: true }], rules)).toMatch(/absolute/);
+    expect(await mountRefusal([{ host: "/a,b", target: "/x", readonly: true }], rules)).toMatch(/commas/);
+  });
+
+  it("inside the home mounts only the run folder, the repo's objects, the caches and its own folders, and never one touching the secrets, the state or a denied path, by real path", async () => {
+    // The layout this repo runs in: worktrees, the repo, the secrets folder and the state folder all inside the home.
+    const root = tempDir("sf-ctr-home-", { real: true });
+    const home = join(root, "home");
+    const repo = join(home, "Desktop", "repo");
+    const state = join(repo, ".factory");
+    const worktrees = join(home, ".worktrees", "runs");
+    const run = join(worktrees, "sbx_1");
+    const objects = join(repo, ".git", "objects");
+    const cache = join(home, ".npm");
+    for (const d of [run, objects, cache, state, join(home, ".config", "sf"), join(home, ".ssh"), join(home, "Documents")]) mkdirSync(d, { recursive: true });
+    const rules = {
+      home, state_dir: state, secrets_dir: join(home, ".config", "sf"), deny_paths: [join(home, ".ssh")], caches: [cache], worktrees_dir: worktrees,
+    };
+    const check = (host: string) => mountRefusal([{ host, target: host, readonly: true }], rules, [run, objects]);
+    // Allowed inside the home: the run folder, the repo's objects, a configured cache, the container's own folders.
+    for (const host of [run, objects, cache, join(worktrees, CONTAINER_DIR, "sbx_1", "homes")]) expect(await check(host)).toBeNull();
+    // Anything else inside the home is refused, and so is the container folder root itself.
+    expect(await check(join(home, "Documents"))).toMatch(/lies inside the owner's home/);
+    expect(await check(join(worktrees, "sbx_2"))).toMatch(/lies inside the owner's home/);
+    expect(await check(join(worktrees, CONTAINER_DIR))).toMatch(/lies inside the owner's home/);
+    // Is or holds the home (which here also holds the secrets and the state, refused first).
+    expect(await check(home)).toMatch(/denied path|state folder|is or holds the owner's home/);
+    expect(await check(root)).toMatch(/denied path|state folder|is or holds the owner's home/);
+    const bare = { ...rules, deny_paths: [], secrets_dir: join(root, "secrets"), state_dir: join(root, "state") };
+    expect(await mountRefusal([{ host: home, target: home, readonly: true }], bare)).toMatch(/is or holds the owner's home/);
+    expect(await mountRefusal([{ host: root, target: root, readonly: true }], { ...bare, secrets_dir: "/nonexistent/s", state_dir: "/nonexistent/t" })).toMatch(/is or holds the owner's home/);
+    // Touching the secrets, the state or a denied path, even as an allowed kind.
+    expect(await check(join(home, ".config"))).toMatch(/denied path/);
+    expect(await check(join(home, ".ssh", "id"))).toMatch(/denied path/);
+    expect(await check(join(state, "run-deps"))).toMatch(/state folder/);
+    expect(await mountRefusal([{ host: repo, target: repo, readonly: true }], rules, [repo])).toMatch(/state folder/);
+    expect(await mountRefusal([{ host: cache, target: cache, readonly: true }], { ...rules, caches: [cache], deny_paths: [join(cache, "_cacache")] })).toMatch(/denied path/);
+    // A symlink hides nothing: its real path is what counts.
+    const toSecrets = join(root, "to-secrets");
+    const toDocs = join(root, "to-docs");
+    symlinkSync(rules.secrets_dir, toSecrets);
+    symlinkSync(join(home, "Documents"), toDocs);
+    expect(await check(toSecrets)).toMatch(/denied path/);
+    expect(await check(join(toSecrets, "sub"))).toMatch(/denied path/);
+    expect(await check(toDocs)).toMatch(/lies inside the owner's home/);
+    const linkedRun = join(root, "linked-run");
+    symlinkSync(run, linkedRun);
+    expect(await mountRefusal([{ host: linkedRun, target: linkedRun, readonly: false }], rules, [run])).toBeNull();
   });
 
   it("takes run dependencies from the lock file's run-deps entry on a hit, stores a new entry on a miss, and never mounts the cache or the host checkout's node_modules", async () => {

@@ -10,12 +10,13 @@
 // (src/worker/install-cache.ts) is never mounted either: its steps (clone the entry in, touch it, store a new one)
 // name a path under `<state>/run-deps` and run on the host in the run folder, which is the same path inside the
 // container, so node_modules comes from the lock file's entry, never from the host checkout. Create refuses a mount
-// that is, holds or lies inside a `deny_paths` entry, the secrets folder or the state folder; a configured
-// (`toolchain.caches`) mount that overlaps the owner's home; and a run mount that is or holds the home (the run
-// folder and the repo may lie inside it). A missing engine stops create; nothing falls back to `noop`.
+// that is, holds or lies inside a `deny_paths` entry, the secrets folder or the state folder, a mount that is or
+// holds the owner's home, and a mount inside the home other than the run folder, the repo's objects, a toolchain
+// cache or the container's own folders, all compared as real paths (mountRefusal). A missing engine stops create;
+// nothing falls back to `noop`.
 
-import { cp, lstat, mkdir, readFile, rm, stat } from "node:fs/promises";
-import { basename, isAbsolute, join, relative, resolve } from "node:path";
+import { cp, lstat, mkdir, readFile, realpath, rm, stat } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { sha256Hex } from "../../shared/hash.js";
 import type { ExecOptions, ExecResult, FolderEnd, SandboxHandle, SandboxSpec } from "../../shared/sandbox.js";
 import { errorText, type Logger } from "../../shared/log.js";
@@ -80,21 +81,47 @@ function clientEnv(): Record<string, string> {
   return env;
 }
 
-const overlaps = (a: string, b: string): boolean => isUnder(normalize(a), normalize(b)) || isUnder(normalize(b), normalize(a));
+const overlaps = (a: string, b: string): boolean => isUnder(a, b) || isUnder(b, a);
+
+/** `p` with every symlink resolved: the real path of its deepest existing folder, then the rest as written. */
+async function realPath(p: string): Promise<string> {
+  const rest: string[] = [];
+  let at = normalize(p);
+  for (;;) {
+    const real = await realpath(at).catch(() => null);
+    if (real !== null) return normalize(join(real, ...rest));
+    const up = dirname(at);
+    if (up === at) return normalize(p);
+    rest.unshift(basename(at));
+    at = up;
+  }
+}
+
+/** What `mountRefusal` checks against: the loaded config's paths and the worktrees dir holding the container's own folders. */
+export type MountRules = Pick<ContainerOptions, "deny_paths" | "secrets_dir" | "state_dir" | "home" | "caches"> & { readonly worktrees_dir: string };
 
 /**
- * Why `mounts` may not be used, or null. No mount may overlap a denied path, the secrets folder or the state folder.
- * `configured` mounts (`toolchain.caches`) may not overlap the owner's home either; the run's own mounts (the run
- * folder, the repo's objects) may lie inside it but never be or hold it. A comma would break the engine's `--mount`
- * syntax, so it is refused too.
+ * Why `mounts` may not be used, or null (coordinator decision on wi_29af7bc5, 2026-12-15). Every path is compared as
+ * a real path, so a symlink hides nothing. A mount may not be, hold or lie inside a denied path, the secrets folder
+ * or the state folder, nor be or hold the owner's home. Inside the home only these may be mounted: `inHome` (the run
+ * folder and the repo's objects), a configured `toolchain.caches` folder and the container's own folders under
+ * `<worktrees_dir>/.container`. A comma would break the engine's `--mount` syntax, so it is refused too.
  */
-export function mountRefusal(mounts: readonly Mount[], o: Pick<ContainerOptions, "deny_paths" | "secrets_dir" | "state_dir" | "home">, configured: boolean): string | null {
+export async function mountRefusal(mounts: readonly Mount[], rules: MountRules, inHome: readonly string[] = []): Promise<string | null> {
+  const denied = await Promise.all([...rules.deny_paths, rules.secrets_dir].map(async (d) => ({ d, real: await realPath(d) })));
+  const state = await realPath(rules.state_dir);
+  const home = await realPath(rules.home);
+  const allowed = new Set(await Promise.all([...inHome, ...rules.caches].map(realPath)));
+  const own = await realPath(join(rules.worktrees_dir, CONTAINER_DIR));
   for (const m of mounts) {
     if (!isAbsolute(m.host) || m.host.includes(",") || m.target.includes(",")) return `container mount ${m.host}: not an absolute path without commas`;
-    for (const d of [...o.deny_paths, o.secrets_dir]) if (overlaps(m.host, d)) return `container mount ${m.host} overlaps the denied path ${d}`;
-    if (overlaps(m.host, o.state_dir)) return `container mount ${m.host} overlaps the state folder ${o.state_dir}`;
-    if (configured && overlaps(m.host, o.home)) return `container mount ${m.host} overlaps the owner's home ${o.home}`;
-    if (isUnder(normalize(o.home), normalize(m.host))) return `container mount ${m.host} is or holds the owner's home ${o.home}`;
+    const host = await realPath(m.host);
+    for (const { d, real } of denied) if (overlaps(host, real)) return `container mount ${m.host} overlaps the denied path ${d}`;
+    if (overlaps(host, state)) return `container mount ${m.host} overlaps the state folder ${rules.state_dir}`;
+    if (isUnder(home, host)) return `container mount ${m.host} is or holds the owner's home ${rules.home}`;
+    if (isUnder(host, home) && !allowed.has(host) && !(isUnder(host, own) && host !== own)) {
+      return `container mount ${m.host} lies inside the owner's home ${rules.home} and is not the run folder, the repo's objects, a toolchain cache or the container's own folder`;
+    }
   }
   return null;
 }
@@ -165,7 +192,7 @@ export class ContainerSandbox extends NoOpSandbox {
   override async create(spec: SandboxSpec): Promise<SandboxHandle> {
     const started = this.o.clock.now().getTime();
     await this.ready();
-    this.cacheMounts();
+    await this.cacheMounts();
     await this.pruneIfDue();
     const handle = await super.create(spec);
     try {
@@ -302,17 +329,21 @@ export class ContainerSandbox extends NoOpSandbox {
     return first;
   }
 
+  private get rules(): MountRules {
+    return { ...this.o, worktrees_dir: this.worktreesDir };
+  }
+
   /** The `toolchain.caches` mounts, read-only at their host paths; throws when one may not be mounted. */
-  private cacheMounts(): Mount[] {
+  private async cacheMounts(): Promise<Mount[]> {
     const caches = this.o.caches.map((c) => ({ host: c, target: c, readonly: true }));
-    const refused = mountRefusal(caches, this.o, true);
+    const refused = await mountRefusal(caches, this.rules);
     if (refused) throw new Error(refused);
     return caches;
   }
 
   /** Makes the run folder's own home and Claude config folders and starts its container with every mount explicit. */
   private async start(handle: SandboxHandle): Promise<void> {
-    const caches = this.cacheMounts();
+    const caches = await this.cacheMounts();
     const own = join(this.worktreesDir, CONTAINER_DIR, handle.id);
     const homes = join(own, "homes");
     const config = join(own, "claude-config");
@@ -326,7 +357,7 @@ export class ContainerSandbox extends NoOpSandbox {
       { host: homes, target: this.o.homes_dir, readonly: false },
       { host: config, target: this.o.claude_config_dir, readonly: false },
     ];
-    const why = mountRefusal(mounts, this.o, false);
+    const why = await mountRefusal(mounts, this.rules, [handle.workdir, objects]);
     if (why) throw new Error(why);
     const r = await this.engine(runArgv(containerName(handle.id), this.label, this.image, mounts, this.o.user), { cwd: this.worktreesDir, env: clientEnv() });
     if (r.exit_code !== 0) throw new Error(`${ENGINE} run failed: ${r.stderr.trim().slice(0, 300)}`);
