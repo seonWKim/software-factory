@@ -295,7 +295,7 @@ describe("plugins_import, the chat's plugin import", () => {
     expect(Object.keys((offered!.parameters as { properties: object }).properties)).toEqual(["items", "sources", "kinds", "from", "dry_run"]);
   });
 
-  it.each(["ask_all", "ask_irreversible"] as const)("%s holds it: nothing stored, one held `plugins import` row, answered with confirm <id>", async (mode) => {
+  it.each(PERMISSION_MODES)("%s holds it, full too: nothing stored, one held `plugins import` row, answered with confirm <id>", async (mode) => {
     const { store, stores, tool } = await setup(mode);
     const r = await tool.call({ sources: ["claude"], kinds: ["skill"] });
     expect(stores).toEqual([]);
@@ -305,24 +305,6 @@ describe("plugins_import, the chat's plugin import", () => {
     expect((r as { content: { message: string } }).content.message).toContain(`confirm ${held[0]!.id}`);
     expect((r as { content: { summary: string } }).content.summary).toBe("2 items: deploy, docs");
     expect(await store.listCliCommandsAfter(0, 100)).toEqual([]);
-  });
-
-  it("full runs it: each found item is stored through the import and each result is answered", async () => {
-    const { store, stores, tool } = await setup("full");
-    const r = await tool.call({ items: [{ kind: "skill", source: "claude", name: "deploy" }] });
-    expect(stores).toEqual([FOUND.map(({ kind, source, name }) => ({ kind, source, name }))]);
-    expect(r).toMatchObject({ ok: true, content: { outcome: "imported", mode: "full", results: [{ name: "deploy", outcome: "stored" }, { name: "docs", outcome: "updated" }] } });
-    expect(await store.listHeldWrites(10)).toEqual([]);
-    expect((await store.listCliCommandsAfter(0, 100)).map((c) => [c.command, c.write_origin, c.permission_mode])).toEqual([["plugins import", "agent", "full"]]);
-  });
-
-  it("answers every outcome the import gives: stored, updated, already_added, refused and not_found", async () => {
-    const { store } = await setup("full");
-    const many = Array.from({ length: 5 }, (_, n) => ({ kind: "skill", source: "claude", name: `s${n}`, line: `found s${n}` }));
-    const f = fakeImport();
-    const tool = pluginsImportTool({ store, scanner }, { ...f.plugins, find: async () => ({ found: many, missing: [], errors: [] }) }, "ct_1");
-    const r = await tool.call({});
-    expect((r as { content: { results: PluginResult[] } }).content.results.map((x) => x.outcome)).toEqual([...OUTCOMES]);
   });
 
   it("dry_run true answers the found items and stores nothing, in every mode", async () => {
@@ -344,7 +326,7 @@ describe("plugins_import, the chat's plugin import", () => {
 
   it("passes the gate only as the plugins_import tool; task_done and merge stay refused from a chat turn in every mode", async () => {
     for (const mode of PERMISSION_MODES) {
-      expect(permissionGate({ mode, reversible: false, origin: "agent", in_chat_turn: true, command: "plugins import", chat_tool: "plugins_import" }).outcome).toBe(mode === "full" ? "run" : "hold");
+      expect(permissionGate({ mode, reversible: false, origin: "agent", in_chat_turn: true, command: "plugins import", chat_tool: "plugins_import" }).outcome).toBe("hold");
       expect(permissionGate({ mode, reversible: false, origin: "agent", in_chat_turn: true, command: "plugins import" })).toEqual({ outcome: "refuse", reason: AGENT_WRITE_IN_CHAT });
       for (const command of ["task done", "merge"]) {
         expect(permissionGate({ mode, reversible: false, origin: "agent", in_chat_turn: true, command, chat_tool: "plugins_import" })).toEqual({ outcome: "refuse", reason: AGENT_WRITE_IN_CHAT });
