@@ -70,7 +70,7 @@ function seenLabel(incidents: string[] | null): ReactNode {
 }
 
 /** One promoted block: its sentence and parts; an unparsable block says so, its raw text behind Details. */
-function AppliedCard({ rule, token, round, applied }: { rule: AppliedRule; token: string | null; round: number; applied: AppliedRule[] }) {
+function AppliedCard({ rule, token, round, applied, leftOut }: { rule: AppliedRule; token: string | null; round: number; applied: AppliedRule[]; leftOut: string[] }) {
   if (rule.raw !== null || rule.id === null) {
     return (
       <ListRow data-applied-raw className={ROW_PAD} title={<p className={`${ROW_TITLE} font-medium`}>{t("rules.appliedRaw")}</p>}>
@@ -80,7 +80,7 @@ function AppliedCard({ rule, token, round, applied }: { rule: AppliedRule; token
       </ListRow>
     );
   }
-  return <AppliedClass rule={rule} id={rule.id} token={token} round={round} applied={applied} />;
+  return <AppliedClass rule={rule} id={rule.id} token={token} round={round} applied={applied} isLeftOut={leftOut.includes(rule.id)} />;
 }
 
 /** Open evidence: the waiting entry's detail (why, evidence with each incident's quote, where it applies), read-only, titled with the rule's name. */
@@ -98,7 +98,7 @@ function EvidenceDialog({ id, title, applied, returnFocusTo, onClose }: { id: st
  * Retire (the reason dialog). Edit and Retire are off for anyone but the owner (no `token`), and the menu says why;
  * its details open under the row as a label/value list.
  */
-function AppliedClass({ rule, id, token, round, applied }: { rule: AppliedRule; id: string; token: string | null; round: number; applied: AppliedRule[] }) {
+function AppliedClass({ rule, id, token, round, applied, isLeftOut }: { rule: AppliedRule; id: string; token: string | null; round: number; applied: AppliedRule[]; isLeftOut: boolean }) {
   const [open, setOpen] = useState<"edit" | "evidence" | "retire" | null>(null);
   const menu = useRef<HTMLDivElement>(null);
   // The menu item that opened the dialog is gone when it closes: focus goes back to the ⋯ button.
@@ -142,6 +142,7 @@ function AppliedClass({ rule, id, token, round, applied }: { rule: AppliedRule; 
         </div>
       }
     >
+      {isLeftOut && <p data-left-out className={muted}>{t("rules.leftOut")}</p>}
       {suggested.length > 0 && (
         <ul data-suggested className="space-y-0.5">
           {suggested.map((r) => (
@@ -194,7 +195,7 @@ export function Applied({ applied, token, query, round }: { applied: NonNullable
       {shown.length > 0 && (
         <ul aria-label={t("rules.inEffect")} className={LIST}>
           {shown.map((r, i) => (
-            <AppliedCard key={r.id ?? `raw${i}`} rule={r} token={token} round={round} applied={rules} />
+            <AppliedCard key={r.id ?? `raw${i}`} rule={r} token={token} round={round} applied={rules} leftOut={applied.left_out ?? []} />
           ))}
         </ul>
       )}
