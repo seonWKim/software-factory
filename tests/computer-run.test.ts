@@ -6,7 +6,7 @@ import {
   ACTION_KINDS, type ComputerAction, type ComputerGoal, type ComputerGoalAnswer, type ComputerGoalDeps, type ComputerRunAnswer, type ComputerRunDeps, GOAL_COMMAND, GOAL_STEP_CAP, GOAL_TIME_CAP_MIN,
   GOAL_TOOL, NO_COMPUTER, SKIP_APPS, computerBanks, goalOfWords, runComputer, runComputerGoal, stepWords,
 } from "../src/computer/computer-run.js";
-import { GOAL_DEFAULT_CAPS } from "../src/core/chat-agent-tools.js";
+import { GOAL_DEFAULT_CAPS } from "../src/core/chat-computer-goal.js";
 import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";

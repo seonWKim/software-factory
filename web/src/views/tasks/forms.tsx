@@ -4,6 +4,7 @@ import { API, type TaskPreview, getTaskPreview, postTaskAdd } from "../../api.js
 import { Button } from "../../components/ui/button.js";
 import { Input } from "../../components/ui/input.js";
 import { t } from "../../i18n/index.js";
+import { previewClock, previewDay } from "../../lib/format.js";
 import { QUICK_ADD_ATTR, QUICK_ADD_KEYS, type QuickAddKey, isQuickAddSubmit } from "../../keys.js";
 import { ALERT, idFor, muted } from "./shared.js";
 
@@ -45,8 +46,8 @@ function Preview({ preview, project }: { preview: TaskPreview; project: string |
   const none = t("tasks.previewNone");
   const projects = preview.projects.length > 0 ? preview.projects : project === null ? [] : [project];
   const fields = [
-    t("tasks.previewDate", { value: preview.due_date ?? none }),
-    t("tasks.previewTime", { value: preview.due_time ?? none }),
+    t("tasks.previewDate", { value: preview.due_date === null ? none : previewDay(preview.due_date) }),
+    t("tasks.previewTime", { value: preview.due_time === null ? none : previewClock(preview.due_time) }),
     t("tasks.previewRepeat", { value: preview.recurrence === null ? none : t("tasks.every", { recurrence: preview.recurrence }) }),
     t("tasks.previewProject", { value: projects.length === 0 ? none : projects.map((p) => `+${p}`).join(" ") }),
     t("tasks.previewPriority", { value: preview.priority === null ? none : `!${preview.priority}` }),

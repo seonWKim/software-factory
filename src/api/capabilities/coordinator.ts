@@ -28,7 +28,7 @@ export const COORDINATOR: readonly Declared[] = [
     permission: "owner", method: "POST", path: "/api/v1/coordinator/answer",
     input: object({ question: string(), option: string() }), output: object({ question: string(), option: string() }),
     run: async (c, i) => {
-      const { FACTORY_THREAD, openQuestions, postToThread, threadLine } = await import("../../core/chat-agent.js");
+      const [{ FACTORY_THREAD }, { openQuestions, postToThread, threadLine }] = await Promise.all([import("../../shared/stores/chat.js"), import("../../core/factory-thread.js")]);
       const open = openQuestions(await c.d.store.listChatMessages(FACTORY_THREAD)).find((q) => q.id === i.question);
       if (!open) return refuse(404, "The thread holds no open question with this id.");
       if (!open.options.includes(i.option)) return refuse(400, "The question did not offer this option.");

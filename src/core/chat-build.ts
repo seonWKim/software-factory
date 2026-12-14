@@ -1,10 +1,13 @@
-// build_change, the chat's tool that starts the build of a change the owner stated (design 04-chat-agent).
+// The chat's build tools (design 04-chat-agent): build_change starts the build of a change the owner stated, build_now
+// builds a queued item or a task at once, revise_build sends feedback on the session's open build.
 
 import type { FactoryStore } from "../interfaces/factory-store.js";
+import type { LLMMessage } from "../shared/llm-provider.js";
 import { isRecord } from "../shared/is-record.js";
 import type { UserId } from "../shared/types.js";
 import { CHAT_BUILD, authorizeWrite } from "./authorize.js";
-import { CHAT_ACTOR, type ChatGateDeps, type ChatGateStore, type ChatWriteTool } from "./chat-agent-tools.js";
+import { CHAT_ACTOR, type ChatGateDeps, type ChatGateStore, type ChatWriteTool, type WriteCaller, callWriteTool } from "./chat-agent-tools.js";
+import { type Added, addedOf, resultsOf } from "./chat-reply.js";
 import { CHAT_BUILD_SOURCE, NO_PROJECT_KEY, createLocalItem } from "./task-build.js";
 import { taskBody } from "./tasks.js";
 
@@ -56,5 +59,64 @@ export function buildChangeTool(d: ChatGateDeps<ChatGateStore & Pick<FactoryStor
       return { ok: true, content: { outcome: "built", mode: gate.mode, work_item_id: r.item.id, title, created: r.created } };
     },
     built: () => built,
+  };
+}
+
+/**
+ * build_now for turn `turn_id` ("Build it now", design 04-chat-agent): `items.command` with `retry` for a queued item, or
+ * `tasks.build` for a task with no work item yet, through call_write's gate as a write that cannot be undone: held in
+ * ask_all and ask_irreversible (items.command in every mode), run as the owner on Confirm.
+ */
+export function buildNowTool(d: Parameters<typeof callWriteTool>[0], w: WriteCaller, turn_id: string): ChatWriteTool {
+  const inner = callWriteTool(d, { ...w, declared: (id) => (w.declared(id) === null ? null : { reversible: false }) }, `bn_${turn_id}`);
+  return {
+    descriptor: {
+      name: "build_now",
+      read_only: false,
+      description: "Asks for a queued work item or a task to be built now by the next free worker, as one held card the owner confirms. Give item_id for a queued work item, or task_id for a task that has no work item yet.",
+      input_schema: { type: "object", additionalProperties: false, properties: {
+        item_id: { type: "string", description: "The queued work item's ID." },
+        task_id: { type: "string", description: "The task's ID, when it has no work item yet." },
+      } },
+    },
+    async call(args) {
+      const field = (k: string) => { const v = (args as Record<string, unknown> | null)?.[k]; return typeof v === "string" && v.trim() !== "" ? v.trim() : null; };
+      const [item, task] = [field("item_id"), field("task_id")];
+      if ((item === null) === (task === null)) return { ok: false, error_code: "bad_args", message: "give exactly one of item_id and task_id" };
+      const r = await inner.call(item !== null ? { id: "items.command", input: { id: item, command: "retry" } } : { id: "tasks.build", input: { id: task } });
+      return r.ok && typeof r.content === "object" && r.content !== null ? { ...r, content: { ...r.content, summary: `Build ${item ?? task} now` } } : r;
+    },
+  };
+}
+
+/** The session's open build: the newest build_change item in its history that is in the `item_ids` of an answered turn of this session, or null. */
+export async function openBuild(store: Partial<Pick<FactoryStore, "listChatTurns">>, session_id: string, history: readonly LLMMessage[]): Promise<string | null> {
+  if (!store.listChatTurns) return null;
+  const answered = new Set((await store.listChatTurns(500)).filter((t) => t.session_id === session_id && t.status === "answered").flatMap((t) => t.item_ids ?? []));
+  return resultsOf(history).flatMap(({ call, content }) => { const a = addedOf(call, content); return a?.built && answered.has(a.id) ? [a.id] : []; }).at(-1) ?? null;
+}
+
+export const REVISE_BUILD = "revise_build";
+
+/** revise_build (design 04-chat-agent): `items.command` revise on `item_id`, the session's open build, held through call_write's gate. The model gives only the feedback. */
+export function reviseBuildTool(d: Parameters<typeof callWriteTool>[0], w: WriteCaller, turn_id: string, item_id: string): ChatWriteTool & { revised(): Added | null } {
+  const inner = callWriteTool(d, { ...w, declared: (id) => (w.declared(id) === null ? null : { reversible: false }) }, `rb_${turn_id}`);
+  let revised: Added | null = null;
+  return {
+    descriptor: {
+      name: REVISE_BUILD,
+      read_only: false,
+      description: "Sends the owner's feedback on the change you built in this chat as a revision of the same build, held as one card for the owner's click. Give the feedback in the owner's words.",
+      input_schema: { type: "object", required: ["feedback"], additionalProperties: false, properties: { feedback: { type: "string", description: "What the owner wants changed in the build." } } },
+    },
+    async call(args) {
+      const note = String((args as Record<string, unknown> | null)?.feedback ?? "").trim();
+      if (note === "") return { ok: false, error_code: "bad_args", message: "give the feedback" };
+      const r = await inner.call({ id: "items.command", input: { id: item_id, command: "revise", note } });
+      const outcome = r.ok ? (r.content as { outcome?: unknown } | null)?.outcome : undefined;
+      if (outcome === "held" || outcome === "ran") revised = { id: item_id, title: note, revised: outcome === "held" ? "held" : "sent" };
+      return r.ok && outcome === "held" ? { ...r, content: { ...(r.content as object), summary: `Revise ${item_id}`, body: note } } : r;
+    },
+    revised: () => revised,
   };
 }

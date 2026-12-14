@@ -193,11 +193,11 @@ export function readFor(message: string): PreparedRead | null {
 }
 
 /** The read's answer as it is now, `{ id, input?, read_at, result }` cut to a tool result's cap, or null when the read fails. */
-export async function readDigest(read: FeatureCaller, read_at: Date, ask: PreparedRead = { id: DIGEST_FEATURE, input: {} }): Promise<string | null> {
+export async function readDigest(read: FeatureCaller, now: Date, ask: PreparedRead = { id: DIGEST_FEATURE, input: {} }): Promise<string | null> {
   try {
     const r = await read(ask.id, ask.input);
-    const head = { id: ask.id, ...(Object.keys(ask.input).length > 0 && { input: ask.input }), read_at: read_at.toISOString() };
-    const content = r.status === 200 ? trimResult(head, r.value) : null;
+    const head = { id: ask.id, ...(Object.keys(ask.input).length > 0 && { input: ask.input }) };
+    const content = r.status === 200 ? trimResult(head, r.value, now) : null;
     return content === null ? null : JSON.stringify(content);
   } catch {
     return null;

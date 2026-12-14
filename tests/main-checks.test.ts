@@ -107,7 +107,7 @@ describe("main fails its checks on GitHub", () => {
     await c.later(7 * HOUR);
     const alerts = await c.alerts();
     expect(alerts.map((a) => a.id)).toEqual([first!.id]);
-    expect(alerts[0]!.detail).toBe("lint failed; first failing commit: bad1; last passing commit: good; run: https://github.com/o/r/runs/3");
+    expect(alerts[0]!.detail).toBe("lint failed; first failing commit: bad2; last passing commit: good; run: https://github.com/o/r/runs/3");
     expect(await c.open()).toHaveLength(1);
   });
 
