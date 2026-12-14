@@ -2,6 +2,7 @@
 // git-worktree updater). Tells the owner why no new runs start during an update, and when changed code and
 // settings take effect.
 
+import { localWithOffset } from "../shared/plain-words.js";
 import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
@@ -97,18 +98,6 @@ async function probePauses(store: Pick<FactoryStore, "getClaimPause">): Promise<
 /** Each probe pause's sentence with no time in it (the time is a field, or the CLI adds it in local time). */
 const PAUSE_TEXT = { model: "agents paused: model not answering", network: "agents paused: network not reachable" } as const;
 const NETWORK_TAIL = "runs start again once a probe passes";
-
-const pad2 = (n: number) => String(n).padStart(2, "0");
-
-/** An ISO instant in this process's time zone with its offset, `2026-11-20 01:11 +09:00` (the CLI's form); the text as is when it is not one. */
-export function localWithOffset(at: string): string {
-  const d = new Date(at);
-  if (Number.isNaN(d.getTime())) return at;
-  const off = -d.getTimezoneOffset();
-  const abs = Math.abs(off);
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())} ` +
-    `${off < 0 ? "-" : "+"}${pad2(Math.floor(abs / 60))}:${pad2(abs % 60)}`;
-}
 
 /**
  * The probe pause lines for `factory status` (design §5 Restarts), one per pause in effect, else null, each time in

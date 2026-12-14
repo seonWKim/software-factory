@@ -1,6 +1,6 @@
 import { type RefObject, useId, useState } from "react";
 import {
-  ACTION_KINDS, API, CADENCE_KINDS, type ActionKind, type CadenceKind, type ScheduleFields, type ScheduleImprovement, type ScheduleRow, type Session,
+  ACTION_KINDS, API, CADENCE_KINDS, type ActionKind, type CadenceKind, type ScheduleFields, type ScheduleImprovement, type ScheduleRow, type ScheduleTemplate, type Session,
   actionText, isCheckPage, isWritableKind, pageUrl, postScheduleDraft, postScheduleImprove, useApi,
 } from "../../api.js";
 import { Button } from "../../components/ui/button.js";
@@ -46,9 +46,9 @@ const capOf = (usd: number | null) => (usd === null ? "" : String(usd));
 
 const zoneName = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-const valuesOf = (s: ScheduleRow | null, start: ActionKind = "build"): Values =>
+const valuesOf = (s: ScheduleRow | null, start: ActionKind = "build", preset?: ScheduleTemplate): Values =>
   s === null
-    ? { title: "", cadence: "daily", spec: "09:00", zone: zoneName(), action: start, body: "", missed: "catch_up", cap: "", url: "", runCap: "", dailyCap: "" }
+    ? { title: "", cadence: "daily", spec: "09:00", zone: zoneName(), action: start, body: "", missed: "catch_up", cap: "", url: "", runCap: "", dailyCap: "", ...preset }
     : {
         title: s.title, cadence: s.cadence?.kind ?? ON_MERGE, spec: s.cadence?.spec ?? "", zone: s.zone, action: s.action?.kind ?? "build", body: actionText(s), missed: missedOf(s.skip_when_busy),
         cap: s.token_cap === null ? "" : String(s.token_cap), url: pageUrl(s), runCap: capOf(s.run_cap_usd), dailyCap: capOf(s.daily_cap_usd),
@@ -121,10 +121,12 @@ export function newScheduleId(title: string, taken: readonly string[]): string {
   return id;
 }
 
-export function ScheduleDialog({ schedule, action, busy, error, returnFocusTo, onSave, onClose }: {
+export function ScheduleDialog({ schedule, action, preset, busy, error, returnFocusTo, onSave, onClose }: {
   schedule: ScheduleRow | null;
   /** A new schedule's first Does (Build when left out); the Calendar's Agent filter starts it at Asks an agent. */
   action?: ActionKind;
+  /** A ready-made schedule a new one starts filled with; nothing is sent until it is added. */
+  preset?: ScheduleTemplate | undefined;
   busy: boolean;
   error: string | null;
   returnFocusTo: RefObject<HTMLElement | null>;
@@ -132,7 +134,7 @@ export function ScheduleDialog({ schedule, action, busy, error, returnFocusTo, o
   onSave: (fields: ScheduleFields) => Promise<boolean>;
   onClose: () => void;
 }) {
-  const [v, setV] = useState<Values>(() => valuesOf(schedule, action));
+  const [v, setV] = useState<Values>(() => valuesOf(schedule, action, preset));
   // The stored kind the form can't write (improve) stays listed, disabled, after another kind is picked.
   const stored = valuesOf(schedule).action;
   const token = useApi<Session>(API.session, false).data?.csrf_token ?? null;

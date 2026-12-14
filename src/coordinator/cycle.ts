@@ -14,7 +14,8 @@ import type { CoordinatorPorts } from "../core/controller-deps.js";
 import type { StoreLease } from "../core/lease.js";
 import { COORDINATOR_LIMIT_KEY, usd, utcDay } from "../core/spend.js";
 import type { WorkItem, WorkItemId } from "../shared/types.js";
-import { FACTORY_THREAD, pendingOwnerLine, postToThread, threadLine } from "../core/chat-agent.js";
+import { pendingOwnerLine, postToThread, threadLine } from "../core/factory-thread.js";
+import { FACTORY_THREAD } from "../shared/stores/chat.js";
 import type { ChatMessageRecord, FactoryStore } from "../interfaces/factory-store.js";
 import { type ActionOutcome, type CoordinatorAction, type CoordinatorStore, type DaySpend } from "./store.js";
 

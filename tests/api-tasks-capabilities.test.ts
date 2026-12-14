@@ -95,6 +95,20 @@ describe("the Tasks page, the quick-add box and factory task add", () => {
     expect((await s.get(`${PATH}?project=nope`)).status).toBe(404);
   });
 
+  it("task add prints the unread warning only when words were not read", async () => {
+    const s = await served();
+    let n = 0;
+    const run = async (words: string[]) => {
+      const a = parseLocalCliArgs("task", ["add", ...words]);
+      if ("error" in a) throw new Error(a.error);
+      return runLocalCli({
+        answers: { split: splitAnswers, detail: answersDetail }, store: s.store, identity: { user: ACTOR, from: "git user.email" }, project: async () => null, read: async () => "", newId: () => `cli_w${++n}`,
+      }, a as CliAction);
+    };
+    expect((await run(["call", "fri", "3pm"])).lines).toContain("Not understood, kept in the title: fri");
+    expect((await run(["call", "mum"])).lines.join("\n")).not.toContain("Not understood");
+  });
+
   it("the same quick-add ID sent twice stores one task", async () => {
     const s = await served();
     for (let i = 0; i < 2; i++) expect((await s.post({ id: "tk_page_0002", words: "call mum" })).status).toBe(200);

@@ -25,21 +25,25 @@ interface PopoverProps {
   children: ReactNode;
   /** A line pinned under the body (a link out, such as a calendar event's link to its calendar): it stays in view while the body scrolls. */
   footer?: ReactNode;
+  /** `below`: under the anchor at once, as a bar's control opens its list; `beside` (default) the details of a thing on the page. */
+  placement?: Placement;
 }
+
+type Placement = "beside" | "below";
 
 /**
  * Where the panel sits, always whole inside the window: right of the anchor, else left of it; beside it, its top is
  * the anchor's top, flipped (its bottom on the anchor's bottom) when it would run past the window's bottom, then
  * shifted inside the window. With no room on either side it goes under the anchor, flipped over it when it would run
- * past the bottom and fits above, else on the side with more room, shifted inside. The panel is fixed and rendered
+ * past the bottom and fits above, else on the side with more room, shifted inside; with `below` it goes there at once. The panel is fixed and rendered
  * into `document.body`, so no scrolling or clipping box of the page cuts it.
  */
-export function place(anchor: DOMRect, panel: { width: number; height: number }, win = { width: innerWidth, height: innerHeight }): { left: number; top: number } {
+export function place(anchor: DOMRect, panel: { width: number; height: number }, win = { width: innerWidth, height: innerHeight }, placement: Placement = "beside"): { left: number; top: number } {
   const [w, h] = [win.width, win.height];
   const clamp = (v: number, max: number) => Math.max(GAP_PX, Math.min(v, max - GAP_PX));
   const besideTop = clamp(anchor.top + panel.height <= h - GAP_PX ? anchor.top : anchor.bottom - panel.height, h - panel.height);
-  if (anchor.right + GAP_PX + panel.width <= w - GAP_PX) return { left: anchor.right + GAP_PX, top: besideTop };
-  if (anchor.left - GAP_PX - panel.width >= GAP_PX) return { left: anchor.left - GAP_PX - panel.width, top: besideTop };
+  if (placement === "beside" && anchor.right + GAP_PX + panel.width <= w - GAP_PX) return { left: anchor.right + GAP_PX, top: besideTop };
+  if (placement === "beside" && anchor.left - GAP_PX - panel.width >= GAP_PX) return { left: anchor.left - GAP_PX - panel.width, top: besideTop };
   const left = clamp(anchor.left, w - panel.width);
   const below = anchor.bottom + GAP_PX;
   const above = anchor.top - GAP_PX - panel.height;
@@ -59,7 +63,7 @@ export function place(anchor: DOMRect, panel: { width: number; height: number },
  * anchor, which toggles it itself) close it; focus goes into its body on open and back to the anchor on close, unless
  * the owner moved it elsewhere (pressing another chip).
  */
-export function Popover({ anchor, title, onClose, children, footer }: PopoverProps) {
+export function Popover({ anchor, title, onClose, children, footer, placement = "beside" }: PopoverProps) {
   const wide = useWide();
   if (!wide) {
     return (
@@ -70,13 +74,13 @@ export function Popover({ anchor, title, onClose, children, footer }: PopoverPro
     );
   }
   return (
-    <AnchoredPanel anchor={anchor} title={title} onClose={onClose} footer={footer}>
+    <AnchoredPanel anchor={anchor} title={title} onClose={onClose} footer={footer} placement={placement}>
       {children}
     </AnchoredPanel>
   );
 }
 
-function AnchoredPanel({ anchor, title, onClose, children, footer }: PopoverProps) {
+function AnchoredPanel({ anchor, title, onClose, children, footer, placement }: PopoverProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const close = useRef(onClose);
@@ -96,7 +100,7 @@ function AnchoredPanel({ anchor, title, onClose, children, footer }: PopoverProp
       const a = anchor.current;
       if (!a) return;
       const from = a.getBoundingClientRect();
-      const to = place(from, { width: el.offsetWidth, height: el.offsetHeight });
+      const to = place(from, { width: el.offsetWidth, height: el.offsetHeight }, undefined, placement);
       // It grows out of its anchor's middle (patterns.md, Motion).
       setAt({ ...to, transformOrigin: `${from.left + from.width / 2 - to.left}px ${from.top + from.height / 2 - to.top}px` });
     };
@@ -110,7 +114,7 @@ function AnchoredPanel({ anchor, title, onClose, children, footer }: PopoverProp
       removeEventListener("resize", measure);
       removeEventListener("scroll", measure, true);
     };
-  }, [anchor]);
+  }, [anchor, placement]);
 
   useEffect(() => {
     const el = ref.current;

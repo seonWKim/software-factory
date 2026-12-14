@@ -222,12 +222,12 @@ describe("plain words on the Runners tab and the Plugins page", () => {
 
   it("the Plugins page's MCP and Tools tabs show no snake_case token or internal word outside Details and tool names", async () => {
     show(PluginsPage);
-    await screen.findByRole("table", { name: "MCP" });
+    await screen.findByRole("region", { name: "MCP" });
     expect(INTERNAL_WORDS.exec(visibleText(document.body))?.[0] ?? null).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: "Tools" }));
-    const tools = await screen.findByRole("table", { name: "Tools" });
+    const tools = await screen.findByRole("region", { name: "Tools" });
     // A tool's name is the identifier agents call it by (git.store_branch): the scan skips it, not its description.
-    const text = visibleText(document.body, "td:first-child > [data-cell-line] > div > span:first-child");
+    const text = visibleText(document.body, 'section[aria-label="Tools"] > div > section h2');
     expect(text).toContain("Can change things · not given to any agent");
     expect(text).toContain("Couldn't start chrome-devtools");
     expect(INTERNAL_WORDS.exec(text)?.[0] ?? null).toBeNull();

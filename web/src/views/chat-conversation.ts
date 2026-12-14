@@ -73,13 +73,13 @@ const replyEntry = (id: number, v: ChatContinueOutput): Said => {
   return { id: id + 0.5, who: "chat", text: v.reply ?? "", ...(note !== undefined && { note }), ...(v.suggestions?.length && { suggestions: v.suggestions }), ...(v.items && { items: v.items }), ...(v.held?.length && { held: v.held }), facts: { cost_usd: v.cost_usd, duration_ms: v.duration_ms } };
 };
 
-/** The stored user and assistant messages with words, as the page's messages: text only, no images, no context line, and under a reply the writes it held. */
+/** The stored user and assistant messages with words, as the page's messages: text only, no images, no context line, and under a reply the writes it held and the item cards the server rebuilt from its stored ids. */
 const restored = ({ messages, held = [] }: ChatTranscriptOutput): Said[] =>
   messages.flatMap((m): Said[] => {
     const cards = held.filter((h) => h.seq === m.seq);
     if ((m.role !== "user" && m.role !== "assistant") || typeof m.content !== "string") return [];
     const text = m.role === "user" ? withoutContext(m.content) : m.content;
-    return text === "" ? [] : [m.role === "user" ? { id: 0, who: "you", text } : { id: 0, who: "chat", text, ...(cards.length > 0 && { held: cards }) }];
+    return text === "" ? [] : [m.role === "user" ? { id: 0, who: "you", text } : { id: 0, who: "chat", text, ...(cards.length > 0 && { held: cards }), ...(m.items !== undefined && { items: m.items as ReplyItems }) }];
   }).map((m, i) => ({ ...m, id: i + 1 }));
 
 /**
@@ -87,7 +87,7 @@ const restored = ({ messages, held = [] }: ChatTranscriptOutput): Said[] =>
  * `onSend` runs when a send starts and `onSwitch` when another conversation opens, with whether what is in the composer
  * stays in it; the page keeps the rest of its own state.
  */
-export function useChatConversation({ token, itemId, onSend, onSwitch }: { token: string | undefined; itemId: string | null; onSend: () => void; onSwitch: (keepComposer: boolean) => void }) {
+export function useChatConversation({ token, itemId, memory = true, onSend, onSwitch }: { token: string | undefined; itemId: string | null; /** The composer's memory chip: false sends no memory block (chat.send memory). */ memory?: boolean; onSend: () => void; onSwitch: (keepComposer: boolean) => void }) {
   const client = useQueryClient();
   // Its query function hands back what is cached, so a refresh (r) keeps the conversation.
   const { data: chat = EMPTY } = useQuery({ queryKey: KEY, queryFn: () => opened(client), initialData: EMPTY, staleTime: Infinity, gcTime: Infinity });
@@ -224,6 +224,7 @@ export function useChatConversation({ token, itemId, onSend, onSwitch }: { token
           text: message === "" ? message : `${context}${message}`,
           ...(images.length > 0 && { images: images.map(({ name, data }) => ({ name, data })) }),
           ...(replace && { replace_last_turn: true }),
+          ...(!memory && { memory: false }),
         },
         // The text so far goes into the pending entry of the cache; after Stop or a settled send nothing more lands.
         (piece) => {

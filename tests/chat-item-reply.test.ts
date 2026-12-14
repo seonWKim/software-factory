@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 import { itemCards } from "../src/api/capabilities/chat.js";
-import { CHAT_SYSTEM } from "../src/core/chat-agent.js";
+import { CHAT_SYSTEM } from "../src/core/chat-system.js";
 import type { LLMProvider, LLMResponse } from "../src/shared/llm-provider.js";
 import type { UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
 import { HealthMonitor } from "../src/ui/health.js";
@@ -53,10 +53,11 @@ async function setup() {
     const llm: LLMProvider = { async complete() { if (fail && at === 1) throw new Error("model down"); return steps[at++]!; } };
     d.settings = { ask: { llm, log: silent }, resolveProject: async () => null, repo: { owner: "o", name: "r" } } as unknown as NonNullable<PauseDeps["settings"]>;
     const r = await respond(d, { method: "POST", url: "/api/v1/chat/send", host: HOST, origin: `http://${HOST}`, contentType: "application/json", csrfToken: TOKEN, body: JSON.stringify({ text: "Tell me about the items." }) });
-    return JSON.parse(r.body) as { turn_id: string; outcome: string; items?: { cards: { id: string; title: string; why: { reason_code: string } }[]; bulk?: { rows: { id: string }[] } } };
+    return JSON.parse(r.body) as { turn_id: string; session_id: string; outcome: string; items?: { cards: { id: string; title: string; why: { reason_code: string } }[]; bulk?: { rows: { id: string }[] } } };
   };
   const turns = async () => JSON.parse((await respond(d, { method: "GET", url: "/api/v1/chat/turns", host: HOST })).body).turns as { turn_id: string; status: string; item_ids: string[] | null }[];
-  return { store, spec, running, ask, turns };
+  const transcript = async (session_id: string) => JSON.parse((await respond(d, { method: "GET", url: `/api/v1/chat/transcript?session_id=${session_id}`, host: HOST })).body).messages as { role: string; items?: { cards: { id: string }[] } }[];
+  return { store, spec, running, ask, turns, transcript };
 }
 
 describe("the items a chat turn answers and keeps", () => {
@@ -70,6 +71,16 @@ describe("the items a chat turn answers and keeps", () => {
     expect(r.items!.cards[0]).toMatchObject({ title: expect.any(String), why: { reason_code: expect.any(String) } });
     // The turn is reopened with the same ids.
     expect((await h.turns()).find((t) => t.turn_id === r.turn_id)!.item_ids!.sort()).toEqual([a.id, b.id].sort());
+  });
+
+  it("chat.transcript gives the reply of that turn its cards again, rebuilt from the stored ids, and no other message", async () => {
+    const h = await setup();
+    const [a, b] = [await h.spec("Add a chat panel"), await h.spec("Export the spend table")];
+    const r = await h.ask("Two things need you.");
+    const messages = await h.transcript(r.session_id);
+    const withItems = messages.filter((m) => m.items !== undefined);
+    expect(withItems.map((m) => m.role)).toEqual(["assistant"]);
+    expect(withItems[0]!.items!.cards.map((c) => c.id).sort()).toEqual([a.id, b.id].sort());
   });
 
   it("answers no items, and keeps no ids, when the turn read none that needs the owner", async () => {
