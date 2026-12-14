@@ -12,6 +12,8 @@ import { issue, newStore, system } from "./helpers/store.js";
 import { cleanScanner } from "./helpers/fakes/config.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
+import type { MigrationDb } from "../src/state/migrate/migration.js";
+import { pendingContracts } from "../src/state/migrate/runner.js";
 import { systemActions } from "../src/ui/system-actions.js";
 import { tempDir } from "./helpers/temp-dir.js";
 import { buildCliWiring } from "../src/cli-wiring.js";
@@ -88,18 +90,29 @@ describe("factory status command", () => {
     expect(out.join("\n")).not.toMatch(/[a-z]+_[a-z]+/);
   });
 
-  it("counts a pending contract migration as the dashboard does, through the migrate deps", async () => {
+  it("shows every pending contract migration as one row that says how many it covers, as the dashboard does", async () => {
     const stateDir = tempDir("sf-status-contract-");
     mkdirSync(join(stateDir, "db"), { recursive: true });
     const clock = new FakeClock("2026-12-07T00:00:00.000Z");
     const store = new SqlFactoryStore(new SqliteDriver(join(stateDir, "db", "factory.db")), clock);
     await store.migrate();
     current = { store, clock, migrate: { stateDir } };
-    const expected = (await systemActions({ store, factory: null, deps: { migrate: { stateDir } as never }, now: clock.now(), dashboardRev: null })).filter((a) => a.code === "contract_pending");
-    expect(expected.length).toBeGreaterThan(0);
-    const last = (await run()).at(-1)!;
-    expect(last).toMatch(new RegExp(`^Needs you \\(${expected.length}\\): Delete old database tables`));
-    expect(last).not.toMatch(/[a-z]+_[a-z]+/);
+    const contractRows = async () =>
+      (await systemActions({ store, factory: null, deps: { migrate: { stateDir } as never }, now: clock.now(), dashboardRev: null })).filter((a) => a.code === "contract_pending");
+    const pending = await pendingContracts(store.db as unknown as MigrationDb);
+    expect(pending.length).toBeGreaterThan(1);
+
+    const several = `Delete old database tables from ${pending.length} migrations. Tables with rows are archived first.`;
+    const rows = await contractRows();
+    expect(rows.map((r) => r.text)).toEqual([several]);
+    expect(rows[0]!.contracts!.map((c) => c.id)).toEqual(pending.map((c) => c.id));
+    expect((await run()).at(-1)).toBe(`Needs you (1): ${several}`);
+
+    // All but one answered: the sentence has no count.
+    for (const c of pending.slice(1)) await store.db.run("INSERT INTO runtime_contract_rejections (contract_id, rejected_at) VALUES (?, ?)", [c.id, clock.now().toISOString()]);
+    const one = "Delete old database tables. Tables with rows are archived first.";
+    expect((await contractRows()).map((r) => r.text)).toEqual([one]);
+    expect((await run()).at(-1)).toBe(`Needs you (1): ${one}`);
   });
 
   it("ends with `Nothing needs you` when nothing waits on the owner", async () => {

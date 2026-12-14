@@ -1,4 +1,4 @@
-// The Needs-you list (design 09-status-page): one row per open work item in the state table's Needs-you group
+// The Needs-you list (design 09-needs-you): one row per open work item in the state table's Needs-you group
 // (NEEDS_YOU, priority.ts: ready to merge, needs approval, needs you), and one row per system action, each open alarm
 // its own row (the Tasks page's "Check" group). A triage run's ask (Waiting), a failed run (Problem), a stuck item and
 // an item started past a deadlock are no row. The overview's `needs_you` is the number of these rows that are not

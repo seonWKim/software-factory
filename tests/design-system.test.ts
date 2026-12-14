@@ -66,6 +66,69 @@ describe("design tokens", () => {
     expect(ui("menu.tsx")).toMatch(/MENU_ITEM = "[^"]*\brounded-row\b/);
   });
 
+  it("the moved page lists take LIST_BOX and the row radius, and their rows hover with ROW_HOVER", () => {
+    const views = ["tasks/row", "tasks/dialogs", "rules-shared", "rules-improve", "rules-pushbacks", "standing", "suggestions",
+      "proposals", "task-work", "host-sleeps", "plugins", "evals", "failures", "pages", "item-row"];
+    for (const v of views) {
+      const src = readFileSync(join(WEB_SRC, "views", `${v}.tsx`), "utf8");
+      if (v !== "pages") expect(src, v).not.toMatch(/rounded-(control|box) border border-border/);
+      expect(src, v).not.toMatch(/(?<!hover:|enabled:)bg-surface-2/);
+    }
+    const read = (v: string) => readFileSync(join(WEB_SRC, "views", `${v}.tsx`), "utf8");
+    for (const v of views.filter((x) => !["failures", "pages", "item-row"].includes(x))) expect(read(v), v).toContain("LIST_BOX");
+    expect(read("item-row")).toContain("ROW_HOVER");
+    expect(read("failures")).toContain('className={MESSAGE_FRAME} data-testid="failure-group"');
+    expect(read("pages")).toMatch(/data-testid="worker-process" className=\{cn\(MESSAGE_FRAME, "[^"]*"\)\}/);
+  });
+
+  describe("the view rule: a view takes its radius and neutral fill from components/ui", () => {
+    // Every form counts, hover: and aria-expanded: too. rounded-pill is a shape, not a radius, so it stays in views.
+    const BANNED = /\b(?:rounded-(?:control|box|card|row)|bg-surface-2)\b/g;
+
+    it("matches every banned class in any form, and no pill", () => {
+      for (const c of ["rounded-control", "rounded-box", "rounded-card!", "rounded-row", "bg-surface-2", "hover:bg-surface-2", "aria-expanded:bg-surface-2"]) expect(c.match(BANNED), c).not.toBeNull();
+      for (const c of ["rounded-pill", "rounded-pill!", "bg-surface", "bg-selected"]) expect(c.match(BANNED), c).toBeNull();
+    });
+
+    it("no view writes one", () => {
+      const dir = join(WEB_SRC, "views");
+      const found = files(dir).flatMap((f) => {
+        const classes = readFileSync(f, "utf8").match(BANNED);
+        return classes === null ? [] : [{ view: f.slice(dir.length + 1), classes }];
+      });
+      expect(found).toEqual([]);
+    });
+
+    // failures and the worker rows of pages are in the list test above.
+    it("the last views with classes of their own take the shared class in its place", () => {
+      const read = (v: string) => readFileSync(join(WEB_SRC, "views", `${v}.tsx`), "utf8");
+      expect(read("chat-picker")).toMatch(/className=\{cn\("absolute inset-x-0 bottom-full [^"]*", FLOAT_BOX\)\}/);
+      expect(read("chat-picker")).toMatch(/className=\{cn\("mb-2 flex flex-wrap [^"]*", FLOAT_BOX\)\}/);
+      expect(read("chat-picker")).toMatch(/className=\{cn\("flex h-8 [^"]*", INSET_ROW, on && "bg-selected"/);
+      expect(read("chat-recent")).toMatch(/"group\/chat relative [^"]*",\s+FOCUS_SHAPE,\s+current \? CURRENT : HOVER_FILL,/);
+      expect(read("pages")).toMatch(/data-spec className=\{cn\("[^"]*", BOX_FRAME\)\}/);
+      expect(read("rules-shared")).toMatch(/export const fileLines = cn\(FILE_BOX, "p-2 font-mono text-xs break-words whitespace-pre-wrap"\);/);
+      expect(read("task-work")).toContain("className: cn(NEED_BUTTON, HOVER_FILL)");
+    });
+
+    it("the four classes they brought hold the shape and fill alone", () => {
+      const parts = readFileSync(join(WEB_SRC, "components", "ui", "parts.tsx"), "utf8");
+      const of = (name: string) => new RegExp(`export const ${name} = "([^"]*)"`).exec(parts)?.[1];
+      expect(Object.fromEntries(["FLOAT_BOX", "BOX_FRAME", "FILE_BOX", "HOVER_FILL"].map((n) => [n, of(n)]))).toEqual({
+        FLOAT_BOX: "rounded-box bg-surface",
+        BOX_FRAME: "rounded-control border border-border",
+        FILE_BOX: "rounded-control bg-surface",
+        HOVER_FILL: "hover:bg-surface-2",
+      });
+    });
+  });
+
+  it("every code block takes CODE_BLOCK", () => {
+    for (const f of ["views/alarm-dialogs", "views/item-checks", "views/system-banner", "views/item-changes", "views/data", "components/ui/key-value", "components/ui/markdown"]) {
+      expect(readFileSync(join(WEB_SRC, `${f}.tsx`), "utf8"), f).toMatch(/<pre [^\n]*className=\{cn\(CODE_BLOCK, /);
+    }
+  });
+
   it("the current row and a pressed Button share the selected fill with accent text; a checked segment does not", () => {
     const ui = (name: string) => readFileSync(join(WEB_SRC, "components", "ui", name), "utf8");
     for (const name of ["CURRENT_TR", "CURRENT_LI"]) {
@@ -76,6 +139,11 @@ describe("design tokens", () => {
     expect(ui("button.tsx")).toContain('"aria-pressed:bg-selected aria-pressed:text-accent aria-checked:bg-surface-2"');
     // Without it the variant's enabled:hover fill wins and accent text sits on surface-2 (4.3:1 in Nord dark).
     expect(ui("button.tsx")).toContain('"aria-pressed:enabled:hover:bg-selected"');
+  });
+
+  it("the Button laid over a changed file's path stays clear when pressed, so the picked row shows its path", () => {
+    const over = /aria-pressed=\{picked === f\.path\}[\s\S]*?className="([^"]*)"/.exec(readFileSync(join(WEB_SRC, "views", "item-changes.tsx"), "utf8"))![1]!;
+    expect(over.split(" ")).toEqual(expect.arrayContaining(["absolute", "aria-pressed:bg-transparent!", "enabled:hover:bg-transparent!"]));
   });
 
   it("index.css maps every type step to text-<step> and both shadows to shadow-sm and shadow-lg", () => {
@@ -614,5 +682,42 @@ describe("failure causes use plain words", () => {
     const { health } = await import("../web/src/i18n/en/health.js");
     const bad = Object.entries(health).filter(([k, v]) => /^failure\.[a-z_]+\.(title|meaning|next)$/.test(k) && /\b(lease|heartbeat|heartbeating|broker|egress|forge|claims)\b/i.test(v)).map(([k]) => k);
     expect(bad).toEqual([]);
+  });
+});
+
+// Every PageHeader a page draws, its loading and error states included, says under the title what the page is for
+// (design-system/patterns.md, Page layout). Chat is the one page with no visible title.
+const headersWithoutDescription = (name: string, text: string): { headers: number; bare: string[] } => {
+  const sf = ts.createSourceFile("page.tsx", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const bare: string[] = [];
+  let headers = 0;
+  const visit = (n: ts.Node): void => {
+    if ((ts.isJsxSelfClosingElement(n) || ts.isJsxOpeningElement(n)) && n.tagName.getText() === "PageHeader") {
+      headers++;
+      const set = n.attributes.properties.some((a) => ts.isJsxAttribute(a) && a.name.getText() === "description" && a.initializer !== undefined && !/^(""|\{(""|undefined|null)\})$/.test(a.initializer.getText()));
+      if (!set) bare.push(n.getText());
+    }
+    ts.forEachChild(n, visit);
+  };
+  for (const n of sf.statements) if (ts.isFunctionDeclaration(n) && n.name?.text === name) visit(n);
+  return { headers, bare };
+};
+
+describe("every page says what it is for", () => {
+  const app = readFileSync(join(WEB_SRC, "App.tsx"), "utf8");
+  const views = files(join(WEB_SRC, "views")).filter((f) => f.endsWith(".tsx")).map((f) => readFileSync(f, "utf8"));
+
+  it.each(PAGES.filter((p) => p.path !== "chat").map((p) => p.path))("%s: each PageHeader of the page has a description", (path) => {
+    const name = new RegExp(`^  ${path}: (\\w+),$`, "m").exec(app)?.[1];
+    expect(name, `App.tsx names the component of ${path}`).toBeDefined();
+    const found = views.filter((v) => v.includes(`export function ${name}(`)).map((v) => headersWithoutDescription(name!, v));
+    expect(found).toHaveLength(1);
+    expect(found[0]!.headers).toBeGreaterThan(0);
+    expect(found[0]!.bare).toEqual([]);
+  });
+
+  it("self-check: a header without one, or with an empty one, is found in any branch", () => {
+    const page = 'export function P() { if (x) return <PageHeader title="a" />; return <><PageHeader title="a" description={undefined} /><PageHeader title="a" description={t("k")} /></>; }';
+    expect(headersWithoutDescription("P", page)).toMatchObject({ headers: 3, bare: ['<PageHeader title="a" />', '<PageHeader title="a" description={undefined} />'] });
   });
 });

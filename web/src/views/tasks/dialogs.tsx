@@ -6,6 +6,7 @@ import { Dialog, announceStatus } from "../../components/ui/dialog.js";
 import { Field } from "../../components/ui/field.js";
 import { Input } from "../../components/ui/input.js";
 import { Textarea } from "../../components/ui/textarea.js";
+import { LIST_BOX } from "../../components/ui/parts.js";
 import { t } from "../../i18n/index.js";
 import { cn } from "../../lib/cn.js";
 import { Rows, createProject, muted, useTaskAction } from "./shared.js";
@@ -159,7 +160,7 @@ export function ProjectsDialog({ task, token, returnFocusTo, onClose }: { task: 
       {projects.length === 0 ? (
         <p className={muted}>{t("tasks.noProjects")}</p>
       ) : (
-        <ul aria-label={t("tasks.project")} className="max-h-64 divide-y divide-border overflow-y-auto rounded-control border border-border">
+        <ul aria-label={t("tasks.project")} className={`max-h-64 divide-y divide-border overflow-y-auto ${LIST_BOX}`}>
           {projects.map((p) => {
             const checked = linked.has(p.slug);
             return (

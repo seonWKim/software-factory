@@ -5,7 +5,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { type ChatDeps, CHAT_SYSTEM, chatTurn } from "../src/core/chat-agent.js";
+import { type ChatDeps, chatTurn } from "../src/core/chat-agent.js";
+import { CHAT_SYSTEM } from "../src/core/chat-system.js";
 import { ChatToolBroker } from "../src/core/chat-agent-tools.js";
 import { CONTEXT_READ_MAX_CHARS, CONTEXT_SEARCH_MAX_HITS, type ContextReader, contextTools } from "../src/core/contexts.js"; import { type ContextEntry } from "../src/shared/config-types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -117,6 +118,55 @@ describe("context_search", () => {
     expect(CONTEXT_SEARCH_MAX_HITS).toBe(20);
     expect(r).toMatchObject({ ok: true, content: { more: true } });
     expect((r as { content: { hits: unknown[] } }).content.hits.length).toBeLessThanOrEqual(20);
+  });
+});
+
+describe("context_search by words", () => {
+  const DOCS: ContextEntry = { name: "docs", path: "/ctx/docs", enabled: true };
+  const FIXTURE = {
+    "/ctx/docs/design/09-dashboard-chat.md": "# Chat\n\nThe sidebar lists each session and its history.\n",
+    "/ctx/docs/design/aaa-other.md": "Nothing about it, except the word sidebar.",
+    "/ctx/docs/design/notes.md": "# Plan\nthe chat session history sidebar is here",
+    "/ctx/docs/design/.env": "chat session history sidebar",
+    "/ctx/docs/design/zzz.md": "# chat session history sidebar\nbody",
+  };
+  const search = async (query: string, files: Record<string, string> = FIXTURE) => {
+    const r = await tool(contextTools([DOCS], fakeReader(files), SCANNER), "context_search").call({ query });
+    return (r as { content: { hits: { path: string; line?: number; text?: string }[]; more?: boolean } }).content;
+  };
+
+  it("finds the file that holds most of the words, though the whole query is nowhere", async () => {
+    const { hits } = await search("chat session history sidebar");
+    expect(hits.map((h) => h.path)).toContain("design/09-dashboard-chat.md");
+  });
+
+  it("ranks the exact phrase first, a heading above body text, then all words, then most of them", async () => {
+    const { hits } = await search("chat session history sidebar");
+    expect(hits.map((h) => h.path).slice(0, 2)).toEqual(["design/zzz.md", "design/notes.md"]);
+    expect(hits[0]).toMatchObject({ line: 1, text: "# chat session history sidebar" });
+    const one = await search("sidebar history session", { "/ctx/docs/design/aaa-other.md": "sidebar\nhistory", "/ctx/docs/design/09-dashboard-chat.md": "# Chat\nsidebar, session and history on one line" });
+    expect(one.hits[0]!.path).toBe("design/09-dashboard-chat.md");
+    expect(one.hits[0]).toMatchObject({ line: 2 });
+  });
+
+  it("a match in the path ranks above one in body text of the same tier", async () => {
+    const { hits } = await search("sidebar", { "/ctx/docs/a.md": "the sidebar", "/ctx/docs/sidebar-notes.md": "x" });
+    expect(hits.map((h) => h.path)).toEqual(["sidebar-notes.md", "a.md"]);
+  });
+
+  it("one word of four is no match; a denied path is never searched or named", async () => {
+    const { hits } = await search("chat session history sidebar");
+    expect(hits.map((h) => h.path)).not.toContain("design/.env");
+    expect((await search("history rockets", { "/ctx/docs/a.md": "history only" })).hits).toEqual([]);
+  });
+
+  it("keeps the best 20 of the files that matched, and says there are more", async () => {
+    const many = Object.fromEntries(Array.from({ length: CONTEXT_SEARCH_MAX_HITS + 5 }, (_, i) => [`/ctx/docs/f${String(i).padStart(2, "0")}.md`, "alpha beta gamma"]));
+    many["/ctx/docs/zz-last.md"] = "alpha beta gamma delta";
+    const out = await search("alpha beta gamma delta", many);
+    expect(out.hits).toHaveLength(CONTEXT_SEARCH_MAX_HITS);
+    expect(out.hits[0]!.path).toBe("zz-last.md");
+    expect(out.more).toBe(true);
   });
 });
 

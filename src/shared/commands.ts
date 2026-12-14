@@ -48,7 +48,7 @@ export type ItemState = Pick<WorkItem, "stage" | "blocked_on" | "blocked_reason"
 /** The item phases that are a command phase of the same name; READY with nothing blocking is `implementing`, any other open phase `other_blocked`. */
 const SAME: ReadonlySet<ItemPhase> = new Set<Extract<ItemPhase, CommandPhase>>([
   "budget_checkpoint", "floor_tier", "rule_of_two", "agent_needs_human", "repeated_failure", "recurring_failure", "dependency_closed", "too_large",
-  "failed_implement", "failed_review", "failed_run", "spec_pending", "max_revisions", "merge_pending", "max_loops", "merge_conflict", "dependency_hold",
+  "failed_implement", "failed_review", "failed_run", "spec_pending", "max_revisions", "merge_pending", "max_loops", "merge_conflict", "departure_unanswered", "dependency_hold",
   "phase_hold", "goal_wait", "session_released", "triaging", "implementing", "reviewing",
 ]);
 
@@ -108,12 +108,13 @@ const FACTORY_COMMANDS: readonly CommandName[] = ["standing"];
 /** The commands that apply in `s`, in table order, each with the description it has there; `/help` always last. */
 export function commandsFor(s: CommandState): CommandSpec[] {
   const shown = (c: CommandSpec) => c.name !== "help" && c.name !== "paths" && c.name !== "note" && !ACCOUNT_COMMANDS.includes(c.name) && !FACTORY_COMMANDS.includes(c.name); // `/paths`, `/note`: in `/help`, no footer or page button yet
-  const own = (c: CommandSpec) => appliesLocally(c, s) || (s.phase === "implementing" && c.implementing_description) || (s.phase === "triaging" && c.triaging_description);
+  const own = (c: CommandSpec) => appliesLocally(c, s) || (s.phase === "departure_unanswered" && c.departure_description) || (s.phase === "implementing" && c.implementing_description) || (s.phase === "triaging" && c.triaging_description);
   return COMMANDS.filter((c) => shown(c) && applies(c, s)).map((c) => (own(c) ? { ...c, description: meaning(c, s) } : c)).concat(commandSpec("help"));
 }
 
 /** What `c` does in `s`: its local meaning where that applies (issue #563), else every meaning it has (`s` null: the table). */
 export function meaning(c: CommandSpec, s: CommandState | null): string {
+  if (s?.phase === "departure_unanswered" && c.departure_description) return c.departure_description;
   if (s !== null && appliesLocally(c, s) && c.local_description) return c.local_description;
   if (s?.phase === "implementing" && c.implementing_description) return c.implementing_description;
   if (s?.phase === "triaging" && c.triaging_description) return c.triaging_description;
@@ -174,7 +175,7 @@ const PHASE_LABELS: Record<CommandPhase, string> = {
   rule_of_two: "waiting for a person to approve its run (Rule of Two)", too_large: "blocked: the change was too large", failed_implement: "blocked by a failed implement run",
   failed_review: "blocked by a failed review run", failed_run: "blocked by a failed run", agent_needs_human: "blocked: the agent asked for a human",
   repeated_failure: "blocked: a run failed the same way twice", recurring_failure: "held: its run failed like a known recurring failure", reviewing: "in review", merge_pending: "waiting for a human merge",
-  max_loops: "review loop limit reached", merge_conflict: "PR has a merge conflict", session_released: "released: its session ended without a PR", other_blocked: "blocked for another reason",
+  max_loops: "review loop limit reached", merge_conflict: "PR has a merge conflict", departure_unanswered: "waiting for the owner's yes to a departure from the spec", session_released: "released: its session ended without a PR", other_blocked: "blocked for another reason",
   merged: "merged", closed: "closed", phase_hold: "held: waiting for the previous phase of its split",
   goal_wait: "waiting for the owner to answer its goal's question",
 };
@@ -329,6 +330,15 @@ export function refusalText(command: string, reason: string): string {
   return `\`${command}\` was not applied: ${reason}.`;
 }
 
+/**
+ * A refusal's code, carried beside its text so a page matches the code, not the words (design 04-app-requests). The
+ * first six are the shared texts below; the rest are request-path and over-cap refusals that carry their text inline.
+ */
+export type RefusalCode =
+  | "closed" | "budget_checkpoint" | "dependency_hold" | "spec_not_waiting" | "no_files" | "recheck_paths"
+  | "note_blocked" | "paths_invalid" | "decision_answer" | "split_filing" | "split_paths" | "option_paths"
+  | "floor_tier" | "rule_of_two" | "over_cap_no_size" | "over_cap_note" | "merge" | "not_allowed";
+
 /** The reason for any command on a closed item. */
 export const CLOSED_REFUSAL = "the work item is closed";
 
@@ -342,7 +352,7 @@ export function dependencyHoldRefusal(held: string | null): string {
 }
 
 /** How every "the spec is not waiting" refusal of `/approve` starts (specNotWaiting, the commands unit's approveHold). */
-export const NOT_WAITING = "the spec is not waiting for approval";
+export const NOT_WAITING = "the plan is not waiting for approval";
 
 /** The reason for a spec command on an item whose spec is not waiting for approval. */
 export function specNotWaiting(phase: CommandPhase): string {
@@ -383,11 +393,11 @@ export function approvedRefusal(refusal: string, changes: readonly StateChange[]
   const a = refusal.startsWith(NOT_WAITING) ? lastApproval(changes) : null;
   if (!a) return refusal;
   const source = approvalSourceOf(a), phase = / \(the item is [^)]*\)$/.exec(refusal)?.[0] ?? "";
-  return `the spec was already approved by \`${a.actor.id}\` at ${a.at} through ${SOURCE_WORDS[source]} (source \`${source}\`), so this \`/approve\` changed nothing${phase}`;
+  return `the plan was already approved by \`${a.actor.id}\` at ${a.at} through ${SOURCE_WORDS[source]} (source \`${source}\`), so this \`/approve\` changed nothing${phase}`;
 }
 
 /** The reason for `/approve` on a spec that changes no file in this repo (design 04-spec-gate-commands, 2026-11-20); the spec comment says it too. */
-export const NO_FILES_REFUSAL = "the spec changes no file in this repo (its files_to_change is empty), so there is nothing to implement; reply `/revise <feedback>` for a spec that changes a file here, or `/reject <reason>` to close";
+export const NO_FILES_REFUSAL = "the plan changes no file in this repo (its files_to_change is empty), so there is nothing to implement; reply `/revise <feedback>` for a plan that changes a file here, or `/reject <reason>` to close";
 
 /** Whether `spec` changes no file in this repo: one spec (not a split) whose files_to_change is empty. */
 export const changesNoFile = (spec: TriageOutput | null): boolean => spec !== null && !spec.phases && spec.files_to_change.length === 0;
@@ -397,6 +407,16 @@ export const noFilesRefusal = (it: WorkItem, runs: readonly Run[]): string | nul
 
 /** The reason for `/retry +paths` on an item whose `/retry` re-checks its premise first (design 04-spec-gate-commands, 2026-11-20). */
 export const RECHECK_PATHS_REFUSAL = "the item's last change is more than a day old, so `/retry` re-checks its premise with a new triage run first, and `+paths` does not apply to that; reply `/retry` without `+paths`, then `/approve +paths <path>...` on the new spec";
+
+/** The code of a refusal text one of the shared texts above gave, else null (a later refusal the controller words itself). */
+export function refusalCodeOf(text: string): RefusalCode | null {
+  if (text === CLOSED_REFUSAL) return "closed";
+  if (text === CHECKPOINT_REFUSAL) return "budget_checkpoint";
+  if (text === NO_FILES_REFUSAL) return "no_files";
+  if (text === RECHECK_PATHS_REFUSAL) return "recheck_paths";
+  if (text.includes("`/approve` does not lift a dependency hold")) return "dependency_hold";
+  return text.startsWith(NOT_WAITING) ? "spec_not_waiting" : null;
+}
 
 /**
  * Why `/approve` cannot apply to `it` whatever its runs say, in the controller's words; null when the controller may
@@ -427,3 +447,25 @@ export function latestSpec(runs: readonly Run[]): TriageOutput | null {
   const parsed = parseTriage(run.outcome.data.spec);
   return parsed.ok ? parsed.value : null;
 }
+
+/** A departure a builder recorded with `session note --departure`: its ID, when, and its scanned text. */
+export interface Departure { id: string; at: string; text: string }
+
+/** The departures an interactive run recorded, in order. */
+export const sessionDepartures = (run: Pick<Run, "id" | "session_notes">): Departure[] =>
+  run.session_notes.flatMap((n, i) => (n.departure ? [{ id: `${run.id}:${i}`, at: n.at, text: n.text }] : []));
+
+/**
+ * The departures of the item's finished sessions that the owner has not answered (design 04-review). A yes is an
+ * `owner_note` state change naming the departure; a no is any `/revise` after it was recorded. A builder writes neither.
+ */
+export function unansweredDepartures(runs: readonly Run[], changes: readonly StateChange[]): Departure[] {
+  const yes = new Set(changes.filter((c) => c.reason === "owner_note").map((c) => c.detail?.departure));
+  const no = changes.filter((c) => c.reason === "pr_revise_requested" || c.reason === "spec_revision_requested").map((c) => c.at).sort().at(-1);
+  return runs.filter((r) => r.kind === "interactive" && r.outcome?.status === "succeeded")
+    .flatMap((r) => sessionDepartures(r).filter((d) => !yes.has(d.id) && (no === undefined || d.at > no)));
+}
+
+/** The list the finish prints and the item's comment shows; none when there are no departures. */
+export const departureLines = (texts: readonly string[]): string[] =>
+  texts.length === 0 ? [] : [`${texts.length} departures wait for your yes:`, ...texts.map((t) => `- ${t}`)];

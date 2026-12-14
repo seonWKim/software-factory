@@ -58,6 +58,12 @@ CREATE TABLE controller_attachments (
     created_at    TEXT NOT NULL
   , chat_session_id TEXT, chat_seq INTEGER);
 
+CREATE TABLE controller_audit_samples (
+      merge_sha     TEXT PRIMARY KEY,
+      work_item_id  TEXT NOT NULL,
+      sampled_at    TEXT NOT NULL
+    );
+
 CREATE TABLE controller_automation_pending_runs (
     id           TEXT PRIMARY KEY,
     held_id      TEXT NOT NULL UNIQUE,
@@ -98,6 +104,11 @@ CREATE TABLE controller_chat_messages (
     PRIMARY KEY (session_id, seq)
   );
 
+CREATE TABLE controller_chat_removals (
+    session_id  TEXT NOT NULL PRIMARY KEY,
+    removed_at  TEXT NOT NULL
+  );
+
 CREATE TABLE controller_chat_spend (
     turn_id     TEXT NOT NULL PRIMARY KEY,
     session_id  TEXT NOT NULL,
@@ -114,7 +125,7 @@ CREATE TABLE controller_chat_turns (
     reason       TEXT,
     created_at   TEXT NOT NULL,
     finished_at  TEXT
-  , phase TEXT CHECK (phase IN ('writing', 'reading', 'adding_task')), trajectory TEXT);
+  , phase TEXT CHECK (phase IN ('writing', 'reading', 'adding_task')), trajectory TEXT, item_ids TEXT);
 
 CREATE TABLE controller_claim_decisions (
     run_id               TEXT PRIMARY KEY,

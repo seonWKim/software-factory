@@ -28,7 +28,7 @@ import { randomUUID } from "node:crypto";
 import { COMMAND_TABLE } from "../shared/command-table.js";
 import { COMMANDS, ROW_LABELS, commandSpec, mergeQueuedLabel, mergeRoute, requestTransition } from "../core/commands.js"; import { mergeQueued } from "../shared/phase.js"; import { commandPhase, commandsFor, itemCommandState, latestSpec, noFilesRefusal, parseCommandPaths, phaseLabel, refusalText } from "../shared/commands.js";
 import { type CommandName } from "../shared/stores/command-specs.js";
-import { refusalReply } from "../shared/owner-refusal.js";
+import type { RefusalCode } from "../shared/commands.js"; import { refusalReply } from "../shared/owner-refusal.js";
 import { CONFIRM_COMMAND, INTERPRET_MAX_CHARS, isProposalId, parseProposalMarker, typed } from "../core/interpret.js";
 import { CANCEL_APP_COMMAND, SENTENCE_APP_COMMAND } from "../core/local-cli.js";
 import { MERGE_COMMAND } from "../shared/local-commands.js";
@@ -182,13 +182,13 @@ async function contractCommand(d: MigrateDeps, command: string): Promise<Command
     const { postContractReject } = await import("./migrate-api.js");
     const rr = await postContractReject(d.migrate, d.pauses);
     if (rr.status !== 200) return err(rr.status, (rr.value as { error?: string }).error ?? "The contract migration was not rejected.");
-    return { status: 202, value: { ...value, outcome: "kept", refusal: null } };
+    return { status: 202, value: { ...value, outcome: "kept", refusal: null, refusal_code: null } };
   }
   const { postContract } = await import("./migrate-api.js");
   const r = await postContract(d.migrate, d.pauses, { confirm: true });
   if (r.status !== 200) return err(r.status, (r.value as { error?: string }).error ?? "The contract migration was not run.");
   const applied = (r.value as { applied: string[] }).applied;
-  return { status: 202, value: { ...value, outcome: applied.length === 0 ? "already_done" : "applied", refusal: null, applied } };
+  return { status: 202, value: { ...value, outcome: applied.length === 0 ? "already_done" : "applied", refusal: null, refusal_code: null, applied } };
 }
 
 /** The commands the request path applies while the request is handled; every other one waits for the controller. */
@@ -213,6 +213,7 @@ async function applyNow(d: UiDeps, r: AppCommandRequest, item: WorkItem): Promis
     outcome: done.outcome,
     state: { stage: it.stage, blocked_on: it.blocked_on, blocked_reason: it.blocked_reason, phase: phaseLabel(commandPhase(it)), label },
     refusal,
+    refusal_code: done.outcome === "refused" ? done.code : null,
   };
 }
 
@@ -243,13 +244,13 @@ const NO_SETTINGS_FILE = { file: {}, layers: { defaults: {}, projects: {} } };
  */
 async function noFilesApprove(
   d: UiDeps, allowed: NonNullable<UiCommands["allowed"]>, r: AppCommandRequest, item: WorkItem,
-): Promise<{ outcome: "refused"; item: WorkItem; label: null; refusal: string } | null> {
+): Promise<{ outcome: "refused"; item: WorkItem; label: null; refusal: string; code: RefusalCode | null } | null> {
   const it = (await d.store.getWorkItem(item.id)) ?? item;
   const reason = noFilesRefusal(it, await d.store.listRuns(it.id));
   if (reason === null || !(await allowed("approve_spec")).allow) return null;
   const refusal = refusalText("/approve", reason);
   await d.store.markAppCommandRequest(r.seq, refusal);
-  return { outcome: "refused", item: it, label: null, refusal };
+  return { outcome: "refused", item: it, label: null, refusal, code: "no_files" };
 }
 
 /** GET /api/v1/session: the per-process token, whether commands are on, and who they act as; null (a 404) when not wired. */
@@ -308,6 +309,8 @@ export interface ItemCommandRow {
   out_of_scope?: true;
   /** The item stopped the same way REPEATED_STOP times or more (stopCount): the page's main action is Revise or Reject, not Retry. Absent otherwise. */
   repeated_stop?: true;
+  /** The plan at the gate changes no file here (noFilesRefusal): no row is an Approve, which could only be refused, and the main action is Reject. Absent otherwise. */
+  changes_nothing?: true;
   /**
    * Approve only, on an item over its size caps (overCap, design 04-split-specs): the size, the caps in force and the
    * proposed one-time cap the controller's refusal names (overCapNoteRequired), so the page asks for the note first. Absent otherwise.
@@ -377,13 +380,15 @@ async function askedPaths(it: WorkItem, runs: readonly Run[], text: (v: string) 
  * commands that take `+paths`, an out_of_scope resolve failure's on resolve (askedPaths). A merged item gets `restart` (the Restart app button) when the server
  * offers it (`grant.restart`), with the same grant as the item commands. With the project's `caps` (projectCaps), an
  * Approve over the item's caps carries `over_cap` (overCapRow); without them, or not over, the row is as it was.
+ * A plan at the gate that changes no file here has no Approve, and its rows carry `changes_nothing`.
  */
 export async function itemCommands(
   it: WorkItem, runs: readonly Run[], grant: ActorGrant, text: (v: string) => Promise<string | null>, caps: SplitLimits | null = null,
 ): Promise<ItemCommandRow[]> {
   const reason = grant.allow ? null : await text(grant.reason);
   const asked = await askedPaths(it, runs, text);
-  const cmds = commandsFor(itemCommandState(it, runs)).filter((c) => APP_COMMANDS.includes(c.name));
+  const nothing = noFilesRefusal(it, runs) !== null;
+  const cmds = commandsFor(itemCommandState(it, runs)).filter((c) => APP_COMMANDS.includes(c.name) && !(nothing && c.name === "approve"));
   // Its state changes say how often the item stopped with its current blocked_reason, and hold its one-time cap (none read when neither is asked).
   const changes = (it.blocked_reason !== null || caps) && grant.changes ? await grant.changes(it.id) : [];
   const stops = it.blocked_reason !== null ? stopCount(it, changes) : 0;
@@ -391,6 +396,7 @@ export async function itemCommands(
     name: c.name, usage: c.usage, description: c.description, allowed: grant.allow, reason,
     ...(asked.paths.length > 0 && asked.on.includes(c.name) ? { paths: asked.paths, ...(asked.scope ? { out_of_scope: true as const } : {}) } : {}),
     ...(stops >= REPEATED_STOP ? { repeated_stop: true as const } : {}),
+    ...(nothing ? { changes_nothing: true as const } : {}),
   }));
   const over = caps && rows.some((r) => r.name === "approve") ? overCapRow(it, runs, changes, caps) : null;
   if (over) for (const r of rows) if (r.name === "approve") r.over_cap = over;

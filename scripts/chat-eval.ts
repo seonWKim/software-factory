@@ -1,4 +1,4 @@
-// `npm run eval:chat` (design 04-chat-agent): runs the chat's eval suite against this checkout. It reads
+// `npm run eval:chat` (design 04-chat-eval): runs the chat's eval suite against this checkout. It reads
 // tests/chat-eval/owner-questions.json, sends each question through chatTurn in a new session on a throwaway store,
 // with the four feature-map tools and the Ask model (settings.ask.llm: the configured Model plugin, as chat.send
 // uses), and has the judge (the same LLMProvider, model_class "standard") grade each reply against its

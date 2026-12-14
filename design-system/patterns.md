@@ -11,6 +11,7 @@ These are rules for new and changed pages. Existing pages move onto them in foll
 - One `PageHeader` at the top: the page title, an optional count, the page's one primary action at the end. Each page renders its own `PageHeader` (on the item and transcript pages with the item's or run's title); the app shell draws no title, so every page has exactly one h1. Chat is the one page with no visible title (owner, 2026-11-28): no `PageHeader`, only an `sr-only` h1, so its conversation starts at the top.
 - One of two page widths, chosen by `PageHeader`'s `width`: `wide` (`--page-wide`, 100%: the whole content area beside the sidebar, the default; owner 2026-12-06) for lists and tables, `read` (`--page-read`, 960px) for forms and reading (Settings, Rules). `<main>` takes its `max-width` from it; no page or page wrapper sets a `max-w-*` of its own. Field, table-cell and prose widths (`max-w-md`, `max-w-[75ch]`) stay.
 - Right under the header, one `PageToolbar` when the page has tabs, a search, a view switch or filters: the tabs on its first row, the search, view switch and filters on its second. Never between blocks of content, inside a Card or below them, even when it narrows one list (Health's Failures window, Workers' window, Calendar's switch and period buttons, the Transcript's step filters, Settings Advanced's and Rules' searches).
+- A page whose tabs are its main sections (Tasks, Settings) draws them with `SecondColumn` (`web/src/shell/sidebar.tsx`): from 820px up they stand in the column beside the rail, and the page shows its own tab bar only while that column is hidden or the window is narrower. Never both at once. A page has one side column at most, with the shared `SideToggle`.
 - Below it, `Card` blocks, each with an h2 in the one section title size (`CARD_TITLE`); Card is the only place a page's h2 comes from, except the Calendar's period heading, which sits in its toolbar line in the same `CARD_TITLE` type (09-dashboard-tasks-calendar). A sub-group inside a card (a `CardSection`, a calendar day, a group of task rows) is an h3 in the one sub-group style (`SUB_TITLE`, `text-xs font-medium text-text-2`), never a raw heading class. One column of content at `sm` and below; the page never scrolls sideways.
 - Every button on a page is 28px (`sm`, the segments, a Disclosure's trigger) or 32px (`md`, `icon`, tabs, a Select) tall. Controls on one toolbar row are one height, 32px: a `sm` Button in a `PageToolbar` is drawn `md`.
 - Text a page shows as stored or as written (a title, a body, a check's message, an error detail, a stored code, a transcript, a Data table) sits inside `[data-raw]`; outside it a page shows no snake_case name and no `wi_` ID.
@@ -30,6 +31,12 @@ These are rules for new and changed pages. Existing pages move onto them in foll
 - **The ends of a card's rows line up** (owner, 2026-12-12: "please consider the alignments of the components"). In one card all main buttons share one right edge, the row's own padding, one height and one width, and all times share one right edge, at every width. So the ⋯ menu comes before the button, and its place stays empty in a row that has none: no button moves because of its row's menu. A row with no button has its ⋯ in the button's place. Every row has one padding, one title style and one gap from title to reason, the title and the reason are equally wide, and the title's first line is level with the button. Needs you follows this through `ItemRow`'s `ask` layout; `check:responsive` reports a button or a time off the others' edge as `row-end-align`.
 - Text that its row's link shows in full is cut at two lines after a whole word (`CutText`), with no Show more. Text with nowhere else to be read is a `Clamp`.
 - **C-050** (2026-11-15). An action's error shows on its own line below the row's content, full width, or in the shared `Notice` or toast; never in the actions column. The title keeps its space and truncates only at the row's real width; the status badge and the actions never overlap, at every `check:responsive` size. The Tasks page's Factory work row follows it (`SendErrors` on a `basis-full` line); so do the Needs you rows, a merge's refusal included (2026-11-22).
+
+## Cards of one thing each
+
+- A short list whose things the owner knows by name and compares by the same few fields (schedules, plugins) is a grid of Cards in the facts variant, not a table: the name as the title, the state as a `badge` at the top right, up to four `facts` as 2×2, the same facts in the same order on every card. Long or sortable lists stay a `DataTable`.
+- A cut fact is whole where the card opens, not only in its tooltip.
+- When the owner can add one, the grid ends with a `NewCard`.
 
 ## Actions
 
@@ -75,7 +82,7 @@ Owner decision (2026-11-26): "Visibility is also important for this autonomous t
 ## Loading, empty and error states
 
 - Loading: `Loading` in the place the content will be. The page keeps its header.
-- Empty: `EmptyState` says what the page is for and what makes something appear here, with the next step as an action when there is one. Inside a card, an empty list is an `EmptyState` with its title alone.
+- Empty: `EmptyState` says what the page is for and what makes something appear here, with the next step as an action when there is one. A page with nothing in it yet shows all five parts, in this order: a 32px line icon, a one-line title, one sentence, one primary button and the chat line ("or ask in chat: try '…'", `chatExample`), whose example is words that work when the owner types them. Inside a card, an empty list is an `EmptyState` with its title alone.
 - Error: `ErrorNote` says what failed in plain words and how to retry. It never shows a stack trace or a raw status code alone.
 - A refused action shows its reason beside the button that was pressed; in a list row, on its own line below the row (C-050).
 
@@ -92,7 +99,7 @@ Owner decision (2026-11-26): "Visibility is also important for this autonomous t
 Seven short rules from the owner's review of 2026-11-15. Each can be checked on a page or in a diff; a reviewer names a broken rule by its number ("breaks decision rule 2"). Rule 1 puts the primary action first; `components.md` (`ButtonRow`, the `Dialog` footer) still shows it last until a follow-up issue aligns them.
 
 1. **One decision = one action row. Primary action first, the rest in the same row or in the "…" menu. No wrapping into stacked rows at desktop width.**
-   - Good: the item page shows Approve, then Revise, in one `ButtonRow`, with Reject in the `OverflowMenu`.
+   - Good: a plan waiting for approval shows Approve, Revise and Reject in one row, with the rare Verdict in the `OverflowMenu`.
    - Bad: Approve on one row, Revise and Reject on a second row under it, and a third row for Retry, all for the same decision.
 2. **Only collapse what is long (more than ~3 lines or a list). Never put a single value behind a disclosure.**
    - Good: Health shows "Merged by you (github:69591622)" as plain text, and a list of twelve runs behind "Show runs".

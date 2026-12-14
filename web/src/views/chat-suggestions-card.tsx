@@ -1,6 +1,7 @@
 import { useApi } from "../api.js";
 import type { SuggestionsListOutput } from "../api/generated.js";
 import { Card } from "../components/ui/card.js";
+import { LIST_BOX } from "../components/ui/parts.js";
 import { t } from "../i18n/index.js";
 import { SUGGESTIONS_KEY, SuggestionItem, type SuggestionRow } from "./suggestions-row.js";
 
@@ -17,7 +18,7 @@ export function ChatSuggestionsCard({ rows, token }: { rows: readonly Suggestion
   return (
     <div data-chat-suggestions className="mt-3">
       <Card title={title} count={shown.length}>
-        <ul aria-label={title} className="divide-y divide-border rounded-control border border-border">
+        <ul aria-label={title} className={`divide-y divide-border ${LIST_BOX}`}>
           {shown.map((s) => <SuggestionItem key={s.id} s={s} token={token} />)}
         </ul>
       </Card>

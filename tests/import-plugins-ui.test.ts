@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 /// <reference lib="dom.iterable" />
-// The Plugins page's import (design 11-plugin-import, 2026-11-15, phase 2): GET /api/v1/plugins/import lists what the
+// The Plugins page's import (design 11-import-page, 2026-11-15, phase 2): GET /api/v1/plugins/import lists what the
 // user-level Claude Code and Codex configs hold, with an imported flag, and writes nothing; POST stores the selected
 // items as `factory plugins import` does, as the page's factory user. Both pass the dashboard's request guards first,
 // and no env or header value reaches a response body or a store row. The page's Import button on each tab opens a
@@ -594,10 +594,10 @@ describe("Plugins page: Import", () => {
     await rtl.waitFor(() => expect(boxes()).toHaveLength(2));
     rtl.fireEvent.click(boxes()[0]!);
     rtl.fireEvent.click(rtl.within(dialog()).getByRole("button", { name: "Import 1" }));
-    const table = await rtl.screen.findByRole("table", { name: "Skills" });
+    const table = await rtl.screen.findByRole("region", { name: "Skills" });
     // The dialog stayed open while the empty tab filled.
     expect(dialog()).not.toBeNull();
-    const row = rtl.within(table).getAllByRole("row")[1]!;
+    const row = table.querySelector("section")!;
     expect(row.querySelector("[data-new]")).not.toBeNull();
     expect(row.textContent).toContain("Claude Code");
     expect(row.textContent).toContain(skill.path);
@@ -607,7 +607,7 @@ describe("Plugins page: Import", () => {
     rtl.fireEvent.click(rtl.within(dialog()).getByRole("button", { name: "Close" }));
     rtl.fireEvent.click(rtl.screen.getByRole("tab", { name: "MCP" }));
     rtl.fireEvent.click(rtl.screen.getByRole("tab", { name: "Skills" }));
-    const again = await rtl.screen.findByRole("table", { name: "Skills" });
+    const again = await rtl.screen.findByRole("region", { name: "Skills" });
     expect(again.querySelector("[data-new]")).toBeNull();
     expect(notice()).toBeNull();
   });
@@ -616,8 +616,8 @@ describe("Plugins page: Import", () => {
     const tool = (name: string, description: string) => ({ name, description, read_only: false, origin: "mcp", roles: [], last_used: null }) as unknown as PluginsView["tools"][number];
     page({ ...PAGE, tools: [tool("mcp:docs:search", "From MCP server docs"), tool("mcp:remote", "Couldn't start remote")] });
     rtl.fireEvent.click(rtl.screen.getByRole("tab", { name: "Tools" }));
-    const table = await rtl.screen.findByRole("table", { name: "Tools" });
-    const rows = rtl.within(table).getAllByRole("row").slice(1);
+    const table = await rtl.screen.findByRole("region", { name: "Tools" });
+    const rows = [...table.querySelectorAll("section")];
     expect(rows.map((r) => r.textContent)).toEqual([expect.stringContaining("mcp:docs:search"), expect.stringContaining("Couldn't start remote")]);
     for (const r of rows) expect(r.textContent).toContain("MCP");
     expect(rtl.within(table).queryByRole("button", { name: /Approve|Revoke/ })).toBeNull();

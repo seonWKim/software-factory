@@ -1,4 +1,4 @@
-// The intake label in force (design 08-settings, 2026-11-12): `intake_label` is settable, so the GitHub source reads
+// The intake label in force (design 08-settable-keys, 2026-11-12): `intake_label` is settable, so the GitHub source reads
 // the stored override, else the file's label, each time it lists new issues or files one. An open item keeps the
 // label its issue already carries: nothing is relabelled.
 

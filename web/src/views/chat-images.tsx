@@ -8,6 +8,7 @@ import { FilePicker } from "../components/ui/file-picker.js";
 import { ImageThumb, type ThumbState } from "../components/ui/image-thumb.js";
 import { t } from "../i18n/index.js";
 import { base64Of } from "../lib/bytes.js";
+import { CHIP, PREVIEW_IMAGE } from "../components/ui/parts.js";
 import { cn } from "../lib/cn.js";
 
 // Images in the chat (design 09-dashboard-chat, 04-chat-agent): the composer's images to send (paste, drop, the attach
@@ -206,7 +207,7 @@ export function ComposerTray({ images, remove }: Pick<ComposerImages, "images" |
         {images.map((i) => (
           <li key={i.key}>
             {i.skill || i.text !== undefined ? (
-              <span data-text-chip data-state={i.state} aria-busy={i.state === "reading" || undefined} className={cn("relative inline-flex max-w-56 items-center rounded-box border bg-surface-2 py-2 pr-5 pl-3 text-sm", i.state === "error" ? "border-failed text-failed" : "border-border", i.state === "reading" ? "text-text-2" : i.state === "ready" && "text-text-1")}>
+              <span data-text-chip data-state={i.state} aria-busy={i.state === "reading" || undefined} className={cn(CHIP, "relative inline-flex max-w-56 items-center border py-2 pr-5 pl-3 text-sm", i.state === "error" ? "border-failed text-failed" : "border-border", i.state === "reading" ? "text-text-2" : i.state === "ready" && "text-text-1")}>
                 <span className="truncate" title={i.name}>{i.name}</span>
                 <Button size="sm" variant="secondary" aria-label={t("chat.imageRemove", { name: i.name })} onClick={() => remove(i.key)} className="absolute -top-2 -right-2 size-7 justify-center rounded-pill! px-0 shadow-sm">
                   <X aria-hidden className="size-3.5" />
@@ -229,7 +230,7 @@ export function ComposerTray({ images, remove }: Pick<ComposerImages, "images" |
 export function ImageViewer({ image, onClose }: { image: { name: string; url: string }; onClose: () => void }) {
   return (
     <ModalPanel title={image.name} onClose={onClose}>
-      <img src={image.url} alt={image.name} className="mx-auto max-h-[70vh] max-w-full rounded-box object-contain" />
+      <img src={image.url} alt={image.name} className={cn(PREVIEW_IMAGE, "mx-auto max-h-[70vh] max-w-full object-contain")} />
     </ModalPanel>
   );
 }

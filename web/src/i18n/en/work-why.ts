@@ -83,6 +83,7 @@ export const workWhy = {
   "why.reason.repeated_step": "A step failed twice the same way. Decide what happens next",
   "why.reason.agent_needs_human": "The agent asked a question: a person answers it",
   "why.reason.floor_tier": "The change touches a protected area: a person approves it",
+  "why.reason.departure_unanswered": "Built differently from the plan: a person accepts the difference or sends it back",
   "why.reason.rule_of_two": "Held by the Rule of Two: a person approves the run before it starts",
   "why.reason.session_released": "The terminal session ended without a change: a person retries or rejects it",
   "why.reason.changes_requested": "Review found problems in a change a person opened: its author fixes them",

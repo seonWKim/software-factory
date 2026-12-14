@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Pencil } from "lucide-react";
+import { ArrowDown, ArrowUp, History, Pencil, SquarePen } from "lucide-react";
 import { type ClipboardEvent, Fragment, type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { withoutContext } from "../../../src/shared/chat-context.js";
 import { API, type Session, useApi } from "../api.js";
@@ -7,14 +7,19 @@ import { pluginsSkillsText } from "../api/generated.js";
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
 import { CopyIcon } from "../components/ui/copy.js";
+import { ModalPanel } from "../components/ui/dialog.js";
+import { BUBBLE, COMPOSER_INNER, COMPOSER_PANEL, ErrorNote, FLOAT_FILL, LG_PX, Loading, useWide } from "../components/ui/parts.js";
 import { Textarea } from "../components/ui/textarea.js";
 import { TypingDots } from "../components/ui/typing-dots.js";
 import { t } from "../i18n/index.js";
+import { useSideColumn } from "../shell/side-column.js";
 import { cn } from "../lib/cn.js";
+import { useUrlParam } from "../lib/url-param.js";
 import { AddModelCredential } from "./model-credential-dialog.js";
 import { ChatDecision, ChatItemCards, ModeBadge, useChatMode } from "./chat-decision.js";
 import { type Said, type YourMessage, useChatConversation } from "./chat-conversation.js";
 import { AttachImages, ComposerTray, SentImages, pastedFiles, useComposerImages, useImageDrop, withTextFiles } from "./chat-images.js";
+import { RecentChats } from "./chat-recent.js";
 import { ChatHeld } from "./chat-held.js";
 import { ChatReply, ComposerFooter, Elapsed } from "./chat-parts.js";
 import { NamedItems, useChatPicker } from "./chat-picker.js";
@@ -22,7 +27,7 @@ import { ChatStarters } from "./chat-starters.js";
 import { ChatSuggestionsCard } from "./chat-suggestions-card.js";
 
 // The Chat page (design 09-dashboard-chat): one centred column, the conversation above and the composer pinned under
-// it. It reads and writes through the generated typed client (web/src/api/generated.ts) only.
+// it, and the recent chats in a column at its right (below 1024px, in a panel a Button opens). It reads and writes through the generated typed client (web/src/api/generated.ts) only.
 
 /** The composer grows from one line up to this many, then scrolls. */
 const MAX_LINES = 8;
@@ -32,6 +37,12 @@ const NEAR_END = 80;
 
 /** The item a message is about (`/app/chat?item=<id>`), or null. */
 const itemOf = (): string | null => new URLSearchParams(location.search).get("item");
+
+/**
+ * The address's `?draft=` as the message box takes it. Anyone can write a link, so characters that do not show (control,
+ * direction and zero-width ones) are dropped: what the owner reads is all that Send sends.
+ */
+const draftText = (param: string | null): string => (param ?? "").replace(/(?![\n\t])[\p{Cc}\p{Default_Ignorable_Code_Point}]/gu, "").trim();
 
 /**
  * The Chat page (design 09-dashboard-chat): the mark, one line and the starter cards while empty; your messages as bubbles on
@@ -48,16 +59,21 @@ export function ChatPage() {
   const follow = useRef(true);
   const itemId = itemOf();
   const composer = useComposerImages();
-  const { chat, update, continuable, continuing, continueLast, send, continueTurn, stop, mineBefore, keptSend, startEdit, reset, regenerate, answerHeld, answerItem } = useChatConversation({
+  // The memory chip: on by default, so each turn gets the factory's rules and the owner's last decisions (chat.send memory).
+  const [memory, setMemory] = useState(true);
+  const { chat, update, kept, continuable, continueLast, openChat, openKept, newChat, removeChat, send, continueTurn, stop, mineBefore, keptSend, startEdit, regenerate, answerHeld, answerItem } = useChatConversation({
     token,
     itemId,
+    memory,
     onSend: () => {
       follow.current = true;
     },
-    onReset: () => {
+    onSwitch: (keepComposer) => {
       typed.current = null;
+      follow.current = true;
+      setMissed(false);
       picker.reset();
-      for (const i of composer.images) composer.remove(i.key);
+      if (!keepComposer) for (const i of composer.images) composer.remove(i.key);
     },
   });
   const text = chat.draft ?? "";
@@ -85,16 +101,21 @@ export function ChatPage() {
       void send(command, []);
       putText(rest);
     },
-    canRun: token !== undefined && chat.pending === undefined,
+    canRun: token !== undefined && chat.pending === undefined && chat.reading === undefined,
   });
   // A reply landed while the column was scrolled up: "Jump to latest" shows until you reach the end again.
   const [missed, setMissed] = useState(false);
   const hint = useId();
   const drop = useImageDrop(composer.add);
 
-  // The app's content column scrolls (App.tsx `data-scroll-root`): follow new messages only while it is read to its end.
+  // From 1024px up the conversation scrolls in its own box beside the recent chats; below, the app's content column
+  // scrolls (App.tsx `data-scroll-root`). Follow new messages only while it is read to its end.
+  const wide = useWide(LG_PX);
+  const chats = useSideColumn("sf.chat.recent");
+  const box = useRef<HTMLDivElement>(null);
+  const scroller = () => box.current ?? document.querySelector("[data-scroll-root]");
   useEffect(() => {
-    const root = document.querySelector("[data-scroll-root]");
+    const root = scroller();
     if (!root) return;
     const onScroll = () => {
       follow.current = root.scrollHeight - root.scrollTop - root.clientHeight < NEAR_END;
@@ -102,24 +123,40 @@ export function ChatPage() {
     };
     root.addEventListener("scroll", onScroll, { passive: true });
     return () => root.removeEventListener("scroll", onScroll);
-  }, []);
+  }, [wide]);
   useEffect(() => {
-    const root = document.querySelector("[data-scroll-root]");
+    const root = scroller();
     // To the very end: the newest message then sits just above the composer, not under it.
     if (root && follow.current) root.scrollTop = root.scrollHeight;
     else if (root) setMissed(true);
-  }, [chat.said.length, chat.pending]);
+  }, [chat.key, chat.said.length, chat.pending]);
 
   const jumpToLatest = () => {
-    const root = document.querySelector("[data-scroll-root]");
+    const root = scroller();
     if (root) root.scrollTop = root.scrollHeight;
     follow.current = true;
     setMissed(false);
   };
 
   // A desktop (fine pointer) opens the empty chat ready to type; a touch screen keeps its keyboard closed.
+  const readyToType = () => {
+    if (typeof matchMedia === "function" && matchMedia("(pointer: fine)").matches) field.current?.focus();
+  };
   useEffect(() => {
-    if (chat.said.length === 0 && typeof matchMedia === "function" && matchMedia("(pointer: fine)").matches) field.current?.focus();
+    if (chat.said.length === 0) readyToType();
+  }, []);
+
+  // Opened with `?draft=`: its text goes into an empty composer, once, and only the owner sends it. It leaves the address
+  // at once, so a later visit to this history entry does not fill the box again.
+  const [linked, setLinked] = useUrlParam("draft");
+  useEffect(() => {
+    if (linked === null) return;
+    setLinked(null);
+    const draft = draftText(linked);
+    if (draft === "") return;
+    // Read inside the update: a chat the address names (`?session=`) opened in an effect before this one.
+    update((c) => (c.draft ? c : { ...c, draft }));
+    field.current?.focus();
   }, []);
 
   // Runs on every render: a draft that came back to what the field showed before it was rendered still has to reach the field.
@@ -166,7 +203,7 @@ export function ChatPage() {
   );
 
   /** Send is on with text or at least one read image, once every image is read. */
-  const canSend = (text.trim() !== "" || composer.ready > 0) && !composer.reading && chat.pending === undefined && token !== undefined;
+  const canSend = (text.trim() !== "" || composer.ready > 0) && !composer.reading && chat.pending === undefined && chat.reading === undefined && token !== undefined;
   const submit = () => {
     if (picker.submit() || !canSend) return;
     const message = text.trim();
@@ -225,29 +262,82 @@ export function ChatPage() {
 
   const empty = chat.said.length === 0;
   const setup = useChatMode();
-  return (
-    <div data-page-fill className="relative mx-auto flex w-full max-w-[48rem] min-w-0 flex-1 flex-col">
+  const [listOpen, setListOpen] = useState(false);
+  const listButton = useRef<HTMLButtonElement>(null);
+  const [, setItem] = useUrlParam("item");
+  /** Another chat is not about the item this one was opened on: the address drops it. */
+  const leaveItem = () => {
+    setListOpen(false);
+    setItem(null);
+  };
+  const retryOpen = () => {
+    if (chat.sessionId !== undefined) void openChat(chat.sessionId);
+  };
+  const startNew = () => {
+    leaveItem();
+    newChat();
+    readyToType();
+  };
+  const recent = (
+    <RecentChats
+      open={chat}
+      kept={kept}
+      onNew={startNew}
+      onOpen={(sessionId) => {
+        leaveItem();
+        void openChat(sessionId);
+        readyToType();
+      }}
+      onOpenKept={(key) => {
+        leaveItem();
+        openKept(key);
+        readyToType();
+      }}
+      onRemove={removeChat}
+      {...(wide && { column: chats })}
+    />
+  );
+  const column = (
+    <div className="relative mx-auto flex w-full max-w-[48rem] min-w-0 flex-1 flex-col">
       {/* No visible title (owner, 2026-11-28): the sidebar already says Chat. The h1 stays for screen readers. */}
       <h1 className="sr-only">{t("page.chat")}</h1>
       {/* The page's own action row at the top right, in the place of a header's actions, with no title beside it. */}
-      {/* The mode Badge sits at the start of the row, above the conversation (decision 2); New chat at the end once there is something to clear. The row keeps its height without it. */}
+      {/* The mode Badge sits at the start of the row, above the conversation (decision 2). Below 1024px the row also holds what the column of recent chats does above it; with that column collapsed, its New chat. */}
       <div data-chat-actions className="flex min-h-11 min-w-0 flex-wrap items-center justify-between gap-2 pb-3">
         <ModeBadge />
-        {(!empty || text !== "" || composer.images.length > 0) && <Button variant="secondary" onClick={reset}>{t("chat.newChat")}</Button>}
+        {(!wide || chats.collapsed) && (
+          <ButtonRow className="ml-auto">
+            {!wide && (
+              <Button ref={listButton} variant="secondary" aria-haspopup="dialog" title={t("chats.title")} onClick={() => setListOpen(true)}>
+                <History aria-hidden className="size-4" />
+                <span className="max-sm:sr-only">{t("chats.title")}</span>
+              </Button>
+            )}
+            <Button variant="secondary" title={t("chat.newChat")} onClick={startNew}>
+              <SquarePen aria-hidden className="size-4" />
+              <span className="max-sm:sr-only">{t("chat.newChat")}</span>
+            </Button>
+          </ButtonRow>
+        )}
       </div>
       {/* Opened on an item (?item=): its Needs-you decision, first in the conversation (decisions 3 and 4). */}
       {itemId === null ? null : <ChatDecision key={itemId} item={itemId} token={token} />}
-      {empty ? (
+      {chat.reading !== undefined ? (
+        <div className="flex-1">
+          {chat.reading === "reading"
+            ? <Loading label="loading.chat" onRetry={retryOpen} />
+            : <ErrorNote error={t("chats.this")} onRetry={retryOpen} />}
+        </div>
+      ) : empty ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-6 py-4 sm:gap-8 sm:py-8">
           <ChatStarters canSend={token !== undefined && chat.pending === undefined} send={(message) => void send(message, [])} />
           {/* Its height is kept while the last chat is read, so the cards above do not move when the Button lands. */}
           <div className="flex min-h-8 flex-col items-center gap-2">
             {continuable && (
-              <Button type="button" variant="ghost" disabled={continuing === "reading"} onClick={() => void continueLast()}>
+              <Button type="button" variant="ghost" onClick={() => void continueLast()}>
                 {t("chat.continue")}
               </Button>
             )}
-            {continuing === "failed" && <p role="alert" className="text-sm text-failed">{t("chat.continueFailed")}</p>}
           </div>
         </div>
       ) : (
@@ -259,7 +349,7 @@ export function ChatPage() {
                   <span className="sr-only">{t("chat.you")}</span>
                   {m.images && <SentImages images={m.images} />}
                   {m.text !== "" && (
-                  <p data-raw className="max-w-[85%] min-w-0 rounded-card bg-surface-2 px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">
+                  <p data-raw className={cn(BUBBLE, "max-w-[85%] min-w-0 px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere")}>
                     {withoutContext(m.text)}
                   </p>
                   )}
@@ -320,14 +410,14 @@ export function ChatPage() {
       >
         {/* Out of the flow, just above the composer: it moves neither the composer nor the conversation. */}
         {missed && (
-          <Button type="button" variant="ghost" size="icon" aria-label={t("chat.jumpLatest")} title={t("chat.jumpLatest")} className="absolute bottom-full left-1/2 z-10 -translate-x-1/2 -translate-y-2 rounded-pill! bg-surface-2!" onClick={jumpToLatest}>
+          <Button type="button" variant="ghost" size="icon" aria-label={t("chat.jumpLatest")} title={t("chat.jumpLatest")} className={cn(FLOAT_FILL, "absolute bottom-full left-1/2 z-10 -translate-x-1/2 -translate-y-2 rounded-pill!")} onClick={jumpToLatest}>
             <ArrowDown aria-hidden className="size-4" />
           </Button>
         )}
         {picker.confirm}
         <ComposerTray images={composer.images} remove={composer.remove} />
         <NamedItems text={text} />
-        <div data-dropping={drop.dragging || undefined} className={cn("panel relative rounded-card", drop.dragging && "ring-2 ring-focus")}>
+        <div data-dropping={drop.dragging || undefined} className={cn("panel relative", COMPOSER_PANEL, drop.dragging && "ring-2 ring-focus")}>
           {picker.list}
           <AttachImages add={composer.add} disabled={chat.pending !== undefined} className="absolute bottom-1.5 left-2 rounded-pill!" />
           <Textarea
@@ -337,7 +427,7 @@ export function ChatPage() {
             placeholder={t("chat.placeholder")}
             rows={1}
             // The hint stays on one line: WebKit does not count a wrapped one in the box's height, so it was cut on a phone.
-            className="block w-full resize-none rounded-card! bg-transparent! py-3 pr-14 pl-12 leading-5 shadow-sm placeholder:truncate"
+            className={cn(COMPOSER_INNER, "block w-full resize-none bg-transparent! py-3 pr-14 pl-12 leading-5 shadow-sm placeholder:truncate")}
             defaultValue={text}
             {...picker.props}
             onChange={(e) => {
@@ -371,8 +461,30 @@ export function ChatPage() {
             </Button>
           </div>
         )}
-        <ComposerFooter project={setup?.project} model={setup?.model} hint={hint} />
+        <ComposerFooter project={setup?.project} model={setup?.model} hint={hint} memory={{ on: memory, toggle: () => setMemory((m) => !m) }} />
       </form>
+    </div>
+  );
+  if (wide) {
+    return (
+      <div data-page-fill className="relative flex-1">
+        {/* The whole content area, over <main>'s padding: each column scrolls by itself, so both stay in view. */}
+        <div className="absolute -inset-4 flex">
+          <div ref={box} data-chat-scroll className={cn("flex min-w-0 flex-1 flex-col overflow-y-auto p-4", chats.collapsed && "px-14")}>{column}</div>
+          {/* Collapsed, only its toggle is left, over the conversation's side padding, which makes room for it. */}
+          <nav aria-label={t("chats.title")} className={cn("flex flex-col p-4 pb-0", chats.collapsed ? "absolute top-0 right-0" : "w-72 shrink-0 border-l border-border")}>{recent}</nav>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div data-page-fill className="flex w-full min-w-0 flex-1">
+      {column}
+      {listOpen && (
+        <ModalPanel title={t("chats.title")} size="md" onClose={() => setListOpen(false)} returnFocusTo={listButton}>
+          {recent}
+        </ModalPanel>
+      )}
     </div>
   );
 }

@@ -1,7 +1,8 @@
 import type { WorkItem, WorkItemId } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import { MERGE_COMMAND } from "../shared/local-commands.js";
-import { noteNextRunLine, settleHeldSkillVersion, overCap, overCapApproval } from "./commands.js"; import { CLOSED_REFUSAL, approveRefusal, approvedRefusal, helpReply, itemCommandState, latestSpec, refusalText } from "../shared/commands.js";
+import { noteNextRunLine, settleHeldSkillVersion, overCap, overCapApproval } from "./commands.js"; import { CLOSED_REFUSAL, approveRefusal, approvedRefusal, helpReply, itemCommandState, latestSpec, parseCommandPaths, refusalText } from "../shared/commands.js";
+import { withoutCommandWord } from "../shared/command-paths.js"; import { isCovered } from "../shared/policy.js";
 import { COORDINATOR_LIMIT_KEY, type CoordinatorLimitAnswer, LIMIT_ALERTS_SCAN, coordinatorLimitAnswer, usd } from "./spend.js";
 import type { NoteAnswers } from "./request-transition.js";
 import { verdictRefusal } from "../shared/verdict.js";
@@ -69,6 +70,12 @@ export interface CliResult { code: number; lines: string[] }
 
 /** A work item's short ID, as the dashboard shows it: the 8 hex characters after `wi_`; any other ID as it is. */
 export const shortItemId = (id: string): string => /^wi_([0-9a-f]{8})/.exec(id)?.[1] ?? id;
+/** The reply's ` with +paths <path>...`: the paths an `/approve`, `/retry` or `/resolve` note adds to the item's allowed paths, read as the controller will; "" when it adds none. */
+function newPathsClause(text: string, command: string, item: WorkItem): string {
+  const read = parseCommandPaths(withoutCommandWord(text, command), command);
+  const added = "refuse" in read ? [] : read.paths.filter((p) => !isCovered(p, item.allowed_paths));
+  return added.length === 0 ? "" : ` with +paths ${added.join(" ")}`;
+}
 /**
  * The item a token names, for `task show`, every item command and `help` (design 05-sources, short IDs): the token, `wi_`
  * optional, is a prefix of its ID; one with no hex after `wi_` reads nothing. None or several (listed) is a refusal.
@@ -144,7 +151,7 @@ export async function runLocalCli(d: LocalCliDeps, a: CliAction): Promise<CliRes
       return orRefused(fail, async () => {
         const task = await d.store.addTask({ ...a.task, id: newTaskId(d), created_by: user });
         await claim();
-        return { code: 0, lines: [taskLine(task)] };
+        return { code: 0, lines: [taskLine(task), ...(a.unread?.length ? [`Not understood, kept in the title: ${a.unread.join(", ")}`] : [])] };
       });
     case "done": {
       const t = await resolveTask(d.store, a.id);
@@ -256,12 +263,13 @@ export async function runLocalCli(d: LocalCliDeps, a: CliAction): Promise<CliRes
       if ("lines" in item) return item;
       const name = a.command === MERGE_COMMAND ? `${cli} merge` : `/${a.command}`;
       // The controller's phase check, before any write: the same refusal it would post (issues #528, #523).
-      const runs = a.command === "approve" || a.command === "note" ? await d.store.listRuns(item.id) : [], capped = a.command === "approve" && d.caps ? overCapApproval(overCap(item, runs, await d.store.listStateChanges(item.id), latestSpec(runs), await d.caps(item.project)), { kind: "user", id: user }, a.text, null) : null; // over the caps: the controller's own refusal (design 04-split-specs)
+      const text = a.command === "approve" ? withoutCommandWord(a.text, name) : a.text; // a copied `/approve ...` line, read as the controller will
+      const runs = a.command === "approve" || a.command === "note" ? await d.store.listRuns(item.id) : [], capped = a.command === "approve" && d.caps ? overCapApproval(overCap(item, runs, await d.store.listStateChanges(item.id), latestSpec(runs), await d.caps(item.project)), { kind: "user", id: user }, text, null) : null; // over the caps: the controller's own refusal (design 04-split-specs)
       const refused = a.command === "approve" ? approveRefusal(item) ?? capped?.refuse ?? null : a.command === "verdict" ? verdictRefusal(item) : a.command === "note" && item.stage === "CLOSED" ? CLOSED_REFUSAL : null;
       // A late `/approve` names the approval that came first (who, when, from which source), not a bare refusal.
       if (refused !== null) return fail(refusalText(name, a.command === "approve" ? approvedRefusal(refused, await d.store.listStateChanges(item.id)) : refused));
       // `approve`'s `N: <answer>` lines, read as the controller will (issue #526): a bad line stores nothing; each decision is printed.
-      const ans = d.answers.split(a.text, a.command === "approve" ? latestSpec(runs)?.decision_items ?? [] : []);
+      const ans = d.answers.split(text, a.command === "approve" ? latestSpec(runs)?.decision_items ?? [] : []);
       if ("refuse" in ans) return fail(ans.refuse);
       await claim();
       const args: Record<string, unknown> = { item: item.id, ...(a.text !== "" ? { text: a.text } : {}) };
@@ -274,8 +282,9 @@ export async function runLocalCli(d: LocalCliDeps, a: CliAction): Promise<CliRes
       const nextRun = a.command === "note" ? noteNextRunLine(runs) : null;
       const short = shortItemId(item.id);
       // `retry` is the owner's own word for a stored retry: it answers in plain words (issue #1021); the other commands keep the stored-command line.
-      const reply = a.command === "retry" ? `Retry for ${short} is stored as ${user}; the factory applies it shortly. See \`${cli} task show ${short}\`.`
-        : `stored \`${name}\` for ${item.id} as ${user} (command ${command.seq}); the controller applies it on its next poll, see \`${cli} task show ${item.id}\``;
+      const by = `${user}${a.command === "approve" || a.command === "retry" || a.command === "resolve" ? newPathsClause(a.text, name, item) : ""}`;
+      const reply = a.command === "retry" ? `Retry for ${short} is stored as ${by}; the factory applies it shortly.`
+        : `stored \`${name}\` for ${short} as ${by} (command ${command.seq}); the factory applies it shortly.`;
       return { code: 0, lines: [reply, ...(nextRun === null ? [] : [nextRun]), ...decisions] };
     }
     case "confirm": {
@@ -289,7 +298,7 @@ export async function runLocalCli(d: LocalCliDeps, a: CliAction): Promise<CliRes
       const args = { item: pending[0]!.work_item_id, proposal: a.proposal };
       const { command } = await d.store.appendCliCommand({ key: `${CLI_KEY_PREFIX}${d.newId()}`, actor: user, command: CONFIRM_COMMAND, args, write_origin: d.write_origin ?? "human_command" });
       const n = pending.length === 1 ? "its pending command" : `its ${pending.length} pending commands`;
-      return { code: 0, lines: [`stored \`${cli} confirm ${a.proposal}\` as ${user} (command ${command.seq}); the controller applies ${n} on its next poll`] };
+      return { code: 0, lines: [`stored \`${cli} confirm ${a.proposal}\` as ${user} (command ${command.seq}); the factory applies ${n} shortly`] };
     }
     case "confirm_held": {
       // A write the permission gate held (design 08-permissions, phase 3): the controller's confirm path
@@ -300,7 +309,7 @@ export async function runLocalCli(d: LocalCliDeps, a: CliAction): Promise<CliRes
       if (held.status !== "pending") return { code: 0, lines: [`nothing was applied: held write ${a.held} (\`${line}\`) was already ${held.status}`] };
       await claim();
       const { command } = await d.store.appendCliCommand({ key: `${CLI_KEY_PREFIX}${d.newId()}`, actor: user, command: HELD_CONFIRM_COMMAND, args: { held: a.held }, write_origin: d.write_origin ?? "human_command" });
-      return { code: 0, lines: [`stored \`${cli} confirm ${a.held}\` as ${user} (command ${command.seq}); the controller applies \`${line}\` on its next poll`] };
+      return { code: 0, lines: [`stored \`${cli} confirm ${a.held}\` as ${user} (command ${command.seq}); the factory applies \`${line}\` shortly`] };
     }
     case "settle": {
       // Today's open coordinator limit question (design 06-spend) takes `approve <usd>` and `reject`, stored for the
@@ -348,7 +357,7 @@ async function storeLimitAnswer(
   const next = limit.set_usd === null
     ? `leaves ${COORDINATOR_LIMIT_KEY} as it is, so coordinator cycles stay stopped until the UTC day ends`
     : `sets ${COORDINATOR_LIMIT_KEY} to ${usd(limit.set_usd)}, so coordinator cycles run again once today's coordinator spend is below it`;
-  return { code: 0, lines: [`stored \`${cli} ${command}${value !== null ? ` ${value}` : ""}\` on the coordinator limit question as ${user} (command ${row.seq}); on its next poll the controller ${next}`] };
+  return { code: 0, lines: [`stored \`${cli} ${command}${value !== null ? ` ${value}` : ""}\` on the coordinator limit question as ${user} (command ${row.seq}); the factory applies it shortly and ${next}`] };
 }
 
 /** `factory project <verb>`: the task projects' store methods, a slug looked up active or archived. */

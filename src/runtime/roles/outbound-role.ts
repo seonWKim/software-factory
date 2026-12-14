@@ -131,7 +131,7 @@ export class OutboundRole {
       db,
       bus,
       store: d.store,
-      targets: buildTargets({ byType, forge, repo: d.settings.config().repo.path, git, tacit: d.tacit ?? null }),
+      targets: buildTargets({ byType, forge, repo: d.settings.config().repo.path, git, tacit: d.tacit ?? null, chat: d.store }),
       ...(d.outbound_auth ? { authorize: d.outbound_auth } : {}),
       scanner: d.scanner,
       log: d.log,
@@ -140,7 +140,7 @@ export class OutboundRole {
         return { lease_ms: c.lease_ms, retry_base_ms: c.retry_base_ms, retry_max_ms: c.retry_max_ms, project_key: c.project.key };
       },
       canSend,
-      kinds: () => [...[...new Set([...byType.keys(), ...(forge ? [SYNCED] : [])])].filter(canSend), ...pushes, ...ledger],
+      kinds: () => [...[...new Set([...byType.keys(), ...(forge ? [SYNCED] : [])])].filter(canSend), ...pushes, ...ledger, "chat"], // "chat": the owner's notices posted in the chat (chat-notify target)
       fenceFor: (type) => d.fences.fenceFor(type),
       fenceRefused: (fence) => d.fences.fenceRefused(fence),
     });

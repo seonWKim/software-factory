@@ -3,7 +3,7 @@ import { commandState, commandsFor, parseComment } from "../src/shared/commands.
 import { autoApprovedFooter, utcMinute } from "../src/shared/spec-comment.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import type { SourceRef, UserId, WorkItem, WorkItemId } from "../src/shared/types.js";
-import { runLocalCli } from "../src/core/local-cli.js";
+import { runLocalCli, shortItemId } from "../src/core/local-cli.js";
 import { githubCommand } from "../src/core/command-inbox.js";
 import type { AuthProvider } from "../src/shared/auth-provider.js";
 import { answersDetail, splitAnswers, storedAnswers } from "../src/shared/command-notes.js";
@@ -11,6 +11,7 @@ import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSlackPollSource, FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, silent, slackRef, triageSpec } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
+import { sizeDetail } from "../src/shared/diff-gate.js";
 import { claimRequested } from "./helpers/bus-claim.js";
 import { newStore, PROJECT_KEY, system, w1 } from "./helpers/store.js";
 
@@ -58,7 +59,7 @@ describe("answers to the spec's decisions on /approve (issue #526)", () => {
       await store.appendCliCommand(githubCommand({ comment_id: 900 + ++comments, user_id: user, command: parsed.name, text: parsed.text, source: it.source }));
       await controller.tickCommands();
     };
-    return { store, source, controller, triaged, approval, comment };
+    return { store, clock, source, controller, triaged, approval, comment };
   }
 
   it("a comment, a chat thread, the dashboard and the CLI go through the same parser and store the same answers", async () => {
@@ -171,6 +172,112 @@ describe("answers to the spec's decisions on /approve (issue #526)", () => {
     await h.controller.tickCommands();
     expect(await h.store.getWorkItem(it.id)).toMatchObject({ stage: "RUNNING", allowed_paths: it.allowed_paths });
     expect((await h.approval(it.id))!.detail?.note).toBe("+paths docs/x.md");
+  });
+
+  describe("a copied /approve line as the note (design 04-gate-commands, 2026-12-13)", () => {
+    const implementRuns = async (h: Awaited<ReturnType<typeof harness>>, id: WorkItemId) => (await h.store.listRuns(id)).filter((r) => r.kind === "implement");
+    /** Types `text` as `factory approve`'s note, then lets the controller apply it; the CLI's lines. */
+    const type = async (h: Awaited<ReturnType<typeof harness>>, it: WorkItem, text: string) => {
+      const cli = { answers: { split: splitAnswers, detail: answersDetail }, store: h.store, identity: { user: ME, from: "git user.email" as const }, project: async () => PROJECT_KEY, read: async () => "", newId: () => `copied-${it.id}` };
+      const out = await runLocalCli(cli, { action: "command", command: "approve", id: it.id, text });
+      await h.controller.tickCommands();
+      return out.lines;
+    };
+    const refusals = async (h: Awaited<ReturnType<typeof harness>>, id: WorkItemId) => (await h.store.listItemMessages(id)).map((m) => m.body).filter((b) => b.includes("was not applied"));
+
+    it("widens allowed_paths as +paths alone does, and the CLI reply names the new path", async () => {
+      const h = await harness();
+      for (const [i, text] of ["/approve +paths a.ts", "+paths a.ts"].entries()) {
+        const it = await h.triaged(issueRef(200 + i), []);
+        const lines = await type(h, it, text);
+        expect(lines[0], text).toContain(`stored \`/approve\` for ${shortItemId(it.id)} as ${ME} with +paths a.ts (command `);
+        expect(await h.store.getWorkItem(it.id), text).toMatchObject({ stage: "RUNNING", allowed_paths: [...it.allowed_paths, "a.ts"] });
+        expect((await h.approval(it.id))!.detail?.note, text).toBeUndefined();
+        expect(await implementRuns(h, it.id), text).toHaveLength(1);
+      }
+    });
+
+    it("reads the answer lines below it, and one on its own line after the command word, in the CLI's reply as in the approval", async () => {
+      const h = await harness();
+      for (const [i, text] of ["/approve +paths a.ts\n1: Only warn\nkeep it small", "/approve 1: Only warn\nkeep it small"].entries()) {
+        const it = await h.triaged(issueRef(210 + i));
+        const lines = await type(h, it, text);
+        expect(lines, text).toContain("1. Fail the job, or only warn? → Only warn (your answer)");
+        const a = (await h.approval(it.id))!;
+        expect(storedAnswers(a.detail), text).toEqual(ANSWERS);
+        expect(a.detail?.note, text).toBe("keep it small");
+        expect((await h.store.getWorkItem(it.id))!.allowed_paths, text).toEqual(i === 0 ? [...it.allowed_paths, "a.ts"] : it.allowed_paths);
+      }
+    });
+
+    it("a +paths after other words on the first line is refused with one reply giving the usage; nothing changes and no run starts", async () => {
+      const h = await harness();
+      for (const [i, text] of ["/approve looks good +paths a.ts", "looks good +paths a.ts"].entries()) {
+        const it = await h.triaged(issueRef(220 + i), []);
+        expect((await type(h, it, text))[0], text).not.toContain("with +paths");
+        await h.controller.tickCommands();
+        expect(await h.store.getWorkItem(it.id), text).toEqual(it);
+        expect(await h.approval(it.id), text).toBeUndefined();
+        expect(await implementRuns(h, it.id), text).toEqual([]);
+        expect(await refusals(h, it.id), text).toEqual([expect.stringContaining("`/approve +paths <path>...`")]);
+      }
+    });
+
+    it("delivered twice, it approves once: one run, one added path", async () => {
+      const h = await harness();
+      const it = await h.triaged(issueRef(230), []);
+      const e = { kind: "spec_approved", source: it.source, comment_id: "twice", approver: alice, note: "/approve +paths a.ts" } as const;
+      await Promise.all([h.controller.handleEvent(e), h.controller.handleEvent(e)]);
+      await h.controller.handleEvent(e);
+      expect((await h.store.getWorkItem(it.id))!.allowed_paths).toEqual([...it.allowed_paths, "a.ts"]);
+      expect((await h.store.listStateChanges(it.id)).filter((c) => c.reason === "spec_approved")).toHaveLength(1);
+      expect(await implementRuns(h, it.id)).toHaveLength(1);
+    });
+
+    it("from anyone but the owner it approves nothing and widens nothing", async () => {
+      const h = await harness(new FakeAuth());
+      const it = await h.triaged(issueRef(240), []);
+      await h.comment(it, "/approve /approve +paths a.ts", 666);
+      expect(await h.store.getWorkItem(it.id)).toEqual(it);
+      expect(await h.approval(it.id)).toBeUndefined();
+    });
+
+    it("the CLI reply names no path when none is new", async () => {
+      const h = await harness();
+      for (const [i, text] of ["/approve", "/approve looks good", `/approve +paths ${triageSpec.allowed_paths[0]}`].entries()) {
+        const item = await h.triaged(issueRef(250 + i), []);
+        expect((await type(h, item, text))[0], text).not.toContain("with +paths");
+      }
+    });
+
+    it("over the size cap, the copied command word is no reason: refused by the CLI before any write and by the controller", async () => {
+      const h = await harness();
+      const it = await h.triaged(issueRef(260), []);
+      await h.controller.handleEvent({ kind: "spec_approved", source: it.source, comment_id: "cap0", approver: alice, note: "" });
+      const run = (await claimRequested(h.store, h.clock, (await implementRuns(h, it.id))[0]!, w1))!;
+      const caps = { max_diff_lines: 1500, max_diff_files: 40 };
+      await h.store.completeRun(run.id, run.lease!.token, { status: "failed", error_code: "diff_too_large", detail: sizeDetail({ lines: 5000, files: 60 }, caps), infra: false });
+      await h.controller.tickRuns();
+      const large = (await h.store.getWorkItem(it.id))!;
+      expect(large.blocked_reason).toBe("run_failed:implement:diff_too_large");
+      const cli = { answers: { split: splitAnswers, detail: answersDetail }, store: h.store, identity: { user: ME, from: "git user.email" as const }, project: async () => PROJECT_KEY, read: async () => "", newId: () => "cap", caps: async () => caps };
+      const typed = await runLocalCli(cli, { action: "command", command: "approve", id: it.id, text: "/approve" });
+      expect(typed).toMatchObject({ code: 1, lines: [expect.stringContaining("needs a note saying why")] });
+      await h.controller.handleEvent({ kind: "spec_approved", source: it.source, comment_id: "cap1", approver: alice, note: "/approve" });
+      expect(await h.store.getWorkItem(it.id)).toEqual(large);
+    });
+
+    it("the dashboard's note stays as typed: no copied form, no path and no refusal", async () => {
+      const h = await harness();
+      for (const [i, note] of ["/approve +paths a.ts", "looks good +paths a.ts"].entries()) {
+        const it = await h.triaged(issueRef(270 + i), []);
+        await h.store.recordAppCommandRequest({ key: `k27${i}`, actor: ME, command: "approve", args: { work_item_id: it.id, note } });
+        await h.controller.tickCommands();
+        expect(await h.store.getWorkItem(it.id), note).toMatchObject({ stage: "RUNNING", allowed_paths: it.allowed_paths });
+        expect((await h.approval(it.id))!.detail?.note, note).toBe(note);
+        expect(await refusals(h, it.id), note).toEqual([]);
+      }
+    });
   });
 
   describe("an option that needs a path outside the allowed paths (design 04-spec-gate-commands, 2026-11-21)", () => {

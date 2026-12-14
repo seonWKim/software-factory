@@ -37,6 +37,7 @@ describe("footers match what the controller accepts", () => {
     merge_pending: { stage: "REVIEW", blocked_on: "human", blocked_reason: "merge_pending" },
     max_loops: { stage: "REVIEW", blocked_on: "human", blocked_reason: "max_loops" },
     merge_conflict: { stage: "REVIEW", blocked_on: "human", blocked_reason: "merge_conflict_pending" },
+    departure_unanswered: { stage: "REVIEW", blocked_on: "human", blocked_reason: "departure_unanswered" },
     session_released: { stage: "RUNNING", blocked_on: "human", blocked_reason: "session_released" },
     other_blocked: { stage: "RUNNING", blocked_on: "ci", blocked_reason: "something" },
     merged: { stage: "CLOSED", close_reason: "completed", merge_sha: "m1" },

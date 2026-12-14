@@ -10,7 +10,7 @@ import { t } from "../i18n/index.js";
 import { POLL_MS } from "./client.js";
 import {
   schedulesAdd, schedulesDelete, schedulesDraft, schedulesEdit, schedulesImprove, schedulesList, schedulesPause, schedulesResume, schedulesRun,
-  schedulesRuns, schedulesSuggestions,
+  schedulesRuns, schedulesSuggestions, schedulesTemplates,
 } from "./generated.js";
 import { API } from "./routes.js";
 
@@ -91,6 +91,19 @@ const usePolled = <T>(key: string, read: () => Promise<unknown>) =>
 
 /** Every schedule, polled like the other reads. */
 export const useSchedules = () => usePolled<{ schedules: ScheduleRow[] }>(API.schedules, () => schedulesList({}));
+
+/** A ready-made schedule: the fields New schedule starts with; the zone stays the browser's. */
+export interface ScheduleTemplate {
+  title: string;
+  cadence: CadenceKind;
+  spec: string;
+  action: ActionKind;
+  body: string;
+}
+
+/** The ready-made schedules, a static list read once and only while `wanted` (the page has no schedule). */
+export const useScheduleTemplates = (wanted: boolean) =>
+  useQuery({ queryKey: ["schedules.templates"], queryFn: () => schedulesTemplates({}) as Promise<{ templates: ScheduleTemplate[] }>, enabled: wanted, staleTime: Infinity });
 
 /** One schedule's runs, oldest first, polled. */
 export const useScheduleRuns = (id: string) => usePolled<{ runs: ScheduleRunRow[] }>(API.scheduleRuns(id), () => schedulesRuns({ schedule: id }));

@@ -3,143 +3,174 @@
 Read this index, then only the topics you touch. Add a line here only for a new topic. "§5" means `05-*`.
 
 ## 1. Shape
-- [01-shape.md](design/01-shape.md): intake to gate.
+- [shape](design/01-shape.md): intake to gate.
 
 ## 2. Work item
-- [02-work-item.md](design/02-work-item.md): one shape.
-- [02-attachments.md](design/02-attachments.md): triage context.
-- [02-tasks.md](design/02-tasks.md): `task add`.
-- [02-tasks-quick-add.md](design/02-tasks-quick-add.md): quick-add.
-- [02-tasks-projects.md](design/02-tasks-projects.md): task projects.
-- [02-tasks-build.md](design/02-tasks-build.md): Build this.
-- [02-tasks-edit.md](design/02-tasks-edit.md): edit, delete.
-- [02-tasks-page.md](design/02-tasks-page.md): the Tasks page.
-- [02-tasks-calendar.md](design/02-tasks-calendar.md): calendar sync.
+- [item](design/02-work-item.md): one shape.
+- [files](design/02-attachments.md): triage context.
+- [task](design/02-tasks.md): `task add`.
+- [add](design/02-tasks-quick-add.md): quick-add.
+- [projects](design/02-tasks-projects.md): of tasks.
+- [build](design/02-tasks-build.md): Build this.
+- [edit](design/02-tasks-edit.md): and delete.
+- [page](design/02-tasks-page.md): Tasks page.
+- [calendar](design/02-tasks-calendar.md): sync.
 
 ## 3. Risk
-- [03-risk.md](design/03-risk.md): tier and safety ratchet.
+- [risk](design/03-risk.md): tier, safety ratchet.
+- [main](design/03-main-checks.md): red main, suite.
 
 ## 4. Agents
-- [04-agents.md](design/04-agents.md): roles, models.
-- [04-gate-commands.md](design/04-gate-commands.md): human commands.
-- [04-spec-gate-commands.md](design/04-spec-gate-commands.md): spec answers.
-- [04-chat-commands.md](design/04-chat-commands.md): chat commands.
-- [04-chat-agent](design/04-chat-agent.md): turns.
-- [04-verdicts.md](design/04-verdicts.md): `/verdict`.
-- [04-closing-source-issue.md](design/04-closing-source-issue.md): closing.
-- [04-pre-push-gates.md](design/04-pre-push-gates.md): pre-push gates.
-- [04-pre-push-agent-gates.md](design/04-pre-push-agent-gates.md): agent-step gates.
-- [04-pre-push-merge-gates.md](design/04-pre-push-merge-gates.md): merge-side gates.
-- [04-pre-push-tests.md](design/04-pre-push-tests.md): tests and checks.
-- [04-triage.md](design/04-triage.md): path companions.
-- [04-split-specs.md](design/04-split-specs.md): size, phases.
-- [04-screenshots.md](design/04-screenshots.md): UI screenshots.
+- [agents](design/04-agents.md): roles, models.
+- [review](design/04-review.md): findings.
+- [gate](design/04-gate-commands.md): human commands.
+- [inbox](design/04-app-requests.md): app requests.
+- [spec](design/04-spec-gate-commands.md): answers.
+- [answers](design/04-spec-answers.md): `+paths`.
+- [commands](design/04-chat-commands.md): commands.
+- [turns](design/04-chat-agent.md): turns.
+- [memory](design/04-chat-memory.md): memory.
+- [status](design/04-chat-status.md): status.
+- [list](design/04-chat-list.md): list.
+- [eval](design/04-chat-eval.md): eval.
+- [verdict](design/04-verdicts.md): `/verdict`.
+- [issue](design/04-closing-source-issue.md): closing.
+- [push](design/04-pre-push-gates.md): pre-push gates.
+- [step](design/04-pre-push-agent-gates.md): agent-step gates.
+- [merge](design/04-pre-push-merge-gates.md): merge-side gates.
+- [tests](design/04-pre-push-tests.md): and checks.
+- [triage](design/04-triage.md): answer checks.
+- [path](design/04-companions.md): companions.
+- [split](design/04-split-specs.md): size, phases.
+- [goals](design/04-goal-splits.md): judge.
+- [shots](design/04-screenshots.md): UI screenshots.
 
 ## 5. Coordination
-- [05-coordination.md](design/05-coordination.md): claims, leases.
-- [05-dependencies.md](design/05-dependencies.md): workers, holds.
-- [05-coordinator](design/05-coordinator.md): cycles.
-- [05-restarts.md](design/05-restarts.md): stalls, retries.
-- [05-restart-asks.md](design/05-restart-asks.md): path asks.
-- [05-restart-pauses.md](design/05-restart-pauses.md): pauses.
-- [05-alarms.md](design/05-alarms.md): repeat errors.
-- [05-sandbox.md](design/05-sandbox.md): run folders, tools.
-- [05-sandbox-pool.md](design/05-sandbox-pool.md): pool.
-- [05-merge-conflict.md](design/05-merge-conflict.md): `/resolve`.
-- [05-ci-gate.md](design/05-ci-gate.md): CI.
-- [05-sources.md](design/05-sources.md): local items.
-- [05-slack-intake.md](design/05-slack-intake.md): Slack intake.
-- [05-github-sync.md](design/05-github-sync.md): GitHub.
-- [05-stream-intake.md](design/05-stream-intake.md): streams.
-- [05-interactive-sessions.md](design/05-interactive-sessions.md): sessions.
-- [05-status-labels.md](design/05-status-labels.md): status labels.
-- [05-standing-approvals.md](design/05-standing-approvals.md): asks.
-- [05-computer-use.md](design/05-computer-use.md): desktop.
+- [claims](design/05-coordination.md): leases.
+- [workers](design/05-dependencies.md): holds.
+- [edges](design/05-depends-on.md): `Depends on:`.
+- [cycles](design/05-coordinator.md): coordinator.
+- [retries](design/05-restarts.md): stalls.
+- [runs](design/05-run-failures.md): how they fail.
+- [asks](design/05-restart-asks.md): for paths.
+- [pauses](design/05-restart-pauses.md): claims.
+- [alarms](design/05-alarms.md): repeat errors.
+- [holds](design/05-alarm-holds.md): by alarms.
+- [sandbox](design/05-sandbox.md): run folders, tools.
+- [guards](design/05-tool-guards.md): tools, writes.
+- [pool](design/05-sandbox-pool.md): sandboxes.
+- [conflict](design/05-merge-conflict.md): `/resolve`.
+- [CI](design/05-ci-gate.md): gate.
+- [sources](design/05-sources.md): intake, CLI.
+- [local](design/05-local-items.md): items.
+- [Slack](design/05-slack-intake.md): intake.
+- [GitHub](design/05-github-sync.md): sync.
+- [streams](design/05-stream-intake.md): intake.
+- [sessions](design/05-interactive-sessions.md): interactive.
+- [labels](design/05-status-labels.md): status.
+- [standing](design/05-standing-approvals.md): asks.
+- [desktop](design/05-computer-use.md): computer use.
 
 ## 6. Measurement
-- [06-measurement.md](design/06-measurement.md): feedback, stats.
-- [06-token-budget.md](design/06-token-budget.md): checkpoints.
-- [06-spend.md](design/06-spend.md): spend per period.
-- [06-efficiency.md](design/06-efficiency.md): totals.
+- [stats](design/06-measurement.md): feedback.
+- [evals](design/06-skill-evals.md): skills.
+- [tokens](design/06-token-budget.md): checkpoints.
+- [spend](design/06-spend.md): per period.
+- [totals](design/06-efficiency.md): efficiency.
 
 ## 7. Self-improvement
-- [07-self-improvement.md](design/07-self-improvement.md): self-change.
-- [07-conflict-hotspots.md](design/07-conflict-hotspots.md): hotspots.
-- [07-learned-rules.md](design/07-learned-rules.md): learned rules.
-- [07-improve-report.md](design/07-improve-report.md): improve report.
-- [07-design-learnings.md](design/07-design-learnings.md): UI corrections.
+- [improve](design/07-self-improvement.md): self-change.
+- [drafts](design/07-skill-drafts.md): of skills.
+- [hot](design/07-conflict-hotspots.md): hotspots.
+- [rules](design/07-learned-rules.md): learned.
+- [report](design/07-improve-report.md): improve run.
+- [UI](design/07-design-learnings.md): corrections.
 
 ## 8. Operations
-- [08-plugins.md](design/08-plugins.md): plugins, registry.
-- [08-self-update.md](design/08-self-update.md): drain update.
-- [08-settings.md](design/08-settings.md): layered settings.
-- [08-settings-page.md](design/08-settings-page.md): Settings page.
-- [08-permissions.md](design/08-permissions.md): identity, limits.
-- [08-enterprise.md](design/08-enterprise.md): one owner.
+- [logs](design/08-log-files.md): size limit, rotation.
+- [plugins](design/08-plugins.md): registry.
+- [update](design/08-self-update.md): drain.
+- [settings](design/08-settings.md): layered.
+- [keys](design/08-settable-keys.md): settable.
+- [page](design/08-settings-page.md): Settings.
+- [identity](design/08-permissions.md): limits.
+- [owner](design/08-owner-check.md): one check.
+- [one](design/08-enterprise.md): owner.
 - [contexts](design/08-contexts.md): folders.
-- [08-teardown.md](design/08-teardown.md): `factory teardown`.
+- [teardown](design/08-teardown.md): command.
 - [retention](design/08-retention.md): daily pass.
 - [activity](design/08-activity.md): events.
 - [cleanup](design/08-cleanup.md): closed leftovers.
-- [08-schedules.md](design/08-schedules.md): schedules and runs.
-- [actions](design/08-schedules-actions.md): actions.
+- [schedules](design/08-schedules.md): and runs.
+- [actions](design/08-schedules-actions.md): schedules.
+- [steps](design/08-automation.md): automation.
 - [manage](design/08-schedules-manage.md): writes.
-- [suggestions](design/08-suggestions.md): suggest.
+- [suggest](design/08-suggestions.md): suggestions.
 
 ## 9. Status page
-- [09-status-page.md](design/09-status-page.md): status page.
-- [09-health.md](design/09-health.md): Health panel.
+- [status](design/09-status-page.md): page.
+- [asks](design/09-needs-you.md): rank, count.
+- [Health](design/09-health.md): panel.
 - [app](design/09-dashboard-app.md): dashboard index.
-- [shell](design/09-dashboard-shell.md): sidebar, top bar.
-- [components](design/09-dashboard-components.md): shared pieces.
-- [search](design/09-dashboard-search.md): `⌘K` search.
-- [api](design/09-dashboard-api.md): API, serving.
-- [09-api-registry.md](design/09-api-registry.md): capabilities, OpenAPI.
-- [activity page](design/09-dashboard-activity.md): Activity page.
+- [shell](design/09-dashboard-shell.md): sidebar.
+- [bar](design/09-dashboard-top-bar.md): top bar.
+- [shared](design/09-dashboard-components.md): pieces.
+- [dialogs](design/09-dashboard-dialogs.md): menus, toasts.
+- [search](design/09-dashboard-search.md): `⌘K`.
+- [API](design/09-dashboard-api.md): serving.
+- [registry](design/09-api-registry.md): capabilities, OpenAPI.
+- [Activity](design/09-dashboard-activity.md): page.
 - [my day](design/09-my-day.md): extension.
-- [runners](design/09-dashboard-runners.md): Runners page.
-- [chat](design/09-dashboard-chat.md): Chat page.
-- [chat composer](design/09-dashboard-chat-composer.md): composer, images, Stop.
-- [chat replies](design/09-dashboard-chat-replies.md): reply markdown, Copy, Regenerate.
-- [chat decision](design/09-dashboard-chat-decision.md): Needs-you decision, permission mode.
-- [chat-card](design/09-dashboard-chat-card.md): Runners Chat Card.
-- [tasks](design/09-dashboard-tasks.md): Tasks list, row.
-- [tasks-needs](design/09-dashboard-tasks-needs.md): Needs you.
-- [tasks-quick-add](design/09-dashboard-tasks-quick-add.md): Quick add.
-- [tasks-calendar](design/09-dashboard-tasks-calendar.md): Calendar page.
-- [schedules](design/09-dashboard-schedules.md): Schedules page.
-- [suggestions](design/09-dashboard-suggestions.md): Suggestions page.
-- [tasks-projects](design/09-dashboard-tasks-projects.md): Projects.
-- [rules](design/09-dashboard-rules.md): Rules page.
-- [rules-waiting](design/09-dashboard-rules-waiting.md): waiting rows.
-- [rules-applied](design/09-dashboard-rules-applied.md): applied rules.
-- [rules-standing](design/09-dashboard-rules-standing.md): standing rules.
-- [proposals](design/09-dashboard-proposals.md): Proposals page.
-- [settings](design/09-dashboard-settings.md): Settings, Plugins.
-- [system](design/09-dashboard-system.md): Work, Spend, Data.
+- [Runners](design/09-dashboard-runners.md): page.
+- [Chat](design/09-dashboard-chat.md): page.
+- [composer](design/09-dashboard-chat-composer.md): images, Stop.
+- [replies](design/09-dashboard-chat-replies.md): markdown, Copy, Regenerate.
+- [decision](design/09-dashboard-chat-decision.md): Needs you, permission mode.
+- [card](design/09-dashboard-chat-card.md): Chat Card.
+- [Tasks](design/09-dashboard-tasks.md): list.
+- [rows](design/09-dashboard-task-rows.md): `ItemRow`.
+- [Needs](design/09-dashboard-tasks-needs.md): you.
+- [add](design/09-dashboard-tasks-quick-add.md): Quick add.
+- [Calendar](design/09-dashboard-tasks-calendar.md): page.
+- [Schedules](design/09-dashboard-schedules.md): page.
+- [Suggestions](design/09-dashboard-suggestions.md): page.
+- [Projects](design/09-dashboard-tasks-projects.md): switcher.
+- [Rules](design/09-dashboard-rules.md): page.
+- [waiting](design/09-dashboard-rules-waiting.md): rule rows.
+- [applied](design/09-dashboard-rules-applied.md): rules.
+- [standing](design/09-dashboard-rules-standing.md): rules.
+- [Proposals](design/09-dashboard-proposals.md): page.
+- [Settings](design/09-dashboard-settings.md): page.
+- [Plugins](design/09-dashboard-plugins.md): Integrations.
+- [system](design/09-dashboard-system.md): Work, Failures.
+- [Spend](design/09-dashboard-spend-data.md): Data.
 - [workers](design/09-dashboard-workers.md): timeline, graph.
-- [evals](design/09-dashboard-evals.md): evals page.
-- [item](design/09-dashboard-item.md): item page.
-- [item-commands](design/09-dashboard-item-commands.md): item commands.
-- [item-about](design/09-dashboard-item-about.md): item About.
-- [item-runs](design/09-dashboard-item-runs.md): item Runs.
-- [item-thread](design/09-dashboard-item-thread.md): item Thread.
-- [item-actions](design/09-dashboard-item-actions.md): item actions.
-- [09-status-banner.md](design/09-status-banner.md): supervisor banner.
-- [09-notifications.md](design/09-notifications.md): owner notices.
-- [09-desktop-app.md](design/09-desktop-app.md): Mac app.
-- [09-brand-and-tokens.md](design/09-brand-and-tokens.md): design tokens.
-- [complexity](design/09-dashboard-complexity.md): page audit.
+- [evals](design/09-dashboard-evals.md): page.
+- [item](design/09-dashboard-item.md): page.
+- [commands](design/09-dashboard-item-commands.md): of an item.
+- [item](design/09-dashboard-decision-card.md): DecisionCard.
+- [About](design/09-dashboard-item-about.md): item.
+- [Runs](design/09-dashboard-item-runs.md): item.
+- [Thread](design/09-dashboard-item-thread.md): item.
+- [actions](design/09-dashboard-item-actions.md): item.
+- [banner](design/09-status-banner.md): supervisor.
+- [notices](design/09-notifications.md): for the owner.
+- [Mac](design/09-desktop-app.md): app.
+- [brand](design/09-brand-and-tokens.md): design tokens.
+- [controls](design/09-controls.md): Button, Tabs.
+- [audit](design/09-dashboard-complexity.md): of pages.
 
-## 10. Event-driven factory
-- [10-event-driven.md](design/10-event-driven.md): tables, merge queue.
-- [10-event-bus.md](design/10-event-bus.md): sql bus, dead letters.
-- [10-event-outbound.md](design/10-event-outbound.md): outbound delivery.
+## 10. Events
+- [events](design/10-event-driven.md): tables, steps.
+- [queue](design/10-merge-queue.md): merges.
+- [bus](design/10-event-bus.md): sql, dead letters.
+- [outbound](design/10-event-outbound.md): delivery.
 
-## 11. Packs and signal ledger
-- [11-packs.md](design/11-packs.md): pack layers.
-- [11-plugin-import.md](design/11-plugin-import.md): `plugins import`.
-- [11-signal-ledger.md](design/11-signal-ledger.md): signal ledger.
+## 11. Packs, ledger
+- [packs](design/11-packs.md): layers.
+- [import](design/11-plugin-import.md): `plugins import`.
+- [page](design/11-import-page.md): import dialog.
+- [ledger](design/11-signal-ledger.md): signals.
 
-## 12. Notification channels
-- [12-notification-channels.md](design/12-notification-channels.md): channel picker.
+## 12. Channels
+- [channels](design/12-notification-channels.md): picker.

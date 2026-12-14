@@ -1,5 +1,6 @@
 ## History
 
+- **The empty task list had no button** (until 2026-12-14, wi_658b5053; the Empty state decision in 09-dashboard-tasks.md). Before: one line, "No open task. Add a task in the field above.", with no button and no count, because the quick-add field sits right above and a button would have been a second way to add. The button now only puts the cursor in that field.
 - **Work was a page of its own, with a Needs you state filter** (until 2026-11-29, wi_a32a31fc; the Work-tab decision at the top of 09-dashboard-tasks.md). Before: `ItemsPage` (`web/src/views/pages.tsx`) at `/app/items`, a System sidebar entry, drew its own h1 Work and its filter tabs All, Needs you, Active, Waiting, Problem, Finished; `?state=needs` filtered to the items waiting on the owner, which the Tasks page's Needs you section also listed. The Tasks page had no tabs: its toolbar started with the project tabs.
 - **The Calendar page had no tabs** (until 2026-11-28, local-task-tk_00ebf1cf phase 2 of 2; the Calendar | Schedules decision at the top of 09-dashboard-tasks.md). Before: its toolbar row started with the Week / Month switch, and Schedules was a separate page.
 - **A row of work items started with its StatusBadge** (until 2026-11-24, the owner's alignment review; replaced by the title-first decision at the top of 09-dashboard-tasks.md). Before: ItemRow's slots were StatusBadge · title · why · …, so a list's titles started wherever the badge ended, the tree's PR link came after the age (pushing the age left on rows with a PR), and below `sm` the title's 160px base width dropped it under its badge.
@@ -30,4 +31,5 @@
 
 - **The Tasks row ID was the only link** (decision changed 2026-11-19, the Tasks row line at the top). Before: the accent mono work item ID linked to the item and the title was plain text.
 
+- **Each pending contract migration had its own Needs you row** (until 2026-12-13, issue #1082; from the 2026-12-12 decision, issue #1068). Before: every row read "Delete old database tables. Tables with rows are archived first." and counted, its buttons sat under the text, and its confirm dialog said "The old tables are dropped" with no count, while the buttons acted on every pending contract.
 - **The contract checkpoint row named the migration** (decision changed 2026-12-12, issue #1068). Before: the row's text held the migration id, every table with its row count, the window end and slash commands, and it had no button.

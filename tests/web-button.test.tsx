@@ -4,7 +4,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Button } from "../web/src/components/ui/button.js";
 
-// The shared button (docs/design/09-brand-and-tokens.md): danger has secondary's box with failed-colour text; only a
+// The shared button (docs/design/09-controls.md): danger has secondary's box with failed-colour text; only a
 // confirm dialog's destructive confirm (solid) is filled with the failed colour.
 
 afterEach(cleanup);

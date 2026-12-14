@@ -1,6 +1,6 @@
 import { Copy, ScrollText } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { PROPOSALS_API, type ProposalsView } from "../api/proposals.js";
 import { API, type AppliedRule, type RetiredRule, type RuleRow, type RuleVerdict, type RulesView, type StandingView, postSettings, useApi } from "../api.js";
 import { Badge, StatusBadge } from "../components/ui/badge.js";
@@ -39,14 +39,15 @@ import { ApprovalsSection } from "./standing.js";
 // a dialog, rules-verdict.tsx), and whose details line has a pill only when held (2026-11-27: nothing "runs" while it
 // waits) and up to two lines of gist: a proposal's change with its file name and what it adds (`gist` of the read), a
 // candidate's draft rule when it says more than its title. What
-// promoting does sits in a closed "How promoting works" at the card's end. Its before and after lines,
+// promoting does sits in a closed "How promoting works" at the card's end. The card starts with a link to the Proposals
+// page, with its count, while a suggestion waits there (it is not in the header's badge). Its before and after lines,
 // why and where sit behind "Why and where" (rules-detail.tsx); a promoted prose proposal links its task to build it
 // (`task`, 2026-11-20). With none waiting an EmptyState gives the next step.
 // Details: the improve report link (Health's Improve tab), standing rules that are off, decided entries, the pushbacks
 // (rules-pushbacks.tsx, when the ledger lists them), Retired, and How this works. Only the owner sends.
 // With the ledger off the page is an EmptyState whose action is Turn on, first, above the standing card (stores `integrations`,
-// the plugin name only, through POST /api/v1/settings, then loads the rules), and an agents home picker over the
-// known homes (AGENTS_HOME when set, ~/.agents) shows the chosen one's check: both CLIs executable, else the missing file.
+// the plugin name only, through POST /api/v1/settings, then loads the rules), and an agents home picker shows the home
+// in use (AGENTS_HOME when set, ~/.agents) and its check: both CLIs executable, else the missing file; the path is under Details.
 
 /** A waiting proposal's first changed lines, by ID, from `GET /api/v1/rules`; a side the ledger did not give is absent. */
 type Excerpt = NonNullable<RulesView["excerpts"]>[string];
@@ -278,22 +279,32 @@ function DetailsPart({ title, children, ...rest }: { title: string; children: Re
 export function RulesPage() {
   const rules = useApi<RulesView>(API.rules);
   const standing = useApi<StandingView>(API.standing);
-  // The skill drafts waiting for a verdict, from the proposals list; a failed read shows none.
-  const skills = waitingSkills(useApi<ProposalsView>(PROPOSALS_API.list).data?.skills);
+  // The skill drafts waiting for a verdict, and how many suggestions wait on the Proposals page, from the proposals list;
+  // a failed read shows none.
+  const suggested = useApi<ProposalsView>(PROPOSALS_API.list).data;
+  const skills = waitingSkills(suggested?.skills);
+  const suggestions = (suggested?.proposals ?? []).filter((p) => p.state === "pending" || p.state === "held").length;
   // The applied-rules search, in the toolbar's second row (the page's one filter).
   const [query, setQuery] = useState("");
   // Each Suggest press is a new round of reads in the applied rules; 0 until the first press.
   const [round, setRound] = useState(0);
+  // Each How rules work press opens Details at "How this works"; 0 until the first press. Details takes it as its key, to open again after it was closed.
+  const [how, setHow] = useState(0);
+  useEffect(() => {
+    if (how === 0) return;
+    document.querySelector<HTMLElement>("[data-page-details] > summary")?.focus({ preventScroll: true });
+    document.querySelector("[data-how]")?.scrollIntoView({ block: "nearest" });
+  }, [how]);
   const v = rules.data;
   const title = t("page.rules");
-  if (rules.isError) return <><PageHeader title={title} width="read" /><ErrorNote error={rules.error} /></>;
-  if (!v) return <><PageHeader title={title} width="read" /><Loading rows={3} label="loading.rules" onRetry={() => void rules.refetch()} /></>;
+  if (rules.isError) return <><PageHeader title={title} width="read" description={t("rules.pageDescription")} /><ErrorNote error={rules.error} /></>;
+  if (!v) return <><PageHeader title={title} width="read" description={t("rules.pageDescription")} /><Loading rows={3} label="loading.rules" onRetry={() => void rules.refetch()} /></>;
   // Rule and skill verdicts are the owner's: the token only when the page's user may judge.
   const token = v.judge === null ? v.csrf_token : null;
   if (!v.enabled) {
     return (
       <>
-        <PageHeader title={title} width="read" />
+        <PageHeader title={title} width="read" description={t("rules.pageDescription")} />
         <div className="space-y-4">
           <LedgerOff view={v} />
           {skills.length > 0 && (
@@ -317,6 +328,10 @@ export function RulesPage() {
   const waitCount = waiting.length + proposals.length + skills.length;
   const inEffect = applied.length;
   const excerpts = v.excerpts;
+  // Nothing waiting is the page's normal state: with a rule in effect (written, or an auto-approve rule that is on) the
+  // empty state is short. The five parts show only once both reads say there is no rule at all.
+  const anyInEffect = applied.length > 0 || (v.applied?.elsewhere.length ?? 0) > 0 || (sv?.rules.some((r) => r.enabled) ?? false);
+  const noRules = sv !== undefined && !anyInEffect && proposals.length === 0;
   return (
     <div className="space-y-4">
       <PageHeader
@@ -331,10 +346,26 @@ export function RulesPage() {
         </PageToolbar>
       )}
       <div className="flex flex-col gap-6 *:mt-0">
-      {v.judge !== null && <Notice tone="warn">{t("rules.readOnly")}{v.judge}</Notice>}
+      {v.judge !== null && <Notice tone="warn">
+        {t("rules.readOnly", { cause: t("rules.readOnlyCause") })}
+        <Disclosure lazy summary={t("rules.details")}>{v.judge}</Disclosure>
+      </Notice>}
       {v.error !== null && <Notice tone="bad">{v.error}</Notice>}
       <Card title={t("rules.waitingForYou")}>
-        {waiting.length + skills.length === 0 && v.error === null && <EmptyState icon={ScrollText} title={t("rules.emptyTitle")} description={t("rules.empty")} />}
+        {suggestions > 0 && (
+          <p className="text-sm">
+            <Link href={`${BASE}proposals`} data-proposals-link className={LINK_CLASS}>{t("rules.proposalsLink", { count: suggestions })}</Link>
+          </p>
+        )}
+        {waiting.length + skills.length + suggestions === 0 && v.error === null && (!noRules ? <EmptyState title={t("rules.emptyTitle")} description={anyInEffect && t("rules.empty")} /> : (
+          <EmptyState
+            icon={ScrollText}
+            title={t("rules.emptyTitle")}
+            description={t("rules.emptyFirst")}
+            action={<Button onClick={() => setHow(how + 1)}>{t("rules.emptyAction")}</Button>}
+            chatExample={t("rules.emptyExample")}
+          />
+        ))}
         <SkillDrafts rows={skills} token={token} />
         {GROUPS.map((g) => {
           const entries = waiting.filter((e) => isClass(e.id) === g.classes);
@@ -344,7 +375,6 @@ export function RulesPage() {
                 {g.classes && (
                   <div className="space-y-1">
                     <p data-group-line className={`${PROSE} ${muted}`}>{t("rules.groupClassesLine")}</p>
-                    <p data-retire-line className={`${PROSE} ${muted}`}>{t("rules.consequenceRetire")}</p>
                   </div>
                 )}
                 <ul aria-label={t(g.title)} className={LIST}>
@@ -367,7 +397,7 @@ export function RulesPage() {
           <p data-in-effect-empty className={muted}>{t("rules.appliedEmpty")}</p>
         )}
       </Card>
-      <Disclosure data-page-details summary={t("rules.details")}>
+      <Disclosure key={how} defaultOpen={how > 0} data-page-details summary={t("rules.details")}>
         <div className="mt-3 space-y-6">
           {v.improve?.report != null && (
             <p data-improve-link className="text-sm">
@@ -389,9 +419,9 @@ export function RulesPage() {
             <Retired retired={v.retired ?? []} />
           </DetailsPart>
           <DetailsPart title={t("rules.how")} data-how>
+            <p className={`${PROSE} ${muted}`}>{t("rules.footer")}</p>
             <p className={`${PROSE} ${muted}`}>{t("standing.intro")}{standingToken === null && sv !== undefined && t("standing.noWrite")}</p>
             <p className={`${PROSE} ${muted}`}>{t("rules.groupAppliedLine")}</p>
-            <p className={`${PROSE} ${muted}`}>{t("rules.footer")}</p>
           </DetailsPart>
         </div>
       </Disclosure>

@@ -33,6 +33,9 @@ export const CREATE_HELP = "--title <t> --body-file <f> [--project <project_slug
 /** Why a local item cannot be made yet: the configured repo's project key is not stored. */
 export const NO_PROJECT_KEY = "no project is stored yet: start the factory once (`npm run factory -- dev`) so it records the configured repo";
 
+/** The source ID prefix of a work item the chat built (build_change): `local-chat-<turn id>`. */
+export const CHAT_BUILD_SOURCE = "local-chat-";
+
 /** A local work item with its triage run queued: `task create` and `task build` both make one. */
 export function createLocalItem(
   store: Pick<FactoryStore, "createWorkItem">,

@@ -15,6 +15,7 @@ import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, recordingLog } from "./helpers/fakes/config.js";
 import { issue, newStore, system } from "./helpers/store.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { tempDir } from "./helpers/temp-dir.js";
 
 // The owner's live checkout (repo.path) must not gain files from an agent run (design §5 Sandbox). Writes are
@@ -75,7 +76,7 @@ async function implement(agent: (spec: AgentRunSpec, f: ReturnType<typeof liveCh
     storage: new MemoryStorage(), clock, config: cfg, prompts, log, scanner: cleanScanner, awake: new NoKeepAwake(),
     toolEnv: { PATH: process.env.PATH ?? "", HOME: f.root, GIT_CONFIG_GLOBAL: "/dev/null" },
   });
-  expect(await worker.tick()).toBe(true);
+  expect(await requestThenTick(store, clock, () => worker.tick())).toBe(true);
   const run = (await store.listRuns(created.id)).find((r) => r.kind === "implement")!;
   const reports = log.lines.filter((l) => l.level === "warn" && l.msg === WARNING);
   return { f, run, reports, spec: runner.specs[0]! };

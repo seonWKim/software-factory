@@ -1,4 +1,4 @@
-// Stuck blockers in Needs you (design 09-status-page, 2026-12-05): an item's dependents are the open items with a
+// Stuck blockers in Needs you (design 09-needs-you, 2026-12-05): an item's dependents are the open items with a
 // stored dependency edge to its source id, counted once per list read; the list row carries the count, and a blocker
 // an agent asked about shows in Needs you with "N items wait on this" and "Blocks another item", counted in needs_you
 // even while review_time holds the other asks.

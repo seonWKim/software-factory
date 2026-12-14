@@ -2,7 +2,8 @@
 // (design 05-alarms), shown in Needs you and named in the why-it-waits sentence of each item they affect. An alarm
 // is open while its newest alert is younger than the alarm step's dedupe window (ALERT_DEDUPE_MS): a pattern that
 // still holds then alerts again, one that stopped is resolved. A failed chat check (chat_eval_failed, design
-// 04-chat-agent) has no window: it stays open until the owner dismisses it. One the owner dismissed (`factory alarm dismiss`, POST
+// 04-chat-agent) has no window: it stays open until the owner dismisses it; main_checks stays open until then or until main
+// passes. One the owner dismissed (`factory alarm dismiss`, POST
 // /api/v1/alarms/dismiss) is hidden until its pattern alerts again. Store reads only (listAlerts, listRuns).
 
 import { RESTART_WINDOW_MS } from "../core/alarms.js"; import { ALERT_DEDUPE_MS } from "../shared/alerts.js";
@@ -16,8 +17,8 @@ import { failureWords } from "./why.js";
 /** Most alerts one view reads: far more than the patterns that can alert within one dedupe window. */
 const ALERTS_READ = 100;
 
-/** Patterns that stay open until the owner dismisses them, however old: nothing raises them again to keep them open. */
-const UNTIL_DISMISSED: ReadonlySet<Alert["pattern"]> = new Set(["chat_eval_failed"]);
+/** Patterns that stay open until dismissed, however old: nothing raises them again to keep them open. The factory dismisses main_checks once main passes. */
+const UNTIL_DISMISSED: ReadonlySet<Alert["pattern"]> = new Set(["chat_eval_failed", "main_checks"]);
 
 /**
  * The open alarms as of `now`, newest first: the newest alert of each pattern key, raised less than the window ago
@@ -56,6 +57,7 @@ export function alarmText(a: Alert): string {
   if (a.pattern === "chat_eval_failed") return "Alarm: the daily chat check failed, so chat answers may be wrong";
   if (a.pattern === "host_swap") return "Alarm: this computer is short of memory: swap stayed over its limit; close programs you do not need, or restart the one that grew";
   if (a.pattern === "host_process_memory") return `Alarm: the program ${a.pattern_key.slice("host_process_memory:".length)} holds too much memory or keeps growing; restart it, or close it if you do not need it`;
+  if (a.pattern === "main_checks") return `Alarm: ${a.pattern_key.slice("main_checks:".length)} is not passing its checks on GitHub; nothing is stopped, but it needs a fix`;
   if (a.pattern === "ci_rerun_failed") return "Alarm: an item's cancelled CI jobs could not be rerun; it waits on its checks with no loop counted";
   return `Alarm: the factory restarted ${a.count} times in ${RESTART_WINDOW_MS / 60_000} minutes`;
 }
@@ -197,7 +199,7 @@ function spendOf(a: Alert): { period: string; pct: string } {
 }
 
 /** The base sha of a red_main alert, from its key `red_main:<sha>` (a host check alert: `red_main:<sha>:checks_env`). */
-function redMainSha(a: Alert): string {
+export function redMainSha(a: Alert): string {
   return a.pattern_key.slice("red_main:".length).split(":")[0]!;
 }
 
@@ -223,6 +225,7 @@ export function alarmCommand(a: Alert): string {
   if (a.pattern === "coordinator_limit") return "factory approve <usd> (sets spend.coordinator_daily_usd and resumes cycles) or factory reject (cycles stay stopped until the UTC day ends)";
   if (a.pattern === "chat_eval_failed") return "See the chat check on the Health page (/app/health?tab=chatcheck); the next daily run checks again";
   if (a.pattern === "host_swap" || a.pattern === "host_process_memory") return "Activity Monitor (Memory tab): close or restart the program its detail names; the alarm clears within 10 minutes of memory going back under its limit";
+  if (a.pattern === "main_checks") return "Open the run its detail links, then push a fix or rerun the check; the alarm clears within 5 minutes of a passing run";
   if (a.pattern === "ci_rerun_failed") return "Rerun the cancelled jobs on the PR's checks, or push a new commit; the factory reads the checks again each checks step";
   if (a.pattern === "skill_version_gate") return "Use this version or Keep the current version on the alarm or the skill's Evals page, or factory approve (the newest held version becomes current) or factory reject (the version current before it stays current); factory eval compare shows the held version's gate run against the current version's run";
   return "factory doctor";
@@ -242,8 +245,8 @@ export function alarmsFor(open: readonly Alert[], it: WorkItem, runs: readonly R
     if (a.pattern === "child_restarts") return active;
     // A cancelled-jobs rerun that failed names its item in its key (design 05-ci-gate, Cancelled checks).
     if (a.pattern === "ci_rerun_failed") return a.pattern_key.startsWith(`ci_rerun_failed:${it.id}:`);
-    // A stop of auto mode, a dead letter, a spend alert, red main, a skill draft limit, a held skill version, the coordinator limit, a failed chat check or a host memory alarm holds up no run of the item: Needs you shows the alarm.
-    if (a.pattern === "auto_stopped" || a.pattern === "dead_letter" || a.pattern === "spend_budget" || a.pattern === "red_main" || a.pattern === "skill_draft_limit" || a.pattern === "skill_version_gate" || a.pattern === "coordinator_limit" || a.pattern === "chat_eval_failed" || a.pattern === "host_swap" || a.pattern === "host_process_memory") return false;
+    // A stop of auto mode, a dead letter, a spend alert, red main, a skill draft limit, a held skill version, the coordinator limit, a failed chat check, a host memory alarm or main failing on GitHub holds up no run of the item: Needs you shows the alarm.
+    if (a.pattern === "auto_stopped" || a.pattern === "dead_letter" || a.pattern === "spend_budget" || a.pattern === "red_main" || a.pattern === "skill_draft_limit" || a.pattern === "skill_version_gate" || a.pattern === "coordinator_limit" || a.pattern === "chat_eval_failed" || a.pattern === "host_swap" || a.pattern === "host_process_memory" || a.pattern === "main_checks") return false;
     if (last === null || Date.parse(last.finished_at!) < Date.parse(a.created_at) - ALERT_DEDUPE_MS) return false;
     if (a.pattern === "repeated_error") return last.outcome?.status === "failed" && last.outcome.error_code === a.error_code;
     return (MODEL_RUN_KINDS as readonly string[]).includes(last.kind) && runTokenCount(last) === 0;

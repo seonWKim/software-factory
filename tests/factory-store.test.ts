@@ -1,4 +1,4 @@
-// SkillDraftStore is part of FactoryStore (design 07-self-improvement, skill improvement): the interface extends it,
+// SkillDraftStore is part of FactoryStore (design 07-skill-drafts, skill improvement): the interface extends it,
 // and SqlFactoryStore gets its methods through SqlSkillDraftStore (src/impl/store/sql/skill-drafts.ts), which sits
 // in the store's base class chain above SqlSkillEvalStore.
 

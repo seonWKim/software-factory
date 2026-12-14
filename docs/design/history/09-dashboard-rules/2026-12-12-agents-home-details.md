@@ -1,0 +1,3 @@
+# Replaced 2026-12-12: the agents home picker with radios
+
+The picker (Rules ledger-off view and the Settings Turn on dialog) was a `Field` "Agents home" with the help "The factory reads the rules tools from the home in use. The other known homes are listed too." and a radiogroup, one radio per known home, the one in use labelled "{path} (in use)" and chosen first. Choosing a radio changed only which home's check showed (a `chosen` state); it stored nothing. Below it: "The rules tools are ready in {path}." (ok) or "The rules tools are missing or cannot run in {path}." (warn, with Details holding "Missing: {file}"), and for a home that was not in use "The factory reads the home in use, {path}, not this one." The paths were on the page by default.

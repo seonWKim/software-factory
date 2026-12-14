@@ -1,4 +1,4 @@
-// Starter eval cases for a skill with no cases (design 07-self-improvement, starter drafts): one plain model call (no
+// Starter eval cases for a skill with no cases (design 07-skill-drafts, starter drafts): one plain model call (no
 // tools, 120 s) with prompts/skill-starter.md drafts 5 to 8 cases from the skill's SKILL.md, each with a rubric check,
 // at least one `edge` and one `refuse` case. The SKILL.md text passes the G5 scan (log channel) before it is sent, and
 // the draft text before it is shown; a flagged text is refused with its rule names only. Each drafted case is checked

@@ -48,8 +48,8 @@
 //                   per rendered line (the 75ch cap of design 09-dashboard-item-about; the owner saw about 150).
 //   button-height   a button is not 28px or 32px tall (a switch, a listbox option, a menu item, a chart's bar,
 //                   [data-chart-bar], whose height is the chart's, a content chip, [data-chip] (a calendar event),
-//                   whose height is its text's, and an image thumbnail, [data-thumb], whose height is the picture's, are
-//                   not checked; small-target still holds the chip to 24px).
+//                   whose height is its text's, an image thumbnail, [data-thumb], whose height is the picture's, and the
+//                   New tile of a grid of Cards, [data-new-card], whose height is its row's, are not checked; small-target still holds the chip to 24px).
 //   raw-name        visible text holds a snake_case name or a wi_ ID outside [data-raw] (code and pre count as raw).
 //   title-wrap      a row title ([data-row-title]: Work, Tasks and Health's Runners rows) wraps onto more than two
 //                   lines, so the ID, badge or time beside it squeezed it (design 09-dashboard-shell, 2026-11-22).
@@ -69,7 +69,7 @@
 //   row-align       in a row (a table body's <tr>, [data-row], [data-list-row], [data-item-row], [role=row], a table
 //                   card's <li>), a control or badge (button, link, input, select, switch, checkbox, combobox,
 //                   [data-level], [data-status]) that sits on the row's first text line has its vertical centre more
-//                   than `rowAlignPx` (3px) from that line's centre. The line is the row's title ([data-row-title], also
+//                   than `rowAlignPx` (2.5px) from that line's centre. The line is the row's title ([data-row-title], also
 //                   when it is a link), else its first painted text outside a control or badge; a control on a later line (a details line) is not compared, and a nested row's
 //                   controls belong to the nested row. A control that wraps onto lines of its own is measured by its
 //                   first line. A 28px button in a top-aligned table cell is 5px low; a 32px "⋯" is 7px low.
@@ -106,7 +106,9 @@ export const LIMITS = {
   maxProseChars: 75,
   proseMinLines: 2,
   minTarget: 24,
-  rowAlignPx: 3,
+  // 2.5, not 3: the same page measures up to 0.5px more or less in another font (the text's painted height is an odd or an
+  // even number of pixels), so a 3px slip passed on a Mac and failed on CI's Linux fonts (Health > Cost, 2026-12-12).
+  rowAlignPx: 2.5,
   rowEndPx: 1,
   itemPrimaryTopPx: 600,
   minPanelBodyPx: 60,
@@ -393,7 +395,7 @@ export function checkLayout(limits) {
   }
 
   // button-height
-  for (const b of document.body.querySelectorAll("button:not([role=switch], [role=option], [role=menuitem], [data-chart-bar], [data-chip], [data-thumb])")) {
+  for (const b of document.body.querySelectorAll("button:not([role=switch], [role=option], [role=menuitem], [data-chart-bar], [data-chip], [data-thumb], [data-new-card])")) {
     if (!painted(b)) continue;
     const h = Math.round(b.getBoundingClientRect().height);
     if (!limits.buttonHeights.includes(h)) fail("button-height", b, `${h}px tall, not ${limits.buttonHeights.join(" or ")}px`);
