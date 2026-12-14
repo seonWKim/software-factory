@@ -28,7 +28,7 @@ import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, prompts, silent, triageSpec } from "./helpers/fakes/config.js";
 import { ScriptedLLM, type ScriptStep, ScriptedRunner } from "./helpers/scripted-runner.js";
 import { newStore } from "./helpers/store.js";
-
+import { requestThenTick } from "./helpers/request-then-tick.js";
 // #164: granted read-only broker tools reach the agent only through the run's bridge. The worker side (ToolGate)
 // checks the grant, the lease and the egress scan; the bridge and the agent hold no credential.
 
@@ -68,7 +68,7 @@ async function triageWith(steps: ScriptStep[], notes: Record<string, string>, cf
   });
   source.queue.push({ kind: "item_requested", source: issueRef(3), requester: alice, title: "t", body: "b" });
   await controller.tickIntake();
-  while (await worker.tick()) await controller.tickRuns();
+  while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
   const item = (await store.getWorkItemBySource("github_issue", issueRef(3).id))!;
   const run = (await store.listRuns(item.id)).find((r) => r.kind === "triage")!;
   const stored = storage.data.get(`transcripts/${item.id}/${run.id}.json`);

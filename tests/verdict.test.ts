@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import { type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
+import { type LocalCliDeps, runLocalCli, shortItemId } from "../src/core/local-cli.js";
 import type { UserId, WorkItem, WorkItemId, WorkItemPatch } from "../src/shared/types.js";
 import { parseVerdict, verdictRefusal } from "../src/shared/verdict.js";
 import { OwnerAuth } from "../src/core/authorize.js";
@@ -315,7 +315,7 @@ describe("factory verdict on a local item (issue #523)", () => {
     const before = await f.store.listCliCommandsAfter(0, 100);
     const r = await f.cli(byCli.id, "changes major rename the flag");
     expect(r.code).toBe(0);
-    expect(r.lines[0]).toContain(`stored \`/verdict\` for ${byCli.id} as ${ME}`);
+    expect(r.lines[0]).toContain(`stored \`/verdict\` for ${shortItemId(byCli.id)} as ${ME}`);
     const rows = (await f.store.listCliCommandsAfter(0, 100)).slice(before.length);
     expect(rows.map((c) => ({ command: c.command, args: c.args }))).toEqual([{ command: "verdict", args: { item: byCli.id, text: "changes major rename the flag" } }]);
 
