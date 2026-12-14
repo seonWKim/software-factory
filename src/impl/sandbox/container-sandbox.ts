@@ -4,15 +4,17 @@
 // container sees only its mounts. The engine CLI (docker, owner decision 1) is called from this file only.
 //
 // Mounts, and nothing else from the host: the run folder read-write; each `toolchain.caches` folder read-only; the
-// factory repo's `.git/objects` read-only at its host path (the clone's alternates file names it); the run-deps
-// cache entries for the run folder's lock file read-only (src/worker/install-cache.ts clones node_modules from
-// them, never from the host checkout); and the run's own home and Claude config folders, made fresh per run beside
-// the run folders and mounted at the paths the runner names (its `homesDir` and `claudeConfigDir`, under the state
-// folder, which is never mounted). Create refuses a mount that is, holds or lies inside a `deny_paths` entry, the
-// secrets folder or the state folder (the run-deps entry excepted from the last), or that is or holds the owner's
-// home. A missing engine stops create; nothing falls back to `noop`.
+// factory repo's `.git/objects` read-only at its host path (the clone's alternates file names it); and the run's own
+// home and Claude config folders, made fresh per run beside the run folders and mounted at the paths the runner
+// names (its `homesDir` and `claudeConfigDir`, under the state folder, which is never mounted). The run-deps cache
+// (src/worker/install-cache.ts) is never mounted either: its steps (clone the entry in, touch it, store a new one)
+// name a path under `<state>/run-deps` and run on the host in the run folder, which is the same path inside the
+// container, so node_modules comes from the lock file's entry, never from the host checkout. Create refuses a mount
+// that is, holds or lies inside a `deny_paths` entry, the secrets folder or the state folder; a configured
+// (`toolchain.caches`) mount that overlaps the owner's home; and a run mount that is or holds the home (the run
+// folder and the repo may lie inside it). A missing engine stops create; nothing falls back to `noop`.
 
-import { cp, lstat, mkdir, readFile, readdir, rm, stat } from "node:fs/promises";
+import { cp, lstat, mkdir, readFile, rm, stat } from "node:fs/promises";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { sha256Hex } from "../../shared/hash.js";
 import type { ExecOptions, ExecResult, FolderEnd, SandboxHandle, SandboxSpec } from "../../shared/sandbox.js";
@@ -81,18 +83,24 @@ function clientEnv(): Record<string, string> {
 const overlaps = (a: string, b: string): boolean => isUnder(normalize(a), normalize(b)) || isUnder(normalize(b), normalize(a));
 
 /**
- * Why `mounts` may not be used, or null. `exempt` host paths (the run's run-deps entries) may lie inside the state
- * folder; nothing else may. A comma would break the engine's `--mount` syntax, so it is refused too.
+ * Why `mounts` may not be used, or null. No mount may overlap a denied path, the secrets folder or the state folder.
+ * `configured` mounts (`toolchain.caches`) may not overlap the owner's home either; the run's own mounts (the run
+ * folder, the repo's objects) may lie inside it but never be or hold it. A comma would break the engine's `--mount`
+ * syntax, so it is refused too.
  */
-export function mountRefusal(mounts: readonly Mount[], o: Pick<ContainerOptions, "deny_paths" | "secrets_dir" | "state_dir" | "home">, exempt: ReadonlySet<string> = new Set()): string | null {
+export function mountRefusal(mounts: readonly Mount[], o: Pick<ContainerOptions, "deny_paths" | "secrets_dir" | "state_dir" | "home">, configured: boolean): string | null {
   for (const m of mounts) {
     if (!isAbsolute(m.host) || m.host.includes(",") || m.target.includes(",")) return `container mount ${m.host}: not an absolute path without commas`;
     for (const d of [...o.deny_paths, o.secrets_dir]) if (overlaps(m.host, d)) return `container mount ${m.host} overlaps the denied path ${d}`;
-    if (!exempt.has(m.host) && overlaps(m.host, o.state_dir)) return `container mount ${m.host} overlaps the state folder ${o.state_dir}`;
+    if (overlaps(m.host, o.state_dir)) return `container mount ${m.host} overlaps the state folder ${o.state_dir}`;
+    if (configured && overlaps(m.host, o.home)) return `container mount ${m.host} overlaps the owner's home ${o.home}`;
     if (isUnder(normalize(o.home), normalize(m.host))) return `container mount ${m.host} is or holds the owner's home ${o.home}`;
   }
   return null;
 }
+
+/** Claude Code's folder name under `<config>/projects` for a working folder: every character but [a-zA-Z0-9] as `-`. */
+const projectKey = (cwd: string): string => cwd.replace(/[^a-zA-Z0-9]/g, "-");
 
 /** The engine argv that starts run folder `id`'s container: long-lived, labelled, every mount explicit. */
 export function runArgv(name: string, label: string, image: string, mounts: readonly Mount[], user?: string): string[] {
@@ -157,31 +165,11 @@ export class ContainerSandbox extends NoOpSandbox {
   override async create(spec: SandboxSpec): Promise<SandboxHandle> {
     const started = this.o.clock.now().getTime();
     await this.ready();
-    const caches = this.o.caches.map((c) => ({ host: c, target: c, readonly: true }));
-    const refused = mountRefusal(caches, this.o);
-    if (refused) throw new Error(refused);
+    this.cacheMounts();
     await this.pruneIfDue();
     const handle = await super.create(spec);
     try {
-      const own = join(this.worktreesDir, CONTAINER_DIR, handle.id);
-      const homes = join(own, "homes");
-      const config = join(own, "claude-config");
-      await mkdir(homes, { recursive: true });
-      await mkdir(config, { recursive: true });
-      const deps = await this.depsEntries(handle.workdir);
-      const objects = await this.objectsOf(handle.workdir);
-      const mounts: Mount[] = [
-        { host: handle.workdir, target: handle.workdir, readonly: false },
-        ...caches,
-        { host: objects, target: objects, readonly: true },
-        ...deps.map((d) => ({ host: d, target: d, readonly: true })),
-        { host: homes, target: this.o.homes_dir, readonly: false },
-        { host: config, target: this.o.claude_config_dir, readonly: false },
-      ];
-      const why = mountRefusal(mounts, this.o, new Set(deps));
-      if (why) throw new Error(why);
-      const r = await this.engine(runArgv(containerName(handle.id), this.label, this.image, mounts, this.o.user), { cwd: this.worktreesDir, env: clientEnv() });
-      if (r.exit_code !== 0) throw new Error(`${ENGINE} run failed: ${r.stderr.trim().slice(0, 300)}`);
+      await this.start(handle);
     } catch (err) {
       await this.destroy(handle);
       throw err;
@@ -190,18 +178,45 @@ export class ContainerSandbox extends NoOpSandbox {
     return handle;
   }
 
+  /**
+   * A paused run's folder (design §5 Pause): `noop`'s check, then its container, started again when it is gone (a
+   * daemon or host restart removes a `--rm` container). Null when it cannot be started: the run gets a new folder,
+   * whose create reports why.
+   */
+  override async reattach(id: string): Promise<SandboxHandle | null> {
+    const handle = await super.reattach(id);
+    if (!handle) return null;
+    const env = clientEnv();
+    const state = await this.engine([ENGINE, "container", "inspect", "--format", "{{.State.Running}}", containerName(id)], { cwd: this.worktreesDir, env }).catch(() => null);
+    if (state?.exit_code === 0 && state.stdout.trim() === "true") return handle;
+    try {
+      await this.ready();
+      await this.engine([ENGINE, "rm", "--force", containerName(id)], { cwd: this.worktreesDir, env });
+      await this.start(handle);
+      return handle;
+    } catch (err) {
+      this.o.log?.warn("container sandbox: reattach could not start the container", { sandbox_id: id, error: errorText(err) });
+      return null;
+    }
+  }
+
   override async exec(handle: SandboxHandle, cmd: readonly string[], opts: ExecOptions): Promise<ExecResult> {
-    await this.syncRunHome(handle, opts.env);
+    if (this.cacheStep(cmd)) return super.exec(handle, cmd, opts);
     const cwd = opts.cwd ? join(handle.workdir, opts.cwd) : handle.workdir;
+    const run = await this.syncRunHome(handle, opts.env, cwd);
     const { argv, env } = execArgv(containerName(handle.id), cwd, cmd, opts.env, opts.stdin !== undefined);
-    return this.engine(argv, {
-      cwd: this.worktreesDir,
-      env,
-      ...(opts.stdin !== undefined && { stdin: opts.stdin }),
-      ...(opts.timeout_ms !== undefined && { timeout_ms: opts.timeout_ms }),
-      ...(opts.signal !== undefined && { signal: opts.signal }),
-      ...(opts.onStdout !== undefined && { onStdout: opts.onStdout }),
-    });
+    try {
+      return await this.engine(argv, {
+        cwd: this.worktreesDir,
+        env,
+        ...(opts.stdin !== undefined && { stdin: opts.stdin }),
+        ...(opts.timeout_ms !== undefined && { timeout_ms: opts.timeout_ms }),
+        ...(opts.signal !== undefined && { signal: opts.signal }),
+        ...(opts.onStdout !== undefined && { onStdout: opts.onStdout }),
+      });
+    } finally {
+      if (run) await this.syncSessionsBack(handle, cwd).catch((err: unknown) => this.o.log?.warn("container sandbox: copying the Claude sessions back failed", { sandbox_id: handle.id, error: errorText(err) }));
+    }
   }
 
   override async copyIn(handle: SandboxHandle, hostPath: string, sandboxPath: string): Promise<void> {
@@ -287,33 +302,72 @@ export class ContainerSandbox extends NoOpSandbox {
     return first;
   }
 
-  /**
-   * The run-deps entries for the run folder's lock file: `<state>/run-deps/<hash>` and the warm steps'
-   * `<hash>-<command hash>` (install-cache.ts, cacheKey), only those present. No lock file: none.
-   */
-  private async depsEntries(workdir: string): Promise<string[]> {
-    const lock = await readFile(join(workdir, "package-lock.json"), "utf8").catch(() => null);
-    if (lock === null) return [];
-    const root = join(this.o.state_dir, RUN_DEPS);
-    const hash = sha256Hex(lock, 16);
-    const names = await readdir(root).catch(() => [] as string[]);
-    return names.filter((n) => n === hash || n.startsWith(`${hash}-`)).sort().map((n) => join(root, n));
+  /** The `toolchain.caches` mounts, read-only at their host paths; throws when one may not be mounted. */
+  private cacheMounts(): Mount[] {
+    const caches = this.o.caches.map((c) => ({ host: c, target: c, readonly: true }));
+    const refused = mountRefusal(caches, this.o, true);
+    if (refused) throw new Error(refused);
+    return caches;
+  }
+
+  /** Makes the run folder's own home and Claude config folders and starts its container with every mount explicit. */
+  private async start(handle: SandboxHandle): Promise<void> {
+    const caches = this.cacheMounts();
+    const own = join(this.worktreesDir, CONTAINER_DIR, handle.id);
+    const homes = join(own, "homes");
+    const config = join(own, "claude-config");
+    await mkdir(homes, { recursive: true });
+    await mkdir(config, { recursive: true });
+    const objects = await this.objectsOf(handle.workdir);
+    const mounts: Mount[] = [
+      { host: handle.workdir, target: handle.workdir, readonly: false },
+      ...caches,
+      { host: objects, target: objects, readonly: true },
+      { host: homes, target: this.o.homes_dir, readonly: false },
+      { host: config, target: this.o.claude_config_dir, readonly: false },
+    ];
+    const why = mountRefusal(mounts, this.o, false);
+    if (why) throw new Error(why);
+    const r = await this.engine(runArgv(containerName(handle.id), this.label, this.image, mounts, this.o.user), { cwd: this.worktreesDir, env: clientEnv() });
+    if (r.exit_code !== 0) throw new Error(`${ENGINE} run failed: ${r.stderr.trim().slice(0, 300)}`);
   }
 
   /**
-   * Before a command whose HOME is a runner's run home (`<homes_dir>/<run id>`): copies that home and the run's gate
-   * hook folder into the container's own folders, regular files and folders only (no link or socket is followed).
-   * Nothing is copied back: the runner reads no file from the home after the run.
+   * A run-deps cache step (install-cache.ts: clone an entry in, touch it, store a new one): `cp` or `touch` naming a
+   * path under `<state>/run-deps`, every other path relative to the run folder. It runs on the host, so the cache is
+   * filled and read without the container mounting it.
    */
-  private async syncRunHome(handle: SandboxHandle, env: Readonly<Record<string, string>>): Promise<void> {
+  private cacheStep(cmd: readonly string[]): boolean {
+    const [bin, ...args] = cmd;
+    if (bin !== "cp" && bin !== "touch") return false;
+    const root = normalize(join(this.o.state_dir, RUN_DEPS));
+    const paths = args.filter((a) => !a.startsWith("-"));
+    const inCache = (p: string) => isAbsolute(p) && isUnder(normalize(p), root) && !p.split("/").includes("..");
+    return paths.some(inCache) && paths.every((p) => inCache(p) || (!isAbsolute(p) && !p.split("/").includes("..")));
+  }
+
+  /**
+   * Before a command whose HOME is a runner's run home (`<homes_dir>/<run id>`): copies that home, the run's gate
+   * hook folder and the stored Claude sessions for `cwd` (`projects/<key>`, so a paused run resumes) into the
+   * container's own folders, regular files and folders only (no link or socket is followed). True for such a command.
+   */
+  private async syncRunHome(handle: SandboxHandle, env: Readonly<Record<string, string>>, cwd: string): Promise<boolean> {
     const home = env.HOME;
-    if (!home || !isAbsolute(home)) return;
+    if (!home || !isAbsolute(home)) return false;
     const root = normalize(this.o.homes_dir);
-    if (!isUnder(normalize(home), root) || normalize(home) === root) return;
+    if (!isUnder(normalize(home), root) || normalize(home) === root) return false;
     const run = relative(this.o.homes_dir, home);
     const own = join(this.worktreesDir, CONTAINER_DIR, handle.id);
     await copyPlain(home, join(own, "homes", run));
     await copyPlain(join(this.o.claude_config_dir, GATE_HOOKS_DIR, run), join(own, "claude-config", GATE_HOOKS_DIR, run));
+    await copyPlain(join(this.o.claude_config_dir, "projects", projectKey(cwd)), join(own, "claude-config", "projects", projectKey(cwd)));
+    return true;
+  }
+
+  /** After such a command: its Claude sessions back to the host's `projects/<key>`, where the runner looks for them (hasSession). */
+  private async syncSessionsBack(handle: SandboxHandle, cwd: string): Promise<void> {
+    const key = projectKey(cwd);
+    await copyPlain(join(this.worktreesDir, CONTAINER_DIR, handle.id, "claude-config", "projects", key), join(this.o.claude_config_dir, "projects", key));
   }
 }
 
