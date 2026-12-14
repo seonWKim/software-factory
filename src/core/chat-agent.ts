@@ -24,6 +24,9 @@
 // With `onText`, each provider call gets it, so the reply's text reaches the caller as the model writes it (and the
 // line naming an added task after it); the pieces are unscanned, the caller scans them (chat.send, through the
 // registry's stream). The turn's messages are still stored only when it ends, whole.
+// A reply that names an item or task id the model was not given and the store does not hold (inventedIds,
+// chat-reply.ts) is rejected: one more model call per turn, within CHAT_MAX_STEPS, gets it with feedback, then the
+// turn answers CHAT_INVENTED_ID_NOTE. A rejected reply is never stored, and its invented id never reaches `onText`.
 // With replace_last_turn (chat.send's Edit, design 04-chat-agent), the turn runs on the history before the session's
 // newest user message and what follows its reply (a notice), and its answered append removes that message and its reply
 // in the same write; a refused, failed or seq-taken turn removes nothing.
@@ -56,7 +59,7 @@ import { type AppearanceSetter, appearanceSetTool } from "./chat-appearance.js";
 import { computerGoalTool } from "./chat-computer-goal.js";
 import { digestMessages, namingMergedTotal } from "./chat-digest.js";
 import { windowHistory } from "./chat-history.js";
-import { addedIn, contextFile, namingAdded, namingRefused, namingSources, resultsOf } from "./chat-reply.js";
+import { CHAT_INVENTED_ID_NOTE, addedIn, contextFile, idGate, inventedIdFeedback, inventedIds, namingAdded, namingRefused, namingSources, resultsOf } from "./chat-reply.js";
 import { CHAT_SYSTEM } from "./chat-system.js";
 import { type HeldInTurn, runTool, toolPhase } from "./chat-tool-call.js";
 import { redactDeep, redactMessage, redactText } from "./secret-guard.js";
@@ -74,7 +77,7 @@ export const CHAT_MODEL_CLASS = "cheap";
 export interface ChatDeps {
   /** The chat's messages and spend; with the task methods too (ChatTaskStore), the turn offers add_task. */
   /** With setChatTurnPhase too (chat.send passes the full store), the turn's row holds its phase (writing, reading, adding_task) while it runs. */
-  store: Pick<FactoryStore, "listChatMessages" | "appendChatMessages" | "recordChatSpend"> & Partial<Pick<FactoryStore, "addTask" | "storeChatImages" | "dropChatImages" | "getChatImages" | "listSettingOverrides" | "holdWrite" | "recordAgentWrite" | "setChatTurnPhase" | "listChatTurns">>;
+  store: Pick<FactoryStore, "listChatMessages" | "appendChatMessages" | "recordChatSpend"> & Partial<Pick<FactoryStore, "addTask" | "storeChatImages" | "dropChatImages" | "getChatImages" | "listSettingOverrides" | "holdWrite" | "recordAgentWrite" | "setChatTurnPhase" | "listChatTurns" | "findWorkItemIds" | "findTaskIds">>;
   llm: LLMProvider;
   /** The chat's broker: the model is offered its read-only tools. */
   broker: ToolBroker;
@@ -247,11 +250,11 @@ async function runSteps(
   const remembered = d.remember && canGate(d.store) ? rememberRuleTool(gate(d.store), d.remember, turn_id, made(CHAT_REMEMBER.tool)) : null;
   const change = d.project && canGate(d.store) && "createWorkItem" in d.store ? buildChangeTool(gate(d.store as ChatGateStore & Pick<FactoryStore, "createWorkItem">), turn_id, d.project, d.writes?.owner ?? CHAT_ACTOR) : null;
   const open = canGate(d.store) && d.writes ? await openBuild(d.store, session_id, before) : null, revise = open !== null && d.writes && canGate(d.store) ? reviseBuildTool(gate(d.store), d.writes, turn_id, open) : null;
-  const writes = [add, plugins, answer, goal, look, call, build, remembered, change, revise].filter((w): w is ChatWriteTool => w !== null);
+  let writes = [add, plugins, answer, goal, look, call, build, remembered, change, revise].filter((w): w is ChatWriteTool => w !== null);
   // The memory block, read once per turn; a block the scanner flags is left out.
   const block = d.memory ? await d.memory() : "";
   const system = block !== "" && (await clean(d.scanner, "tool_result", block)) ? `${CHAT_SYSTEM}\n\n${block}` : CHAT_SYSTEM;
-  const tools = [...offered, ...writes.map((w) => w.descriptor)].map((t) => ({ name: t.name, description: t.description, parameters: t.input_schema }));
+  const toolsNow = () => [...offered, ...writes.map((w) => w.descriptor)].map((t) => ({ name: t.name, description: t.description, parameters: t.input_schema }));
   const ctx = chatCallContext(session_id);
   // The phase on the turn's row (chat.turns): a fixed word, written only while the row runs; chat.send clears it at the end.
   const phase = async (p: ChatTurnPhase | null): Promise<void> => {
@@ -269,6 +272,8 @@ async function runSteps(
   let result: ChatTurnResult = { ok: false, reason: "too_many_steps" };
   const stopped: ChatTurnResult = { ok: false, reason: "stopped" };
   const summaries = new Map<number, string>();
+  // The rejected reply and the feedback on it, for the next call only; undefined until the turn's one retry.
+  let feedback: LLMMessage[] | undefined;
   const spent = (u: LLMResponse["usage"]): void => {
     usage.tokens += u.input_tokens + u.output_tokens;
     usage.cost_usd = usage.cost_usd === null || u.cost_usd === null ? null : usage.cost_usd + u.cost_usd;
@@ -281,10 +286,13 @@ async function runSteps(
     await phase("writing");
     const windowed = await windowHistory(d.llm, [...earlier, ...turn.slice(0, 1).map(toLLM), ...digest, ...turn.slice(1).map(toLLM)], summaries, signal);
     if (windowed.usage) spent(windowed.usage);
-    const messages = windowed.messages;
+    const messages = [...windowed.messages, ...(feedback?.splice(0) ?? [])];
+    // What the model was given, the conversation too: an id in it is not invented. Its own words in this turn do not count.
+    const known = [system, ...[...earlier, ...digest, ...turn.filter((m) => m.role !== "assistant")].map((m) => m.content)].join("\n");
+    const stream = onText && idGate(known, onText);
     let r: LLMResponse;
     try {
-      r = await d.llm.complete({ model_class: CHAT_MODEL_CLASS, system, messages, tools, max_tokens: CHAT_MAX_TOKENS, effort: "low", data_env: "test", ...(onText && { onText }), ...(signal && { signal }) });
+      r = await d.llm.complete({ model_class: CHAT_MODEL_CLASS, system, messages, tools: toolsNow(), max_tokens: CHAT_MAX_TOKENS, effort: "low", data_env: "test", ...(stream && { onText: stream.write }), ...(signal && { signal }) });
     } catch (err) {
       // An aborted call throws: the abort is the turn's result, not its error. It reported no usage, so the
       // turn's cost is unknown (null), as for any call that reports none.
@@ -310,13 +318,25 @@ async function runSteps(
       break;
     }
     if (calls.length === 0) {
+      const invented = await inventedIds(r.text, known, d.store);
+      if (invented.length === 0) stream?.flush();
+      else if (stream?.wrote()) onText?.("\n\n");
+      if (invented.length > 0 && feedback === undefined && step < CHAT_MAX_STEPS - 1) {
+        feedback = [{ role: "assistant", content: r.text }, { role: "user", content: inventedIdFeedback(invented) }];
+        // A turn that made a write makes no more in its retry, so none is made twice.
+        if (turn.some((m) => m.tool_calls?.some((c) => writes.some((w) => w.descriptor.name === c.name)))) writes = [];
+        continue;
+      }
+      const text = invented.length > 0 ? CHAT_INVENTED_ID_NOTE : r.text;
+      if (invented.length > 0) onText?.(text);
       const started = change?.built() ?? (resumedAdd?.built ? resumedAdd : null);
-      const reply = namingRefused(namingSources(namingAdded(namingMergedTotal(r.text, digest.length > 0 ? opts.digest : undefined), revise?.revised() ?? (started && { ...started, built: true as const }) ?? add?.added() ?? resumedAdd), read), call?.refused() ?? []);
-      if (onText && reply.length > r.text.length && reply.startsWith(r.text)) onText(reply.slice(r.text.length));
+      const reply = namingRefused(namingSources(namingAdded(namingMergedTotal(text, digest.length > 0 ? opts.digest : undefined), revise?.revised() ?? (started && { ...started, built: true as const }) ?? add?.added() ?? resumedAdd), read), call?.refused() ?? []);
+      if (onText && reply.length > text.length && reply.startsWith(text)) onText(reply.slice(text.length));
       turn.push({ seq: seq + turn.length, role: "assistant", content: reply });
       result = { ok: true, reply, cost_usd: usage.cost_usd, ...(held.length > 0 && { held }), ...(started && { built: started.id }) };
       break;
     }
+    stream?.flush();
     turn.push({ seq: seq + turn.length, role: "assistant", content: r.text, tool_calls: calls });
     let withheld = false;
     for (const call of calls) {

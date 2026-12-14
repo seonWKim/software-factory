@@ -1,10 +1,18 @@
 # 4. Agents: the chat turn
 
+**A reply that names an item or task id nobody gave the model is asked for once more, then replaced by a note** (added 2026-12-14, wi_b84e6ace; current; replaces none). That live data comes from `call_feature`, never from memory, was only a line of `CHAT_SYSTEM`.
+
+- **The check.** `runSteps` checks each reply with no tool call (`inventedIds`, `chat-reply.ts`): each `wi_` or `tk_` id in it, and each bare short id (`4a049fe8`), must be in what the model was given (the conversation, this turn's tool results, the read sent with the question, the system prompt with its memory block), or be a stored item's or task's. The model's own words in this turn do not count. A short id (8 or more characters) passes as the start of a full one, or where a result shows it with no prefix. The store is read only for an id that is in none of these, so a normal answer costs nothing more.
+- **One retry.** The next call ends with the rejected reply and the feedback to call `call_feature` first; neither is stored. It is one per turn and one of the `CHAT_MAX_STEPS` calls. When the turn already called a write, the retry offers none, so no write is made twice.
+- **The second miss**, or a first one on the last call, answers `CHAT_INVENTED_ID_NOTE`, stored as the reply, with the usual lines for what the turn added.
+- **Streaming.** The reply streams as it is written (`idGate`), up to the first id the model was not given; the rest waits for the check. So an invented id never streams, but the words before it may; the page replaces them with the final reply. The text of a step that calls a tool is no reply: not checked, sent whole, as before. Holding every reply whole would show nothing until the turn ends.
+- **A bare short id** is 8 hex characters with a letter and a digit, standing alone: no date, word, longer hash, link or path. A commit the model read passes, cut to 8 too, as the start of any hex run counts. Tests: `tests/chat-agent.test.ts` ("ids in a reply").
+
 **The chat turn's parts are one file each, and `src/core/chat-agent.ts` holds the turn and its step loop only** (decision changed 2026-12-14; current; replaces one file for all of it, see History). It was at its 600-line limit, so most chat work changed it and collided. Code moved, no behaviour changed. A change edits the part it is about:
 
 - **`chat-system.ts`**: `CHAT_SYSTEM`; a new rule for the model is a line there.
 - **`chat-build.ts`**: the build tools (`build_change`, `build_now`, `revise_build`) and `openBuild`.
-- **`chat-reply.ts`**: the lines added to the model's reply (what was added, refusals, sources) and the readers of the turn's results.
+- **`chat-reply.ts`**: the lines added to the model's reply (what was added, refusals, sources), the readers of the turn's results and the check for invented ids.
 - **`chat-tool-call.ts`**: one tool call: its phase, its run, what the model reads of a held write.
 - **`factory-thread.ts`**: the coordinator's thread lines. `FACTORY_THREAD` comes from `src/shared/stores/chat.ts`.
 
