@@ -98,16 +98,16 @@ export interface MainFailure {
   timed_out: boolean;
 }
 
-/**
- * A commit pushed to the base branch, with the sum of its checks (design 05-alarms, main_checks). `pending`: one has
- * not finished; `cancelled`: every check that did not pass was cancelled, e.g. by a newer push; `none`: it has no checks.
- */
 /** Options of `Forge.mainRuns`. */
 export interface MainRunsOptions {
   /** Read up to 20 pushes while none passed, instead of 5. */
   deeper?: boolean;
 }
 
+/**
+ * A commit pushed to the base branch, with the sum of its checks (design 05-alarms, main_checks). `pending`: one has
+ * not finished; `cancelled`: every check that did not pass was cancelled, e.g. by a newer push; `none`: it has no checks.
+ */
 export interface MainRun {
   sha: string;
   pushed_at: string;
