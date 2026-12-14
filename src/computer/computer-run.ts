@@ -23,9 +23,10 @@
 
 import { randomUUID } from "node:crypto";
 import type { Computer, ComputerApp, ComputerOverlay, MouseButton, Screenshot } from "../interfaces/computer.js";
+import { ALL_WORKERS } from "../shared/claim-rules.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { LLMProvider, LLMResponse } from "../shared/llm-provider.js";
-import type { ComputerRunStore, HeldWriteAnswers, QueuedComputerRun } from "../interfaces/factory-store.js";
+import type { ComputerRunStore, FactoryStore, HeldWriteAnswers, QueuedComputerRun } from "../interfaces/factory-store.js";
 
 /** The apps computer use never acts on while they are in front (owner answer 3, 2026-12-05). */
 export const SKIP_APPS: readonly string[] = ["Mail", "Messages", "Keychain Access", "1Password", "Bitwarden"];
@@ -488,16 +489,23 @@ async function goalLoop(d: ComputerGoalDeps, c: Computer, g: ComputerGoal): Prom
 
 /** The drain's deps: a goal run's, with the held writes a queued goal starts from. */
 export interface ComputerDrainDeps extends ComputerGoalDeps {
-  store: ComputerRunStore & HeldWriteAnswers;
+  store: ComputerRunStore & HeldWriteAnswers & Pick<FactoryStore, "listWorkerPauses">;
 }
 
-/** Why queued run `q` leaves the queue unrun: its goal's held write is gone or no longer confirmed, or the goal ran; else null. */
-async function dropReason(store: ComputerDrainDeps["store"], q: QueuedComputerRun): Promise<string | null> {
+/** A confirmed run that waited this long never starts: the owner's yes was for then, not for hours later (a restart, a stop). */
+export const QUEUED_RUN_MAX_MS = 30 * 60_000;
+
+/** Why queued run `q` leaves the queue unrun: it waited too long, its goal's held write is gone or no longer confirmed, or the goal ran; else null. */
+async function dropReason(store: ComputerDrainDeps["store"], q: QueuedComputerRun, now: Date): Promise<string | null> {
+  if (now.getTime() - Date.parse(q.queued_at) > QUEUED_RUN_MAX_MS) return EXPIRED;
   if (q.kind !== "goal") return null;
   const held = q.held_id === null ? null : await store.getHeldWrite(q.held_id);
   if (q.held_id !== null && held?.status !== "confirmed") return `its held write is ${held?.status ?? "gone"}`;
   return (await store.getComputerGoal(q.run_id)) ? "the goal already ran" : null;
 }
+
+/** The reason of a run dropped for its wait; its goal's held write is refused with it, so its progress reads cancelled. */
+const EXPIRED = "it waited over 30 minutes; ask for it again";
 
 /** What one drain pass did: the queued run it started (its answer once it ends; not awaited), and the runs it dropped, each with why. */
 export interface DrainPass {
@@ -506,7 +514,8 @@ export interface DrainPass {
 }
 
 /**
- * One drain pass (the controller's poll): drops the queued goals whose held write is no longer confirmed, then starts
+ * One drain pass (the controller's poll): drops the runs that waited past QUEUED_RUN_MAX_MS and the queued goals whose
+ * held write is no longer confirmed. While the owner's Stop all agents holds it starts nothing. Else it starts
  * the head run when the slot is free or its lease expired. The slot claim and the head row's delete are one
  * transaction, so of two polls at once only one starts it. The started run goes on after the pass answers.
  */
@@ -515,12 +524,15 @@ export async function drainComputerQueue(d: ComputerDrainDeps): Promise<DrainPas
   if (d.computer === null) return pass;
   const line: QueuedComputerRun[] = [];
   for (const q of await d.store.listComputerQueue()) {
-    const why = await dropReason(d.store, q);
+    const why = await dropReason(d.store, q, d.clock.now());
     if (!why) line.push(q);
-    else if (await d.store.dropQueuedComputerRun(q.run_id)) pass.dropped.push({ run_id: q.run_id, why });
+    else if (await d.store.dropQueuedComputerRun(q.run_id)) {
+      if (why === EXPIRED && q.held_id !== null) await d.store.answerHeldWrite({ id: q.held_id, from: "confirmed", to: "refused" });
+      pass.dropped.push({ run_id: q.run_id, why });
+    }
   }
   const q = line[0];
-  if (!q || (await d.store.activeComputerRun()) !== null) return pass;
+  if (!q || (await d.store.activeComputerRun()) !== null || (await d.store.listWorkerPauses()).some((p) => p.worker_id === ALL_WORKERS)) return pass;
   const r = q.request;
   const goal: ComputerGoal = { run_id: q.run_id, goal: String(r.goal), step_cap: Number(r.step_cap), time_cap_ms: Number(r.time_cap_ms), actor_id: String(r.actor_id) };
   const lease_ms = q.kind === "goal" ? goalLease(d, goal) : d.lease_ms ?? COMPUTER_LEASE_MS;
