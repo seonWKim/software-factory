@@ -94,6 +94,7 @@ describe("the annotations of this repository", () => {
     expect(kindOf("src/compose.ts")).toEqual(["component"]);
     expect(kindOf("SET_UP.md")).toEqual(["command"]);
     expect(kindOf("src/plugin-api.ts")).toEqual(["plugin-kind"]);
+    expect(kindOf("tests/chat-commands-coverage.test.ts")).toEqual(["web/src/views/chat-commands.ts", "src/api/capabilities/*.ts"]);
   });
 
   it("a spec that adds a settable key gets both settings files", async () => {
