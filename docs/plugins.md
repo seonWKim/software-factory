@@ -42,4 +42,5 @@ kebab-case (KeepAwake is `keep-awake.md`).
 | Computer (optional; `plugins.computer`, no default) | `macos` | [computer.md](plugins/computer.md) |
 | StepBrowser (optional; `plugins.step_browser`, no default) | `chrome_extension` | [step-browser.md](plugins/step-browser.md) |
 | Browser (optional; top-level `browser.backend`, `none` when left out) | `headless` | [browser.md](plugins/browser.md) |
+| PathChooser (optional; `plugins.path_chooser`, no default) | `macos`, `unsupported` | [path-chooser.md](plugins/path-chooser.md) |
 | Forge (optional; follows `plugins.source`: `github` with `github-issues`, else none) | `github`, `local` | [forge.md](plugins/forge.md) |

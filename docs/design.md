@@ -1,6 +1,6 @@
 # Software factory: design index
 
-Read this index, then only the topics you touch. Add a line here only for a new topic. "§5" means `05-*`.
+Read this index, then only topics you touch. Add a line only for a new topic. "§5" means `05-*`.
 
 ## 1. Shape
 - [shape](design/01-shape.md): intake to gate.
@@ -28,7 +28,8 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 - [spec](design/04-spec-gate-commands.md): answers.
 - [answers](design/04-spec-answers.md): `+paths`.
 - [commands](design/04-chat-commands.md): commands.
-- [turns](design/04-chat-agent.md): turns.
+- [chat](design/04-chat-agent.md): tools.
+- [turn](design/04-chat-turn.md): loop.
 - [memory](design/04-chat-memory.md): memory.
 - [status](design/04-chat-status.md): status.
 - [list](design/04-chat-list.md): list.
@@ -51,13 +52,13 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 - [edges](design/05-depends-on.md): `Depends on:`.
 - [cycles](design/05-coordinator.md): coordinator.
 - [retries](design/05-restarts.md): stalls.
-- [runs](design/05-run-failures.md): how they fail.
+- [runs](design/05-run-failures.md): failures.
 - [asks](design/05-restart-asks.md): for paths.
 - [pauses](design/05-restart-pauses.md): claims.
 - [alarms](design/05-alarms.md): repeat errors.
 - [holds](design/05-alarm-holds.md): by alarms.
-- [sandbox](design/05-sandbox.md): run folders, tools.
-- [guards](design/05-tool-guards.md): tools, writes.
+- [sandbox](design/05-sandbox.md): run folders.
+- [guards](design/05-tool-guards.md): writes.
 - [pool](design/05-sandbox-pool.md): sandboxes.
 - [conflict](design/05-merge-conflict.md): `/resolve`.
 - [CI](design/05-ci-gate.md): gate.
@@ -125,8 +126,8 @@ Read this index, then only the topics you touch. Add a line here only for a new 
 - [Runners](design/09-dashboard-runners.md): page.
 - [Chat](design/09-dashboard-chat.md): page.
 - [composer](design/09-dashboard-chat-composer.md): images, Stop.
-- [replies](design/09-dashboard-chat-replies.md): markdown, Copy.
-- [decision](design/09-dashboard-chat-decision.md): Needs you, permission mode.
+- [replies](design/09-dashboard-chat-replies.md): Copy, Regenerate.
+- [decision](design/09-dashboard-chat-decision.md): Needs you, mode.
 - [card](design/09-dashboard-chat-card.md): Chat Card.
 - [Tasks](design/09-dashboard-tasks.md): list.
 - [rows](design/09-dashboard-task-rows.md): `ItemRow`.

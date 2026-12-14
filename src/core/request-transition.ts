@@ -483,7 +483,7 @@ export async function requestTransition<A extends GateAnswer>(d: RequestDeps<A>,
   const name = merge ? "merge" : "/approve";
   const finish = async (it: WorkItem, refusal: string | null, code: RefusalCode | null): Promise<RequestOutcome> => {
     const text = refusal === null ? null : refusalText(name, refusal);
-    await d.store.markAppCommandRequest(r.seq, text);
+    await d.store.markAppCommandRequest(r.seq, text, code);
     return text === null ? { outcome: "already_done", item: it, label: merge ? null : ROW_LABELS.approved } : { outcome: "refused", item: it, label: null, refusal: text, code };
   };
   const grant = await d.allowed(merge ? "approve_merge" : "approve_spec");

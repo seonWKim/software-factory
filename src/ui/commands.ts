@@ -249,7 +249,7 @@ async function noFilesApprove(
   const reason = noFilesRefusal(it, await d.store.listRuns(it.id));
   if (reason === null || !(await allowed("approve_spec")).allow) return null;
   const refusal = refusalText("/approve", reason);
-  await d.store.markAppCommandRequest(r.seq, refusal);
+  await d.store.markAppCommandRequest(r.seq, refusal, "no_files");
   return { outcome: "refused", item: it, label: null, refusal, code: "no_files" };
 }
 

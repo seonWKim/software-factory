@@ -79,6 +79,8 @@ export const EXPECTED: { [K in PluginKind]: Record<string, Ctor> } = {
   step_browser: {},
   // Optional with no default (design 05-browser): browser.backend left out or none selects no backend; headless is a plain object.
   browser: {},
+  // Optional with no default (docs/plugins/path-chooser.md): leaving plugins.path_chooser out selects none.
+  path_chooser: {},
 };
 
 /** Every descriptor file under src/impl with what it exports, loaded the way the registry loads them. */

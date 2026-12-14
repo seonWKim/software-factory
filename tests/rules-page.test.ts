@@ -38,6 +38,7 @@ import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, prompts, silent, triageSpec } from "./helpers/fakes/config.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 const HOST = "127.0.0.1:4310";
 const ORIGIN = `http://${HOST}`;
@@ -257,7 +258,7 @@ async function nextRunPrompt(tacit: TacitLedger): Promise<string> {
   });
   source.queue.push({ kind: "item_requested", source: issueRef(5), requester: alice, title: "CLI rename", body: "please" });
   await controller.tickIntake();
-  while (await worker.tick()) await controller.tickRuns();
+  while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
   expect(runner.specs.map((s) => s.role)).toEqual(["triage"]);
   return runner.specs[0]!.prompt;
 }

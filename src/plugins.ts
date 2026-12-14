@@ -106,6 +106,7 @@ const KINDS: { readonly [K in PluginKind]: KindInfo } = {
   computer: { interface: "Computer", configKey: "plugins.computer", guard: false, optional: true },
   step_browser: { interface: "StepBrowser", configKey: "plugins.step_browser", guard: false, optional: true },
   browser: { interface: "Browser", configKey: "browser.backend", guard: false, optional: true },
+  path_chooser: { interface: "PathChooser", configKey: "plugins.path_chooser", guard: false, optional: true },
 };
 
 export const PLUGIN_KINDS = Object.keys(KINDS) as PluginKind[];

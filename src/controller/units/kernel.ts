@@ -3,9 +3,8 @@
 import type { RefusalCode } from "../../shared/commands.js"; import { LiveSettings } from "../../core/settings.js"; import { modeOf } from "../../shared/settings-keys.js"; import { settingValues } from "../../shared/settings-values.js"; import { type ProjectSettings } from "../../shared/project-settings.js";
 import { threadDelivery } from "../../core/local-merge.js"; import { LOCAL_SOURCE } from "../../shared/local-commands.js";
 import { errorText } from "../../shared/log.js"; import { applyNameCallers, changedNamesOf, importsName, PHASES_FEEDBACK_MARK, phasesFeedback } from "../../core/name-callers.js"; import type { AddedPath } from "../../shared/spec-comment.js";
-import { askDetail } from "../../shared/owner-asks.js";
+import { askDetail } from "../../shared/owner-asks.js"; import type { Forge } from "../../shared/forge.js";
 import { type Run, type SourceRef, type SourceType, type Timestamp, type UserId, type WorkItem, outcomeCost, runTokenCount } from "../../shared/types.js";
-import type { Forge } from "../../shared/forge.js";
 import { type ControllerDeps } from "../../core/controller-deps.js"; import { rateLimitWait } from "../../shared/forge-budget.js";
 import { carrierSource, fingerprint, lastCost, overRunCap, routineFindings, routineOfCarrier, routineOfHold, slotOfRun } from "../../shared/check-page.js";
 import { type Routine, type SuggestionDecision } from "../../shared/stores/routines.js";
@@ -147,10 +146,10 @@ export type ControllerWrite =
   /** A host memory sample (design 05-alarms), stored once per 10-minute slot; a stored one prunes samples older than `retention_ms`. */
   | { kind: "host_sample"; sample: Parameters<Store["writeHostSample"]>[0]; retention_ms: number }
   /** Design 05-alarms: a host or main_checks alarm whose cause is gone, dismissed by `actor` so the next one alerts at once; or an open alert's detail brought up to date. */
-  | { kind: "host_alert_clear"; alert_id: string; actor: UserId }
-  | { kind: "alert_detail"; alert_id: string; detail: string | null }
-  /** An alert (e.g. `red_main`, design 03-risk), stored unless its pattern key alerted within `dedupe_ms`. */
+  | { kind: "host_alert_clear"; alert_id: string; actor: UserId } | { kind: "alert_detail"; alert_id: string; detail: string | null }
+  /** An alert (e.g. `red_main`, design 03-risk), stored unless its pattern key alerted within `dedupe_ms`; `audit_sample` (design 05-alarms) stores an audit sample and its alert in one commit. */
   | { kind: "alert"; alert: Parameters<Store["recordAlert"]>[0]; dedupe_ms: number }
+  | { kind: "audit_sample"; sample: Parameters<Store["recordAuditSample"]>[0]; alert: Parameters<Store["recordAlert"]>[0]; dedupe_ms: number }
   /**
    * Runs whose lease expired, requeued after the retry backoff or failed at max_attempts (design §5 Restarts);
    * `then` decides the writes that follow from what expired (the reaper's log lines).
@@ -299,7 +298,7 @@ export class Kernel {
       forge: forge && {
         prChecks: (pr) => forge.prChecks(pr), prCheckResults: (pr) => forge.prCheckResults(pr),
         ...(forge.baseChecks ? { baseChecks: () => forge.baseChecks!() } : {}),
-        ...(forge.mainRuns ? { mainRuns: () => forge.mainRuns!() } : {}),
+        ...(forge.mainRuns ? { mainRuns: (options) => forge.mainRuns!(options) } : {}),
         ...(forge.rerunFailedJobs ? { rerunFailedJobs: (head_sha: string) => forge.rerunFailedJobs!(head_sha) } : {}),
         ...(forge.failedJobLog ? { failedJobLog: (head_sha: string) => forge.failedJobLog!(head_sha) } : {}),
       },
@@ -366,10 +365,11 @@ export class Kernel {
       else if (w.kind === "stop_auto") await this.stopAuto(w);
       else if (w.kind === "resolve_red_main") await this.resolveRedMain(w);
       else if (w.kind === "alert") await store.recordAlert(w.alert, w.dedupe_ms);
+      else if (w.kind === "audit_sample") await store.recordAuditSampleAndAlert(w.sample, w.alert, w.dedupe_ms);
       else if (w.kind === "host_sample") { if (await store.writeHostSample(w.sample)) await store.pruneHostSamples(w.retention_ms); }
       else if (w.kind === "host_alert_clear") await store.dismissAlert(w.alert_id, w.actor);
       else if (w.kind === "alert_detail") await store.setAlertDetail(w.alert_id, w.detail);
-      else if (w.kind === "app_request_handled") await store.markAppCommandRequest(w.seq, w.refusal); // the code is carried, not stored (design 04-app-requests)
+      else if (w.kind === "app_request_handled") await store.markAppCommandRequest(w.seq, w.refusal, w.code ?? null); // the code is stored with the refusal (design 04-app-requests)
       else if (w.kind === "standing_rule") await store.putStandingRule(w.rule);
       else if (w.kind === "standing_proposal") await store.recordStandingProposal(w.proposal);
       else if (w.kind === "emit") await this.deliveries.emit(w.draft, this.d.clock.now().toISOString());

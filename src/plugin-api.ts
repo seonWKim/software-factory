@@ -13,6 +13,7 @@ import type { AutomationChat, StepBrowser } from "./shared/step-browser.js";
 import type { CalendarSource } from "./interfaces/calendar-source.js";
 import type { Computer } from "./interfaces/computer.js";
 import type { BrowserBackend } from "./interfaces/browser.js";
+import type { PathChooser } from "./path-chooser/path-chooser.js";
 import type { Capability, CapabilitySearch } from "./interfaces/capability-search.js";
 import type { Clock } from "./interfaces/clock.js";
 import type { EgressScanner } from "./shared/egress-scanner.js";
@@ -83,6 +84,8 @@ export interface Instances {
   step_browser: StepBrowser;
   /** The browser a build agent's Browser tool and browser.read open pages in (docs/plugins/browser.md, design 05-browser); optional, no default. */
   browser: BrowserBackend;
+  /** Opens the owner's OS folder or file chooser for system.choose_path (docs/plugins/path-chooser.md); optional, no default. */
+  path_chooser: PathChooser;
 }
 
 // @companion-of plugin-kind: add the new interface to Instances (and Contexts when its plugins need one).
@@ -92,7 +95,7 @@ export type PluginKind = keyof Instances;
  * Kinds config may leave unselected (issue #172): no plugin is their default, and an absent value or "none"
  * selects nothing. Never a guard. `calendar` is selected as a list (`calendars` in the Selection), never one name.
  */
-type OptionalKind = "forge" | "calendar" | "schedule_action" | "eval_source" | "activity_source" | "computer" | "step_browser" | "browser";
+type OptionalKind = "forge" | "calendar" | "schedule_action" | "eval_source" | "activity_source" | "computer" | "step_browser" | "browser" | "path_chooser";
 
 /** Everything a plugin may read: the loaded config, plus the extra values a canary run adds to the scan. */
 export interface BaseContext {
@@ -164,6 +167,8 @@ export interface Contexts {
   step_browser: BaseContext & { store: FactoryStore; clock: Clock; chat: AutomationChat };
   /** `clock`: what cuts off each wait of the browser (launch, load, read, screenshot). */
   browser: BaseContext & { clock: Clock };
+  /** Only the config: the chooser opens a dialog on this host and holds nothing. */
+  path_chooser: BaseContext;
 }
 
 /** What a plugin's setup hook gets: the forge client (no credentials), and where to print its progress lines. */
