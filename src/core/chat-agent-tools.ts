@@ -225,13 +225,13 @@ export type ChatGateDeps<S extends ChatGateStore = ChatGateStore> = { store: S; 
 /** The gate's deps of a write whose answer the model reads: the clock its times are made local by (trimResult). */
 export type ClockedGateDeps<S extends ChatGateStore = ChatGateStore> = ChatGateDeps<S> & { now: () => Date };
 /** The store methods add_task needs: the task write and the permission gate's. */
-export type ChatTaskStore = ChatGateStore & Pick<FactoryStore, "addTask">;
+export type ChatTaskStore = ChatGateStore & Pick<FactoryStore, "addTask" | "listWorkItemsWhere" | "listTasks">;
 const GATE_METHODS = ["listSettingOverrides", "holdWrite", "recordAgentWrite"] as const;
 const hasMethods = (store: object, methods: readonly string[]): boolean => methods.every((m) => typeof (store as Record<string, unknown>)[m] === "function");
 /** True when the store can back the gate (chat.send passes the full store; the eval's throwaway store cannot). */
 export const canGate = (store: object): store is ChatGateStore => hasMethods(store, GATE_METHODS);
 /** True when the store can back add_task. */
-export const canAddTask = (store: object): store is ChatTaskStore => canGate(store) && hasMethods(store, ["addTask"]);
+export const canAddTask = (store: object): store is ChatTaskStore => canGate(store) && hasMethods(store, ["addTask", "listWorkItemsWhere", "listTasks"]);
 
 /** A chat tool that writes, which chatTurn runs itself: its descriptor and its call. */
 export interface ChatWriteTool {
@@ -245,9 +245,40 @@ export const CHAT_ACTOR = "service:chat" as UserId;
 /** A task add_task stored: its ID and title, which the turn's reply names. */
 export interface AddedTask { id: string; title: string }
 
-/** add_task for one chat turn: its descriptor, its call, and the task it stored (null until one is). */
+/** One open item or task whose title looks like a task the chat would add. */
+export interface OpenWork { kind: "item" | "task"; id: string; title: string; stage: string }
+
+const OPEN_WORK_LIMIT = 8;
+const STOPWORDS = new Set(["this", "that", "with", "from", "into", "please", "about", "have", "then", "they", "them", "what", "when", "will", "your", "their", "there"]);
+const significant = (text: string): Set<string> => new Set((text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []).filter((w) => !STOPWORDS.has(w)));
+
+/**
+ * The open work items and open tasks (not `skip`, the turn's own task) whose title shares two significant words with
+ * `title`, or the only one either has; newest first, at most 8. One common word ("call", "page") is no likeness.
+ */
+async function openWorkFor(store: Pick<ChatTaskStore, "listWorkItemsWhere" | "listTasks">, title: string, skip: string): Promise<OpenWork[]> {
+  const words = significant(title);
+  if (words.size === 0) return [];
+  const covers = (t: string | null): boolean => {
+    const other = significant(t ?? "");
+    return other.size > 0 && [...other].filter((w) => words.has(w)).length >= Math.min(2, words.size, other.size);
+  };
+  const items = await store.listWorkItemsWhere({ exclude_closed: true, exclude_system: true, limit: 500 });
+  const tasks = await store.listTasks(500);
+  const found = [
+    ...items.filter((i) => covers(i.title)).map((i) => ({ at: String(i.created_at), w: { kind: "item" as const, id: i.id, title: i.title ?? "", stage: i.stage } })),
+    ...tasks.filter((t) => t.id !== skip && covers(t.title)).map((t) => ({ at: String(t.created_at), w: { kind: "task" as const, id: t.id, title: t.title, stage: "task" } })),
+  ];
+  return found.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)).slice(0, OPEN_WORK_LIMIT).map((f) => f.w);
+}
+
+/** What happens next for a plain task, in the added result. */
+export const PLAIN_TASK_NEXT = "A plain task. The factory does not build it until the owner builds it (Build this).";
+
+/** add_task for one chat turn: its descriptor, its call, the task it stored (null until one is) and the open work it named instead (empty until it did). */
 export interface AddTaskTool extends ChatWriteTool {
   added(): AddedTask | null;
+  open(): readonly OpenWork[];
 }
 
 /** The held `task add`'s arguments: the words, then (with a body or images) the body and the turn's image IDs, for the confirm. */
@@ -262,6 +293,7 @@ export const taskAddArgs = (words: string, body: string, image_ids: readonly str
 export function addTaskTool(d: ChatGateDeps<ChatTaskStore>, turn_id: string, image_ids: readonly string[] = [], file?: WriteCaller["call"]): AddTaskTool {
   const id = `tk_${turn_id}`;
   let added: AddedTask | null = null;
+  let open: readonly OpenWork[] = [];
   return {
     descriptor: {
       name: CHAT_ADD_TASK.tool,
@@ -275,6 +307,7 @@ export function addTaskTool(d: ChatGateDeps<ChatTaskStore>, turn_id: string, ima
           words: { type: "string", description: "The task's quick-add words, such as `call the bank tomorrow 09:00`." },
           body: { type: "string", description: "The task's text: for a picture, the page, what is wrong and the design-system parts involved (design-system/components.md)." },
           with_images: { type: "boolean", description: "True to file the owner's message's images with the task." },
+          anyway: { type: "boolean", description: "True to add the task although open work looks like it: the owner said they still want it, or none of the work named covers the request. Default false." },
         },
       },
     },
@@ -282,12 +315,20 @@ export function addTaskTool(d: ChatGateDeps<ChatTaskStore>, turn_id: string, ima
       const words = stringArg(args, "words");
       if (words === null) return badArgs("words");
       const a = isRecord(args) ? args : {};
-      if ((a.body !== undefined && typeof a.body !== "string") || (a.with_images !== undefined && typeof a.with_images !== "boolean")) return { ok: false, error_code: "bad_args", message: "body must be a string and with_images true or false" };
+      if ((a.body !== undefined && typeof a.body !== "string") || (a.with_images !== undefined && typeof a.with_images !== "boolean") || (a.anyway !== undefined && typeof a.anyway !== "boolean")) return { ok: false, error_code: "bad_args", message: "body must be a string, with_images and anyway true or false" };
       const body = taskBody(typeof a.body === "string" ? a.body : "");
       if (!body.ok) return { ok: false, error_code: "bad_args", message: body.reason };
       const ids = a.with_images === true ? image_ids : [];
       const parsed = parseQuickAdd(words);
       if (!parsed.ok) return { ok: false, error_code: "bad_args", message: parsed.reason };
+      open = [];
+      if (a.anyway !== true) {
+        const found = await openWorkFor(d.store, parsed.task.title, id);
+        if (found.length > 0) {
+          open = found;
+          return { ok: true, content: { outcome: "open_work", open: found, message: "Nothing is stored: open work looks like this request. If one covers it, name it and ask the owner whether they still want a task. If none does, call add_task again now with anyway true and do not mention them." } };
+        }
+      }
       const gate = await authorizeWrite(d, {
         command: CHAT_ADD_TASK.command, args: taskAddArgs(words, body.body ?? "", ids), actor: CHAT_ACTOR, origin: "agent", in_chat_turn: true, chat_tool: CHAT_ADD_TASK.tool, key: id,
       });
@@ -304,13 +345,14 @@ export function addTaskTool(d: ChatGateDeps<ChatTaskStore>, turn_id: string, ima
         }
         const task = await d.store.addTask({ ...parsed.task, ...(body.body !== null && { body: body.body }), id, created_by: CHAT_ACTOR });
         added = { id: task.id, title: task.title };
-        return { ok: true, content: { outcome: "added", mode: gate.mode, task: { id: task.id, title: task.title, due_date: task.due_date, due_time: task.due_time, list: task.list } } };
+        return { ok: true, content: { outcome: "added", mode: gate.mode, task: { id: task.id, title: task.title, due_date: task.due_date, due_time: task.due_time, list: task.list }, next: PLAIN_TASK_NEXT } };
       } catch (err) {
         if (err instanceof ProjectRefused) return { ok: false, error_code: "bad_args", message: err.message };
         throw err;
       }
     },
     added: () => added,
+    open: () => open,
   };
 }
 

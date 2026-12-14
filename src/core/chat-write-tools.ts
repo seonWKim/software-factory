@@ -7,7 +7,7 @@ import type { ChatTurnPhase, FactoryStore, NewChatMessage } from "../interfaces/
 import type { LLMMessage } from "../shared/llm-provider.js";
 import { CHAT_PLUGINS_IMPORT, CHAT_REMEMBER, CHAT_SUGGESTION_ANSWER } from "./authorize.js";
 import {
-  CHAT_ACTOR, type AddTaskTool, type CallWriteTool, type ChatGateStore, type ChatWriteTool, addTaskTool, callWriteTool, canAddTask, canGate, pluginsImportTool, suggestionAnswerTool,
+  CHAT_ACTOR, type AddTaskTool, type CallWriteTool, type ChatGateStore, type ChatWriteTool, type OpenWork, addTaskTool, callWriteTool, canAddTask, canGate, pluginsImportTool, suggestionAnswerTool,
 } from "./chat-agent-tools.js";
 import type { ChatDeps } from "./chat-agent.js";
 import { appearanceSetTool } from "./chat-appearance.js";
@@ -39,6 +39,8 @@ export interface ChatWriteEntry {
   added?(tool: ChatWriteTool | null, resumed: Added | null): Added | null;
   /** Its refusal lines, which the reply shows when the model's text does not. */
   refused?(tool: ChatWriteTool): string[];
+  /** The open work it named instead of adding, which the reply shows as "Already open" lines. */
+  open?(tool: ChatWriteTool): readonly OpenWork[];
 }
 
 const gate = <S extends object>(ctx: WriteToolContext, store: S) => ({ store, scanner: ctx.d.scanner, now: () => ctx.d.clock.now() });
@@ -51,6 +53,7 @@ export const CHAT_WRITE_TOOLS: readonly ChatWriteEntry[] = [
     phase: "adding_task",
     make: (c) => (canAddTask(c.d.store) ? addTaskTool(gate(c, c.d.store), c.turn_id, (c.turn[0]?.images ?? []).map((i) => i.id), c.d.writes && ((id, input) => c.d.writes!.call(id, input))) : null),
     added: (t) => (t as AddTaskTool | null)?.added() ?? null,
+    open: (t) => (t as AddTaskTool).open(),
   },
   { phase: "reading", make: (c) => { const s = gated(c); return c.d.plugins && s ? pluginsImportTool(gate(c, s), c.d.plugins, c.turn_id, c.made(CHAT_PLUGINS_IMPORT.tool)) : null; } },
   { phase: "reading", make: (c) => { const s = gated(c); return c.d.suggestions && s ? suggestionAnswerTool(gate(c, s), c.d.suggestions, c.turn_id, c.made(CHAT_SUGGESTION_ANSWER.tool)) : null; } },
@@ -110,5 +113,5 @@ export function builtIn(made: readonly { entry: ChatWriteEntry; tool: ChatWriteT
 /** Every refusal line of the turn's offered tools. */
 export const refusedLines = (made: readonly { entry: ChatWriteEntry; tool: ChatWriteTool | null }[]): string[] => made.flatMap(({ entry, tool }) => (tool && entry.refused ? entry.refused(tool) : []));
 
-/** The phase of a write tool by its descriptor name, among the offered ones; null when none is. */
-export const writePhase = (made: readonly { entry: ChatWriteEntry; tool: ChatWriteTool | null }[], name: string): ChatTurnPhase | null => made.find((m) => m.tool?.descriptor.name === name)?.entry.phase ?? null;
+/** Every open-work candidate the turn's offered tools named instead of adding. */
+export const openLines = (made: readonly { entry: ChatWriteEntry; tool: ChatWriteTool | null }[]): OpenWork[] => made.flatMap(({ entry, tool }) => (tool && entry.open ? [...entry.open(tool)] : []));

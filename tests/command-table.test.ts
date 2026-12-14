@@ -32,7 +32,7 @@ function cliParse(c: TableCommand): { error: string } | object {
   if (c.group === "sentence") return parseSentence(["approve", "the", "spec"]);
   const [word, ...args] = example(cliUsageOf(c)).split(" ");
   if (c.group === "queue") return RUN_NEXT.names.includes(word!) && args.length === 1 ? {} : { error: `the run-next handler does not take ${word}` };
-  if (c.group === "plugins") return PLUGINS.names.includes(word!) && (parseImportArgs(args) !== null || (args[0] === "skills" && ["refresh", "remove"].includes(args[1]!) && args.length === 3)) ? {} : { error: `the plugins handler does not take ${args.join(" ")}` };
+  if (c.group === "plugins") return PLUGINS.names.includes(word!) && (parseImportArgs(args) !== null || (args[0] === "skills" && ["refresh", "remove"].includes(args[1]!) && args.length === 3) || (args[0] === "skills" && args[1] === "apply" && args[3] === "--run")) ? {} : { error: `the plugins handler does not take ${args.join(" ")}` };
   if ((SETTINGS_TOP_WORDS as readonly string[]).includes(word!)) return word === "mode" ? parseModeArgs(args) : parseSettingsArgs(args);
   if ((CLI_TOP_WORDS as readonly string[]).includes(word!)) return parseLocalCliArgs(word!, args);
   return { error: `no CLI handler takes ${word}` };
@@ -78,6 +78,10 @@ describe("the command table", () => {
       const parsed = parseChatCommand(example(c.chat));
       if (parsed?.kind !== "command") throw new Error(c.name);
       const { word, args } = chatCliArgv(parsed, c.item ? "wi_1" : null);
+      if (word === "plugins") {
+        expect({ name: c.name, argv: args }).toEqual({ name: c.name, argv: c.name.split(" ").slice(1) });
+        continue;
+      }
       expect({ name: c.name, r: word === "settings" ? parseSettingsArgs(args) : parseLocalCliArgs(word, args) }).not.toMatchObject({ r: { error: expect.anything() } });
     }
   });
@@ -95,10 +99,10 @@ describe("the command table", () => {
   });
 
 
-  it("every entry declares reversible as true or false, and the reversible ones are exactly the thirteen that can be undone (design 08-permissions)", () => {
+  it("every entry declares reversible as true or false, and the reversible ones are the ones that can be undone (design 08-permissions)", () => {
     for (const c of COMMAND_TABLE) expect(typeof c.reversible, c.name).toBe("boolean");
     expect(COMMAND_TABLE.filter((c) => c.reversible).map((c) => c.name).sort()).toEqual([
-      "mode", "project archive", "project rename", "project restore", "run-next", "schedule pause", "schedule resume",
+      "mode", "plugins skills apply", "project archive", "project rename", "project restore", "run-next", "schedule pause", "schedule resume",
       "settings reset", "settings set", "task add", "task done", "task project", "task reopen",
     ]);
   });

@@ -55,10 +55,10 @@ import { type PluginImport, type SuggestionAnswerer, type WriteCaller, chatCallC
 import type { AppearanceSetter } from "./chat-appearance.js";
 import { digestMessages, namingMergedTotal } from "./chat-digest.js";
 import { windowHistory } from "./chat-history.js";
-import { CHAT_INVENTED_ID_NOTE, addedIn, contextFile, idGate, inventedIdFeedback, inventedIds, namingAdded, namingRefused, namingSources, resultsOf } from "./chat-reply.js";
+import { CHAT_INVENTED_ID_NOTE, addedIn, contextFile, idGate, inventedIdFeedback, inventedIds, namingAdded, namingOpen, namingRefused, namingSources, resultsOf } from "./chat-reply.js";
 import { CHAT_SYSTEM } from "./chat-system.js";
 import { type HeldInTurn, runTool, toolPhase } from "./chat-tool-call.js";
-import { addedLine, builtIn, makeWriteTools, refusedLines } from "./chat-write-tools.js";
+import { addedLine, builtIn, makeWriteTools, openLines, refusedLines } from "./chat-write-tools.js";
 import { redactDeep, redactMessage, redactText } from "./secret-guard.js";
 import { utcDay } from "./spend.js";
 import type { RuleRememberer } from "./chat-memory.js";
@@ -316,7 +316,7 @@ async function runSteps(
       const text = invented.length > 0 ? CHAT_INVENTED_ID_NOTE : r.text;
       if (invented.length > 0) onText?.(text);
       const started = builtIn(offeredWrites, resumedAdd);
-      const reply = namingRefused(namingSources(namingAdded(namingMergedTotal(text, digest.length > 0 ? opts.digest : undefined), addedLine(offeredWrites, resumedAdd)), read), refusedLines(offeredWrites));
+      const reply = namingRefused(namingSources(namingOpen(namingAdded(namingMergedTotal(text, digest.length > 0 ? opts.digest : undefined), addedLine(offeredWrites, resumedAdd)), openLines(offeredWrites)), read), refusedLines(offeredWrites));
       if (onText && reply.length > text.length && reply.startsWith(text)) onText(reply.slice(text.length));
       turn.push({ seq: seq + turn.length, role: "assistant", content: reply });
       result = { ok: true, reply, cost_usd: usage.cost_usd, ...(held.length > 0 && { held }), ...(started !== null && { built: started.id }) };
