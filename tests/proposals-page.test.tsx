@@ -86,7 +86,7 @@ describe("Proposals page", () => {
     expect(within(waiting).getAllByRole("listitem").map((li) => li.dataset.proposal)).toEqual(["prop_1"]);
     expect(item("prop_1").hasAttribute("data-list-row")).toBe(true);
     const evidence = item("prop_1").querySelector("[data-evidence]")!;
-    expect(evidence.textContent).toBe("Real problems it caught0% before, 100% afterWrong warnings0% before, 0% after");
+    expect(evidence.textContent).toBe("Real problems caught0% before, 100% afterWrong warnings0% before, 0% after");
     // One visible action, and it is not the page's primary button: every row has one.
     const promote = within(item("prop_1")).getByRole("button", { name: "Apply to the reviewer" });
     expect(promote.className).not.toContain("bg-accent");
@@ -95,6 +95,13 @@ describe("Proposals page", () => {
     // A watching proposal is listed without a verdict.
     expect(within(item("prop_2")).queryAllByRole("button")).toEqual([]);
     expect(item("prop_2").textContent).toContain("too few to suggest a change yet");
+  });
+
+  it("the verdict strings use the row words, not 'false alarms'", () => {
+    const verdicts = Object.entries(proposals).filter(([k]) => k.startsWith("proposals.verdict"));
+    for (const [, v] of verdicts) expect(v).not.toMatch(/false alarm|not measured/i);
+    expect(proposals["proposals.falseAlarm"].toLowerCase()).toBe("wrong warnings");
+    expect(proposals["proposals.verdictBetter"]).toContain("wrong warnings");
   });
 
   it("the texts name no file and no replay", () => {
@@ -119,22 +126,23 @@ describe("Proposals page", () => {
   });
 
   it.each([
-    ["Better: catches 10 points more problems, no more false alarms", [0.6, 0.1], [0.7, 0.1]],
-    ["Better: catches 10 points more problems, fewer false alarms", [0.6, 0.2], [0.7, 0.1]],
-    ["Worse: more false alarms", [0.6, 0.1], [0.9, 0.2]],
-    ["Worse: catches fewer problems", [0.6, 0.2], [0.5, 0.1]],
-    ["Same: no change in problems caught or false alarms", [0.6, 0.1], [0.6, 0.1]],
+    ["Better: it would have caught 10 more of every 100 real problems, with no extra wrong warnings.", [0.6, 0.1], [0.7, 0.1]],
+    ["Better: it would have caught 5 more of every 100 real problems, with no extra wrong warnings.", [0.6, 0.1], [0.65, 0.1]],
+    ["Better: it would have caught 10 more of every 100 real problems, with fewer wrong warnings.", [0.6, 0.2], [0.7, 0.1]],
+    ["Worse: more wrong warnings.", [0.6, 0.1], [0.9, 0.2]],
+    ["Worse: it would have caught fewer real problems.", [0.6, 0.2], [0.5, 0.1]],
+    ["Same: no change in real problems caught or wrong warnings.", [0.6, 0.1], [0.6, 0.1]],
     // Compared as the whole percents the row shows, so a hidden fraction is no change.
-    ["Same: no change in problems caught or false alarms", [0.601, 0.101], [0.604, 0.104]],
-    ["Not measured yet", [0.6, null], [0.7, 0.1]],
-    ["Not measured yet", [0.6, 0.1], [null, 0.1]],
+    ["Same: no change in real problems caught or wrong warnings.", [0.601, 0.101], [0.604, 0.104]],
+    ["Not tested yet. The factory tests it on the 2 cases before you can decide.", [0.6, null], [0.7, 0.1]],
+    ["Not tested yet. The factory tests it on the 2 cases before you can decide.", [0.6, 0.1], [null, 0.1]],
   ] as const)("one verdict line above the numbers: %s", async (verdict, b, a) => {
     const evidence = ([catch_rate, false_alarm_rate]: readonly [number | null, number | null]) => ({ cases: cases("bug"), catch_rate, false_alarm_rate });
     current = { ...current, proposals: [row({ before: evidence(b), after: evidence(a) }), row({ id: "prop_2", before: null, after: null })] };
     show();
     await screen.findByRole("list", { name: "Waiting for you" }, SLOW);
     expect(item("prop_1").querySelector("[data-evidence]")!.previousElementSibling!.textContent).toBe(verdict);
-    expect(item("prop_2").textContent).not.toMatch(/Better:|Worse:|Same:|Not measured/);
+    expect(item("prop_2").textContent).not.toMatch(/Better:|Worse:|Same:|Not tested/);
   });
 
   it("a waiting row says what its button does, and its badge does not repeat the card's title", async () => {

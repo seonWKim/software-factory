@@ -47,7 +47,7 @@ const pct = (v: number | null | undefined) => (percent(v) === null ? t("proposal
 function verdictLine(before: ProposalEvidence, after: ProposalEvidence): string {
   const [catchBefore, catchAfter] = [percent(before.catch_rate), percent(after.catch_rate)];
   const [alarmBefore, alarmAfter] = [percent(before.false_alarm_rate), percent(after.false_alarm_rate)];
-  if (catchBefore === null || catchAfter === null || alarmBefore === null || alarmAfter === null) return t("proposals.verdictNotMeasured");
+  if (catchBefore === null || catchAfter === null || alarmBefore === null || alarmAfter === null) return t("proposals.verdictNotMeasured", { count: after.cases.length });
   if (alarmAfter > alarmBefore) return t("proposals.verdictWorseAlarms");
   if (catchAfter < catchBefore) return t("proposals.verdictWorseCatch");
   if (catchAfter > catchBefore) return t(alarmAfter < alarmBefore ? "proposals.verdictBetterFewer" : "proposals.verdictBetter", { points: catchAfter - catchBefore });
