@@ -43,7 +43,7 @@ describe("the window the chat's gate reads", () => {
     expect(await readPermissionMode(sql, clock.now())).toBe("ask_all");
   });
 
-  it("holds a chat write inside the window too, since no capability declares without_asking, and after it", async () => {
+  it("holds a chat write inside the window too, since tasks.build does not declare without_asking, and after it", async () => {
     const { clock, setWindow, chat } = await setup();
     expect(await authorizeWrite(chat, chatWrite("w0"))).toMatchObject({ outcome: "held", mode: "ask_all" });
     await setWindow(WINDOW);

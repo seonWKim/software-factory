@@ -50,13 +50,13 @@ export const CALENDAR: readonly Declared[] = [
     run: wiredPost(hasCalendar, async (d, i) => (await import("../../ui/calendar-api.js")).writeCalendarSync(d, i)),
   }),
   declare({
-    id: "calendar.local-event-add", area: "calendar", permission: "owner", method: "POST", path: "/api/v1/calendar/local-events",
+    id: "calendar.local-event-add", area: "calendar", without_asking: true, permission: "owner", method: "POST", path: "/api/v1/calendar/local-events",
     description: "Add a local calendar event (title, starts_at, ends_at; all_day, repeats) under the caller's id (le_ and 8 to 64 characters), so a retry stores one; sync: true then copies it to the first connected calendar that takes writes. 400, 503 with no commands actor.",
     input: object({ id: optional(string()), sync: optional(boolean()), ...LOCAL_EVENT }), output: OUT,
     run: localWrite("LOCAL_EVENTS_PATH"),
   }),
   declare({
-    id: "calendar.local-event-edit", area: "calendar", permission: "owner", method: "POST", path: "/api/v1/calendar/local-events/edit",
+    id: "calendar.local-event-edit", area: "calendar", without_asking: true, permission: "owner", method: "POST", path: "/api/v1/calendar/local-events/edit",
     description: "Edit a local calendar event (id): the fields sent replace the stored ones. 400 for a bad field, 404 for an unknown event.",
     input: object({ id: string(), title: optional(string()), starts_at: optional(string()), ends_at: optional(string()), all_day: optional(boolean()), repeats: optional(string()) }), output: OUT,
     run: localWrite("LOCAL_EVENT_EDIT_PATH"),
