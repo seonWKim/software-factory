@@ -1,5 +1,6 @@
 ## History
 
+- **A plan answer was the done-when lines and the paths** (until 2026-12-14). `items.plan` answered id, title, done-when lines, paths and `updated_at`: no problem, no decisions, and `rowsRead` did not note it, so the reply had no card. "Show the plan of 86884c01" got 10 lines and a file count.
 - **Each chat read passed its answer on as stored** (until 2026-12-14, the top decision of 04-chat-status.md). `items.plan` and other reads of one item took the full ID only, so "show the plan of 4a049fe8" got "Not found". The digest cut an alarm at 140 characters. `items.get` and the rest gave UTC times, and only the digest's own were local. `items.list` had its ranked order only, so a cut list missed most stale items.
 - **The whole chat turn was one file** (until 2026-12-14). `src/core/chat-agent.ts` also held `CHAT_SYSTEM`, the reply lines, the tool call, `build_now`, `revise_build` and the Factory thread, 599 lines, and re-exported `FACTORY_THREAD`. The status decisions moved to 04-chat-status.md the same day, unedited, for the byte cap.
 - **`chat.starters` held items and suggestions only** (until 2026-12-14, #1081; the `chat.starters` line of 04-chat-agent.md). Before: at most two items blocked on the owner, two suggestions, two open items, each `{ kind, id, title, state }`; no system needs, no `reason_code`.
