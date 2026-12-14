@@ -15,6 +15,7 @@ import { Input } from "../components/ui/input.js";
 import { type MenuItem, OverflowMenu, Tooltip } from "../components/ui/menu.js";
 import { EMPTY_BOX, EmptyState, Notice, PageHeader, PageToolbar } from "../components/ui/notice.js";
 import { cn } from "../lib/cn.js";
+import { PathInput } from "../components/ui/path-input.js";
 import { ErrorNote, Loading, type StoredFlags, useRefetchWhile, LIST_BOX } from "../components/ui/parts.js";
 import { Tabs } from "../components/ui/tabs.js";
 import { useUrlParam } from "../lib/url-param.js";
@@ -361,7 +362,7 @@ function AddDialog({ view, skills, report, onClose }: { view: PluginsView; skill
       onClose={onClose}
     >
       <Field label={t("plugins.path")} htmlFor="plugins-add-path">
-        <Input id="plugins-add-path" className="w-full font-mono" value={path} onChange={(e) => setPath(e.target.value)} />
+        <PathInput token={view.csrf_token!} id="plugins-add-path" className="font-mono" value={path} onValueChange={setPath} />
       </Field>
     </Dialog>
   );

@@ -23,6 +23,7 @@
 // under the same turn id and turn runner (turnRunner) as chat.send: its refusals (404, 409, 503) call no model and change no row.
 
 import type { ChatDeps, ChatTurnResult } from "../../core/chat-agent.js";
+import type { AgentStep } from "../../core/chat-steps.js";
 import type { AppearanceInput } from "../../core/chat-appearance.js";
 import type { SuggestionAnswerInput } from "../../core/chat-agent-tools.js";
 import { SETUP_MISSING, isSetupMissing } from "../../shared/policy.js";
@@ -142,6 +143,7 @@ const TURN_OUTPUT = object({
   turn_id: string(), session_id: string(), outcome: oneOf(OUTCOMES), reason: optional(string()), detail: optional(string()), reply: optional(string()),
   images_withheld: optional(array(string())), suggestions: optional(SUGGESTION_ROWS), items: optional(ITEM_CARDS), held: optional(array(object(HELD))),
   cost_usd: optional(nullable(number())), duration_ms: optional(integer()),
+  steps: optional(array(object({ id: string(), label: string(), state: oneOf(["running", "done", "failed"] as const), ms: integer(), error: optional(string()) }))),
   timing: optional(object({
     model_calls: array(object({ start_ms: integer(), ms: integer() })), reads: array(object({ name: string(), start_ms: integer(), ms: integer() })), first_text_ms: optional(integer()),
   })),
@@ -149,7 +151,7 @@ const TURN_OUTPUT = object({
 
 const NO_MODEL = "Chat is off: no model is configured (plugins.llm).";
 type Ctx = Parameters<Declared["run"]>[0];
-type TurnOpts = { digest?: string; onText?: (piece: string) => void; signal?: AbortSignal };
+type TurnOpts = { digest?: string; onText?: (piece: string) => void; onStep?: (step: AgentStep) => void; signal?: AbortSignal };
 
 /**
  * The one turn runner of chat.send and chat.continue: builds the chat's broker (feature map, call_feature, contexts),
@@ -198,13 +200,17 @@ async function turnRunner(
     const timer = chatTimer(c.d.clock);
     await begin();
     let result: ChatTurnResult | null = null;
+    const finished: AgentStep[] = [];
     let thrown = "";
     let setupMissing = false;
     try {
       const deps: ChatDeps = { store, llm: timer.llm(llm), broker: timer.broker(broker), scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id, plugins, project: async () => (await c.d.settings?.resolveProject())?.key ?? null, ...(suggestions && { suggestions }), ...(appearance && { appearance }), ...(writes && { writes }), ...(remember && { remember }), ...(withMemory && { memory }) };
       const ask = question === undefined ? null : readFor(question);
       const digest = ask === null ? null : await timer.read(ask.id, () => readDigest(read.call, c.d.clock.now(), ask));
-      result = await run(deps, { ...(digest !== null && { digest }), ...(text && { onText: timer.onText((piece) => text.write(piece)) }), ...(signal && { signal }) });
+      result = await run(deps, { ...(digest !== null && { digest }), ...(text && { onText: timer.onText((piece) => text.write(piece)) }), onStep: (step: AgentStep) => {
+        if (step.state !== "running") finished.push(step);
+        if (text) void text.step(step);
+      }, ...(signal && { signal }) });
     } catch (err) {
       // A thrown error ends the row too: failed, reason "error", never left running. Its message is the detail
       // when the scan finds nothing in it. A missing model credential (code setup_missing, which the LLM fallback chain
@@ -235,6 +241,7 @@ async function turnRunner(
       turn_id, session_id, outcome, ...(reason !== null && { reason }), ...(detail !== undefined && { detail }), ...(result?.ok && { reply: shown(result.reply, { items: items !== undefined, card: items !== undefined || held !== undefined || rows.length > 0 }) }),
       ...(withheld !== undefined && { images_withheld: withheld }), ...(rows.length > 0 && { suggestions: rows }), ...(items && { items }), ...(held !== undefined && { held }),
       ...(result?.ok && { cost_usd: result.cost_usd, duration_ms: ended - started }),
+      ...(result?.ok && finished.length > 0 && { steps: finished }),
       timing: timer.timing,
     };
   };

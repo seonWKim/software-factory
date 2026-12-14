@@ -10,6 +10,7 @@ import { CopyIcon } from "../components/ui/copy.js";
 import { ModalPanel } from "../components/ui/dialog.js";
 import { BUBBLE, COMPOSER_INNER, COMPOSER_PANEL, ErrorNote, FLOAT_FILL, LG_PX, Loading, useWide } from "../components/ui/parts.js";
 import { Textarea } from "../components/ui/textarea.js";
+import { AgentSteps } from "../components/ui/agent-steps.js";
 import { TypingDots } from "../components/ui/typing-dots.js";
 import { t } from "../i18n/index.js";
 import { useSideColumn } from "../shell/side-column.js";
@@ -204,6 +205,8 @@ export function ChatPage() {
   );
 
   /** Send is on with text or at least one read image, once every image is read. */
+  /** The step the Working bar names: the one running, else the last. */
+  const current = chat.pending?.steps.findLast((s) => s.state === "running") ?? chat.pending?.steps.at(-1);
   const canSend = (text.trim() !== "" || composer.ready > 0) && !composer.reading && chat.pending === undefined && chat.reading === undefined && token !== undefined;
   const submit = () => {
     if (picker.submit() || !canSend) return;
@@ -371,8 +374,9 @@ export function ChatPage() {
               </Fragment>
             ) : (
               <Fragment key={m.id}>
-                <li data-from="chat" className="min-w-0">
+                <li data-from="chat" className="min-w-0 space-y-3">
                   <span className="sr-only">{t("chat.reply")}</span>
+                  {m.steps && <AgentSteps steps={m.steps} />}
                   <ChatReply
                     text={m.text}
                     note={m.note}
@@ -392,7 +396,8 @@ export function ChatPage() {
             ),
           )}
           {chat.pending && (
-            <li data-from="chat" className="min-w-0">
+            <li data-from="chat" className="min-w-0 space-y-3">
+              <AgentSteps steps={chat.pending.steps} />
               {chat.pending.text === "" ? <TypingDots label={t("chat.answering")} /> : <ChatReply text={chat.pending.text} streaming />}
             </li>
           )}
@@ -457,8 +462,12 @@ export function ChatPage() {
           )}
         </div>
         {chat.pending !== undefined && (
-          <div className="flex items-center justify-end gap-3 pt-2">
-            <Elapsed startedAt={chat.pending.startedAt} writing={chat.pending.text !== ""} />
+          <div data-working className="flex items-center gap-3 pt-2">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium text-text">{t("chat.working")}</p>
+              {current !== undefined && <p data-working-step data-raw className="truncate text-sm text-text-2">{current.label}</p>}
+              <Elapsed startedAt={chat.pending.startedAt} writing={chat.pending.text !== ""} />
+            </div>
             <Button type="button" variant="secondary" size="md" onClick={stop}>
               {t("chat.stop")}
             </Button>
