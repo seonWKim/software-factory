@@ -3,7 +3,7 @@ import type { ItemRow as Item, Overview, QueueRow, RunRow } from "../api.js";
 import { type Column, DataTable } from "../components/ui/data-table.js";
 import { t } from "../i18n/index.js";
 import { LINK_CLASS } from "../components/ui/link-style.js";
-import { elapsed } from "../lib/format.js";
+import { elapsed, termLabel } from "../lib/format.js";
 import { Link } from "../nav.js";
 import { itemPath } from "../pages.js";
 import { StatusBadge } from "../components/ui/badge.js";
@@ -40,7 +40,7 @@ export function ItemsTable({ items, now, label, empty, plugins }: { items: reado
     title: it.title ?? t("item.untitled"),
     titleRaw: it.title !== null,
     href: itemPath(it.id),
-    why: it.why ? <WhyText why={it.why} /> : it.blocked_reason || undefined,
+    why: it.why ? <WhyText why={it.why} /> : it.blocked_reason ? termLabel(it.blocked_reason) : undefined,
     worker: it.run?.worker_id ? <WorkerName id={it.run.worker_id} /> : undefined,
     age: <When at={it.since} now={now} />,
     action: it.change_ref === null ? undefined : <PrLink number={it.change_ref} url={it.change_url} />,
