@@ -47,15 +47,21 @@ describe("call_write and without_asking", () => {
     expect(gate("ask_irreversible", "notes.any", { without_asking: true, reversible: true })).toEqual({ outcome: "run" });
   });
 
-  it("pins the capabilities that run in full without asking; building and deleting stay held", () => {
+  it("pins the capabilities that run in full without asking; building, deleting and schedules writes stay held", () => {
     const declared = DECLARATIONS.filter((c) => c.without_asking === true).map((c) => c.id).sort();
     expect(declared).toEqual([
       "appearance.write", "calendar.local-event-add", "calendar.local-event-edit", "items.attach",
-      "tasks.body", "tasks.done", "tasks.edit", "tasks.project", "tasks.reopen", "tasks.sub",
+      "tasks.body", "tasks.done", "tasks.edit", "tasks.project", "tasks.sub",
     ]);
-    for (const id of ["tasks.build", "tasks.chat-build", "tasks.create-in-project", "tasks.create", "tasks.delete"]) {
-      expect(DECLARATIONS.find((c) => c.id === id)?.without_asking).toBeUndefined();
+    const held = ["tasks.build", "tasks.chat-build", "tasks.create-in-project", "tasks.create", "tasks.delete", "tasks.reopen"];
+    for (const id of held) {
+      const c = DECLARATIONS.find((d) => d.id === id);
+      expect(c, id).toBeDefined();
+      expect(c?.without_asking, id).toBeUndefined();
     }
+    const scheduleWrites = DECLARATIONS.filter((c) => c.id.startsWith("schedules.") && c.method === "POST");
+    expect(scheduleWrites.map((c) => c.id)).toContain("schedules.pause");
+    for (const c of scheduleWrites) expect(c.without_asking, c.id).toBeUndefined();
   });
 
   it("holds contexts.set in ask_irreversible now that it declares nothing reversible", () => {

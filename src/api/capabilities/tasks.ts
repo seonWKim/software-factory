@@ -75,7 +75,7 @@ export const TASKS: readonly Declared[] = [
     run: async (c, i) => answer((await handlers()).writeTaskDone(c.d, i)),
   }),
   declare({
-    id: "tasks.reopen", area: "tasks", without_asking: true,
+    id: "tasks.reopen", area: "tasks",
     description: "Reopen a done task, as `factory task reopen` (the Tasks page's undo): reopened is false when it was not done, removed_next the open next occurrence it deleted. "
       + "404 for an unknown task; 409 when a recurring task's next occurrence is done.",
     permission: "owner", method: "POST", path: "/api/v1/tasks/reopen",
