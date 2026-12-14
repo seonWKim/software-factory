@@ -9295,6 +9295,108 @@
         }
       }
     },
+    "/api/v1/plugins/skills/apply": {
+      "post": {
+        "operationId": "plugins.skills.apply",
+        "summary": "Choose where one imported skill applies, keyed by its source and SKILL.md path, as `factory plugins skills apply <path> --run <kind,...> [--files <glob,...>]`: the run kinds (from GRANT_RUN_KINDS; empty applies to no run) and up to 20 file patterns (each must compile as a glob; empty matches every file), stored on the row; no run reads them yet. Answers applied, or absent (ok) when no skill row (a command's row too); writes nothing then. 400 for an unknown run kind or a bad pattern; 403 when no factory user acts.",
+        "tags": [
+          "plugins"
+        ],
+        "x-permission": "owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "run_kinds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "file_patterns": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "source",
+                  "path",
+                  "run_kinds",
+                  "file_patterns"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "outcome": {
+                      "type": "string",
+                      "enum": [
+                        "applied",
+                        "absent"
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "string"
+                    },
+                    "line": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "outcome",
+                    "name",
+                    "source",
+                    "line"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/plugins/skills/refresh": {
       "post": {
         "operationId": "plugins.skills.refresh",
