@@ -230,11 +230,11 @@ describe("macOS overlay: never shown for a refused run", () => {
     expect(helpers.started).toEqual([]);
   });
 
-  it("not when another run holds the slot", async () => {
+  it("not when another run holds the slot: the run is queued", async () => {
     const { helpers, deps, store } = await setup();
     expect(await store.claimComputerRun({ run_id: "other", lease_ms: 60_000 })).toBe(true);
-    expect(await runComputer(deps, [{ kind: "click", x: 1, y: 1 }], true)).toMatchObject({ status: 409 });
-    expect(await runComputerGoal({ ...deps, llm: null, clock: new FakeClock() }, { run_id: "cg_2", goal: "g", step_cap: 1, time_cap_ms: 60_000, actor_id: "owner" })).toMatchObject({ status: 409 });
+    expect(await runComputer(deps, [{ kind: "click", x: 1, y: 1 }], true)).toMatchObject({ status: "queued", position: 0 });
+    expect(await runComputerGoal({ ...deps, llm: null, clock: new FakeClock() }, { run_id: "cg_2", goal: "g", step_cap: 1, time_cap_ms: 60_000, actor_id: "owner" })).toMatchObject({ status: "queued", position: 1 });
     expect(helpers.started).toEqual([]);
   });
 

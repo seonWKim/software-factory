@@ -19,6 +19,8 @@ describe("factory status reason words", () => {
     expect(changeReasonWords("intake", person)).toBe("Created by you");
     expect(changeReasonWords("intake", factory)).toBe("Created by the factory");
     expect(changeReasonWords("spec_approved", person)).toBe("You approved the plan");
+    expect(changeReasonWords("departures_approved", person)).toBe("Change of plan approved");
+    expect(dashboard.departures_approved).toBe("Change of plan approved");
     expect(changeReasonWords("human_verdict", factory)).toBe("The factory recorded a verdict");
     expect(changeReasonWords("revise_queued", person)).toBe("Feedback queued for the next run");
   });

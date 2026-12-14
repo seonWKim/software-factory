@@ -23,6 +23,7 @@
 // under the same turn id and turn runner (turnRunner) as chat.send: its refusals (404, 409, 503) call no model and change no row.
 
 import type { ChatDeps, ChatTurnResult } from "../../core/chat-agent.js";
+import type { AgentStep } from "../../core/chat-steps.js";
 import type { AppearanceInput } from "../../core/chat-appearance.js";
 import type { SuggestionAnswerInput } from "../../core/chat-agent-tools.js";
 import { SETUP_MISSING, isSetupMissing } from "../../shared/policy.js";
@@ -82,13 +83,14 @@ function rowsRead(call: (id: string, input: unknown) => Promise<{ status: number
     call: async (id: string, input: unknown) => {
       const r = await call(id, input);
       if (r.status === 200) {
-        const v = r.value as { needs_you?: Record<"now" | "later", { items: BriefRow[] }>; items?: ListRow[]; item?: ListRow & { why?: { next_actor?: unknown } } };
+        const v = r.value as { needs_you?: Record<"now" | "later", { items: BriefRow[] }>; items?: ListRow[]; item?: ListRow & { why?: { next_actor?: unknown } }; id?: unknown; title?: string | null; waiting?: unknown };
         const keep = (x: BriefRow | ListRow, merge: boolean, needs: boolean) => {
           const key = shortOf(x.id);
           if (!items.has(key)) items.set(key, { id: x.id, title: x.title, merge, needs });
         };
         if (id === "overview.brief") for (const x of [...(v.needs_you?.now.items ?? []), ...(v.needs_you?.later.items ?? [])]) keep(x, x.can_merge, true);
         if (id === "items.get" && v.item) keep(v.item, v.item.merge?.enabled === true, v.item.why?.next_actor === "human");
+        if (id === "items.plan" && typeof v.id === "string") keep({ id: v.id, title: v.title ?? null }, false, v.waiting === true);
         if (id === "items.list") for (const x of v.items ?? []) keep(x, x.merge?.enabled === true, x.blocked_on === "human");
       }
       const read = id === "suggestions.list" && r.status === 200 ? (r.value as { suggestions?: Record<string, unknown>[] }).suggestions : undefined;
@@ -135,6 +137,7 @@ const TURN_OUTPUT = object({
   turn_id: string(), session_id: string(), outcome: oneOf(OUTCOMES), reason: optional(string()), detail: optional(string()), reply: optional(string()),
   images_withheld: optional(array(string())), suggestions: optional(SUGGESTION_ROWS), items: optional(ITEM_CARDS), held: optional(array(object(HELD))),
   cost_usd: optional(nullable(number())), duration_ms: optional(integer()),
+  steps: optional(array(object({ id: string(), label: string(), state: oneOf(["running", "done", "failed"] as const), ms: integer(), error: optional(string()) }))),
   timing: optional(object({
     model_calls: array(object({ start_ms: integer(), ms: integer() })), reads: array(object({ name: string(), start_ms: integer(), ms: integer() })), first_text_ms: optional(integer()),
   })),
@@ -142,7 +145,7 @@ const TURN_OUTPUT = object({
 
 const NO_MODEL = "Chat is off: no model is configured (plugins.llm).";
 type Ctx = Parameters<Declared["run"]>[0];
-type TurnOpts = { digest?: string; onText?: (piece: string) => void; signal?: AbortSignal };
+type TurnOpts = { digest?: string; onText?: (piece: string) => void; onStep?: (step: AgentStep) => void; signal?: AbortSignal };
 
 /**
  * The one turn runner of chat.send and chat.continue: builds the chat's broker (feature map, call_feature, contexts),
@@ -191,13 +194,17 @@ async function turnRunner(
     const timer = chatTimer(c.d.clock);
     await begin();
     let result: ChatTurnResult | null = null;
+    const finished: AgentStep[] = [];
     let thrown = "";
     let setupMissing = false;
     try {
       const deps: ChatDeps = { store, llm: timer.llm(llm), broker: timer.broker(broker), scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id, plugins, project: async () => (await c.d.settings?.resolveProject())?.key ?? null, ...(suggestions && { suggestions }), ...(appearance && { appearance }), ...(writes && { writes }), ...(remember && { remember }), ...(withMemory && { memory }) };
       const ask = question === undefined ? null : readFor(question);
       const digest = ask === null ? null : await timer.read(ask.id, () => readDigest(read.call, c.d.clock.now(), ask));
-      result = await run(deps, { ...(digest !== null && { digest }), ...(text && { onText: timer.onText((piece) => text.write(piece)) }), ...(signal && { signal }) });
+      result = await run(deps, { ...(digest !== null && { digest }), ...(text && { onText: timer.onText((piece) => text.write(piece)) }), onStep: (step: AgentStep) => {
+        if (step.state !== "running") finished.push(step);
+        if (text) void text.step(step);
+      }, ...(signal && { signal }) });
     } catch (err) {
       // A thrown error ends the row too: failed, reason "error", never left running. Its message is the detail
       // when the scan finds nothing in it. A missing model credential (code setup_missing, which the LLM fallback chain
@@ -218,7 +225,7 @@ async function turnRunner(
     const held = result?.ok ? result.held : undefined;
     const built = result?.ok ? result.built : undefined;
     // A card that cannot be built leaves the cards out, never the reply; only an answered turn builds them.
-    const items = result?.ok ? await itemCards(read.items(), (id) => itemDetail(c, id)).catch(() => undefined) : undefined;
+    const items = result?.ok ? await itemCards(read.items(), result.shown ?? [], (id) => itemDetail(c, id)).catch(() => undefined) : undefined;
     const shownIds = items ? [...items.cards.map((card) => card.id), ...(items.bulk?.rows.map((r) => r.id) ?? [])] : undefined;
     // The item build_change started belongs to the turn, whether or not a card could be built.
     const item_ids = built === undefined ? shownIds : [...new Set([...(shownIds ?? []), built])];
@@ -228,6 +235,7 @@ async function turnRunner(
       turn_id, session_id, outcome, ...(reason !== null && { reason }), ...(detail !== undefined && { detail }), ...(result?.ok && { reply: shown(result.reply, { items: items !== undefined, card: items !== undefined || held !== undefined || rows.length > 0 }) }),
       ...(withheld !== undefined && { images_withheld: withheld }), ...(rows.length > 0 && { suggestions: rows }), ...(items && { items }), ...(held !== undefined && { held }),
       ...(result?.ok && { cost_usd: result.cost_usd, duration_ms: ended - started }),
+      ...(result?.ok && finished.length > 0 && { steps: finished }),
       timing: timer.timing,
     };
   };
@@ -519,12 +527,13 @@ async function itemDetail(c: Ctx, id: string) {
 }
 
 /**
- * The item cards of a turn (design 09-dashboard-chat-replies): the first 8 of the items its reads
- * returned that need the owner, whatever the reply names. Two or more that the owner may merge are one bulk card; each other one that waits for the owner is a card.
+ * The item cards of a turn (design 04-chat-agent, 09-dashboard-chat-replies): the first 8 of the items the turn's show_cards
+ * calls named (`shown`, by short or full id) that one of its reads returned and that need the owner; no call, no card. Two or more of them that the owner may merge are one bulk card; each other one that waits for the owner is a card.
  * Everything a card shows comes from the item's stored detail, never from the model's text. The 8 are counted before the groups.
  */
-export async function itemCards(read: readonly ReadItem[], detail: (id: string) => Promise<ChatItemDetail | { status: number }>) {
-  const named = read.filter((it) => it.needs).slice(0, CARDS_MAX);
+export async function itemCards(read: readonly ReadItem[], shown: readonly string[], detail: (id: string) => Promise<ChatItemDetail | { status: number }>) {
+  const wanted = new Set(shown.map(shortOf));
+  const named = read.filter((it) => it.needs && wanted.has(shortOf(it.id))).slice(0, CARDS_MAX);
   const details = async (rows: readonly ReadItem[]) =>
     (await Promise.all(rows.map((it) => detail(it.id)))).filter((d): d is ChatItemDetail => !("status" in d));
   const [toMerge, others] = await Promise.all([details(named.filter((it) => it.merge)), details(named.filter((it) => !it.merge))]);
@@ -549,7 +558,7 @@ async function withItems<M extends { role?: unknown; created_at?: unknown; tool_
   const cards = new Map<M, unknown>();
   await Promise.all(turns.map(async (t) => {
     const reply = messages.findLast((m) => m.role === "assistant" && !(m.tool_calls as unknown[] | undefined)?.length && String(m.created_at) >= t.created_at && String(m.created_at) <= t.finished_at!);
-    const items = reply && await itemCards(t.item_ids!.map((id) => ({ id, title: null, merge: true, needs: true })), (id) => itemDetail(c, id)).catch(() => undefined);
+    const items = reply && await itemCards(t.item_ids!.map((id) => ({ id, title: null, merge: true, needs: true })), t.item_ids!, (id) => itemDetail(c, id)).catch(() => undefined);
     if (items) cards.set(reply, items);
   }));
   return messages.map((m) => (cards.has(m) ? { ...m, items: cards.get(m) } : m));

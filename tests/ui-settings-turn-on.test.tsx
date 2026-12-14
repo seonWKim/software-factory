@@ -84,11 +84,14 @@ describe("Settings → Integrations: turning the TacitLedger on", () => {
   });
 
   it("with the home in use missing, Turn on is off, the missing file is shown and nothing is sent", async () => {
-    current = rules({ turn_on: null, home: { path: "/h/.agents", missing: "bin/evolve", homes: [{ path: "/h/.agents", missing: "bin/evolve" }] } });
+    const url = "https://example.test/setup.md";
+    current = rules({ turn_on: null, setup_url: url, home: { path: "/h/.agents", missing: "bin/evolve", homes: [{ path: "/h/.agents", missing: "bin/evolve" }] } });
     open(settings("none", "config"));
     flip();
     const d = await dialog();
-    await d.findByText("They are missing: how to set them up.", {}, SLOW);
+    await d.findByText("The rules tools are missing on this computer.", { exact: false }, SLOW);
+    expect(d.queryByText(/They are missing/)).toBeNull();
+    expect(d.getByRole("link", { name: "How to set up rules" }).getAttribute("href")).toBe(url);
     fireEvent.click(d.getByText("Details"));
     d.getByText(/The rules tools are missing or cannot run in \/h\/\.agents\./);
     const on = d.getByRole("button", { name: "Turn on" }) as HTMLButtonElement;

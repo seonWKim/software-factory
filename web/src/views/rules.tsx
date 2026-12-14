@@ -18,6 +18,8 @@ import { ErrorNote, Loading } from "../components/ui/parts.js";
 import { EmptyState, Notice, PageHeader, PageToolbar } from "../components/ui/notice.js";
 import { ValueBlock } from "../components/ui/key-value.js";
 import { t } from "../i18n/index.js";
+import { CustomizeGroups } from "../shell/customize-groups.js";
+import { SecondColumn, useSecondColumn } from "../shell/sidebar.js";
 import { AgentsHomePicker } from "./agents-home-picker.js";
 import { Applied, AppliedSearch, hasAppliedTools } from "./rules-applied.js";
 import { Pushbacks } from "./rules-pushbacks.js";
@@ -223,7 +225,7 @@ function LedgerOff({ view }: { view: RulesView }) {
         }
         description={canTurnOn ? t("rules.turnOnHint") : toolsMissing ? t("rules.ledgerOff") : undefined}
       />
-      {view.home !== null && <AgentsHomePicker home={view.home} />}
+      {view.home !== null && !toolsMissing && <AgentsHomePicker home={view.home} />}
       {view.judge !== null && <Notice tone="warn">{view.judge}</Notice>}
       {error !== null && <Notice tone="bad">{error}</Notice>}
     </div>
@@ -277,6 +279,8 @@ function DetailsPart({ title, children, ...rest }: { title: string; children: Re
 }
 
 export function RulesPage() {
+  const column = useSecondColumn();
+  const columnNode = column && <SecondColumn column={column} page={t("page.rules")}><CustomizeGroups current="rules" /></SecondColumn>;
   const rules = useApi<RulesView>(API.rules);
   const standing = useApi<StandingView>(API.standing);
   // The skill drafts waiting for a verdict, and how many suggestions wait on the Proposals page, from the proposals list;
@@ -297,13 +301,14 @@ export function RulesPage() {
   }, [how]);
   const v = rules.data;
   const title = t("page.rules");
-  if (rules.isError) return <><PageHeader title={title} width="read" description={t("rules.pageDescription")} /><ErrorNote error={rules.error} /></>;
-  if (!v) return <><PageHeader title={title} width="read" description={t("rules.pageDescription")} /><Loading rows={3} label="loading.rules" onRetry={() => void rules.refetch()} /></>;
+  if (rules.isError) return <>{columnNode}<PageHeader title={title} width="read" description={t("rules.pageDescription")} /><ErrorNote error={rules.error} /></>;
+  if (!v) return <>{columnNode}<PageHeader title={title} width="read" description={t("rules.pageDescription")} /><Loading rows={3} label="loading.rules" onRetry={() => void rules.refetch()} /></>;
   // Rule and skill verdicts are the owner's: the token only when the page's user may judge.
   const token = v.judge === null ? v.csrf_token : null;
   if (!v.enabled) {
     return (
       <>
+        {columnNode}
         <PageHeader title={title} width="read" description={t("rules.pageDescription")} />
         <div className="space-y-4">
           <LedgerOff view={v} />
@@ -333,6 +338,8 @@ export function RulesPage() {
   const anyInEffect = applied.length > 0 || (v.applied?.elsewhere.length ?? 0) > 0 || (sv?.rules.some((r) => r.enabled) ?? false);
   const noRules = sv !== undefined && !anyInEffect && proposals.length === 0;
   return (
+    <>
+      {columnNode}
     <div className="space-y-4">
       <PageHeader
         title={title}
@@ -427,5 +434,6 @@ export function RulesPage() {
       </Disclosure>
       </div>
     </div>
+    </>
   );
 }

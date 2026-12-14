@@ -22,7 +22,7 @@ import { FakeBroker, FakeNoteBroker } from "./helpers/fakes/broker.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, fakeRepoLookup, issueRef, prompts, silent, triageSpec } from "./helpers/fakes/config.js";
-import { claimNext } from "./helpers/bus-claim.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { tempDir } from "./helpers/temp-dir.js";
 
@@ -169,7 +169,7 @@ describe("the old github.* tool names", () => {
   async function claimed() {
     const { store, clock } = await newStore(new FakeClock());
     const { item } = await store.createWorkItem(issue(1), system, { enqueue: { kind: "implement", idempotency_key: "k" } });
-    const run = (await claimNext(store, clock, "w", ["implement"]))!;
+    const run = (await requestThenTick(store, clock, "w", ["implement"]))!;
     const ctx: ToolCallContext = { run_id: run.id, work_item_id: item.id as WorkItemId, lease_token: run.lease!.token };
     return { store, ctx };
   }
@@ -204,7 +204,7 @@ async function flow(cfg: FactoryConfig, runner: AgentRunner & { specs?: unknown[
   });
   const step = async () => {
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   const src = issueRef(7);

@@ -9,6 +9,7 @@ import { Dialog } from "../components/ui/dialog.js";
 import { Field } from "../components/ui/field.js";
 import { Input } from "../components/ui/input.js";
 import { OverflowMenu } from "../components/ui/menu.js";
+import { PathInput } from "../components/ui/path-input.js";
 import { ErrorNote, Loading } from "../components/ui/parts.js";
 import { t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
@@ -19,16 +20,8 @@ import { SETTINGS_INTRO, SETTINGS_ROW, SETTINGS_ROWS } from "./settings/rows.js"
 // path and a Checkbox for enabled; Remove sits in the row's OverflowMenu; "Add context", the page's one primary Button,
 // opens a Dialog for a name and a path. Every change posts the whole list to contexts.set, which checks each folder
 // first and saves nothing on a refusal: the refusal shows in the Dialog, or under the list for a row's change.
-// In the macOS app the Dialog also has "Choose folder…" beside the Folder field: it asks the shell's native folder
-// picker through window.gongbang.chooseFolder() (desktop/electron/macos/preload.cjs) and only fills the field. A plain
-// browser tab has no bridge, so the button is not shown there and the field is typed.
-
-declare global {
-  interface Window {
-    /** The macOS app's bridge (preload.cjs); absent in a plain browser tab. */
-    gongbang?: { chooseFolder(): Promise<string | null> };
-  }
-}
+// "Choose folder…" beside the Folder field (PathInput) asks the server's system.choose-path for a folder, in the browser
+// and in the macOS app alike; a host that cannot show one hides the button and the field is typed.
 
 const URL = "/api/v1/contexts";
 type Row = ContextsListOutput["contexts"][number];
@@ -102,6 +95,7 @@ export function ContextsSection({ token }: { token: string }) {
       {!adding && error !== null && <p role="alert" className="mt-2 text-xs text-pretty break-words text-pill-bad-fg">{error}</p>}
       {adding && (
         <AddDialog
+          token={token}
           busy={busy}
           error={error}
           onAdd={async (name, path) => { if (await save([...entries(rows), { name, path, enabled: true }])) setAdding(false); }}
@@ -113,16 +107,10 @@ export function ContextsSection({ token }: { token: string }) {
 }
 
 /** The Add context Dialog: a name and a folder path; a refusal stays in it. */
-function AddDialog({ busy, error, onAdd, onClose }: { busy: boolean; error: string | null; onAdd: (name: string, path: string) => void; onClose: () => void }) {
+function AddDialog({ token, busy, error, onAdd, onClose }: { token: string; busy: boolean; error: string | null; onAdd: (name: string, path: string) => void; onClose: () => void }) {
   const uid = useId();
   const [name, setName] = useState("");
   const [path, setPath] = useState("");
-  const bridge = typeof window.gongbang?.chooseFolder === "function" ? window.gongbang : null;
-  /** A chosen path fills the field; Cancel (null) or a failed call leaves it as it was. */
-  const choose = async () => {
-    const chosen = await bridge?.chooseFolder().catch(() => null);
-    if (typeof chosen === "string" && chosen !== "") setPath(chosen);
-  };
   return (
     <Dialog
       title={t("settings.contextsAdd")}
@@ -137,12 +125,7 @@ function AddDialog({ busy, error, onAdd, onClose }: { busy: boolean; error: stri
         <Input id={`${uid}-name`} value={name} onChange={(e) => setName(e.currentTarget.value)} />
       </Field>
       <Field label={t("settings.contextsPath")} htmlFor={`${uid}-path`} help={t("settings.contextsPathHelp")}>
-        <div className="flex min-w-0 gap-2">
-          <Input id={`${uid}-path`} value={path} onChange={(e) => setPath(e.currentTarget.value)} className="grow" />
-          {bridge !== null && (
-            <Button variant="secondary" className="shrink-0" disabled={busy} onClick={() => void choose()}>{t("settings.contextsChooseFolder")}</Button>
-          )}
-        </div>
+        <PathInput token={token} id={`${uid}-path`} value={path} onValueChange={setPath} />
       </Field>
     </Dialog>
   );

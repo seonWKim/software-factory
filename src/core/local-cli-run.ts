@@ -1,7 +1,8 @@
 import type { WorkItem, WorkItemId } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import { MERGE_COMMAND } from "../shared/local-commands.js";
-import { noteNextRunLine, settleHeldSkillVersion, overCap, overCapApproval } from "./commands.js"; import { CLOSED_REFUSAL, approveRefusal, approvedRefusal, helpReply, itemCommandState, latestSpec, parseCommandPaths, refusalText } from "../shared/commands.js";
+import { noteNextRunLine, settleHeldSkillVersion, overCap, overCapApproval } from "./commands.js"; import { CLOSED_REFUSAL, approveRefusal, approvedRefusal, helpReply, itemCommandState, latestSpec, parseCommandPaths, refusalText, unansweredDepartures } from "../shared/commands.js";
+import { waitsOnDeparture } from "../shared/phase.js";
 import { withoutCommandWord } from "../shared/command-paths.js"; import { isCovered } from "../shared/policy.js";
 import { COORDINATOR_LIMIT_KEY, type CoordinatorLimitAnswer, LIMIT_ALERTS_SCAN, coordinatorLimitAnswer, usd } from "./spend.js";
 import type { NoteAnswers } from "./request-transition.js";
@@ -269,7 +270,9 @@ export async function runLocalCli(d: LocalCliDeps, a: CliAction): Promise<CliRes
       // A late `/approve` names the approval that came first (who, when, from which source), not a bare refusal.
       if (refused !== null) return fail(refusalText(name, a.command === "approve" ? approvedRefusal(refused, await d.store.listStateChanges(item.id)) : refused));
       // `approve`'s `N: <answer>` lines, read as the controller will (issue #526): a bad line stores nothing; each decision is printed.
-      const ans = d.answers.split(text, a.command === "approve" ? latestSpec(runs)?.decision_items ?? [] : []);
+      // At a departure the yes answers the departures, not the plan's decisions: none are read or printed.
+      const atDeparture = a.command === "approve" && waitsOnDeparture(item);
+      const ans = d.answers.split(text, a.command === "approve" && !atDeparture ? latestSpec(runs)?.decision_items ?? [] : []);
       if ("refuse" in ans) return fail(ans.refuse);
       await claim();
       const args: Record<string, unknown> = { item: item.id, ...(a.text !== "" ? { text: a.text } : {}) };
@@ -278,7 +281,8 @@ export async function runLocalCli(d: LocalCliDeps, a: CliAction): Promise<CliRes
       // its own (design 04-gate-commands), so neither is mirrored.
       const mirror = a.command !== "verdict" && a.command !== MERGE_COMMAND && item.source.type !== "local" && item.source.type !== d.origin;
       const { command } = await d.store.appendCliCommand({ key: `${CLI_KEY_PREFIX}${d.newId()}`, actor: user, command: a.command, args, ...(mirror ? { mirror } : {}), write_origin: d.write_origin ?? "human_command" });
-      const decisions = "answers" in d.answers.detail(ans.answers) ? ans.answers.map((x, i) => `${i + 1}. ${x.question} → ${x.answer === null ? "(no answer and no default)" : `${x.answer} (${x.accepted_default ? "default taken" : "your answer"})`}`) : [];
+      const open = atDeparture ? unansweredDepartures(runs, await d.store.listStateChanges(item.id)) : [];
+      const decisions = atDeparture ? (open.length === 0 ? [] : ["Departures this approves:", ...open.map((x) => `- ${x.text}`)]) : "answers" in d.answers.detail(ans.answers) ?ans.answers.map((x, i) => `${i + 1}. ${x.question} → ${x.answer === null ? "(no answer and no default)" : `${x.answer} (${x.accepted_default ? "default taken" : "your answer"})`}`) : [];
       const nextRun = a.command === "note" ? noteNextRunLine(runs) : null;
       const short = shortItemId(item.id);
       // `retry` is the owner's own word for a stored retry: it answers in plain words (issue #1021); the other commands keep the stored-command line.

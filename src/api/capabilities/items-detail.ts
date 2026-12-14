@@ -3,15 +3,19 @@
 // transcript (src/api/legacy.ts viaApi); the rest call the handler their hand-wired route calls, through a dynamic import.
 // A `:name` segment is a required input field. An attachment's largest body is the server's own (MAX_ATTACH_BODY), checked
 // before the guards.
+import { latestSpec } from "../../shared/commands.js";
 import type { BriefInput } from "../../core/overview-brief.js";
 import type { PlanTexts } from "../../core/queue-outlook.js";
 import { type Declared, declare, refuse } from "../registry.js";
 import { type Answer, hasCommands, viaApi, wiredGet, wiredPost } from "../legacy.js";
-import { array, bytes, integer, jsonObject, nullable, number, object, optional, string } from "../schema.js";
+import { array, boolean, bytes, integer, jsonObject, nullable, number, object, optional, string } from "../schema.js";
 
 const OUT = jsonObject();
 
-const PLAN = object({ id: string(), title: nullable(string()), done_criteria: array(string()), allowed_paths: array(string()), updated_at: string() });
+const PLAN = object({
+  id: string(), title: nullable(string()), problem: nullable(string()), done_criteria: array(string()),
+  decisions: array(object({ question: string(), default: nullable(string()) })), waiting: boolean(), allowed_paths: array(string()), updated_at: string(),
+});
 const MERGED = object({
   says: string(), hours: number(), since: string(), total: integer(),
   items: array(object({ id: string(), title: nullable(string()), merge_sha: string(), closed_at: string(), merged: string() })),
@@ -36,12 +40,21 @@ export const ITEMS_DETAIL: readonly Declared[] = [
   }),
   declare({
     id: "items.plan", area: "items", permission: "read", method: "GET", path: "/api/v1/items/:id/plan",
-    description: "One item's plan alone: id, title, the stored done-when lines (done_criteria), allowed_paths and updated_at; 404 for an unknown item.",
+    description: "One item's plan alone: id, title, the newest stored spec's problem (null: none), the stored done-when lines (done_criteria), the spec's decisions for the owner (each question with its default, null when it has none), "
+      + "waiting (true when the item waits for the owner, as items.get's why.next_actor says), allowed_paths and updated_at; 404 for an unknown item.",
     input: object({ id: string() }), output: PLAN,
     run: async (c, i) => {
       const w = await c.d.store.getWorkItem(i.id as never);
       if (w === null) return refuse(404, "Not found.");
-      return { id: w.id, title: w.title, done_criteria: w.done_criteria ?? [], allowed_paths: w.allowed_paths, updated_at: String(w.updated_at) };
+      const spec = latestSpec(await c.d.store.listRuns(w.id));
+      // waiting is items.get's own why.next_actor; a detail that cannot be read leaves it false, the plan still answers.
+      const detail = await viaApi(c, "/api/v1/items/:id", i).catch(() => null);
+      const waiting = detail !== null && !("status" in detail) && (detail.item as { why?: { next_actor?: unknown } } | undefined)?.why?.next_actor === "human";
+      return {
+        id: w.id, title: w.title, problem: spec?.problem ?? null, done_criteria: w.done_criteria ?? [],
+        decisions: (spec?.decision_items ?? []).map((x) => ({ question: x.text, default: x.default ?? null })),
+        waiting, allowed_paths: w.allowed_paths, updated_at: String(w.updated_at),
+      };
     },
   }),
   declare({
@@ -113,7 +126,7 @@ export const ITEMS_DETAIL: readonly Declared[] = [
     run: wiredPost(hasCommands, async (d, i: { id: string }) => (await import("../../ui/changes.js")).recheckMergeCheck(d, i.id)),
   }),
   declare({
-    id: "items.attach", area: "items", permission: "owner", method: "POST", path: "/api/v1/attachments",
+    id: "items.attach", area: "items", without_asking: true, permission: "owner", method: "POST", path: "/api/v1/attachments",
     description: "Attach a link (kind link, url, label) or an image (kind image, data as base64, name, size) to an item (id), as `factory attach`. 400 for a bad body, 403, 404 for an unknown item, 409 with the one refusal `factory attach` gives, 503 with no commands actor. "
       + "chat_image_ids (stored chat images, at most 5; kind then left out) copies those images onto the item as new attachments, only while it is New (409 otherwise); the chat keeps its own.",
     input: object({ id: string(), kind: optional(string()), chat_image_ids: optional(array(string())), url: optional(string()), label: optional(string()), data: optional(bytes()), name: optional(string()), size: optional(integer()) }), output: OUT,

@@ -563,6 +563,22 @@ describe("chat.send with stream: true", () => {
     expect(await turns()).toEqual([expect.objectContaining({ turn_id: answer.turn_id, status: "answered", phase: null })]);
   });
 
+  it("a turn that calls two tools streams two step events in order, each running then done, and the done answer lists both", async () => {
+    const llm = scripted([
+      { text: "", tool_calls: [{ id: "c1", name: "list_areas", arguments: "{}" }, { id: "c2", name: "list_areas", arguments: "{}" }] },
+      { text: "Done reading." },
+    ]);
+    const { post } = await setup(llm);
+    const r = await post({ text: "What is here?", stream: true });
+    const events = await eventsOf(r.stream!);
+    const steps = events.filter((e) => e.type === "step");
+    expect(steps.map((e) => [e.id, e.state])).toEqual([["c1", "running"], ["c1", "done"], ["c2", "running"], ["c2", "done"]]);
+    expect(steps.map((e) => e.label)).toEqual(["Reading the feature map", "Read the feature map", "Reading the feature map", "Read the feature map"]);
+    expect(events.at(-1)!.type).toBe("done");
+    const done = events.at(-1)! as { answer: { steps: { id: string; state: string }[] } };
+    expect(done.answer.steps.map((s) => [s.id, s.state])).toEqual([["c1", "done"], ["c2", "done"]]);
+  });
+
   it("scans the streamed text with a held-back tail: a secret split across pieces is never sent, the stream ends and done answers refused", async () => {
     // The final text is clean, so only the stream's own scan finds the secret.
     const llm = streaming(["Here it is: ", SECRET.slice(0, 20), SECRET.slice(20), " and more text after it."], "Nothing to see.");

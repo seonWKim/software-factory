@@ -286,14 +286,16 @@ describe("sidebar", () => {
     mount();
     const side = screen.getByRole("complementary", { name: "Sidebar" });
     const own = side.className.split(" ");
-    for (const c of ["overflow-y-auto", "bg-(--sidebar)"]) expect(own).toContain(c);
+    expect(own).toContain("bg-(--sidebar)");
+    expect(own).not.toContain("overflow-y-auto"); // a scroller clips the tooltips (tests/ui-shell-rail-tooltip.test.tsx)
     // check:responsive fails a sticky or fixed element taller than 40% of the window (tall-fixed).
     expect(own).not.toContain("sticky");
     expect(own).not.toContain("fixed");
-    const wrapper = side.parentElement!.className.split(" ");
+    const shell = side.parentElement!.parentElement!.parentElement!;
+    const wrapper = shell.className.split(" ");
     for (const c of ["h-dvh", "bg-bg"]) expect(wrapper).toContain(c);
     expect(wrapper).not.toContain("bg-surface");
-    const content = side.parentElement!.querySelector("[data-scroll-root]")!;
+    const content = shell.querySelector("[data-scroll-root]")!;
     expect(content.className.split(" ")).toContain("overflow-y-auto");
   });
 

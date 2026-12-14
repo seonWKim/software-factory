@@ -415,11 +415,11 @@ export class PhasesUnit {
     const merged = completed(last);
     // A goal split's last merged phase waits for the judge's verdict: done closes it, any other stops it for the owner.
     if (merged && last && !(await this.judgedOn(id, last))) return;
-    const goalMet = merged && last ? (await this.judgement(id, last))?.reason === JUDGE_VERDICT : false;
+    const verdict = merged && last ? await this.judgement(id, last) : null, goalMet = verdict?.reason === JUDGE_VERDICT;
     const done = phases.filter(completed).length;
     await this.c.unit("outbox").comment(it, `split-done:${it.id}`, merged
       ? goalMet
-        ? `Closed because all ${ids.length} phases of this split were closed and the judge found the goal's lines met after the last phase.`
+        ? `Closed because all ${ids.length} phases of this split were closed and ${verdict?.detail?.answered_by === "approve" ? "the owner approved the goal as it is" : "the judge found the goal's lines met"} after the last phase.`
         : done === ids.length
         ? `Closed because all ${ids.length} phases of this split were closed as completed.`
         : `Closed because all ${ids.length} phases of this split were closed and the last phase was closed as completed (${done} of ${ids.length} completed).`
@@ -539,7 +539,7 @@ export class PhasesUnit {
   /** Stops goal split `it` for the owner on `phase` (blocked_on human, `blocked`: goal_question or goal_limit), with one comment keyed on the phase. */
   private async waitForOwner(it: WorkItem, run: Run, phase: number | null, blocked: string, reason: string, detail: StateChangeDetail, lines: string[]): Promise<Decision> {
     const patch = { blocked_on: "human" as const, blocked_reason: blocked };
-    const answers = "Reply `/approve` to go on (filing the proposed fix phase, if any), or `/reject <reason>` to close the goal.";
+    const answers = "Reply `/approve` to go on (filing the proposed fix phase, if any; after the last phase, closing the goal as completed), or `/reject <reason>` to close the goal.";
     await this.c.unit("outbox").comment(it, `${blocked.replace("_", "-")}:${it.id}:${phase ?? "?"}`, [...lines, "", answers, "", footerAfter(it, patch)].join("\n"));
     return { patch, actor: SYSTEM, reason, detail, ack_run: run.id };
   }
@@ -563,17 +563,17 @@ export class PhasesUnit {
   /**
    * `/approve` on a goal waiting for the owner (design 04-split-specs, decision 4), inside the command's conditional
    * transition. The latest verdict's fix (`fix_*`) is filed as a fix phase, past the cap too. No fix: an applied next
-   * verdict on the judged phase lets judgedOn release the next held phase; on the last recorded phase it is refused.
+   * verdict on the judged phase lets judgedOn release the next held phase; on the last recorded phase an applied done
+   * lets closeSplitIfDone close the goal as completed.
    */
   async approveGoal(it: WorkItem, actor: Actor): Promise<Decision | Refusal> {
     const d = (await this.c.k.d.store.listStateChanges(it.id)).filter((c) => c.reason === JUDGE_VERDICT || c.reason === JUDGE_FAILED).at(-1)?.detail ?? {};
     const phase = typeof d.phase === "number" ? d.phase : null, last = await this.lastPhase(it.id), fix = storedFix(d);
     const of = `phase ${phase ?? "?"} of ${(await this.recordedPhases(it.id)).length}`;
     if (fix) return this.addFixPhase(it, actor, { ...d, answered_by: "approve" }, fix, `The owner approved the fix phase the judge proposed after ${of}`);
-    if (phase === null || last === null || phase >= (last.phase ?? 0)) {
-      return { refuse: `the goal's question is on ${of}, the last recorded phase, so no held phase is left to start; reply \`/reject <reason>\` to close the goal` };
-    }
-    return { patch: { blocked_on: "upstream", blocked_reason: PHASES_OPEN }, actor, reason: JUDGE_VERDICT, detail: { ...d, applied: "next", answered_by: "approve" } };
+    if (phase === null || last === null) return { refuse: `the goal's question names no recorded phase (${of}); reply \`/reject <reason>\` to close the goal` };
+    const applied = phase >= (last.phase ?? 0) ? "done" : "next";
+    return { patch: { blocked_on: "upstream", blocked_reason: PHASES_OPEN }, actor, reason: JUDGE_VERDICT, detail: { ...d, applied, answered_by: "approve" } };
   }
 }
 

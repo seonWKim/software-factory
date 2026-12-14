@@ -2,6 +2,7 @@
 // inbox (`inbound_commands`, issue #245), kept out of sql-factory-store.ts so that file stays within its line budget.
 // Outbox claims are fenced by a token that only a claim bumps, like run leases.
 
+import type { RefusalCode } from "../../../shared/commands.js";
 import { sha256Hex } from "../../../shared/hash.js";
 import type { NewHeldWrite } from "../../../shared/stores/held-writes.js";
 import type { SourceRef, SourceType, Timestamp, UserId, WorkItemId } from "../../../shared/types.js";
@@ -230,10 +231,11 @@ export async function recordAppCommandRequest(db: SqlDriver, time: StoreTime, in
   });
 }
 
-export async function markAppCommandRequest(db: SqlDriver, time: StoreTime, seq: number, refusal: string | null): Promise<boolean> {
-  const n = await db.run(`UPDATE inbound_commands SET handled_at = ?, refusal = ? WHERE ${APP_REQUEST_SEQ} AND handled_at IS NULL`, [
+export async function markAppCommandRequest(db: SqlDriver, time: StoreTime, seq: number, refusal: string | null, refusal_code: RefusalCode | null = null): Promise<boolean> {
+  const n = await db.run(`UPDATE inbound_commands SET handled_at = ?, refusal = ?, refusal_code = ? WHERE ${APP_REQUEST_SEQ} AND handled_at IS NULL`, [
     time.now(),
     refusal,
+    refusal === null ? null : refusal_code,
     seq,
     seq,
   ]);
@@ -361,5 +363,6 @@ function rowToAppCommandRequest(row: Row): AppCommandRequest {
     created_at: row.created_at as Timestamp,
     handled_at: (row.handled_at ?? null) as Timestamp | null,
     refusal: (row.refusal ?? null) as string | null,
+    refusal_code: (row.refusal_code ?? null) as RefusalCode | null,
   };
 }

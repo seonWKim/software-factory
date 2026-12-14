@@ -35,7 +35,7 @@ export const rules = {
   "rules.setupLink": "How to set up rules",
   "rules.homeOk": "Rules need two helper programs on this computer. They are ready.",
   "rules.homeOkPath": "The rules tools are ready in {path}.",
-  "rules.homeMissingFile": "They are missing: how to set them up.",
+  "rules.homeMissingFile": "The rules tools are missing on this computer.",
   "rules.homeMissingPath": "The rules tools are missing or cannot run in {path}.",
   "rules.homeMissingDetail": "Missing: {file}",
   "rules.turnOn": "Turn on",
