@@ -21,6 +21,7 @@ import { type Said, type YourMessage, useChatConversation } from "./chat-convers
 import { AttachImages, ComposerTray, SentImages, pastedFiles, useComposerImages, useImageDrop, withTextFiles } from "./chat-images.js";
 import { RecentChats } from "./chat-recent.js";
 import { ChatHeld } from "./chat-held.js";
+import { ChatKeepGoing } from "./chat-keep-going.js";
 import { ChatReply, ComposerFooter, Elapsed } from "./chat-parts.js";
 import { NamedItems, useChatPicker } from "./chat-picker.js";
 import { ChatStarters } from "./chat-starters.js";
@@ -320,6 +321,8 @@ export function ChatPage() {
           </ButtonRow>
         )}
       </div>
+      {/* While a Keep going window runs: "Keeps going until <time>" and End now, above the conversation. */}
+      <ChatKeepGoing token={token} />
       {/* Opened on an item (?item=): its Needs-you decision, first in the conversation (decisions 3 and 4). */}
       {itemId === null ? null : <ChatDecision key={itemId} item={itemId} token={token} />}
       {chat.reading !== undefined ? (
