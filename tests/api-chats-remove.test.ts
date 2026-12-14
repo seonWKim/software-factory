@@ -173,7 +173,7 @@ describe("chats.remove", () => {
 
   it("a chat turn never runs it without the owner's Confirm, in any permission mode", () => {
     for (const mode of PERMISSION_MODES) {
-      const ask = { mode, reversible: true, origin: "agent" as const, in_chat_turn: true, capability: "chats.remove" };
+      const ask = { mode, reversible: false, origin: "agent" as const, in_chat_turn: true, capability: "chats.remove" };
       expect(permissionGate({ ...ask, command: CHAT_CALL_WRITE.command, chat_tool: CHAT_CALL_WRITE.tool })).toEqual({ outcome: "hold" });
     }
   });

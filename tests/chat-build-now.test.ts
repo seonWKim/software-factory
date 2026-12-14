@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type WriteCaller } from "../src/core/chat-agent-tools.js";
-import { buildNowTool } from "../src/core/chat-agent.js";
+import { buildNowTool } from "../src/core/chat-build.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { PermissionMode } from "../src/shared/stores/permission-mode.js";
@@ -23,7 +23,7 @@ async function setup(mode: PermissionMode) {
     declared: (id) => (["items.command", "tasks.build"].includes(id) ? { reversible: true } : null),
     call: async (id, input) => (calls.push([id, input]), { status: 200, value: { ok: true } }),
   };
-  return { store, calls, tool: buildNowTool({ store, scanner }, w, "bn_turn") };
+  return { store, calls, tool: buildNowTool({ store, scanner, now: () => new Date("2026-11-28T09:00:00.000Z") }, w, "bn_turn") };
 }
 
 describe("build_now, the chat's \"Build it now\"", () => {
@@ -43,12 +43,11 @@ describe("build_now, the chat's \"Build it now\"", () => {
     expect((await store.listHeldWrites(10)).map((h) => h.args)).toEqual([["tasks.build", JSON.stringify({ id: "tk_1" })]]);
   });
 
-  it("in full mode a task builds at once as the owner, and an item's retry is still held", async () => {
+  it("in full mode a task build and an item's retry are both held (no capability declares without_asking)", async () => {
     const { calls, tool } = await setup("full");
-    expect(await tool.call({ task_id: "tk_1" })).toMatchObject({ ok: true, content: { outcome: "ran", id: "tasks.build" } });
-    expect(calls).toEqual([["tasks.build", { id: "tk_1" }]]);
+    expect(await tool.call({ task_id: "tk_1" })).toMatchObject({ ok: true, content: { outcome: "held", id: "tasks.build" } });
     expect(await tool.call({ item_id: "wi_1" })).toMatchObject({ ok: true, content: { outcome: "held" } });
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(0);
   });
 
   it("wants exactly one of item_id and task_id", async () => {

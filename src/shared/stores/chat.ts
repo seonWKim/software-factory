@@ -10,7 +10,7 @@ import type { Timestamp } from "../types.js";
  */
 export interface ChatAppendNext { replace?: { from: number; to: number }; once_from?: number }
 
-/** The id of the one Factory thread, where the coordinator answers (src/core/chat-agent.ts). */
+/** The id of the one Factory thread, where the coordinator answers (src/core/factory-thread.ts). */
 export const FACTORY_THREAD = "cs_factory";
 
 /** A session id that starts like this holds an automated check's questions (.claude/agents/chat-vs-session.md), not the owner's. */

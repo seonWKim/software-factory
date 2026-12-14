@@ -1,6 +1,7 @@
 // Times and cadences in words for text a model repeats to the owner (the chat's digest and reads, design
 // 04-chat-agent), so no reply converts a UTC time or guesses the unit of a cadence. Pure: the caller gives the time now.
 
+import { isRecord } from "./is-record.js";
 import type { Cadence } from "./stores/schedule-cadence.js";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -27,6 +28,37 @@ export function whenText(at: string, now: Date): string {
   const ms = now.getTime() - t.getTime();
   const away = Math.abs(ms) < 60_000 ? "now" : ms > 0 ? `${span(ms)} ago` : `in ${span(-ms)}`;
   return `${day} ${two(t.getHours())}:${two(t.getMinutes())} (${away})`;
+}
+
+/** An ISO instant in this process's time zone with its offset, `2026-11-20 01:11 +09:00` (the CLI's form); the text as is when it is not one. */
+export function localWithOffset(at: string): string {
+  const d = new Date(at);
+  if (Number.isNaN(d.getTime())) return at;
+  const off = -d.getTimezoneOffset();
+  const abs = Math.abs(off);
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())} ` +
+    `${off < 0 ? "-" : "+"}${two(Math.floor(abs / 60))}:${two(abs % 60)}`;
+}
+
+/** A UTC (or offset) time standing as a word of its own: not one in quotes (code), an ID or a link. */
+const INSTANT = /(?<=^|[\s([`])\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)(?=$|[\s)\]`,;]|[.:](?:\s|$))/g;
+
+/** JSON text (a log line, a stored value) with its times local; null for any other text, or one with no time to change. */
+function localJson(text: string, now: Date): string | null {
+  if (!/^[[{"]/.test(text)) return null;
+  try {
+    const value: unknown = JSON.parse(text), local = JSON.stringify(localTimes(value, now));
+    return local === JSON.stringify(value) ? null : local;
+  } catch {
+    return null;
+  }
+}
+
+/** Every time in the strings of a value, at any depth, as whenText says it. */
+export function localTimes(value: unknown, now: Date): unknown {
+  if (typeof value === "string") return localJson(value, now) ?? value.replace(INSTANT, (at) => whenText(at, now));
+  if (Array.isArray(value)) return value.map((v) => localTimes(v, now));
+  return isRecord(value) ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, localTimes(v, now)])) : value;
 }
 
 const DAYS: Record<string, string> = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" };

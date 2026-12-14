@@ -39,6 +39,12 @@ const NEAR_END = 80;
 const itemOf = (): string | null => new URLSearchParams(location.search).get("item");
 
 /**
+ * The address's `?draft=` as the message box takes it. Anyone can write a link, so characters that do not show (control,
+ * direction and zero-width ones) are dropped: what the owner reads is all that Send sends.
+ */
+const draftText = (param: string | null): string => (param ?? "").replace(/(?![\n\t])[\p{Cc}\p{Default_Ignorable_Code_Point}]/gu, "").trim();
+
+/**
  * The Chat page (design 09-dashboard-chat): the mark, one line and the starter cards while empty; your messages as bubbles on
  * the right, replies (and a failed send's error with Try again) as plain text on the left; the composer stays at the bottom while the conversation scrolls.
  */
@@ -53,9 +59,12 @@ export function ChatPage() {
   const follow = useRef(true);
   const itemId = itemOf();
   const composer = useComposerImages();
+  // The memory chip: on by default, so each turn gets the factory's rules and the owner's last decisions (chat.send memory).
+  const [memory, setMemory] = useState(true);
   const { chat, update, kept, continuable, continueLast, openChat, openKept, newChat, removeChat, send, continueTurn, stop, mineBefore, keptSend, startEdit, regenerate, answerHeld, answerItem } = useChatConversation({
     token,
     itemId,
+    memory,
     onSend: () => {
       follow.current = true;
     },
@@ -135,6 +144,19 @@ export function ChatPage() {
   };
   useEffect(() => {
     if (chat.said.length === 0) readyToType();
+  }, []);
+
+  // Opened with `?draft=`: its text goes into an empty composer, once, and only the owner sends it. It leaves the address
+  // at once, so a later visit to this history entry does not fill the box again.
+  const [linked, setLinked] = useUrlParam("draft");
+  useEffect(() => {
+    if (linked === null) return;
+    setLinked(null);
+    const draft = draftText(linked);
+    if (draft === "") return;
+    // Read inside the update: a chat the address names (`?session=`) opened in an effect before this one.
+    update((c) => (c.draft ? c : { ...c, draft }));
+    field.current?.focus();
   }, []);
 
   // Runs on every render: a draft that came back to what the field showed before it was rendered still has to reach the field.
@@ -439,7 +461,7 @@ export function ChatPage() {
             </Button>
           </div>
         )}
-        <ComposerFooter project={setup?.project} model={setup?.model} hint={hint} />
+        <ComposerFooter project={setup?.project} model={setup?.model} hint={hint} memory={{ on: memory, toggle: () => setMemory((m) => !m) }} />
       </form>
     </div>
   );

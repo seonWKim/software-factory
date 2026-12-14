@@ -46,6 +46,7 @@ beforeEach(() => {
     }
     const body = {
       "/api/v1/session": { as_of: AT, csrf_token: "tok", commands_enabled: true, actor: "local:me", actor_source: "environment" },
+      "/api/v1/commands": { capabilities: [{ id: "items.command" }] },
       "/api/v1/items": { as_of: AT, total: 1, items: [item], facets: { allStates: 1, state: {} }, counts: { open: 1, running: 0 } },
       "/api/v1/items/wi_1": { item, timeline: [], runs: [], replies },
       "/api/v1/chat/decision": decision,

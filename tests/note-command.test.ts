@@ -223,7 +223,7 @@ describe("a note while a run is running says it reaches the next run", () => {
     const it = await h.approved();
     expect((await h.runs(it, "implement")).some((r) => r.status === "running")).toBe(false);
     const typed = await runLocalCli(h.cli, { action: "command", command: "note", id: it.id, text: REASON });
-    expect(typed).toEqual({ code: 0, lines: [expect.stringMatching(/^stored `\/note` for .* the controller applies it on its next poll, see `factory task show /)] });
+    expect(typed).toEqual({ code: 0, lines: [expect.stringMatching(/^stored `\/note` for [0-9a-f]{8} as .*; the factory applies it shortly\.$/)] });
   });
 
   it("a source comment's `/note` posts the same line once, and none with no running run", async () => {

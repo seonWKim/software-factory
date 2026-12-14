@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Router, type ControllerUnits } from "../src/controller/index.js";
 import { Kernel } from "../src/controller/units/kernel.js";
 import autoWindowUnit from "../src/controller/units/auto-window/auto-window.unit.js";
-import { FACTORY_THREAD } from "../src/core/chat-agent.js";
+import { FACTORY_THREAD } from "../src/shared/stores/chat.js";
 import type { ControllerDeps } from "../src/core/controller-deps.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";

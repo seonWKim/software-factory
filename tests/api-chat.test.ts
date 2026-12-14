@@ -4,6 +4,7 @@
 // fake provider and a SQLite store in memory, as in tests/chat-agent.test.ts; no live model call.
 
 import { describe, expect, it } from "vitest";
+import { localWithOffset } from "../src/shared/plain-words.js";
 import { CHAT, CHAT_SEND_MAX_BODY, CHAT_TURNS_LIMIT } from "../src/api/capabilities/chat.js";
 import { DECLARATIONS, REGISTRY } from "../src/api/index.js";
 import { API_VERSION, registryMaxBody, sendable } from "../src/api/registry.js";
@@ -713,7 +714,7 @@ describe("chat.send and the status digest (design 04-chat-agent)", () => {
     const { send } = await setup(llm);
     const r = await send({ text: "hows it going" });
     expect(r.value).toMatchObject({ outcome: "answered", reply: "All quiet.", timing: { model_calls: [{ start_ms: 0, ms: 0 }], reads: [{ name: "overview.brief" }] } });
-    expect(JSON.parse(digestOf(llm.seen[0]!)!)).toMatchObject({ id: "overview.brief", read_at: "2026-11-26T09:00:00.000Z", result: { needs_you: { tasks_page_count: 0 }, merged_today: { total: 0 } } });
+    expect(JSON.parse(digestOf(llm.seen[0]!)!)).toMatchObject({ id: "overview.brief", read_at: localWithOffset("2026-11-26T09:00:00.000Z"), result: { needs_you: { tasks_page_count: 0 }, merged_today: { total: 0 } } });
     expect((await send({ text: "What can you do?" })).value.timing.reads).toEqual([]);
     expect(digestOf(llm.seen[1]!)).toBeUndefined();
   });

@@ -3,7 +3,7 @@
 // kebab-case token. Codes and full IDs sit in `<code>` inside a disclosure; text shown as stored (a title, a message
 // body, a stored detail) sits in `[data-raw]`, outside a disclosure. The server's own words (why.ts, alarms.ts) make
 // the fixture's sentences, so the check covers the server side too. No live model or remote call: fetch is a stub.
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { alarmCommand, alarmFullText, alarmText } from "../src/ui/alarms.js";
 import { whyWaiting, withAlarms, type WhyInput } from "../src/ui/why.js";
@@ -149,9 +149,10 @@ describe("owner text for a failed item (issue #758)", () => {
     expect(prose).not.toMatch(/[a-z]+_[a-z]+/);
   });
 
-  it("the header labels the commit hash Factory version, with a tooltip", async () => {
+  it("the More menu labels the commit hash Factory version, with a tooltip", async () => {
     history.replaceState(null, "", "/app/tasks");
     mount();
+    fireEvent.click(await screen.findByRole("button", { name: "More" }));
     const rev = await screen.findByTestId("factory-rev");
     const label = screen.getByText("Factory version");
     // One line since owner review #87: the label is for screen readers beside the hash, the tooltip on the line.
