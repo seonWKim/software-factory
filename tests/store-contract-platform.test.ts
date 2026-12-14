@@ -680,7 +680,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
         created: true,
         request: {
           seq: first.request.seq, key: "k1", actor: owner, command: "approve", args: { work_item_id: "wi_1", note: "small" },
-          created_at: clock.now().toISOString(), handled_at: null, refusal: null,
+          created_at: clock.now().toISOString(), handled_at: null, refusal: null, refusal_code: null,
         },
       });
       const again = await store.recordAppCommandRequest(req("k1", { command: "reject" }));

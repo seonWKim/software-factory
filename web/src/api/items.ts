@@ -207,6 +207,10 @@ export interface PhaseRow {
   title: string | null;
   stage: string;
   source: SourceRef;
+  /** The phase's level word, as the item's own `item_phase`. */
+  item_phase: string;
+  /** The number of the phase before it while it is held behind that phase; else null. */
+  held_behind: number | null;
 }
 
 /** One done-when line on the item page: its check and the newest implement run's result; `output_tail` on a failed line only. */
@@ -256,6 +260,8 @@ export interface ItemDetail {
     request?: string | null;
     /** The approved spec, each text withheld on its own; null until the owner confirms it. */
     spec?: { problem: string; desired_output: string | null; done_criteria: string[] } | null;
+    /** The Plan tab's Goal (the spec's problem, two sentences) and Approach; null without a spec. */
+    plan?: { goal: string; approach: string | null } | null;
     /** Each done-when line with its check and latest result; null (or absent) when the item has no checks. */
     checks?: ItemCheck[] | null;
   };

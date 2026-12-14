@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { FileDiff } from "lucide-react";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { useApi } from "../api.js";
 import { PROPOSALS_API, type ProposalEvidence, type ProposalRow, type ProposalVerdict, type ProposalsView, postProposalVerdict } from "../api/proposals.js";
 import { Badge } from "../components/ui/badge.js";
@@ -67,12 +67,16 @@ function Evidence({ before, after }: { before: ProposalEvidence; after: Proposal
   );
 }
 
-/** The state's word, and why for one that offers no verdict. */
-function stateLine(p: ProposalRow): string | null {
-  if (p.state === "watching") return t("proposals.watchingHelp", { count: p.run_count });
-  if (p.state === "withheld") return t("proposals.withheldHelp", { rules: (p.rules ?? []).join(", ") });
-  if (p.state === "skipped" && p.reason) return REASONS[p.reason] ? t(REASONS[p.reason]!) : p.reason.replaceAll("_", " ");
-  return p.filed ? t("proposals.filed") : null;
+/** The state's one line: why a row offers no verdict, or what came of it. A promoted row's line ends in a link to its work item. */
+function stateLine(p: ProposalRow, needed: number): ReactNode {
+  if (p.state === "watching") return t("proposals.watchingHelp", { count: p.run_count, needed });
+  if (p.state === "withheld") return t("proposals.withheldHelp");
+  if (p.state === "rejected") return t("proposals.rejectedHelp");
+  if (p.state === "skipped" && p.reason) return REASONS[p.reason] ? t(REASONS[p.reason]!) : t("proposals.skippedUnknown");
+  if (!p.filed) return null;
+  const open = t("proposals.filedOpen");
+  const line = t("proposals.filed");
+  return p.filed_item === null ? line : <>{line} <Link href={`${BASE}items/${p.filed_item}`} className={LINK_CLASS}>{open}</Link></>;
 }
 
 /** The verdicts that cannot be undone, each asked first in a Dialog: what confirming does, and its button. */
@@ -81,7 +85,7 @@ const CONFIRM: Readonly<Record<"promote" | "reject", { title: MessageKey; conseq
   reject: { title: "proposals.confirmReject", consequence: "proposals.consequenceReject", label: "proposals.reject" },
 };
 
-function ProposalItem({ p, token }: { p: ProposalRow; token: string | null }) {
+function ProposalItem({ p, token, needed }: { p: ProposalRow; token: string | null; needed: number }) {
   const client = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -120,7 +124,8 @@ function ProposalItem({ p, token }: { p: ProposalRow; token: string | null }) {
   };
   const open = p.state === "pending" || p.state === "held";
   const decides = open && token !== null;
-  const line = stateLine(p);
+  const line = stateLine(p, needed);
+  const unknownCode = p.state === "skipped" && p.reason && !REASONS[p.reason] ? p.reason : null;
   const title = t("proposals.title", { failure: errorLabel(p.error_code), count: p.run_count });
   return (
     <ListRow
@@ -162,6 +167,8 @@ function ProposalItem({ p, token }: { p: ProposalRow; token: string | null }) {
           <KeyValue
             items={[
               { key: "file", term: t("proposals.file"), value: p.file, valueProps: { "data-raw": true } },
+              ...(p.state === "withheld" && p.rules && p.rules.length > 0 ? [{ key: "rules", term: t("proposals.rulesFlagged"), value: p.rules.join(", "), valueProps: { "data-raw": true } }] : []),
+              ...(unknownCode ? [{ key: "code", term: t("proposals.reasonCode"), value: unknownCode, valueProps: { "data-raw": true } }] : []),
               ...(p.before && p.after ? [{ key: "cases", term: t("proposals.cases"), value: t("proposals.caseCount", { count: p.after.cases.length }) }] : []),
             ]}
           />
@@ -192,12 +199,12 @@ function ProposalItem({ p, token }: { p: ProposalRow; token: string | null }) {
     </ListRow>
   );
 }
-function List({ title, rows, token }: { title: string; rows: ProposalRow[]; token: string | null }) {
+function List({ title, rows, token, needed }: { title: string; rows: ProposalRow[]; token: string | null; needed: number }) {
   if (rows.length === 0) return null;
   return (
     <Card title={title} count={rows.length}>
       <ul aria-label={title} className={`divide-y divide-border ${LIST_BOX}`}>
-        {rows.map((p) => <ProposalItem key={p.id} p={p} token={token} />)}
+        {rows.map((p) => <ProposalItem key={p.id} p={p} token={token} needed={needed} />)}
       </ul>
     </Card>
   );
@@ -223,8 +230,8 @@ export function ProposalsPage() {
         />
       ) : (
         <>
-          <List title={t("proposals.waiting")} rows={waiting} token={v.csrf_token} />
-          <List title={t("proposals.others")} rows={others} token={v.csrf_token} />
+          <List title={t("proposals.waiting")} rows={waiting} token={v.csrf_token} needed={v.min_cases} />
+          <List title={t("proposals.others")} rows={others} token={v.csrf_token} needed={v.min_cases} />
         </>
       )}
     </div>

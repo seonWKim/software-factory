@@ -60,8 +60,9 @@ describe("GET /api/v1/proposals", () => {
     expect(r.status).toBe(200);
     const v = parse(r);
     expect(v.csrf_token).toBe(token);
+    expect(v.min_cases).toBe(2);
     expect(v.proposals).toEqual([expect.objectContaining({
-      id, state: "pending", file: "prompts/review.md", run_count: 2, needs_human_merge: true, filed: false,
+      id, state: "pending", file: "prompts/review.md", run_count: 2, needs_human_merge: true, filed: false, filed_item: null,
       diff: expect.stringContaining("+REVIEW!"), before: expect.objectContaining({ catch_rate: 0 }), after: expect.objectContaining({ catch_rate: 1 }),
     })]);
   });

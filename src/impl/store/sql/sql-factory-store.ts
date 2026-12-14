@@ -1,4 +1,4 @@
-import type { TierHistory } from "../../../shared/budget.js";
+import type { RefusalCode } from "../../../shared/commands.js"; import type { TierHistory } from "../../../shared/budget.js";
 import type {
   Actor, BudgetCheckpoint, BudgetCheckpointId, BudgetOutcome, ClaimDecision, CloseReason, DependencyState, FiledPattern,
   FiledPatternId, Handoff, HostSleep, ImproveReport, ImproveReportId, Run, RunAttempt, RunAttemptStatus, RunId, RunKind, RunOutcome,
@@ -1339,7 +1339,7 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
   listUnmirroredCliCommands(limit: number) { return local.listUnmirroredCliCommands(this.db, limit); }
   markCliCommandMirrored(key: string) { return local.markCliCommandMirrored(this.db, this.time, key); }
   recordAppCommandRequest(input: NewAppCommandRequest) { return local.recordAppCommandRequest(this.db, this.time, input); }
-  markAppCommandRequest(seq: number, refusal: string | null) { return local.markAppCommandRequest(this.db, this.time, seq, refusal); }
+  markAppCommandRequest(seq: number, refusal: string | null, refusal_code: RefusalCode | null = null) { return local.markAppCommandRequest(this.db, this.time, seq, refusal, refusal_code); }
   getAppCommandRequest(ref: number | string) { return local.getAppCommandRequest(this.db, ref); }
   listAppCommandRequestsForItem(id: WorkItemId, limit: number) { return local.listAppCommandRequestsForItem(this.db, id, limit); }
   listItemCommands(id: WorkItemId, limit: number) { return local.listItemCommands(this.db, id, limit); }

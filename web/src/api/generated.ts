@@ -491,6 +491,11 @@ export type PluginsListOutput = { [key: string]: unknown };
 /** The Plugins page: the plugins and skills the factory discovered, which are selected and which can be written; 404 on a server with no settings. (GET /api/v1/plugins, permission read) */
 export const pluginsList = (input: PluginsListInput): Promise<PluginsListOutput> => getJson<PluginsListOutput>("/api/v1/plugins" + query(input));
 
+export type PluginsSkillsApplyInput = { "source": string; "path": string; "run_kinds": Array<string>; "file_patterns": Array<string> };
+export type PluginsSkillsApplyOutput = { "outcome": "applied" | "absent"; "name": string; "source": string; "line": string };
+/** Choose where one imported skill applies, keyed by its source and SKILL.md path, as `factory plugins skills apply <path> --run <kind,...> [--files <glob,...>]`: the run kinds (from GRANT_RUN_KINDS; empty applies to no run) and up to 20 file patterns (each must compile as a glob; empty matches every file), stored on the row; no run reads them yet. Answers applied, or absent (ok) when no skill row (a command's row too); writes nothing then. 400 for an unknown run kind or a bad pattern; 403 when no factory user acts. (POST /api/v1/plugins/skills/apply, permission owner) */
+export const pluginsSkillsApply = (token: string, input: PluginsSkillsApplyInput, signal?: AbortSignal) => postJson<PluginsSkillsApplyOutput & { error?: string }>("/api/v1/plugins/skills/apply", token, input, signal);
+
 export type PluginsSkillsRefreshInput = { "source": string; "path": string };
 export type PluginsSkillsRefreshOutput = { "outcome": "current" | "updated" | "refused" | "removed" | "absent"; "name": string; "source": string; "rules": Array<string>; "line": string };
 /** Refresh one imported skill, keyed by its source and SKILL.md path, as `factory plugins skills refresh <path>`: the file's SHA-256 is the row's, answers current and writes nothing; changed, the import path runs (egress scan first, a finding refuses and changes nothing; then the row is updated and the next version kept). A missing SKILL.md is refused and the row stays. 403 when no factory user acts; 404 for an unknown source and path (a command is not a skill). (POST /api/v1/plugins/skills/refresh, permission owner) */
@@ -626,6 +631,11 @@ export type SchedulesEditOutput = { "schedule": { [key: string]: unknown } };
 /** Change only the fields given; null clears a USD cap. (POST /api/v1/schedules/edit, permission owner) */
 export const schedulesEdit = (token: string, input: SchedulesEditInput, signal?: AbortSignal) => postJson<SchedulesEditOutput & { error?: string }>("/api/v1/schedules/edit", token, input, signal);
 
+export type SchedulesEnableInput = { "id": string; "enabled": boolean };
+export type SchedulesEnableOutput = { "schedule": { [key: string]: unknown } };
+/** Turn a schedule on (enabled true: resume it at its first slot after now) or off (enabled false: pause it). (POST /api/v1/schedules/enable, permission owner) */
+export const schedulesEnable = (token: string, input: SchedulesEnableInput, signal?: AbortSignal) => postJson<SchedulesEnableOutput & { error?: string }>("/api/v1/schedules/enable", token, input, signal);
+
 export type SchedulesImproveInput = { "id": string };
 export type SchedulesImproveOutput = { "proposal": { [key: string]: unknown } };
 /** Propose a better text for a schedule with the Ask model; stores nothing. (POST /api/v1/schedules/improve, permission owner) */
@@ -745,6 +755,11 @@ export type SupervisorWriteInput = { "action": string; "confirm"?: boolean };
 export type SupervisorWriteOutput = { [key: string]: unknown };
 /** File a request for the supervisor's next poll: action start or restart, with confirm: true. 202 with the action; 400 for another action or no confirm, 403 for anyone but the owner, 409 when it is not offered. (POST /api/v1/supervisor, permission owner) */
 export const supervisorWrite = (token: string, input: SupervisorWriteInput, signal?: AbortSignal) => postJson<SupervisorWriteOutput & { error?: string }>("/api/v1/supervisor", token, input, signal);
+
+export type SystemChoosePathInput = { "kind": "folder" | "file"; "start"?: string };
+export type SystemChoosePathOutput = { [key: string]: unknown };
+/** Open the owner's OS chooser for a folder or a file (kind), starting in the absolute folder start if given, and answer { path } with the picked absolute path, { cancelled: true } when the owner cancels, or { unsupported: true } when this host has no chooser (off macOS, or plugins.path_chooser left out). 400 for another kind or a start that is not an absolute path, 403 for anyone but the owner, 409 busy while a chooser dialog is already open. (POST /api/v1/system/choose-path, permission owner) */
+export const systemChoosePath = (token: string, input: SystemChoosePathInput, signal?: AbortSignal) => postJson<SystemChoosePathOutput & { error?: string }>("/api/v1/system/choose-path", token, input, signal);
 
 export type SystemLoadInput = { [key: string]: never };
 export type SystemLoadOutput = { "says": string; "load_1m": number; "load_5m": number; "load_15m": number; "cores": number; "top": Array<{ "name": string; "kind": string; "processes": number; "cpu_percent": number; "folders": Array<string>; "items": Array<string> }> };

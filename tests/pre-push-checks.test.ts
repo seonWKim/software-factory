@@ -6,10 +6,10 @@ import { git } from "./helpers/git-fixture.js";
 import { CHECKS, LINT, SQLITE, TYPECHECK, commitFile, failsWhile, fixBy, removeFile, setup } from "./helpers/pre-push-harness.js";
 
 // The pre-push checks (design §4, decided 2026-11-03): an implement run runs repo.check_commands after sync and
-// the scope, size and floor gates, before any handoff row or push. A failure gets one fix step in the same run.
+// the scope, size and floor gates, before any handoff row or push. A check that fails gets one fix step in the same run.
 
 // Real git clone/push work per test: 2–5s each alone, more under a full parallel run, so 60 s.
-describe("implement run: checks before push, one fix step", { timeout: 60_000 }, () => {
+describe("implement run: checks before push, one fix step per check", { timeout: 60_000 }, () => {
   it("the fix step lists the failing tests before the output tail", async () => {
     const f = await setup({
       implement: (wd) => commitFile(wd, "src/sqlite-fail.txt", "broken\n", "add a fault"),
@@ -125,6 +125,30 @@ describe("implement run: checks before push, one fix step", { timeout: 60_000 },
     // The failing test file ran again on the base commit after each failed round, and passed there.
     const rerun = `${SQLITE.join(" ")} tests/store-contract.test.ts`;
     expect(f.checkExecs().filter((e) => e.cwd === ".factory-base").map((e) => e.cmd)).toEqual([rerun, rerun]);
+  });
+
+  it("a later check that the first failure hid gets its own fix step, and the fixed branch is pushed", async () => {
+    let fixes = 0;
+    const f = await setup({
+      implement: (wd) => { commitFile(wd, "src/type-error.txt", "broken\n", "a type fault"); commitFile(wd, "src/lint-fail.txt", "broken\n", "a lint fault"); },
+      fix: (wd) => removeFile(wd, fixes++ === 0 ? "src/type-error.txt" : "src/lint-fail.txt", "fix the named check"),
+    });
+    const item = await f.approveAndImplement();
+    expect((await f.implementRuns(item.id))[0]!.outcome).toMatchObject({ status: "succeeded" });
+    expect(f.fixSteps).toHaveLength(2);
+    expect(f.fixSteps[1]!.prompt).toContain(LINT.join(" "));
+    expect(f.remoteHas(`refs/heads/factory/${item.id}`)).toBe(true);
+  });
+
+  it("a check that fails again after its own fix step gets no second one", async () => {
+    let fixes = 0;
+    const f = await setup({
+      implement: (wd) => commitFile(wd, "src/lint-fail.txt", "broken\n", "a lint fault"),
+      fix: (wd) => commitFile(wd, "src/a.txt", `a tried ${++fixes}\n`, "a fix that does not fix"),
+    });
+    const item = await f.approveAndImplement();
+    expect((await f.implementRuns(item.id))[0]!.outcome).toMatchObject({ status: "failed", error_code: "checks_failed" });
+    expect(f.fixSteps).toHaveLength(1);
   });
 
   it("a test file that fails on the base commit too gives checks_env: rerun in a clean base worktree, removed after", async () => {

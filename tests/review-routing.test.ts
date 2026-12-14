@@ -20,6 +20,7 @@ import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, prompts, runComments, silent, triageSpec } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
 import { tempDir } from "./helpers/temp-dir.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // Review routing by finding kind (issue #222): code findings loop back to implement, spec findings and an
 // implementer's spec_conflict go back through triage as a spec revision.
@@ -56,7 +57,7 @@ async function factory(opts: { reviews?: Answer[]; implements?: Answer[]; cfg?: 
   });
   const step = async () => {
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   let comments = 0;

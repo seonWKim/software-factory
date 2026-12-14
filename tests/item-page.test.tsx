@@ -11,14 +11,16 @@ import { AT, base, DONE, FILES, found, installItemPageFixtures, mountItem as mou
 installItemPageFixtures();
 
 describe("item page: phases and parent", () => {
-  it("a split parent lists its phases as links to their pages, and a phase links back to its parent", async () => {
-    mount("/app/items/wi_parent");
+  it("a split parent lists its phases on the Plan tab with links to their pages, and a phase links back to its parent", async () => {
+    mount("/app/items/wi_parent?tab=plan");
     const phases = await screen.findByRole("list", { name: "Phases" });
     const links = within(phases).getAllByRole("link");
     expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
-      ["First phase", "/app/items/wi_p1"],
-      ["o/r#13", "/app/items/wi_p2"],
+      ["Open", "/app/items/wi_p1"],
+      ["Open", "/app/items/wi_p2"],
     ]);
+    expect(phases.textContent).toContain("First phase");
+    expect(phases.textContent).toContain("o/r#13");
     fireEvent.click(links[0]!);
     const parent = await screen.findByTestId("parent");
     expect(parent.textContent).toContain("Phase 1");

@@ -79,7 +79,7 @@ describe("item page: Changes tab", () => {
   it("is a tab on the shared Tabs, selected from the URL, beside Overview", async () => {
     mount();
     const tabs = await screen.findByRole("tablist", { name: "Item views" });
-    expect(within(tabs).getAllByRole("tab").map((t) => [t.textContent, t.getAttribute("aria-selected")])).toEqual([["Overview", "false"], ["Changes", "true"]]);
+    expect(within(tabs).getAllByRole("tab").map((t) => [t.textContent, t.getAttribute("aria-selected")])).toEqual([["Overview", "false"], ["Plan", "false"], ["Changes", "true"]]);
     expect(changes()).not.toBeNull();
   });
 

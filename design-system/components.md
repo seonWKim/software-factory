@@ -10,7 +10,7 @@ Pick the component by the need, before drawing anything by hand. A UI spec names
 |---|---|---|
 | a state | `StatusBadge` for an item, run or worker state, else `Badge` | `StatusBadge` shows the state table's label and tone (`src/shared/states.ts`) with `data-status`; `Badge` any other short status as a pill, tone from a state table key; never a hand-made chip or a bordered Button. |
 | an on/off choice in a list | `Checkbox` (`web/src/components/ui/checkbox.tsx`) | One box per row that turns that row's choice on or off, such as a task's completion; never a Button drawn as a box. |
-| a short notice that goes by itself | `Toast` | Top right for 6 s, paused while hovered or focused, with Dismiss; never for a state the owner must act on (that is a `Notice`). |
+| a short notice that goes by itself | `Toast` | In the page under the top bar for 6 s, paused while hovered or focused, with Dismiss; never for a state the owner must act on (that is a `Notice`). |
 | long text in a row or card (a description, a title, an example) | `Clamp` | Clamps to 2 lines and opens in place with Show more / Show less, the button only when the text is cut off; never a hand-written `line-clamp`. Decision rule 7. |
 | long text in a row whose link opens the whole text | `CutText` (`clamp.tsx`) | Two lines, cut after a whole word, with no control: a Needs you item's title and reason. |
 | a diagram written as mermaid code | `Diagram` | A picture that opens large, with Show code and Download PNG; `Markdown` uses it for a ```` ```mermaid ```` block, drawn inside `DrawDiagrams` (chat replies). |
@@ -81,7 +81,7 @@ An inline message. Variants (`tone`): `info` (default), `ok`, `warn`, `bad`. Opt
 
 ## Toast
 
-A transient notice that goes by itself (`toast.tsx`): a `surface` box with a 1 px `border`, the `box` radius, 12 px padding and `shadow-lg`, fixed at the top right under the top bar (22rem wide; below `sm` the full width less 16 px each side), its content beside a ghost `sm` Dismiss Button. A live region (`role="status"`). It fades in, and after `TOAST_MS` (6 s) fades out (180 ms, none with reduced motion) and calls `onClose`; the timer waits while the pointer is over it or focus is inside it, so a list being read never vanishes. Dismiss closes it at once. One size, no variants. States: shown, paused (hovered or focused), fading. For a status line after a send use `announceStatus` (Dialog); a state that stays until it changes is a `Notice`.
+A transient notice that goes by itself (`toast.tsx`): a `surface` box with a 1 px `border`, the `box` radius, 12 px padding and `shadow-lg`, in the page flow under the top bar, not fixed, so it covers no control (`mx-4 mt-3`), its content beside a ghost `sm` Dismiss Button. A live region (`role="status"`). It fades in, and after `TOAST_MS` (6 s) fades out (180 ms, none with reduced motion) and calls `onClose`; the timer waits while the pointer is over it or focus is inside it, so a list being read never vanishes. Dismiss closes it at once. One size, no variants. States: shown, paused (hovered or focused), fading. For a status line after a send use `announceStatus` (Dialog); a state that stays until it changes is a `Notice`.
 
 ## EmptyState
 

@@ -216,12 +216,15 @@ describe("ui api: items", () => {
     const p2 = (await store.createWorkItem({ ...issue(52), title: `Phase two ${SECRET}`, parent: { id: parent.id, phase: 2 } }, system)).item;
     const p1 = (await store.createWorkItem({ ...issue(51), title: "Phase one", parent: { id: parent.id, phase: 1 } }, system)).item;
     type Detail = { item: { spec_comment_url: string | null; parent_id: string | null; phase: number | null; phases: unknown[] } };
+    await patch(store, p2, { blocked_reason: "phase_hold" });
     const top = await json<Detail>(d, `/api/v1/items/${encodeURIComponent(parent.id)}`);
     expect(top.item).toMatchObject({ spec_comment_url: "https://github.com/o/r/issues/50#issuecomment-1", parent_id: null, phase: null });
-    expect(top.item.phases).toEqual([
-      { id: p1.id, phase: 1, title: "Phase one", stage: "NEW", source: { type: p1.source.type, id: p1.source.id, link: p1.source.link } },
-      { id: p2.id, phase: 2, title: "[withheld: github_token]", stage: "NEW", source: { type: p2.source.type, id: p2.source.id, link: p2.source.link } },
+    const rows = top.item.phases as { item_phase: string; held_behind: number | null }[];
+    expect(top.item.phases).toMatchObject([
+      { id: p1.id, phase: 1, title: "Phase one", stage: "NEW", source: { type: p1.source.type, id: p1.source.id, link: p1.source.link }, held_behind: null },
+      { id: p2.id, phase: 2, title: "[withheld: github_token]", stage: "NEW", source: { type: p2.source.type, id: p2.source.id, link: p2.source.link }, held_behind: 1 },
     ]);
+    expect(rows.every((r) => typeof r.item_phase === "string" && r.item_phase !== "")).toBe(true);
     const phase = await json<Detail>(d, `/api/v1/items/${encodeURIComponent(p2.id)}`);
     expect(phase.item).toMatchObject({ spec_comment_url: null, parent_id: parent.id, phase: 2, phases: [] });
   });
@@ -314,6 +317,16 @@ describe("ui api: the item's request and spec (About on the item page)", () => {
     });
     expect(body.item.request).toBe("The item page says\nwhat the work is about.");
     expect(body.item.spec).toEqual({ problem: "The page shows no text.", desired_output: "An About card.", done_criteria: ["About shows", "Spec collapses"] });
+  });
+
+  it("plan: the goal is the problem's first two sentences, the approach its desired output; no spec, no plan; a withheld problem stays whole", async () => {
+    type Plan = { item: { plan: { goal: string; approach: string | null } | null } };
+    const one = (await about({ problem: "First one. Second one! Third one.", desired_output: "Do it.", done_criteria: ["C"] })).body as unknown as Plan;
+    expect(one.item.plan).toEqual({ goal: "First one. Second one!", approach: "Do it." });
+    const none = (await about({ problem: "Draft spec. More.", done_criteria: null })).body as unknown as Plan;
+    expect(none.item.plan).toBeNull();
+    const held = (await about({ problem: "Problem FLAGME. Two.", desired_output: null, done_criteria: ["C"] })).body as unknown as Plan;
+    expect(held.item.plan?.approach).toBeNull();
   });
 
   it("a request with no approved spec (done_criteria null): the request only, spec null", async () => {

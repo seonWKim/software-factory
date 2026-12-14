@@ -107,7 +107,7 @@ export async function writePluginsImport(d: Pick<ApiDeps, "store" | "scanner" | 
 }
 
 /** The body's skill ref key (source and path), or why it is not one. */
-function refKey(body: unknown): { source: string; path: string } | string {
+export function refKey(body: unknown): { source: string; path: string } | string {
   const o = typeof body === "object" && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
   if (typeof o.source !== "string" || o.source === "" || typeof o.path !== "string" || o.path === "") return "source and path must be non-empty strings";
   return { source: o.source, path: o.path };

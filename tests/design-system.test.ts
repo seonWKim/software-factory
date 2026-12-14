@@ -697,6 +697,43 @@ const headersWithoutDescription = (name: string, text: string): { headers: numbe
   return { headers, bare };
 };
 
+/** Each EmptyState with an `icon` prop (a page's main empty state) and the parts it does not set. */
+const emptyStatesMissingParts = (text: string): { states: number; short: string[] } => {
+  const sf = ts.createSourceFile("view.tsx", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const short: string[] = [];
+  let states = 0;
+  const visit = (n: ts.Node): void => {
+    if ((ts.isJsxSelfClosingElement(n) || ts.isJsxOpeningElement(n)) && n.tagName.getText() === "EmptyState") {
+      const props = n.attributes.properties;
+      const has = (name: string): boolean => props.some((a) => ts.isJsxSpreadAttribute(a) ? false : ts.isJsxAttribute(a) && a.name.getText() === name && a.initializer !== undefined && !/^(""|\{(""|undefined|null)\})$/.test(a.initializer.getText()));
+      if (has("icon")) {
+        states++;
+        const missing = ["icon", "title", "description", "action", "chatExample"].filter((p) => !has(p));
+        if (missing.length > 0) short.push(`${missing.join(", ")}: ${n.getText().slice(0, 60)}`);
+      }
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return { states, short };
+};
+
+describe("every page-level empty state has its five parts", () => {
+  it("each EmptyState with an icon in web/src/views sets icon, title, description, action and chatExample", () => {
+    const found = files(join(WEB_SRC, "views")).filter((f) => f.endsWith(".tsx")).map((f) => ({ f, ...emptyStatesMissingParts(readFileSync(f, "utf8")) }));
+    expect(found.reduce((n, r) => n + r.states, 0)).toBeGreaterThan(0);
+    expect(found.flatMap((r) => r.short.map((s) => `${r.f}: ${s}`))).toEqual([]);
+  });
+
+  it("self-check: a state with an icon and a missing part is found", () => {
+    const page = 'const a = <EmptyState icon={I} title="a" description="d" action={x} chatExample="c" />; const b = <EmptyState icon={I} title="a" />; const c = <EmptyState title="a" />;';
+    const r = emptyStatesMissingParts(page);
+    expect(r.states).toBe(2);
+    expect(r.short).toHaveLength(1);
+    expect(r.short[0]).toContain("description, action, chatExample");
+  });
+});
+
 describe("every page says what it is for", () => {
   const app = readFileSync(join(WEB_SRC, "App.tsx"), "utf8");
   const views = files(join(WEB_SRC, "views")).filter((f) => f.endsWith(".tsx")).map((f) => readFileSync(f, "utf8"));
