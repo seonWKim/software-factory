@@ -3,7 +3,6 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createMacosShell, windowOptions } from "../../desktop/electron/macos/app-shell.js";
-import { FOLDER_PICKER } from "../../desktop/electron/macos/folder-picker.js";
 import { electronMock, flush } from "./fakes.js";
 
 const DASHBOARD = "http://127.0.0.1:4310/app/";
@@ -101,7 +100,7 @@ describe("desktop/electron sources", () => {
       .filter((f) => /from\s+["']electron["']|require\(\s*["']electron["']\s*\)/.test(readFileSync(f, "utf8")))
       .map((f) => f.slice(DESKTOP.length + 1))
       .sort();
-    expect(importers).toEqual(["macos/main.js", "macos/panel-preload.cjs", "macos/preload.cjs"]);
+    expect(importers).toEqual(["macos/main.js", "macos/panel-preload.cjs"]);
   });
 
   it("the panels' preload gives the page only the panel channels", () => {
@@ -113,12 +112,10 @@ describe("desktop/electron sources", () => {
     expect(preload).not.toMatch(/ipcRenderer\.send|require\(\s*["'](?!electron)/);
   });
 
-  it("the dashboard's preload gives the page only window.gongbang.chooseFolder, over the folder picker's channel", () => {
+  it("the dashboard's preload exposes nothing and imports no electron", () => {
     const preload = readFileSync(join(DESKTOP, "macos", "preload.cjs"), "utf8");
-    expect([...preload.matchAll(/exposeInMainWorld\("(\w+)"/g)].map((x) => x[1])).toEqual(["gongbang"]);
-    expect([...preload.matchAll(/^\s+(\w+):/gm)].map((x) => x[1])).toEqual(["chooseFolder"]);
-    expect([...preload.matchAll(/ipcRenderer\.(\w+)\("([^"]+)"/g)].map((x) => [x[1], x[2]])).toEqual([["invoke", FOLDER_PICKER]]);
-    expect(preload).not.toMatch(/ipcRenderer\.(send|on)\b|require\(\s*["'](?!electron)/);
+    expect(preload).toContain('"use strict"');
+    expect(preload).not.toMatch(/exposeInMainWorld|ipcRenderer|require\(/);
   });
 
   it("the panels' pages name no colour values of their own", () => {

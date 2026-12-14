@@ -284,3 +284,7 @@ A small square picture of an image (`image-thumb.tsx`): 64px, the image cropped 
 
 The one file chooser (`file-picker.tsx`): a ghost icon Button (32px) named by `label` that opens the system's file picker through a hidden file input with `accept` and `multiple`; each pick calls `onFiles` once with the files, and picking the same file again works. Its content is an icon (the Chat composer's paperclip). States: default, disabled. No view draws a raw file input.
 
+## PathInput
+
+The one folder path field (`path-input.tsx`): an `Input` with a secondary Button "Choose folder…" (`settings.contextsChooseFolder`) beside it. The button, and a click on an empty field, ask the server's `system.choose-path` capability (`systemChoosePath(token, { kind: "folder", start })`, `start` only for a value starting with `/`); a filled field is only typed into. `{ path }` fills the field; `{ cancelled }`, a failed call and a 409 leave it. Nothing is asked on load. Takes `token`, `value`, `onValueChange` and the Input's props. States: default; disabled (field and button); button hidden after `{ unsupported }`, the field stays typed. No view draws its own Input for a folder path.
+
