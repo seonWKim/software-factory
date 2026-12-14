@@ -98,6 +98,7 @@ const NOT_IN_CHAT: readonly { id: string; reason: string }[] = [
   E("schedules.edit", GAP),
   E("schedules.improve", GAP),
   E("schedules.pause", GAP),
+  E("schedules.enable", GAP),
   E("schedules.resume", GAP),
   E("schedules.run", GAP),
   E("schedules.runs", "the schedule page's run list"),
