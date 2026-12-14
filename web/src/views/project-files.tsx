@@ -6,9 +6,9 @@ import { Card } from "../components/ui/card.js";
 import { Dialog, announceStatus } from "../components/ui/dialog.js";
 import { DisclosureChevron } from "../components/ui/disclosure.js";
 import { Field } from "../components/ui/field.js";
-import { Input } from "../components/ui/input.js";
 import { EmptyState } from "../components/ui/notice.js";
 import { Loading } from "../components/ui/parts.js";
+import { PathInput } from "../components/ui/path-input.js";
 import { Textarea } from "../components/ui/textarea.js";
 import { t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
@@ -251,7 +251,7 @@ function SetFolderDialog({ project, name, current, token, returnFocusTo, onSaved
       onClose={onClose}
     >
       <Field label={t("tasks.folder")} htmlFor="project-folder">
-        <Input id="project-folder" value={folder} disabled={busy} spellCheck={false} placeholder={t("tasks.folderPlaceholder")} onChange={(e) => setFolder(e.target.value)} />
+        <PathInput token={token} id="project-folder" value={folder} disabled={busy} spellCheck={false} placeholder={t("tasks.folderPlaceholder")} onValueChange={setFolder} />
       </Field>
     </Dialog>
   );

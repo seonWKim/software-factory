@@ -36,6 +36,7 @@ const NOT_IN_CHAT: readonly { id: string; reason: string }[] = [
   E("chats.recent", "the chat list in the sidebar"),
   E("chats.remove", "the chat list in the sidebar"),
   E("commands.list", "feeds the page's command menu"),
+  E("computer.cancel", "takes a queued run out of line by its run id; the chat reaches it through call_write, held for the owner"),
   E("computer.goal", "computer use is driven from its own page"),
   E("computer.progress", "computer use is driven from its own page"),
   E("computer.run", "computer use is driven from its own page"),

@@ -2193,6 +2193,41 @@
                     "duration_ms": {
                       "type": "integer"
                     },
+                    "steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "running",
+                              "done",
+                              "failed"
+                            ]
+                          },
+                          "ms": {
+                            "type": "integer"
+                          },
+                          "error": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "label",
+                          "state",
+                          "ms"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "timing": {
                       "type": "object",
                       "properties": {
@@ -3111,6 +3146,41 @@
                     "duration_ms": {
                       "type": "integer"
                     },
+                    "steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "running",
+                              "done",
+                              "failed"
+                            ]
+                          },
+                          "ms": {
+                            "type": "integer"
+                          },
+                          "error": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "label",
+                          "state",
+                          "ms"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "timing": {
                       "type": "object",
                       "properties": {
@@ -3192,6 +3262,40 @@
                         "type",
                         "text"
                       ]
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "type",
+                        "id",
+                        "label",
+                        "state",
+                        "ms"
+                      ],
+                      "properties": {
+                        "type": {
+                          "const": "step"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "enum": [
+                            "running",
+                            "done",
+                            "failed"
+                          ]
+                        },
+                        "ms": {
+                          "type": "integer"
+                        },
+                        "error": {
+                          "type": "string"
+                        }
+                      }
                     },
                     {
                       "type": "object",
@@ -3469,6 +3573,41 @@
                             },
                             "duration_ms": {
                               "type": "integer"
+                            },
+                            "steps": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "state": {
+                                    "type": "string",
+                                    "enum": [
+                                      "running",
+                                      "done",
+                                      "failed"
+                                    ]
+                                  },
+                                  "ms": {
+                                    "type": "integer"
+                                  },
+                                  "error": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "label",
+                                  "state",
+                                  "ms"
+                                ],
+                                "additionalProperties": false
+                              }
                             },
                             "timing": {
                               "type": "object",
@@ -4126,10 +4265,78 @@
         }
       }
     },
+    "/api/v1/computer/cancel": {
+      "post": {
+        "operationId": "computer.cancel",
+        "summary": "Take a queued computer run out of line by its run_id (the one a `queued` answer of computer.run or computer.goal gave), so the runs behind it move up; a queued goal's held write is refused too, so its progress reads cancelled. It never stops a run that already holds the desktop: that is refused with 409. 403 for anyone but the owner, 404 for a run that is not queued.",
+        "tags": [
+          "computer"
+        ],
+        "x-permission": "owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "run_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "run_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "run_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "run_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/computer/goal": {
       "post": {
         "operationId": "computer.goal",
-        "summary": "Run the goal of a confirmed `computer run` held write (held_id), the only way a goal run starts: the chat's computer_goal holds the goal and its caps, and the owner's one Confirm of that held write calls this. Each step takes a screenshot, scans it, shows it to the model, which picks one action (the kinds of computer.run) or done, and runs the action through computer.run's guards (skip list, banks, secret rule, egress scan, one run at a time). It stops when the model says done or at the first of the step cap and the time cap, stores the last scanned screenshot and posts the result once as an activity row. 400 for a held write that is not a goal, 403 for anyone but the owner, 404 for an unknown held write or while plugins.computer is left out, 409 when the held write is not confirmed, the goal already ran or another computer run is active.",
+        "summary": "Run the goal of a confirmed `computer run` held write (held_id), the only way a goal run starts: the chat's computer_goal holds the goal and its caps, and the owner's one Confirm of that held write calls this. Each step takes a screenshot, scans it, shows it to the model, which picks one action (the kinds of computer.run) or done, and runs the action through computer.run's guards (skip list, banks, secret rule, egress scan, one run at a time). It stops when the model says done or at the first of the step cap and the time cap, stores the last scanned screenshot and posts the result once as an activity row. 400 for a held write that is not a goal, 403 for anyone but the owner, 404 for an unknown held write or while plugins.computer is left out, 409 when the held write is not confirmed or the goal already ran or is running. While another computer run holds the desktop it answers `queued` with its position (the queued runs ahead of it) and starts in line later, keeping its step and time caps; its time cap starts when it gets the desktop.",
         "tags": [
           "computer"
         ],
@@ -4168,7 +4375,8 @@
                       "type": "string",
                       "enum": [
                         "done",
-                        "stopped"
+                        "stopped",
+                        "queued"
                       ]
                     },
                     "steps": {
@@ -4186,6 +4394,9 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "position": {
+                      "type": "integer"
                     }
                   },
                   "required": [
@@ -4332,7 +4543,7 @@
     "/api/v1/computer/run": {
       "post": {
         "operationId": "computer.run",
-        "summary": "Act on the owner's desktop through the selected Computer plugin: a list of actions (screenshot, click, type, key, scroll, move, list_apps, focus_app; at most 50). Without confirm it answers the plan and runs nothing; with confirm (one Confirm for the whole plan) it runs them in order and answers what each screenshot and app list showed, after the egress scan. A skip-listed app in front (Mail, Messages, Keychain Access, 1Password, Bitwarden, or a window naming a listed bank), secret-like text to type or a scan finding stops the run with a reason. 400 for a bad action, 403 for anyone but the owner, 404 while plugins.computer is left out, 409 while another computer run is active.",
+        "summary": "Act on the owner's desktop through the selected Computer plugin: a list of actions (screenshot, click, type, key, scroll, move, list_apps, focus_app; at most 50). Without confirm it answers the plan and runs nothing; with confirm (one Confirm for the whole plan) it runs them in order and answers what each screenshot and app list showed, after the egress scan. A skip-listed app in front (Mail, Messages, Keychain Access, 1Password, Bitwarden, or a window naming a listed bank), secret-like text to type or a scan finding stops the run with a reason. While another computer run holds the desktop (or others wait for it), a confirmed run is not refused: it answers `queued` with its run_id and position (the queued runs ahead of it, 0 when it starts next), runs nothing yet, and starts by itself in line once the desktop is free; computer.cancel takes it out of line. A plan without confirm never queues. 400 for a bad action, 403 for anyone but the owner, 404 while plugins.computer is left out.",
         "tags": [
           "computer"
         ],
@@ -4421,6 +4632,7 @@
                       "type": "string",
                       "enum": [
                         "planned",
+                        "queued",
                         "done",
                         "stopped"
                       ]
@@ -4512,6 +4724,12 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "run_id": {
+                      "type": "string"
+                    },
+                    "position": {
+                      "type": "integer"
                     }
                   },
                   "required": [
