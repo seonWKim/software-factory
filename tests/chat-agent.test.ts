@@ -11,11 +11,7 @@ import { readFeatureMap } from "../src/api/feature-map.js";
 import { buildRegistry, declare } from "../src/api/registry.js";
 import { object, string } from "../src/api/schema.js";
 import type { ChatImage } from "../src/shared/stores/attachments.js";
-<<<<<<< HEAD
 import { CHAT_MAX_TOKENS, CHAT_TURN_TOKEN_BUDGET, type ChatDeps, chatTurn } from "../src/core/chat-agent.js";
-=======
-import { CHAT_MAX_STEPS, type ChatDeps, chatTurn } from "../src/core/chat-agent.js";
->>>>>>> fa5a6df22480798a3d5051ee94ed479a89392d58
 import { type ChatTool, ChatToolBroker, featureMapTools } from "../src/core/chat-agent-tools.js";
 import { CHAT_INVENTED_ID_NOTE } from "../src/core/chat-reply.js";
 import { chatTimer } from "../src/core/chat-timing.js";
@@ -891,13 +887,6 @@ describe("chatTurn: ids in a reply", () => {
     expect(r).toMatchObject({ ok: true, reply: CHAT_INVENTED_ID_NOTE });
     expect(seen).toHaveLength(2);
     expect(stored.map((m) => m.content)).toEqual(["Hi", CHAT_INVENTED_ID_NOTE]);
-  });
-
-  it("a miss on the turn's last call answers the note: never more than CHAT_MAX_STEPS calls", async () => {
-    const steps: Step[] = [...Array.from({ length: CHAT_MAX_STEPS - 1 }, () => ({ text: "", tool_calls: [read] })), { text: "wi_fake1" }, { text: "wi_real1" }];
-    const { r, seen } = await turnOf(steps, "Hi");
-    expect(r).toMatchObject({ ok: true, reply: CHAT_INVENTED_ID_NOTE });
-    expect(seen).toHaveLength(CHAT_MAX_STEPS);
   });
 
   it("after a write, the added task's id passes; the retry offers no write and runs none, and the note still names the task", async () => {

@@ -25,7 +25,7 @@
 // line naming an added task after it); the pieces are unscanned, the caller scans them (chat.send, through the
 // registry's stream). The turn's messages are still stored only when it ends, whole.
 // A reply that names an item or task id the model was not given and the store does not hold (inventedIds,
-// chat-reply.ts) is rejected: one more model call per turn, within CHAT_MAX_STEPS, gets it with feedback, then the
+// chat-reply.ts) is rejected: one more model call per turn gets it with feedback, then the
 // turn answers CHAT_INVENTED_ID_NOTE. A rejected reply is never stored, and its invented id never reaches `onText`.
 // With replace_last_turn (chat.send's Edit, design 04-chat-agent), the turn runs on the history before the session's
 // newest user message and what follows its reply (a notice), and its answered append removes that message and its reply
@@ -114,11 +114,7 @@ export type ChatTurnResult = (
    * refused the call. `model_cut_off`: the answer hit max_tokens. `model_error`: the call failed (stop_reason
    * "error"); `detail` holds the provider's own words (a login, quota or tool problem), scanned and capped at
    * CHAT_DETAIL_MAX characters, absent when it gave none or the scan flagged it. `too_many_steps`: still asking for
-<<<<<<< HEAD
-   * tools once its tokens reach CHAT_TURN_TOKEN_BUDGET. `seq_taken`: the session's next seq was written meanwhile. `stopped`: the
-=======
-   * tools after CHAT_MAX_STEPS calls. `seq_taken`: the same turn was stored meanwhile. `stopped`: the
->>>>>>> fa5a6df22480798a3d5051ee94ed479a89392d58
+   * tools once its tokens reach CHAT_TURN_TOKEN_BUDGET. `seq_taken`: the same turn was stored meanwhile. `stopped`: the
    * turn's signal aborted before its reply ended (only a caller that passes a signal gets it). None stores a message.
    */
   /** `trajectory`: on too_many_steps and model_cut_off only, when the owner's message carried no image (design 04-chat-agent). */
@@ -277,18 +273,14 @@ async function runSteps(
   let result: ChatTurnResult = { ok: false, reason: "too_many_steps" };
   const stopped: ChatTurnResult = { ok: false, reason: "stopped" };
   const summaries = new Map<number, string>();
-<<<<<<< HEAD
+  // The rejected reply and the feedback on it, for the next call only; undefined until the turn's one retry.
+  let feedback: LLMMessage[] | undefined;
   const spent = (u: LLMResponse["usage"] | undefined): void => {
     if (!u) {
       usage.tokens += CHAT_MAX_TOKENS;
       usage.cost_usd = null;
       return;
     }
-=======
-  // The rejected reply and the feedback on it, for the next call only; undefined until the turn's one retry.
-  let feedback: LLMMessage[] | undefined;
-  const spent = (u: LLMResponse["usage"]): void => {
->>>>>>> fa5a6df22480798a3d5051ee94ed479a89392d58
     usage.tokens += u.input_tokens + u.output_tokens;
     usage.cost_usd = usage.cost_usd === null || u.cost_usd === null ? null : usage.cost_usd + u.cost_usd;
   };
@@ -335,7 +327,7 @@ async function runSteps(
       const invented = await inventedIds(r.text, known, d.store);
       if (invented.length === 0) stream?.flush();
       else if (stream?.wrote()) onText?.("\n\n");
-      if (invented.length > 0 && feedback === undefined && step < CHAT_MAX_STEPS - 1) {
+      if (invented.length > 0 && feedback === undefined) {
         feedback = [{ role: "assistant", content: r.text }, { role: "user", content: inventedIdFeedback(invented) }];
         // A turn that made a write makes no more in its retry, so none is made twice.
         if (turn.some((m) => m.tool_calls?.some((c) => writes.some((w) => w.descriptor.name === c.name)))) writes = [];
