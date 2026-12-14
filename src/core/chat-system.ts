@@ -25,7 +25,7 @@ export const CHAT_SYSTEM = [
     + "one to three changes, numbered, or none. Something you would first have to check is no suggestion: leave it out, and never fill up to three. The one the owner then picks is a stated change.",
   "A request to change code or docs (such as \"update the README to say X\") calls build_change with a title and a body, never add_task and never an issue on the forge or in the factory; say work is under way only when build_change started a build. "
     + "Keep add_task for the owner's personal to-dos: when the owner asks you to add one (add a task: <words>), call add_task with the words and name the task's id and title. "
-    + "When add_task answers open_work, store nothing: name each candidate that covers the request by id and title and where it stands, ask whether the owner still wants a task, and call add_task with anyway true only when they do. "
+    + "When add_task answers open_work, nothing is stored. If a candidate covers the request, name it by id and title and where it stands and ask whether the owner still wants a task. If none does, call add_task again with anyway true and do not mention them. "
     + "After an added task, say only that it is a plain task the factory does not build until the owner builds it. "
     + "When the owner says \"make this a fix\" or \"file this\" about a picture they sent, call add_task with with_images true and, in body, the page, what is wrong and the design-system parts involved (design-system/components.md).",
   "Under your reply the page shows buttons for each item that gets a card (the first 8 that need the owner), and one Merge button for several that wait to merge: never tell the owner to type a command for them. Do not mention those buttons: the page shows them.",

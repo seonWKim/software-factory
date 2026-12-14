@@ -58,6 +58,30 @@ describe("add_task and open work", () => {
     expect(toolResult(llm).outcome).toBe("added");
   });
 
+  it("one common word is no likeness: the to-do is added at once", async () => {
+    const { store, deps } = await setup();
+    const llm = adder({ words: "book the chat with the landlord" }, "Added.");
+    await chatTurn(deps(llm), "s1", "add a task: book the chat with the landlord");
+    expect(toolResult(llm).outcome).toBe("added");
+    expect(await store.listTasks(100)).toHaveLength(1);
+  });
+
+  it("when the model adds it anyway in the same turn, the reply does not list the open work", async () => {
+    const { store, deps } = await setup();
+    const words = "recent chats list for mum";
+    let n = 0;
+    const llm: LLMProvider = {
+      async complete() {
+        n++;
+        const step: Pick<LLMResponse, "text" | "tool_calls"> = n > 2 ? { text: "Added." } : { text: "", tool_calls: [{ id: `c_${n}`, name: "add_task", arguments: JSON.stringify({ words, anyway: n === 2 }) }] };
+        return { stop_reason: "end", usage: { input_tokens: 1, output_tokens: 1, cost_usd: 0 }, ...step };
+      },
+    };
+    const r = await chatTurn(deps(llm), "s1", `add a task: ${words}`);
+    expect(await store.listTasks(100)).toHaveLength(1);
+    expect(r.ok && r.reply).not.toContain("Already open");
+  });
+
   it("a retry of the same turn is not blocked by its own task", async () => {
     const { store, deps } = await setup("ct_same");
     await chatTurn(deps(adder({ words: "recent chats list", anyway: true }, "Added.")), "s1", "add a task: x");
@@ -79,7 +103,8 @@ describe("add_task and open work", () => {
 
   it("CHAT_SYSTEM says a plain task is not built and what to do on open_work", () => {
     expect(CHAT_SYSTEM).toMatch(/plain task the factory does not build until the owner builds it/);
-    expect(CHAT_SYSTEM).toMatch(/open_work[^.]*name each candidate/);
+    expect(CHAT_SYSTEM).toMatch(/If a candidate covers the request, name it by id and title/);
+    expect(CHAT_SYSTEM).toMatch(/If none does, call add_task again with anyway true/);
     expect(CHAT_SYSTEM).toMatch(/offer to add a task, never to file an issue|never an issue on the forge or in the factory/);
   });
 });

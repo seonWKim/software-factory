@@ -245,18 +245,24 @@ export const CHAT_ACTOR = "service:chat" as UserId;
 /** A task add_task stored: its ID and title, which the turn's reply names. */
 export interface AddedTask { id: string; title: string }
 
-/** One open item or task whose title shares a word with a task the chat would add. */
+/** One open item or task whose title looks like a task the chat would add. */
 export interface OpenWork { kind: "item" | "task"; id: string; title: string; stage: string }
 
 const OPEN_WORK_LIMIT = 8;
 const STOPWORDS = new Set(["this", "that", "with", "from", "into", "please", "about", "have", "then", "they", "them", "what", "when", "will", "your", "their", "there"]);
 const significant = (text: string): Set<string> => new Set((text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []).filter((w) => !STOPWORDS.has(w)));
 
-/** The open work items and open tasks (not `skip`, the turn's own task) whose title shares a significant word with `title`, newest first, at most 8. */
+/**
+ * The open work items and open tasks (not `skip`, the turn's own task) whose title shares two significant words with
+ * `title`, or the only one either has; newest first, at most 8. One common word ("call", "page") is no likeness.
+ */
 async function openWorkFor(store: Pick<ChatTaskStore, "listWorkItemsWhere" | "listTasks">, title: string, skip: string): Promise<OpenWork[]> {
   const words = significant(title);
   if (words.size === 0) return [];
-  const covers = (t: string | null): boolean => t !== null && [...significant(t)].some((w) => words.has(w));
+  const covers = (t: string | null): boolean => {
+    const other = significant(t ?? "");
+    return other.size > 0 && [...other].filter((w) => words.has(w)).length >= Math.min(2, words.size, other.size);
+  };
   const items = await store.listWorkItemsWhere({ exclude_closed: true, exclude_system: true, limit: 500 });
   const tasks = await store.listTasks(500);
   const found = [
@@ -301,7 +307,7 @@ export function addTaskTool(d: ChatGateDeps<ChatTaskStore>, turn_id: string, ima
           words: { type: "string", description: "The task's quick-add words, such as `call the bank tomorrow 09:00`." },
           body: { type: "string", description: "The task's text: for a picture, the page, what is wrong and the design-system parts involved (design-system/components.md)." },
           with_images: { type: "boolean", description: "True to file the owner's message's images with the task." },
-          anyway: { type: "boolean", description: "True to add the task although open work looks like it; only after the owner said they still want a task. Default false." },
+          anyway: { type: "boolean", description: "True to add the task although open work looks like it: the owner said they still want it, or none of the work named covers the request. Default false." },
         },
       },
     },
@@ -315,11 +321,12 @@ export function addTaskTool(d: ChatGateDeps<ChatTaskStore>, turn_id: string, ima
       const ids = a.with_images === true ? image_ids : [];
       const parsed = parseQuickAdd(words);
       if (!parsed.ok) return { ok: false, error_code: "bad_args", message: parsed.reason };
+      open = [];
       if (a.anyway !== true) {
-        const found = await openWorkFor(d.store, `${parsed.task.title} ${body.body ?? ""}`, id);
+        const found = await openWorkFor(d.store, parsed.task.title, id);
         if (found.length > 0) {
           open = found;
-          return { ok: true, content: { outcome: "open_work", open: found, message: "Open work already looks like this request. Store nothing: name each one that covers it, ask the owner whether they still want a task, and call add_task with anyway true only if they do." } };
+          return { ok: true, content: { outcome: "open_work", open: found, message: "Nothing is stored: open work looks like this request. If one covers it, name it and ask the owner whether they still want a task. If none does, call add_task again now with anyway true and do not mention them." } };
         }
       }
       const gate = await authorizeWrite(d, {
