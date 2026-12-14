@@ -24,7 +24,7 @@ import { type ConnectContext, selectedRunners } from "./plugin-api.js";
 import { REGISTRY, type SecretDeclaration, connectHooks, createPlugin, declaredSecrets, selectedSetups } from "./plugins.js";
 import type { Ask } from "./cli/handlers/setup/ask.js";
 import { PASSPORT_KEY } from "./identity/index.js";
-import { ensurePassportKey, passportKeyCheck } from "./identity/plugins/local/local-key.js";
+import { type KeyPlaces, type PassportKeyStep, type WriteSecret, ensurePassportKey, passportKeyCheck, statePassportKeyStep } from "./identity/plugins/local/local-key.js";
 import { storeRunAttemptChecks } from "./worker/migrations/run-attempt-status.js";
 
 export const MAX_TOKEN_DAYS = 30;
@@ -404,10 +404,17 @@ export const secretFileStep: SetupStep<SetupState> = {
       return { ok: false, stop: true, line: "secret file not written: setup needs it (run npm run setup again)" };
     }
     await ensureSecretFile(file, join(loaded.root, ".env.example"), neededSecrets(loaded, github).map((d) => d.name), io.print);
-    await ensurePassportKey(loaded, PASSPORT_KEY, (v) => setSecret(file, secretName(PASSPORT_KEY), v), io.print);
+    await ensurePassportKey(loaded, PASSPORT_KEY, writePassportSecret(file), io.print);
     return { ok: true, line: `${file} is ready (folder 700, file 600, outside the repository)` };
   },
 };
+
+/** Writes the secret file's SF_PASSPORT_KEY line through setSecret, for setup and the migrate step. */
+const writePassportSecret = (file: string): WriteSecret => (v) => setSecret(file, secretName(PASSPORT_KEY), v);
+
+/** The migrate passport key step: passport.key and SF_PASSPORT_KEY in step (design 08-permissions). */
+export const passportKeyStep = (loaded: KeyPlaces): PassportKeyStep =>
+  statePassportKeyStep(loaded, PASSPORT_KEY, writePassportSecret(loaded.secretsFile));
 
 export const pluginSetupStep: SetupStep<SetupState> = {
   name: "plugin-setup",
