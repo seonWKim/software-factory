@@ -108,3 +108,18 @@ describe("one refusal and help text on every surface (issue #528)", () => {
     for (const t of ["approved it", "retry", "reject no", "please approve", "/approve"]) expect(withSlash(t), t).toBeNull();
   });
 });
+
+describe("refusal codes", () => {
+  it("each shared refusal text maps to its code, and the texts are unchanged", async () => {
+    const c = await import("../src/shared/commands.js");
+    expect(c.refusalCodeOf(c.CLOSED_REFUSAL)).toBe("closed");
+    expect(c.refusalCodeOf(c.CHECKPOINT_REFUSAL)).toBe("budget_checkpoint");
+    expect(c.refusalCodeOf(c.dependencyHoldRefusal("x"))).toBe("dependency_hold");
+    expect(c.refusalCodeOf(c.specNotWaiting("merge_pending"))).toBe("spec_not_waiting");
+    expect(c.refusalCodeOf(c.NO_FILES_REFUSAL)).toBe("no_files");
+    expect(c.refusalCodeOf(c.RECHECK_PATHS_REFUSAL)).toBe("recheck_paths");
+    expect(c.refusalCodeOf("something else")).toBeNull();
+    expect(c.CLOSED_REFUSAL).toBe("the work item is closed");
+    expect(c.specNotWaiting("merge_pending")).toMatch(/^the plan is not waiting for approval \(the item is /);
+  });
+});

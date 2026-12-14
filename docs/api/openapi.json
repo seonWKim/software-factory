@@ -1846,6 +1846,16 @@
                         }
                       ]
                     },
+                    "refusal_code": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "state": {
                       "type": "object"
                     }
@@ -6431,6 +6441,16 @@
                       "type": "object"
                     },
                     "refusal": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "refusal_code": {
                       "anyOf": [
                         {
                           "type": "string"

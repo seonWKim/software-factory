@@ -70,7 +70,7 @@ describe("Approve applies while the request is handled", () => {
     const r = await h.post(it1, { command: "approve" });
 
     const words = refusalText("/approve", specNotWaiting("merge_pending"));
-    expect(r).toMatchObject({ outcome: "refused", refusal: words, state: { stage: "REVIEW", blocked_reason: "merge_pending", label: null } });
+    expect(r).toMatchObject({ outcome: "refused", refusal: words, refusal_code: "spec_not_waiting", state: { stage: "REVIEW", blocked_reason: "merge_pending", label: null } });
     expect(await h.reasons(it1)).toEqual([]);
     expect(await h.request(r.seq)).toMatchObject({ refusal: words });
     await h.controller.tickCommands();
