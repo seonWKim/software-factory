@@ -299,7 +299,7 @@ export class Kernel {
       forge: forge && {
         prChecks: (pr) => forge.prChecks(pr), prCheckResults: (pr) => forge.prCheckResults(pr),
         ...(forge.baseChecks ? { baseChecks: () => forge.baseChecks!() } : {}),
-        ...(forge.mainRuns ? { mainRuns: () => forge.mainRuns!() } : {}),
+        ...(forge.mainRuns ? { mainRuns: (options) => forge.mainRuns!(options) } : {}),
         ...(forge.rerunFailedJobs ? { rerunFailedJobs: (head_sha: string) => forge.rerunFailedJobs!(head_sha) } : {}),
         ...(forge.failedJobLog ? { failedJobLog: (head_sha: string) => forge.failedJobLog!(head_sha) } : {}),
       },
