@@ -268,6 +268,10 @@ The switch around a view whose mermaid blocks are drawn (`diagram.tsx`, a React 
 
 The Gongbang mark alone, decorative; size comes from `className`.
 
+## AgentSteps
+
+The steps an agent took, one bordered row each, in the order given (`agent-steps.tsx`; the Chat page's replies, later a run transcript). A row is `rounded-control`, a 1px `border` on `surface-2`, `px-3 py-2`, `text-sm`: a 16px line icon (a check; a warning mark in the failed colour), the label (`text`, wraps), and at the end a compact time in `text-xs text-2` ("0.8s", "12.3s", "1m 5s") or, while the step runs, a 16px spinning mark (`role=status`, "Running"; still with reduced motion). Rows are 8px apart. The first three show; the rest fold behind a flush ghost sm `Button` "Show N more steps" ("Show 1 more step"), which shows them all. A failed row reads in words ("Reading Settings failed"), with the raw error under `ErrorDetails` ("Details") in `text-xs`. The caller words every label (the server does on the Chat page); the component computes nothing and shows no tool or field name. States: running, done, failed; folded, all shown.
+
 ## TypingDots
 
 The mark in a reply's place while an answer is on its way (`typing-dots.tsx`), as chat apps show one: three 8px `text-2` dots, 6px apart, in a 24px row, that each rise 3px and brighten (opacity 0.35 to 1) and settle again, one after the other (150ms apart, a 1.2s loop on the `typing` keyframes in `index.css`, each delay inside the animation shorthand). Motion-safe only: with reduced motion the three dots stand still. A live region (`role="status"`, `aria-live="polite"`) that reads `label` ("Thinking…" on the Chat page). One size, no variants. States: shown (moving, or still with reduced motion).
