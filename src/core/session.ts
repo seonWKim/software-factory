@@ -542,10 +542,7 @@ export async function abandonSession(d: SessionEnds, o: { id?: WorkItemId; token
   return { ok: true, lines: [`abandoned the session on ${file.work_item_id}; the controller releases the item (${SESSION_RELEASED})`, `the remote branch ${file.branch}, if pushed, and the run folder ${file.folder.workdir} are kept`] };
 }
 
-/**
- * The newest commit time in session run `s`'s run folder (`git log -1 --format=%cI`), for the idle-session alarm
- * (design 05-alarms). Null when no session file on this host names that run, or git reads no commit there.
- */
+/** Newest commit time in session run `s`'s folder (`git log -1 --format=%cI`; design 05-alarms); null when not on this host or no commit. */
 export async function sessionLastCommit(
   files: SessionFiles, run: (cmd: readonly string[], cwd: string) => Promise<{ exit_code: number | null; stdout: string }>, s: { run_id: RunId; work_item_id: WorkItemId },
 ): Promise<Timestamp | null> {
