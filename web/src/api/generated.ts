@@ -661,6 +661,11 @@ export type SchedulesSuggestionsOutput = { "suggestions": Array<{ [key: string]:
 /** One schedule's suggestions, oldest first, each state as of now (?schedule=<id>). (GET /api/v1/schedules/suggestions, permission read) */
 export const schedulesSuggestions = (input: SchedulesSuggestionsInput): Promise<SchedulesSuggestionsOutput> => getJson<SchedulesSuggestionsOutput>("/api/v1/schedules/suggestions" + query(input));
 
+export type SchedulesTemplatesInput = { [key: string]: never };
+export type SchedulesTemplatesOutput = { "templates": Array<{ "title": string; "cadence": string; "spec": string; "action": string; "body": string }> };
+/** The ready-made schedules the Schedules page offers while there are none, each with the fields schedules.add takes (title, cadence, spec, action, body); reading them stores nothing. (GET /api/v1/schedules/templates, permission read) */
+export const schedulesTemplates = (input: SchedulesTemplatesInput): Promise<SchedulesTemplatesOutput> => getJson<SchedulesTemplatesOutput>("/api/v1/schedules/templates" + query(input));
+
 export type SchedulesTodayInput = { [key: string]: never };
 export type SchedulesTodayOutput = { "says": string; "schedules": Array<{ [key: string]: unknown }> };
 /** What every schedule did since local midnight, in words with local times: what it repeats on (repeats), its next time, and each run's result and output; says counts the ones that ran. (GET /api/v1/schedules/today, permission read) */

@@ -72,6 +72,13 @@ export const SCHEDULES: readonly Declared[] = [
     run: async (c) => answer((await handlers()).readSchedulesToday(c.d)),
   }),
   declare({
+    id: "schedules.templates", area: "schedules",
+    description: "The ready-made schedules the Schedules page offers while there are none, each with the fields schedules.add takes (title, cadence, spec, action, body); reading them stores nothing.",
+    permission: "read", method: "GET", path: "/api/v1/schedules/templates", input: object({}),
+    output: object({ templates: array(object({ title: string(), cadence: string(), spec: string(), action: string(), body: string() })) }),
+    run: async () => answer(Promise.resolve((await handlers()).readScheduleTemplates())),
+  }),
+  declare({
     id: "schedules.runs", area: "schedules", description: "One schedule's runs, oldest first (?schedule=<id>).",
     permission: "read", method: "GET", path: "/api/v1/schedules/runs", input: ONE_SCHEDULE, output: object({ runs: array(jsonObject()) }),
     run: async (c, i) => answer((await handlers()).readScheduleRuns(c.d, i.schedule ?? null)),
