@@ -20,6 +20,7 @@ import { FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.j
 import { alice, config, prompts, recordingLog, triageSpec, waitFor } from "./helpers/fakes/config.js";
 import { BOT, CHANNEL, FakeSlackApi, FakeSocket, TEAM, eventEnvelope, mention, message, press } from "./helpers/slack.js";
 import { newStore } from "./helpers/store.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 /** The owner: a GitHub account the static grant makes an approver. Slack user U0ALICE links to it with a code. */
 const OWNER = "github:1" as UserId;
@@ -72,7 +73,7 @@ async function slackFactory() {
   };
   const step = async () => {
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   return { clock, store, api, socket, log, scanned, slack, forge, controller, worker, runner, deliver, step };

@@ -22,6 +22,7 @@ import { newStore } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 import { seedMergeRecord } from "./helpers/merge-record.js";
 import { tempDir } from "./helpers/temp-dir.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // A UI change the review could not check (design 04-agents, 2026-11-19): the reviewer sets `ui_unverified`, the
 // review header reads "needs a human look", and auto mode never merges it; it waits for a person's merge. A review
@@ -111,7 +112,7 @@ async function factory(answer: Record<string, unknown>) {
   });
   const step = async () => {
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   let n = 0;
