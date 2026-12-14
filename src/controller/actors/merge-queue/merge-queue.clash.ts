@@ -20,6 +20,14 @@ export interface Clash {
   readonly reason: string;
 }
 
+/**
+ * The text of a clash that no check ran for, shared by the merge queue and the implement run's rename fallback.
+ * `other` names who uses the timestamp (already quoted), `free` the next free minute.
+ */
+export function clashReason(path: string, stamp: string, other: string, free: string): string {
+  return `its migration \`${path}\` uses the timestamp ${stamp}, which ${other} already uses, so no check ran and the change left the merge queue; rename the migration and its test to ${free} (the next free minute), then merge it again`;
+}
+
 /** The clashes among `entries` (in queue order) and the files on `base`: the earlier entry keeps a shared timestamp. */
 export function migrationClashes(entries: readonly ClashEntry[], baseFiles: readonly string[], base: string): Clash[] {
   const onBase = takenStamps(baseFiles);
@@ -43,7 +51,7 @@ export function migrationClashes(entries: readonly ClashEntry[], baseFiles: read
       while (used.has(free)) free = nextMinute(free);
       clashes.push({
         entry_id: e.entry_id,
-        reason: `its migration \`${why.path}\` uses the timestamp ${why.stamp}, which ${why.other} already uses, so no check ran and the change left the merge queue; rename the migration and its test to ${free} (the next free minute), then merge it again`,
+        reason: clashReason(why.path, why.stamp, why.other, free),
       });
       continue;
     }
