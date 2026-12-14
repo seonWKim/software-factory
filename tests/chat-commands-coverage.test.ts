@@ -14,6 +14,7 @@ const CHAT = "the chat's own plumbing, used by the chat itself";
 const NOT_IN_CHAT: readonly { id: string; reason: string }[] = [
   E("appearance.read", "read by the page to paint itself; appearance.write is the chat's"),
   E("automation.run", "starts an automation run from its page"),
+  E("browser.read", "the build agents' Browser tool; no chat command or page reads a site yet"),
   E("calendar.connect", "a sign-in flow that needs a browser page"),
   E("calendar.disconnect", PAGE),
   E("calendar.local-event-delete", GAP),
