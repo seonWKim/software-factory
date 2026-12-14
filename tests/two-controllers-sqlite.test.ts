@@ -16,7 +16,7 @@ import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, prompts, silent, triageSpec } from "./helpers/fakes/config.js";
 import { tempDir } from "./helpers/temp-dir.js";
-
+import { requestThenTick } from "./helpers/request-then-tick.js";
 async function twoControllers() {
   const file = join(tempDir("sf-two-controllers-"), "factory.db");
   const clock = new FakeClock();
@@ -42,7 +42,7 @@ async function twoControllers() {
   /** One intake tick on `c`, then the worker's runs, their results handled by `c`. */
   const step = async (c: ControllerRole) => {
     await c.tickIntake();
-    while (await worker.tick()) await c.tickRuns();
+    while (await requestThenTick(storeA, clock, () => worker.tick())) await c.tickRuns();
     await c.tickRuns();
   };
   const item = async (n: number): Promise<WorkItem> => (await storeB.getWorkItemBySource("github_issue", issueRef(n).id))!;

@@ -120,7 +120,49 @@ describe("Data page", () => {
     mount();
     expect(await screen.findByRole("heading", { name: "Data" })).toBeTruthy();
     expect(await screen.findByRole("navigation", { name: "Tables" })).toBeTruthy();
-    expect(screen.getByText("Choose a table to see its rows, newest first.")).toBeTruthy();
+    expect(screen.getByText("Choose a table")).toBeTruthy();
+  });
+
+  it("with no table chosen, Show the tables opens the list and puts the focus on its first table", async () => {
+    history.replaceState(null, "", "/app/data");
+    mount();
+    const list = await screen.findByRole("navigation", { name: "Tables" });
+    await within(list).findByText("Browse tables");
+    const empty = screen.getByText("Choose a table").closest<HTMLElement>("[data-empty]")!;
+    expect(empty.querySelector("svg")).not.toBeNull();
+    expect(empty.textContent).toContain("Its rows show here, newest first.");
+    expect(empty.textContent).toContain("or ask in chat: try 'which tasks did you finish this week?'");
+    fireEvent.click(within(empty).getByRole("button", { name: "Show the tables" }));
+    expect(document.activeElement).toBe(within(list).getAllByRole("button")[0]);
+    expect(within(list).getAllByRole("button")[0]!.textContent).toContain("run_attempts");
+    // Still open, and it closes as before.
+    const toggle = within(list).getByText("Browse tables").closest("summary")!;
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("an empty table offers another one, from its own place in the list; a filter that matches nothing says only that", async () => {
+    RESPONSES["/api/v1/data/tables/work_items"] = { ...workItems, total: 0, rows: [] };
+    try {
+      history.replaceState(null, "", "/app/data");
+      mount();
+      const list = await browse();
+      fireEvent.click(await within(list).findByText("work_items"));
+      const empty = (await screen.findByText("This table is empty")).closest<HTMLElement>("[data-empty]")!;
+      expect(empty.querySelector("svg")).not.toBeNull();
+      expect(empty.textContent).toContain("or ask in chat: try 'what is the work_items table for?'");
+      fireEvent.click(within(list).getByText("Browse tables"));
+      fireEvent.click(within(empty).getByRole("button", { name: "Choose another table" }));
+      expect(document.activeElement?.textContent).toContain("work_items");
+      expect(document.activeElement?.getAttribute("aria-pressed")).toBe("true");
+      fireEvent.change(screen.getByLabelText("Filter value"), { target: { value: "zzz" } });
+      fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+      const none = (await screen.findByText("No row matches this filter.")).closest<HTMLElement>("[data-empty]")!;
+      expect(none.textContent).toBe("No row matches this filter.");
+    } finally {
+      RESPONSES["/api/v1/data/tables/work_items"] = workItems;
+    }
   });
 
   it("the header says what the page holds, that it is read-only, and names Ask when its box is shown", async () => {

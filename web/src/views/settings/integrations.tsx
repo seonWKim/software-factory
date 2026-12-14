@@ -35,7 +35,7 @@ function TurnOnDialog({ name, busy, error, onTurnOn, onClose }: { name: string; 
     >
       {rules.isError ? <ErrorNote error={rules.error} /> : !v ? <Loading rows={2} label="loading.rules" onRetry={() => void rules.refetch()} /> : (
         <>
-          {v.home !== null && <AgentsHomePicker home={v.home} />}
+          {v.home !== null && <AgentsHomePicker home={v.home} setupUrl={v.setup_url} />}
           {v.judge !== null && <Notice tone="warn">{v.judge}</Notice>}
         </>
       )}

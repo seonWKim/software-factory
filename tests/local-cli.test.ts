@@ -295,7 +295,7 @@ describe("task list and task show", () => {
     const id = (await run({ action: "create", title: "t", bodyFile: "b" })).lines[0] as WorkItemId;
     await at(store, id);
     const r = await run({ action: "command", command: "retry", id, text: "" });
-    expect(r.lines).toEqual([`Retry for ${shortItemId(id)} is stored as ${USER}; the factory applies it shortly. See \`factory task show ${shortItemId(id)}\`.`]);
+    expect(r.lines).toEqual([`Retry for ${shortItemId(id)} is stored as ${USER}; the factory applies it shortly.`]);
     expect(r.lines[0]).not.toMatch(/controller|poll/);
   });
 
@@ -378,7 +378,7 @@ describe("work item IDs as a person reads them (design 05-sources, short IDs)", 
     expect(reads).toEqual([]);
   });
 
-  it("every item command and help resolve a short ID; the stored command carries the full ID", async () => {
+  it("every item command and help resolve a short ID; the reply names the short ID, the stored command carries the full ID", async () => {
     const { store, run } = await setup();
     const id = (await run({ action: "create", title: "t", bodyFile: "b" })).lines[0] as WorkItemId;
     const short = shortItemId(id) as WorkItemId;
@@ -388,7 +388,8 @@ describe("work item IDs as a person reads them (design 05-sources, short IDs)", 
       await at(store, id, command === "approve" ? undefined : { stage: "REVIEW", blocked_on: "human", blocked_reason: "merge_pending", change_ref: "42" });
       expect(await run({ action: "help", id: short })).toEqual(await run({ action: "help", id }));
       const r = await run({ action: "command", command, id: short, text: command === "verdict" ? "accept none fine" : "" });
-      expect(r.lines.join("\n"), command).toContain(command === "retry" ? short : id); // retry's reply names the short ID
+      expect(r.lines.join("\n"), command).toContain(short);
+      expect(r.lines.join("\n"), command).not.toMatch(/wi_[0-9a-f]{8}/);
     }
     const stored = await store.listCliCommandsAfter(0, 100);
     expect(stored.map((c) => c.command)).toEqual(expect.arrayContaining([...commands]));

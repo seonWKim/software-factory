@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { FileDiff } from "lucide-react";
 import { useRef, useState } from "react";
 import { useApi } from "../api.js";
 import { PROPOSALS_API, type ProposalEvidence, type ProposalRow, type ProposalVerdict, type ProposalsView, postProposalVerdict } from "../api/proposals.js";
@@ -9,6 +10,7 @@ import { Card } from "../components/ui/card.js";
 import { Dialog } from "../components/ui/dialog.js";
 import { Disclosure } from "../components/ui/disclosure.js";
 import { KeyValue, ValueBlock } from "../components/ui/key-value.js";
+import { LINK_CLASS } from "../components/ui/link-style.js";
 import { ListRow, ROW_TITLE } from "../components/ui/list-row.js";
 import { OverflowMenu } from "../components/ui/menu.js";
 import { EmptyState, PageHeader } from "../components/ui/notice.js";
@@ -16,6 +18,8 @@ import { ErrorNote, Loading, LIST_BOX } from "../components/ui/parts.js";
 import type { MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
 import { errorLabel, localDateTime, relativeTime } from "../lib/format.js";
+import { Link } from "../nav.js";
+import { BASE } from "../pages.js";
 
 // The Proposals page (design 09-dashboard-proposals, issue #496): the improve run's suggested changes to an entity file,
 // each with one verdict line over its golden evidence (catch and false-alarm rates before and after), and its file, case
@@ -43,7 +47,7 @@ const pct = (v: number | null | undefined) => (percent(v) === null ? t("proposal
 function verdictLine(before: ProposalEvidence, after: ProposalEvidence): string {
   const [catchBefore, catchAfter] = [percent(before.catch_rate), percent(after.catch_rate)];
   const [alarmBefore, alarmAfter] = [percent(before.false_alarm_rate), percent(after.false_alarm_rate)];
-  if (catchBefore === null || catchAfter === null || alarmBefore === null || alarmAfter === null) return t("proposals.verdictNotMeasured");
+  if (catchBefore === null || catchAfter === null || alarmBefore === null || alarmAfter === null) return t("proposals.verdictNotMeasured", { count: after.cases.length });
   if (alarmAfter > alarmBefore) return t("proposals.verdictWorseAlarms");
   if (catchAfter < catchBefore) return t("proposals.verdictWorseCatch");
   if (catchAfter > catchBefore) return t(alarmAfter < alarmBefore ? "proposals.verdictBetterFewer" : "proposals.verdictBetter", { points: catchAfter - catchBefore });
@@ -210,7 +214,13 @@ export function ProposalsPage() {
     <div>
       <PageHeader title={t("page.proposals")} description={t("proposals.intro")} />
       {q.isError ? <ErrorNote error={q.error} /> : !v ? <Loading label="loading.proposals" onRetry={() => void q.refetch()} /> : v.proposals.length === 0 ? (
-        <EmptyState title={t("proposals.empty")} description={t("proposals.emptyHelp")} />
+        <EmptyState
+          icon={FileDiff}
+          title={t("proposals.empty")}
+          description={t("proposals.emptyHelp")}
+          action={<Link href={`${BASE}health?tab=failures`} className={`${LINK_CLASS} text-sm`}>{t("proposals.emptyAction")}</Link>}
+          chatExample={t("proposals.emptyExample")}
+        />
       ) : (
         <>
           <List title={t("proposals.waiting")} rows={waiting} token={v.csrf_token} />
