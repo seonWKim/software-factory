@@ -1,9 +1,10 @@
-// add_task looks for open work before it adds a task (design 04-chat-agent).
+// add_task looks for open work before it adds a task (design 04-chat-status).
 import { describe, expect, it } from "vitest";
 import { readFeatureMap } from "../src/api/feature-map.js";
 import { buildRegistry } from "../src/api/registry.js";
-import { CHAT_SYSTEM, type ChatDeps, chatTurn } from "../src/core/chat-agent.js";
+import { type ChatDeps, chatTurn } from "../src/core/chat-agent.js";
 import { ChatToolBroker, featureMapTools } from "../src/core/chat-agent-tools.js";
+import { CHAT_SYSTEM } from "../src/core/chat-system.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";

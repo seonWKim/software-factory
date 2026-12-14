@@ -123,7 +123,7 @@ describe("factory update note and header revision", () => {
       (overview as Record<string, unknown>).factory = UPDATED;
       await poll();
       const note = await screen.findByTestId("update-note");
-      expect(note.querySelector("[data-update-text]")!.textContent).toBe("Updated to 3dc0029: 12 changes");
+      expect(note.querySelector("[data-update-text]")!.textContent).toBe("Gongbang was updated");
       expect(screen.getAllByTestId("update-note")).toHaveLength(1);
       fireEvent.click(within(note).getByText("Changes"));
       const subjects = [...note.querySelectorAll("li")].map((li) => li.textContent);
@@ -138,7 +138,7 @@ describe("factory update note and header revision", () => {
     await withFactory(UPDATED, async () => {
       mount();
       const note = await screen.findByTestId("update-note");
-      expect(note.closest("[role=status]")!.className).toMatch(/\bfixed\b/);
+      expect(note.closest("[role=status]")!.className).not.toMatch(/\bfixed\b/);
       // Stored at once: a reload while it still shows does not show it twice.
       expect(localStorage.getItem(SEEN_REV_KEY)).toBe(NEW);
       await act(async () => void (await vi.advanceTimersByTimeAsync(TOAST_MS - 500)));
@@ -170,39 +170,61 @@ describe("factory update note and header revision", () => {
     });
   });
 
+  it("a build_failed state shows a bad Notice that stays until Dismiss, and a new since shows it again", async () => {
+    await withFactory({ ...UPDATED, state: "build_failed", since: "2026-12-14T10:00:00Z" }, async () => {
+      mount();
+      const failed = await screen.findByTestId("update-failed");
+      expect(within(failed).getByRole("alert").getAttribute("data-tone")).toBe("bad");
+      expect(failed.textContent).toContain("The last update failed.");
+      await act(async () => void (await vi.advanceTimersByTimeAsync(TOAST_MS * 2)));
+      expect(screen.getByTestId("update-failed")).toBeTruthy();
+      fireEvent.click(within(failed).getByRole("button", { name: "Dismiss" }));
+      expect(screen.queryByTestId("update-failed")).toBeNull();
+      (overview as Record<string, unknown>).factory = { ...UPDATED, state: "build_failed", since: "2026-12-14T11:00:00Z" };
+      await poll();
+      expect(await screen.findByTestId("update-failed")).toBeTruthy();
+    });
+  });
+
   it("a git failure (no count) names the revision without a count and lists nothing", async () => {
     localStorage.setItem(SEEN_REV_KEY, OLD);
     await withFactory({ ...UPDATED, changes: { count: null, subjects: [] } }, async () => {
       mount();
       const note = await screen.findByTestId("update-note");
-      expect(note.querySelector("[data-update-text]")!.textContent).toBe("Updated to 3dc0029");
+      expect(note.querySelector("[data-update-text]")!.textContent).toBe("Gongbang was updated");
       expect(within(note).queryByText("Changes")).toBeNull();
     });
   });
 
-  it("the sidebar footer shows the running short revision and its state; only the revision without behind; nothing without a factory", async () => {
+  it("the More menu's last line shows the running short revision and its state; only the revision without behind; nothing without a factory", async () => {
+    const openMore = () => fireEvent.click(screen.getByRole("button", { name: "More" }));
     await withFactory(UPDATED, async () => {
       mount();
+      openMore();
       await vi.waitFor(() => expect(screen.getByTestId("factory-rev").textContent).toBe("3dc0029 · up to date"));
-      // In the sidebar footer under "? Shortcuts", out of the top bar (issue #79).
-      expect(screen.getByTestId("factory-rev").closest("aside")).toBeTruthy();
-      expect(screen.getByTestId("factory-rev").closest("header")).toBeNull();
+      // Text under the items, not an item: the arrow keys pass over it.
+      const line = screen.getByTestId("factory-rev").closest("li")!;
+      expect([line.getAttribute("role"), line.parentElement!.getAttribute("role"), line.nextElementSibling]).toEqual(["presentation", "menu", null]);
     });
     cleanup();
     await withFactory({ ...UPDATED, behind: 3 }, async () => {
       mount();
+      openMore();
       await vi.waitFor(() => expect(screen.getByTestId("factory-rev").textContent).toBe("3dc0029 · 3 behind"));
     });
     cleanup();
     const { behind: _, ...selfHosting } = UPDATED;
     await withFactory(selfHosting, async () => {
       mount();
+      openMore();
       await vi.waitFor(() => expect(screen.getByTestId("factory-rev").textContent).toBe("3dc0029"));
     });
     cleanup();
     await withFactory(null, async () => {
       mount();
       await waitBadge();
+      openMore();
+      expect(screen.getByRole("menu")).toBeTruthy();
       expect(screen.queryByTestId("factory-rev")).toBeNull();
       expect(screen.queryByTestId("update-note")).toBeNull();
     });

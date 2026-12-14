@@ -28,6 +28,10 @@ const SKILL_REF_RESULT = object({
   outcome: oneOf(["current", "updated", "refused", "removed", "absent"] as const), name: string(), source: string(), rules: array(string()), line: string(),
 });
 
+/** What apply takes and answers: the skill's key, the run kinds and file patterns, and the outcome with a plain line. */
+const SKILL_APPLY = object({ source: string(), path: string(), run_kinds: array(string()), file_patterns: array(string()) });
+const SKILL_APPLY_RESULT = object({ outcome: oneOf(["applied", "absent"] as const), name: string(), source: string(), line: string() });
+
 export const PLUGINS: readonly Declared[] = [
   declare({
     id: "plugins.list", area: "plugins", permission: "read", method: "GET", path: "/api/v1/plugins",
@@ -90,6 +94,18 @@ export const PLUGINS: readonly Declared[] = [
       const pauses = c.d.pauses;
       if (pauses === undefined) return refuse(404, "Not found.");
       return answered((await import("../../ui/plugins-import-api.js")).writeSkillRemove(c.d, pauses, i));
+    },
+  }),
+  declare({
+    id: "plugins.skills.apply", area: "plugins", permission: "owner", method: "POST", path: "/api/v1/plugins/skills/apply",
+    description: "Choose where one imported skill applies, keyed by its source and SKILL.md path, as `factory plugins skills apply <path> --run <kind,...> [--files <glob,...>]`: the run kinds (from GRANT_RUN_KINDS; empty applies to no run) "
+      + "and up to 20 file patterns (each must compile as a glob; empty matches every file), stored on the row; no run reads them yet. "
+      + "Answers applied, or absent (ok) when no skill row (a command's row too); writes nothing then. 400 for an unknown run kind or a bad pattern; 403 when no factory user acts.",
+    input: SKILL_APPLY, output: SKILL_APPLY_RESULT,
+    run: async (c, i) => {
+      const pauses = c.d.pauses;
+      if (pauses === undefined) return refuse(404, "Not found.");
+      return answered((await import("../../ui/plugins-skill-apply-api.js")).writeSkillApply(c.d, pauses, i));
     },
   }),
   declare({

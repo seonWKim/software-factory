@@ -30,7 +30,7 @@ describe("the chat eval suite", () => {
   });
 
   it("names only the chat's tools as the ones a question expects", () => {
-    const names = new Set(chatToolsOf(() => null, async () => ({ status: 404, value: {} })).map((t) => t.name));
+    const names = new Set(chatToolsOf(() => null, async () => ({ status: 404, value: {} }), () => new Date(0)).map((t) => t.name));
     for (const q of SUITE.questions) {
       expect(Array.isArray(q.tools), q.id).toBe(true);
       expect(q.tools.filter((t) => !names.has(t)), q.id).toEqual([]);
@@ -46,7 +46,7 @@ describe("the chat eval suite", () => {
     expect(SUITE.sessions.length).toBeGreaterThanOrEqual(4);
     const ids = SUITE.sessions.map((s) => s.id);
     expect(new Set(ids).size).toBe(ids.length);
-    const names = new Set(chatToolsOf(() => null, async () => ({ status: 404, value: {} })).map((t) => t.name));
+    const names = new Set(chatToolsOf(() => null, async () => ({ status: 404, value: {} }), () => new Date(0)).map((t) => t.name));
     for (const s of SUITE.sessions) {
       for (const field of [s.id, s.goal, s.opening]) expect(nonEmpty(field), JSON.stringify(s)).toBe(true);
       expect(Number.isInteger(s.max_turns) && s.max_turns >= 1 && s.max_turns <= 6, s.id).toBe(true);

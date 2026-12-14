@@ -5,7 +5,8 @@
 import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { HeldWrite, NewHeldWrite } from "../shared/stores/held-writes.js";
 import type { Timestamp, UserId } from "../shared/types.js";
-import type { ChatDeps, HeldInTurn } from "./chat-agent.js";
+import type { ChatDeps } from "./chat-agent.js";
+import type { HeldInTurn } from "./chat-tool-call.js";
 import type { ChatTool } from "./chat-agent-tools.js";
 import { contextTools } from "./contexts.js";
 
@@ -40,6 +41,7 @@ export function withHeldWrites(deps: ChatDeps): ChatDeps {
       held.push(write);
       return { created: true, write };
     },
+    listWorkItemsWhere: async () => [], listTasks: async () => [], // no open work: add_task reads it first
     recordAgentWrite: never, addTask: never, createWorkItem: never,
   };
   return { ...deps, store, project: async () => "eval", writes: { owner, declared: () => ({ reversible: false }), call: never } };

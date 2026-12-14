@@ -66,7 +66,7 @@ describe("the suggestions capabilities", () => {
 
   it("chat's call_feature reads suggestions.list through the registry, and cannot call suggestions.answer", async () => {
     const { d, a, b } = await seeded();
-    const tool = callFeatureTool((id, input) => callCapability(REGISTRY, d, id, input, new Withholder(cleanScanner)));
+    const tool = callFeatureTool((id, input) => callCapability(REGISTRY, d, id, input, new Withholder(cleanScanner)), () => d.clock.now());
     const listed = await tool.call({ id: "suggestions.list", input: {} });
     expect(listed.ok && (listed.content as { result: { suggestions: { id: string }[] } }).result.suggestions.map((s) => s.id)).toEqual([b.id, a.id]);
     expect((await callCapability(REGISTRY, d, "suggestions.answer", { id: a.id, answer: "accept" }, new Withholder(cleanScanner))).status).toBe(405);

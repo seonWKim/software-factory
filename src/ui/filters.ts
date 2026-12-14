@@ -82,11 +82,27 @@ export function parseFilters(params: URLSearchParams): ParseResult {
   };
 }
 
+/** What narrows items.list beside its Filters, read off each row's item. */
+export interface Narrowing { blocked_on: BlockedOn | undefined; unchanged_days: number | undefined }
+
 /**
- * items.list's `blocked_on` filter: one of BLOCKED_ONS, or undefined when absent or empty; an unknown value is an error.
- * Kept out of Filters, since no facet counts it: it narrows the rows the list answers, read off each row's item.
+ * items.list's `blocked_on` (one of BLOCKED_ONS) and `unchanged_days` (0 or more), each undefined when absent or empty;
+ * an unknown value is an error. Kept out of Filters, since no facet counts them.
  */
-export const parseBlockedOn = (raw: string | null) => pick(raw, BLOCKED_ONS, "blocked_on");
+export function parseNarrowing(params: URLSearchParams): ({ ok: true } & Narrowing) | { ok: false; error: string } {
+  const blocked = pick(params.get("blocked_on"), BLOCKED_ONS, "blocked_on"), raw = params.get("unchanged_days") ?? "";
+  if (!blocked.ok) return blocked;
+  if (raw !== "" && !(Number(raw) >= 0)) return { ok: false, error: "unchanged_days must be 0 or more." };
+  return { ok: true, blocked_on: blocked.value, unchanged_days: raw === "" ? undefined : Number(raw) };
+}
+
+/** The rows `n` keeps; with `unchanged_days`, those whose item last changed that long ago, the one unchanged longest first. */
+export function narrowRows<T extends { item: { blocked_on: BlockedOn; updated_at: string } }>(rows: T[], n: Narrowing, now: Date): T[] {
+  const kept = rows.filter((r) => n.blocked_on === undefined || r.item.blocked_on === n.blocked_on);
+  if (n.unchanged_days === undefined) return kept;
+  const last = now.getTime() - n.unchanged_days * 86_400_000;
+  return kept.filter((r) => Date.parse(r.item.updated_at) <= last).sort((a, b) => Date.parse(a.item.updated_at) - Date.parse(b.item.updated_at));
+}
 
 /** True when any filter narrows the list (the default view hides only CLOSED). */
 export function isFiltered(f: Filters): boolean {

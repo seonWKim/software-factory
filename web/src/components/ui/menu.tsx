@@ -61,11 +61,12 @@ function itemsIn(list: HTMLElement | null): HTMLButtonElement[] {
  * `danger`, `disabled`), separators and group labels. Keys: Enter, Space, ArrowDown or ArrowUp on the button opens it
  * on the first (last) item; ArrowDown and ArrowUp move round the items, Home and End jump, a letter moves to the next
  * item starting with it. The pointer moves the highlight too, so hover and keyboard show one pill.
+ * `footer` is a line of text under the entries, no item of the menu: the keys pass over it.
  * The list is fixed at a measured place, so a scrolling box (a table's) never clips it. It ends at the button's right edge, or starts at its left edge when ending there would put its left part past
  * the left edge of the page content (`main`, else the viewport), where the sidebar would cover its labels; it opens
  * above the button when the viewport has no room below and there is more above.
  */
-export function OverflowMenu({ label, items, icon }: { label: string; items: readonly MenuEntry[]; icon?: ReactNode }) {
+export function OverflowMenu({ label, items, icon, footer }: { label: string; items: readonly MenuEntry[]; icon?: ReactNode; footer?: ReactNode }) {
   const [open, setOpen] = useState<false | "first" | "last">(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -234,6 +235,7 @@ export function OverflowMenu({ label, items, icon }: { label: string; items: rea
               </li>
             );
           })}
+          {footer && <li role="presentation" className="mt-1 border-t border-border px-2 pt-1.5 pb-1 text-xs text-text-2">{footer}</li>}
         </ul>
       )}
     </div>
@@ -242,17 +244,17 @@ export function OverflowMenu({ label, items, icon }: { label: string; items: rea
 
 /** Where the bubble sits along its trigger: centred (default), from its left edge, or ending at its right edge. */
 const ALIGN = { center: "left-1/2 -translate-x-1/2", start: "left-0", end: "right-0" } as const;
-/** `beside`: level with the trigger's top, to its right (`start`, `center`) or its left (`end`); for a trigger inside a scroller that would clip a bubble above it. */
-const BESIDE = { center: "left-full pl-1", start: "left-full pl-1", end: "right-full pr-1" } as const;
+/** `beside`: to the trigger's right, centred on its height (`center`, an icon's name) or from its top (`start`), or to its left from its top (`end`); for a trigger inside a scroller that would clip a bubble above it. */
+const BESIDE = { center: "top-1/2 left-full -translate-y-1/2 pl-2", start: "top-0 left-full pl-1", end: "top-0 right-full pr-1" } as const;
 const PLACE = { top: "bottom-full pb-1", bottom: "top-full pt-1" } as const;
 
 /**
  * A short hint for its child, shown on hover and on keyboard focus, hidden by Esc. `placement` is above (default),
- * below, or beside the trigger from its top edge; `shortcut` adds the trigger's key in a Kbd. It stays open while the pointer or focus is inside it, so a link in `text` can be clicked or tabbed to.
+ * below, or beside the trigger; `shortcut` adds the trigger's key in a Kbd. It stays open while the pointer or focus is inside it, so a link in `text` can be clicked or tabbed to.
  */
 export function Tooltip({ text, shortcut, placement = "top", align = "center", className, children }: {
   text: ReactNode;
-  /** The key that does what the trigger does, shown in a Kbd after the text. */
+  /** The key that does what the trigger does, shown in a Kbd after the text; of a sequence ("g t") each key has its own. */
   shortcut?: string;
   placement?: "top" | "bottom" | "beside";
   align?: keyof typeof ALIGN;
@@ -275,10 +277,10 @@ export function Tooltip({ text, shortcut, placement = "top", align = "center", c
       {children}
       {shown && (
         // The padding, not a margin, bridges trigger and bubble, so the pointer can move onto the bubble.
-        <span id={id} role="tooltip" className={cn("absolute z-10", placement === "beside" ? cn("top-0", BESIDE[align]) : cn(ALIGN[align], PLACE[placement]))}>
+        <span id={id} role="tooltip" className={cn("absolute z-10", placement === "beside" ? BESIDE[align] : cn(ALIGN[align], PLACE[placement]))}>
           <span className="block w-max max-w-56 rounded-control bg-text-1 px-2 py-1 text-xs text-surface transition-opacity duration-small ease-out group-hover/tip:starting:opacity-0">
             {text}
-            {shortcut && <span className="ml-1.5"><Kbd>{shortcut}</Kbd></span>}
+            {shortcut && <span className="ml-1.5 inline-flex gap-0.5">{shortcut.split(" ").map((k) => <Kbd key={k}>{k}</Kbd>)}</span>}
           </span>
         </span>
       )}

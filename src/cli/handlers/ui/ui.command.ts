@@ -52,6 +52,7 @@ export default defineCommand({
         scanner: parts.scanner,
         clock: parts.clock,
         lease_ms: loaded.config.lease_ms,
+        ...(loaded.config.improver ? { min_cases: loaded.config.improver.min_cases } : {}),
         plugins: { issues: ctx.wiring.selectedSources(loaded.plugins).includes("github-issues") ? "github" : null },
         // The activity intake and day.* (design 08-activity): the configured source, which the one resolver
         // (src/activity/selected-source.ts) falls back to per request when the integrations entry names none, and the

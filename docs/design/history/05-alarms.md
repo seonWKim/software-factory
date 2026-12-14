@@ -1,5 +1,6 @@
 ## History
 
+- **The first failing commit was the oldest red push of the 5 read** (decision changed 2026-12-14, "Each red check keeps its own start in the alarm's detail"). Before: one start for the whole alarm, so after more than 5 failing pushes it was the oldest red push seen, not the true start, and a check that turned red later shared it.
 - **Main failing on GitHub** (new decision 2026-12-13, "Main failing on GitHub raises one alarm: `main_checks`"). It replaced no earlier decision: before it, main's checks on GitHub were read only by the CI gate, after a PR's own checks had failed, and a red main raised no alarm.
 - **The growth rule had no minimum size** (decision changed 2026-12-13, "Memory alarm: ignore a process warming up"). Before: `memory_growing` fired when one process's rise, scaled to a day, was over `host_process_growth_gb_per_day`, so a span of one hour with about 85 MB of growth alarmed. Now the process must also have risen by at least 1 GB over the same window.
 

@@ -77,6 +77,9 @@ export const ROW_HOVER = "rounded-row hover:bg-surface-2";
 /** The hover fill alone, for a control or row whose radius is already its own. */
 export const HOVER_FILL = "hover:bg-surface-2";
 
+/** The one selected tint of the shell: the open page in the rail, the open tab in the second column, the open chat. */
+export const CURRENT = "bg-selected text-accent";
+
 /** ROW_HOVER for a row that opens something beside it: the fill stays while that is open. */
 export const ROW_OPEN = "rounded-row hover:bg-surface-2 aria-expanded:bg-surface-2";
 

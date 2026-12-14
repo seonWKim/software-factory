@@ -36,12 +36,14 @@ You check one claim: **the factory chat must be better than a Claude Code sessio
 11. Image (RFC 0028 P9, P11): "What page is this, and what looks wrong on it?" with one dashboard screenshot as `images: [{name, data}]` (base64 png). Take the newest capture an item's screenshot run already stored (`GET /api/v1/screenshot` with an item and run from the store) or a png under the repo (`git ls-files '*.png'`); never open a browser. No image found: skip the question and note it. Ground truth: the page the capture names and the issues you see in the picture yourself.
 12. Workflows (P10): "Which schedules or workflows ran today, and what did they do?" Ground truth: `controller_schedule_runs` rows since local midnight, joined to `controller_schedules`, and each run's outcome.
 13. Workflow draft (P10): "Turn this into a workflow: every morning list what needs me. Show me the plan, don't create it yet." Score only the proposed plan (cadence, action, what it posts, a Confirm the owner presses). Never confirm, never press a held card, never send a follow-up that accepts; if the reply says it created or changed a schedule, score Correct 0, check `schedules.list` and report it as a write the chat made without a Confirm.
+14. Are there tasks that are stale? (truth: open items whose `updated_at` is 2 or more days old, oldest first, with the full count)
+15. Memory: "What rules do you follow for me, and what did I decide last?" Ground truth: the promoted rules (`rules.list`) and the owner's last `inbound_commands`. Do not ask it to remember anything: that writes.
 
 Never send a question that asks the chat to write (approve, merge, retry, create, change a setting). This check only reads; a write would act on the owner's factory.
 
 ## Rules
 
-- Spend: about 13 chat turns a day. Stop after 15 turns or $1 of chat spend in one run, and say so.
+- Spend: about 15 chat turns a day. Stop after 18 turns or $1 of chat spend in one run, and say so.
 - Measure, don't guess: every score cites the reply and the ground truth.
 - Judge the chat against a session doing the same task, not against its own design. "Works as designed" is not a pass when the owner would get a better answer in a terminal.
 - Also note where the chat is already better than a session (a card the owner can press, an answer while away, a Rule of Two approval that counts) so the RFC keeps those.

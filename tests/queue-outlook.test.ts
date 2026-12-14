@@ -52,7 +52,7 @@ describe("queueOutlook", () => {
     const many = (n: number) => outlook(Array.from({ length: n }, (_, i) => row(i, "queued", { run: { position: i } })), Array.from({ length: n }, (_, i) => [i, `Change ${i} ${"makes a page say more ".repeat(12)}.`]));
     const o = many(120);
     expect(rows(o)).toHaveLength(120);
-    expect(trimResult({ id: "items.plans", read_at: o.as_of }, o)).not.toHaveProperty("trimmed");
+    expect(trimResult({ id: "items.plans" }, o, new Date(0))).not.toHaveProperty("trimmed");
     const cut = many(400), shown = rows(cut).length;
     expect(JSON.stringify(cut).length).toBeLessThanOrEqual(OUTLOOK_MAX_CHARS);
     expect(shown).toBeGreaterThan(100);

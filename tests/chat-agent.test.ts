@@ -11,8 +11,9 @@ import { readFeatureMap } from "../src/api/feature-map.js";
 import { buildRegistry, declare } from "../src/api/registry.js";
 import { object, string } from "../src/api/schema.js";
 import type { ChatImage } from "../src/shared/stores/attachments.js";
-import { type ChatDeps, chatTurn } from "../src/core/chat-agent.js";
+import { CHAT_MAX_STEPS, type ChatDeps, chatTurn } from "../src/core/chat-agent.js";
 import { type ChatTool, ChatToolBroker, featureMapTools } from "../src/core/chat-agent-tools.js";
+import { CHAT_INVENTED_ID_NOTE } from "../src/core/chat-reply.js";
 import { chatTimer } from "../src/core/chat-timing.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
@@ -749,6 +750,150 @@ describe("chatTurn with a digest", () => {
     } finally {
       await store.close();
     }
+  });
+});
+
+describe("chatTurn: ids in a reply", () => {
+  const listing: ChatTool = { name: "call_feature", read_only: true, description: "Reads.", input_schema: { type: "object" }, call: async () => ({ ok: true, content: { id: "wi_real1", short: "4a049fe8", commit: "9c0b1d2e3f4a5", item: "wi_5b6c7d8e1234567890abcdef12345678" } }) };
+  const read = call("call_feature", { id: "items.list" });
+  /** A provider that also writes each step's text to the request's text callback, `size` characters at a time. */
+  const writing = (llm: ReturnType<typeof scripted>, size = 5): LLMProvider => ({ complete: async (req) => {
+    const r = await llm.complete(req);
+    for (let at = 0; at < r.text.length; at += size) req.onText?.(r.text.slice(at, at + size));
+    return r;
+  } });
+  async function turnOf(steps: Step[], text: string, over: { opts?: { digest?: string; onText?: (piece: string) => void }; store?: object } = {}) {
+    const llm = scripted(steps);
+    const { d, store } = await turnDeps(llm, new ChatToolBroker([listing]));
+    try {
+      if (over.store) Object.assign(store, over.store);
+      const r = await chatTurn({ ...d, llm: writing(llm) }, "s1", text, [], over.opts);
+      return { r, seen: llm.seen, stored: await store.listChatMessages("s1"), tasks: await store.listTasks(10) };
+    } finally {
+      await store.close();
+    }
+  }
+
+  it("an invented id gets one retry with the rejected reply and the feedback, neither stored, and the second reply is the answer", async () => {
+    const { r, seen, stored } = await turnOf([{ text: "Check wi_fake9." }, { text: "", tool_calls: [read] }, { text: "It is wi_real1." }], "What is open?");
+    expect(r).toMatchObject({ ok: true, reply: "It is wi_real1.", cost_usd: 0.03 });
+    expect(seen[1]!.messages.slice(-2)).toEqual([
+      { role: "assistant", content: "Check wi_fake9." },
+      { role: "user", content: "Your reply names wi_fake9, which no tool result in this turn contained. Call call_feature for them first, then answer." },
+    ]);
+    expect(JSON.stringify(seen[2]!.messages)).not.toContain("wi_fake9");
+    expect(stored.map((m) => m.content)).toEqual(["What is open?", "", expect.stringContaining("wi_real1"), "It is wi_real1."]);
+  });
+
+  it.each([
+    ["a tool result's id", [{ text: "", tool_calls: [read] }, { text: "wi_real1." }], "What is open?", {}],
+    ["the short id a tool result shows without its prefix", [{ text: "", tool_calls: [read] }, { text: "wi_4a049fe8" }], "What is open?", {}],
+    ["the owner's own id", [{ text: "tk_mine is done." }], "What about tk_mine?", {}],
+    ["the first 8 characters of the owner's id", [{ text: "wi_680d98be is done." }], "What about wi_680d98be1234567890abcdef12345678?", {}],
+    ["an id of the read sent with the question", [{ text: "wi_real2 needs you." }], "What needs me?", { opts: { digest: '{"id":"wi_real2"}' } }],
+    ["a stored item's short id no result shows", [{ text: "See wi_680d98be." }], "And the other?", { store: { findWorkItemIds: async (p: string) => ["wi_680d98be1234567890abcdef12345678"].filter((id) => id.startsWith(p)) } }],
+    ["a stored item's bare short id no result shows", [{ text: "See 680d98be." }], "And the other?", { store: { findWorkItemIds: async (p: string) => ["wi_680d98be1234567890abcdef12345678"].filter((id) => id.startsWith(p)) } }],
+    ["a stored task's bare short id no result shows", [{ text: "See 680d98be." }], "And the other?", { store: { findTaskIds: async (p: string) => ["tk_680d98be1234567890abcdef12345678"].filter((id) => id.startsWith(p)) } }],
+    ["a stored task's short id no result shows", [{ text: "See tk_680d98be." }], "And the other?", { store: { findTaskIds: async (p: string) => ["tk_680d98be1234567890abcdef12345678"].filter((id) => id.startsWith(p)) } }],
+  ] as [string, Step[], string, Parameters<typeof turnOf>[2]][])("%s passes with no retry", async (_name, steps, text, over) => {
+    const { r, seen } = await turnOf(steps, text, over);
+    expect(r).toMatchObject({ ok: true, reply: steps.at(-1)!.text });
+    expect(seen).toHaveLength(steps.length);
+  });
+
+  it("an invented bare short id gets the one retry, then the note", async () => {
+    const once = await turnOf([{ text: "Merge `7e57ab1e`." }, { text: "", tool_calls: [read] }, { text: "Merge 4a049fe8." }], "What waits?");
+    expect(once.r).toMatchObject({ ok: true, reply: "Merge 4a049fe8." });
+    expect(once.seen[1]!.messages.at(-1)!.content).toContain("Your reply names 7e57ab1e, which");
+    const twice = await turnOf([{ text: "7e57ab1e는 대기 중" }, { text: "7e57ab1e, 7e57ab1f" }], "What waits?");
+    expect(twice.r).toMatchObject({ ok: true, reply: CHAT_INVENTED_ID_NOTE });
+    expect(twice.seen).toHaveLength(2);
+  });
+
+  it("what a result shows, and 8 characters that are no short id, pass with no retry and no store read", async () => {
+    const find = vi.fn(async () => []);
+    const text = "4a049fe8 and 5b6c7d8e; commit 9c0b1d2e3f4a5, short 9c0b1d2e; on 20261214, deadbeef; 0a1b2c3d4e; https://x.dev/7e57ab1e, src/7e57ab1e.ts, 7e57ab1e-1234, #7e57ab1e";
+    const { r, seen } = await turnOf([{ text: "", tool_calls: [read] }, { text }], "What is open?", { store: { findWorkItemIds: find, findTaskIds: find } });
+    expect(r).toMatchObject({ ok: true, reply: text });
+    expect(seen).toHaveLength(2);
+    expect(find).not.toHaveBeenCalled();
+  });
+
+  it("an id the conversation holds passes with no retry, one named only in this turn's own words does not", async () => {
+    const llm = scripted([{ text: "", tool_calls: [read] }, { text: "One is open." }, { text: "wi_real1." }, { text: "7e57ab1e is in." }, { text: "Looking at wi_fake9.", tool_calls: [read] }, { text: "wi_fake9." }, { text: "None." }]);
+    const { d, store } = await turnDeps(llm, new ChatToolBroker([listing]));
+    try {
+      await chatTurn(d, "s1", "What is open?");
+      expect(await chatTurn(d, "s1", "Which?")).toMatchObject({ ok: true, reply: "wi_real1." });
+      expect(llm.seen).toHaveLength(3);
+      const seq = (await store.listChatMessages("s1")).length;
+      await store.appendChatMessages("s1", [{ seq, role: "assistant", content: "7e57ab1e merged." }]);
+      expect(await chatTurn(d, "s1", "And that one?")).toMatchObject({ ok: true, reply: "7e57ab1e is in." });
+      expect(llm.seen).toHaveLength(4);
+      expect(await chatTurn(d, "s1", "Which else?")).toMatchObject({ ok: true, reply: "None." });
+      expect(llm.seen).toHaveLength(7);
+    } finally {
+      await store.close();
+    }
+  });
+
+  it("an invented start of a known id, shorter than a short id, is no known id", async () => {
+    const { r } = await turnOf([{ text: "", tool_calls: [read] }, { text: "wi_rea" }, { text: "wi_real1" }], "What is open?");
+    expect(r).toMatchObject({ ok: true, reply: "wi_real1" });
+  });
+
+  it("a second miss in the turn answers the note, and stores it", async () => {
+    const { r, seen, stored } = await turnOf([{ text: "wi_fake1" }, { text: "wi_fake2" }, { text: "wi_fake3" }], "Hi");
+    expect(r).toMatchObject({ ok: true, reply: CHAT_INVENTED_ID_NOTE });
+    expect(seen).toHaveLength(2);
+    expect(stored.map((m) => m.content)).toEqual(["Hi", CHAT_INVENTED_ID_NOTE]);
+  });
+
+  it("a miss on the turn's last call answers the note: never more than CHAT_MAX_STEPS calls", async () => {
+    const steps: Step[] = [...Array.from({ length: CHAT_MAX_STEPS - 1 }, () => ({ text: "", tool_calls: [read] })), { text: "wi_fake1" }, { text: "wi_real1" }];
+    const { r, seen } = await turnOf(steps, "Hi");
+    expect(r).toMatchObject({ ok: true, reply: CHAT_INVENTED_ID_NOTE });
+    expect(seen).toHaveLength(CHAT_MAX_STEPS);
+  });
+
+  it("after a write, the added task's id passes; the retry offers no write and runs none, and the note still names the task", async () => {
+    const add = call("add_task", { words: "Buy milk" });
+    const fine = await turnOf([{ text: "", tool_calls: [add] }, { text: "Added tk_ct_0." }], "Add a task: buy milk");
+    expect(fine.tasks).toHaveLength(1);
+    const { r, seen, tasks } = await turnOf([{ text: "", tool_calls: [add] }, { text: "wi_fake1" }, { text: "", tool_calls: [{ ...add, id: "c_again" }] }, { text: "wi_fake2" }], "Add a task: buy milk");
+    expect(tasks).toHaveLength(1);
+    expect(seen[0]!.tools!.map((t) => t.name)).toContain("add_task");
+    expect(seen[2]!.tools!.map((t) => t.name)).toEqual(["call_feature"]);
+    expect(seen[3]!.messages.at(-1)).toMatchObject({ role: "tool", tool_call_id: "c_again", content: expect.stringContaining("is not a read-only tool") });
+    expect(r).toMatchObject({ ok: true, reply: `${CHAT_INVENTED_ID_NOTE}\n\nAdded task ${tasks[0]!.id}: Buy milk.` });
+  });
+
+  it("a turn that made no write may still make one in its retry", async () => {
+    const { tasks } = await turnOf([{ text: "wi_fake1" }, { text: "", tool_calls: [call("add_task", { words: "Buy milk" })] }, { text: "Added." }], "Add a task: buy milk");
+    expect(tasks).toHaveLength(1);
+  });
+
+  it("with onText, the reply streams as written, and from an id not known yet on it waits: a rejected one never reaches the caller", async () => {
+    const pieces: string[] = [];
+    const onText = (piece: string): void => void pieces.push(piece);
+    await turnOf([{ text: "Two wait: wi_fake9, then more." }, { text: "", tool_calls: [read] }, { text: "One waits: wi_real1, for you." }], "What is open?", { opts: { onText } });
+    expect(pieces.length).toBeGreaterThan(3);
+    expect(pieces.join("")).toBe("Two wait: \n\nOne waits: wi_real1, for you.");
+
+    // An id the store alone knows waits for the whole reply, then all of it goes out, in order and once.
+    pieces.length = 0;
+    await turnOf([{ text: "See wi_680d98be, with two." }], "Which?", { opts: { onText }, store: { findWorkItemIds: async () => ["wi_680d98be1234567890abcdef12345678"] } });
+    expect(pieces.join("")).toBe("See wi_680d98be, with two.");
+
+    // A bare short id split over pieces: an invented one never streams, a known one does.
+    pieces.length = 0;
+    await turnOf([{ text: "Two wait: 7e57ab1e, then more." }, { text: "", tool_calls: [read] }, { text: "One waits: 4a049fe8, for you." }], "What is open?", { opts: { onText } });
+    expect(pieces.length).toBeGreaterThan(3);
+    expect(pieces.join("")).toBe("Two wait: \n\nOne waits: 4a049fe8, for you.");
+
+    pieces.length = 0;
+    await turnOf([{ text: "wi_fake1" }, { text: "wi_fake2" }], "Hi", { opts: { onText } });
+    expect(pieces.join("")).toBe(CHAT_INVENTED_ID_NOTE);
   });
 });
 

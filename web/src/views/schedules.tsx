@@ -1,39 +1,41 @@
-import { Pause, Pencil, Play, Trash2 } from "lucide-react";
+import { CalendarClock, Pause, Pencil, Play, Trash2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
-import { API, type ActionKind, type ScheduleFields, type ScheduleRow, type ScheduleRunRow, type ScheduleVerb, type Session, isPaused, postSchedule, useApi, useScheduleRuns, useSchedules } from "../api.js";
+import { API, type ActionKind, type ScheduleFields, type ScheduleRow, type ScheduleRunRow, type ScheduleTemplate, type ScheduleVerb, type Session, isCheckPage, isPaused, postSchedule, useApi, useScheduleRuns, useScheduleTemplates, useSchedules } from "../api.js";
 import { Badge } from "../components/ui/badge.js";
 import { Button } from "../components/ui/button.js";
-import { Card } from "../components/ui/card.js";
+import { CARD_GRID, Card, NewCard } from "../components/ui/card.js";
 import { type Column, DataTable } from "../components/ui/data-table.js";
 import { OverflowMenu } from "../components/ui/menu.js";
-import { Notice, PageToolbar } from "../components/ui/notice.js";
+import { EmptyState, Notice, PageToolbar } from "../components/ui/notice.js";
 import { ErrorNote, Loading } from "../components/ui/parts.js";
 import { Switch } from "../components/ui/switch.js";
 import { LINK_CLASS } from "../components/ui/link-style.js";
 import { t } from "../i18n/index.js";
+import { cn } from "../lib/cn.js";
 import { Link } from "../nav.js";
 import { BASE } from "../pages.js";
 import { SCHEDULE_ACTOR } from "./activity/page.js";
 import { DeleteScheduleDialog, ScheduleDialog, newScheduleId } from "./schedules/form.js";
 import { RunOutput } from "./schedules/output.js";
-import { ScheduleDetail, TitleCell, nextText, when } from "./schedules/detail.js";
+import { ScheduleDetail, capText, nextText, shortWhen, summaryOf, tokenCapText, when } from "./schedules/detail.js";
 import { repeatsText } from "../lib/repeats.js";
 import { ACTION_TEXT, OUTCOME_TEXT, STATE_TEXT } from "./schedules/labels.js";
 
-// The Schedules tab of the Calendar page (design 09-dashboard-schedules, over 08-schedules): every schedule in a DataTable inside a Card,
-// read through GET /api/v1/schedules, Check a page schedules too. Repeats reads in plain words through the shared formatter
-// (lib/repeats.ts); an On each merge schedule's Repeats and Next run say On each merge, a paused schedule's Next run says
-// Paused. Each row's Switch is on while the schedule is not paused (a Check a page one's `paused` flag; for any other,
-// pause clears the next run), and posts pause or resume; its "⋯" menu holds Run now (off while paused or on each merge), Edit,
-// Pause or Resume, a separator and Delete (danger). Delete, there or in the detail Card's title row,
-// asks in a danger Dialog; once it is gone the list rereads, the detail Card closes and the focus goes to the table.
-// Each title has one muted line under it saying what the schedule does (schedules/detail.tsx). Pressing a row's title
-// (DataTable's `select`) marks the row as current and shows a detail Card (what it does, its settings, its last and next
-// run) above its runs (GET /api/v1/schedules/runs). New schedule, the page's one primary action, and Edit open one Dialog
-// (schedules/form.tsx). The toolbar row holds the Calendar | Schedules switch (`switcher`, from the Calendar page), then on the right
-// the Activity link and New schedule; the page's heading is the Calendar's. A refusal shows in a Notice above the table.
-// The Cards follow the PageToolbar as siblings, spaced by the Card's own top margin as on the other pages (no flex gap).
+// The Schedules tab of the Calendar page (design 09-dashboard-schedules, over 08-schedules): one fact Card per schedule in
+// a grid, read through GET /api/v1/schedules, Check a page schedules too, then a New schedule tile. Repeats reads in plain
+// words through the shared formatter (lib/repeats.ts); an On each merge schedule's Repeats and Next run say On each merge,
+// a paused schedule's Next run says Paused. Each Card's Switch is on while the schedule is not paused (a Check a page one's
+// `paused` flag; for any other, pause clears the next run), and posts pause or resume; its "⋯" menu holds Run now (off while
+// paused or on each merge), Edit, Pause or Resume, a separator and Delete (danger). Delete, there or in the detail Card's
+// title row, asks in a danger Dialog; once it is gone the list rereads, the detail Card closes and the focus goes to the list.
+// Each Card has one muted line under its title saying what the schedule does (schedules/detail.tsx). Pressing a Card's title
+// (Card's `select`) marks the Card as current and shows a detail Card (what it does, its settings, its last and next run)
+// above its runs (GET /api/v1/schedules/runs). New schedule, the page's one primary action, the tile and Edit open one Dialog
+// (schedules/form.tsx). With no schedule, three ready-made ones (GET /api/v1/schedules/templates) open it filled in. The
+// toolbar row holds the Calendar | Schedules switch (`switcher`, from the Calendar page), then on the right the Activity link
+// and New schedule; the page's heading is the Calendar's. A refusal shows in a Notice above the Cards. The detail and Runs
+// Cards follow the grid as siblings, spaced by the Card's own top margin as on the other pages (no flex gap).
 
 const stateOf = (s: ScheduleRow) => (isPaused(s) ? "paused" : s.running_since !== null ? "running" : "waiting");
 
@@ -82,45 +84,78 @@ function RunsTable({ id }: { id: string }) {
   return <DataTable columns={columns} rows={[...q.data.runs].reverse()} rowKey={(r) => r.occurrence_at} label={t("schedules.runs.label")} empty={t("schedules.runsEmpty")} />;
 }
 
-function ScheduleRows({ rows, selected, onSelect, onEdit, onDelete, w }: {
-  rows: readonly ScheduleRow[]; selected: string | null; onSelect: (id: string) => void; onEdit: (s: ScheduleRow, opener: Opener) => void; onDelete: (s: ScheduleRow, opener: Opener) => void; w: Writes;
+/** One schedule: its title selects it, its state, Switch and "⋯" menu at the end of the title row, and four facts. */
+function ScheduleCard({ s, selected, onSelect, onEdit, onDelete, w }: {
+  s: ScheduleRow; selected: boolean; onSelect: () => void; onEdit: (opener: Opener) => void; onDelete: (opener: Opener) => void; w: Writes;
 }) {
-  const columns: Column<ScheduleRow>[] = [
-    { key: "title", header: t("schedules.col.title"), render: (s) => <TitleCell s={s} /> },
-    { key: "cadence", header: t("schedules.col.cadence"), render: (s) => repeatsText(s.cadence) },
-    { key: "next", header: t("schedules.col.next"), render: nextText },
-    { key: "status", header: t("schedules.col.status"), render: (s) => <Badge level={stateOf(s)}>{t(STATE_TEXT[stateOf(s)])}</Badge> },
-    { key: "action", header: t("schedules.col.action"), render: (s) => (s.action === null ? t("schedules.actionNone") : t(ACTION_TEXT[s.action.kind])) },
-    {
-      key: "active",
-      header: t("schedules.col.active"),
-      render: (s) => (
-        <Switch checked={!isPaused(s)} disabled={!w.ready || w.busy} aria-label={t("schedules.switch", { title: s.title })} onCheckedChange={(on) => void w.write(on ? "resume" : "pause", s.id)} />
-      ),
-    },
-    {
-      key: "more",
-      header: t("schedules.col.more"),
-      render: (s) => (
-        <OverflowMenu
-          label={t("schedules.more", { title: s.title })}
-          items={[
-            { label: t("schedules.runNow"), icon: Play, action: "schedule run", disabled: isPaused(s) || s.trigger === "merge" || !w.ready, onSelect: () => void w.write("run", s.id) },
-            { label: t("schedules.edit"), icon: Pencil, action: "schedule edit", disabled: !w.ready, onSelect: () => onEdit(s, document.activeElement as Opener) },
-            isPaused(s)
-              ? { label: t("schedules.resume"), icon: Play, action: "schedule resume", disabled: !w.ready, onSelect: () => void w.write("resume", s.id) }
-              : { label: t("schedules.pause"), icon: Pause, action: "schedule pause", disabled: !w.ready, onSelect: () => void w.write("pause", s.id) },
-            { separator: true },
-            { label: t("schedules.delete"), icon: Trash2, danger: true, action: "schedule delete", disabled: !w.ready, onSelect: () => onDelete(s, document.activeElement as Opener) },
-          ]}
-        />
-      ),
-    },
-  ];
-  return <DataTable columns={columns} rows={rows} rowKey={(s) => s.id} label={t("schedules.listLabel")} empty={t("schedules.empty")} dataKey select={{ key: selected, onSelect, label: (s) => t("schedules.select", { title: s.title }) }} />;
+  const state = stateOf(s);
+  const summary = summaryOf(s);
+  return (
+    <Card
+      title={s.title}
+      select={{ selected, onSelect, label: t("schedules.select", { title: s.title }) }}
+      description={<p data-summary title={summary} className="truncate text-text-2">{summary}</p>}
+      badge={<Badge level={state}>{t(STATE_TEXT[state])}</Badge>}
+      action={
+        <>
+          <Switch checked={!isPaused(s)} disabled={!w.ready || w.busy} aria-label={t("schedules.switch", { title: s.title })} onCheckedChange={(on) => void w.write(on ? "resume" : "pause", s.id)} />
+          <OverflowMenu
+            label={t("schedules.more", { title: s.title })}
+            items={[
+              { label: t("schedules.runNow"), icon: Play, action: "schedule run", disabled: isPaused(s) || s.trigger === "merge" || !w.ready, onSelect: () => void w.write("run", s.id) },
+              { label: t("schedules.edit"), icon: Pencil, action: "schedule edit", disabled: !w.ready, onSelect: () => onEdit(document.activeElement as Opener) },
+              isPaused(s)
+                ? { label: t("schedules.resume"), icon: Play, action: "schedule resume", disabled: !w.ready, onSelect: () => void w.write("resume", s.id) }
+                : { label: t("schedules.pause"), icon: Pause, action: "schedule pause", disabled: !w.ready, onSelect: () => void w.write("pause", s.id) },
+              { separator: true },
+              { label: t("schedules.delete"), icon: Trash2, danger: true, action: "schedule delete", disabled: !w.ready, onSelect: () => onDelete(document.activeElement as Opener) },
+            ]}
+          />
+        </>
+      }
+      facts={[
+        { key: "repeats", term: t("schedules.detail.repeats"), value: repeatsText(s.cadence) },
+        { key: "next", term: t("schedules.detail.next"), value: nextText(s, shortWhen) },
+        { key: "does", term: t("schedules.detail.action"), value: s.action === null ? t("schedules.actionNone") : t(ACTION_TEXT[s.action.kind]) },
+        isCheckPage(s)
+          ? { key: "cap", term: t("schedules.detail.runCap"), value: capText(s.run_cap_usd) }
+          : { key: "cap", term: t("schedules.detail.tokenCap"), value: tokenCapText(s.token_cap) },
+      ]}
+    />
+  );
 }
 
-type FormState = { kind: "edit"; schedule: ScheduleRow | null } | { kind: "delete"; schedule: ScheduleRow };
+/** No schedule yet: the line that says so, then the ready-made ones; Use opens New schedule filled in and stores nothing. */
+function NoSchedules({ ready, onAdd, onUse }: { ready: boolean; onAdd: (opener: Opener) => void; onUse: (preset: ScheduleTemplate, opener: Opener) => void }) {
+  const templates = useScheduleTemplates(true).data?.templates ?? [];
+  return (
+    <div className="space-y-4">
+      <EmptyState
+        icon={CalendarClock}
+        title={t("schedules.empty")}
+        description={t("schedules.emptyHelp")}
+        action={<Button disabled={!ready} onClick={(e) => onAdd(e.currentTarget)}>{t("schedules.new")}</Button>}
+        chatExample={t("schedules.emptyExample")}
+      />
+      <div className="grid gap-4 *:mt-0 lg:grid-cols-3">
+        {templates.map((p) => (
+          <Card
+            key={p.title}
+            title={p.title}
+            description={<p className="text-sm text-pretty">{p.body}</p>}
+            action={<Button size="sm" disabled={!ready} aria-label={t("schedules.templates.useLabel", { title: p.title })} onClick={(e) => onUse(p, e.currentTarget)}>{t("schedules.templates.use")}</Button>}
+            facts={[
+              { key: "repeats", term: t("schedules.detail.repeats"), value: repeatsText({ kind: p.cadence, spec: p.spec }) },
+              { key: "does", term: t("schedules.detail.action"), value: t(p.action === "feedback" ? "schedules.templates.feedbackDoes" : ACTION_TEXT[p.action]) },
+            ]}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+type FormState = { kind: "edit"; schedule: ScheduleRow | null; preset?: ScheduleTemplate } | { kind: "delete"; schedule: ScheduleRow };
 
 /**
  * New schedule's Dialog on its own, for a page other than this tab (the Calendar tab's Agent filter): it adds the
@@ -142,7 +177,7 @@ export function NewScheduleDialog({ action, returnFocusTo, onClose }: { action: 
   );
 }
 
-/** The Schedules tab: its toolbar (starting with the Calendar page's `switcher`), the schedules Card, the detail Card and the runs Card. */
+/** The Schedules tab: its toolbar (starting with the Calendar page's `switcher`), the schedules' Cards, the detail Card and the runs Card. */
 export function SchedulesTab({ switcher }: { switcher: ReactNode }) {
   const q = useSchedules();
   const w = useScheduleWrites();
@@ -150,14 +185,14 @@ export function SchedulesTab({ switcher }: { switcher: ReactNode }) {
   const [form, setForm] = useState<FormState | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const opener = useRef<Opener>(null);
-  const table = useRef<HTMLDivElement>(null);
-  // Set by a delete: once its Dialog is gone (which gives the focus back only to an opener still on the page), the table takes it.
-  const [toTable, setToTable] = useState(false);
+  const list = useRef<HTMLElement>(null);
+  // Set by a delete: once its Dialog is gone (which gives the focus back only to an opener still on the page), the list takes it.
+  const [toList, setToList] = useState(false);
   useEffect(() => {
-    if (!toTable || form !== null) return;
-    table.current?.focus({ preventScroll: true });
-    setToTable(false);
-  }, [toTable, form]);
+    if (!toList || form !== null) return;
+    list.current?.focus({ preventScroll: true });
+    setToList(false);
+  }, [toList, form]);
   const rows = q.data?.schedules ?? [];
   const chosen = rows.find((s) => s.id === selected) ?? null;
   const close = () => {
@@ -173,7 +208,7 @@ export function SchedulesTab({ switcher }: { switcher: ReactNode }) {
     void w.write("delete", s.id).then((ok) => {
       if (!ok) return;
       if (selected === s.id) setSelected(null);
-      setToTable(true);
+      setToList(true);
       close();
     });
   return (
@@ -191,6 +226,7 @@ export function SchedulesTab({ switcher }: { switcher: ReactNode }) {
       {form?.kind === "edit" && (
         <ScheduleDialog
           schedule={form.schedule}
+          preset={form.preset}
           busy={w.busy}
           error={w.error}
           returnFocusTo={opener}
@@ -198,21 +234,27 @@ export function SchedulesTab({ switcher }: { switcher: ReactNode }) {
           onClose={close}
         />
       )}
-      <Card label={t("schedules.listLabel")}>
-        <div ref={table} tabIndex={-1} data-schedules-table className="space-y-3 outline-none">
-          {form === null && w.error !== null && <Notice tone="bad">{w.error}</Notice>}
-          {q.isError ? <ErrorNote error={q.error} /> : !q.data ? <Loading rows={3} label="loading.schedules" onRetry={() => void q.refetch()} /> : (
-            <ScheduleRows
-              rows={rows}
-              selected={selected}
-              onSelect={setSelected}
-              onEdit={(s, el) => open({ kind: "edit", schedule: s }, el)}
-              onDelete={(s, el) => open({ kind: "delete", schedule: s }, el)}
-              w={w}
-            />
-          )}
-        </div>
-      </Card>
+      <section ref={list} tabIndex={-1} aria-label={t("schedules.listLabel")} data-schedules-list className="space-y-4 outline-none">
+        {form === null && w.error !== null && <Notice tone="bad">{w.error}</Notice>}
+        {q.isError ? <ErrorNote error={q.error} /> : !q.data ? <Loading rows={3} label="loading.schedules" onRetry={() => void q.refetch()} /> : rows.length === 0 ? (
+          <NoSchedules ready={w.ready} onAdd={(el) => open({ kind: "edit", schedule: null }, el)} onUse={(preset, el) => open({ kind: "edit", schedule: null, preset }, el)} />
+        ) : (
+          <div className={cn(CARD_GRID, "lg:auto-rows-fr")}>
+            {rows.map((s) => (
+              <ScheduleCard
+                key={s.id}
+                s={s}
+                selected={s.id === selected}
+                onSelect={() => setSelected(s.id)}
+                onEdit={(el) => open({ kind: "edit", schedule: s }, el)}
+                onDelete={(el) => open({ kind: "delete", schedule: s }, el)}
+                w={w}
+              />
+            ))}
+            <NewCard label={t("schedules.new")} disabled={!w.ready} onClick={(e) => open({ kind: "edit", schedule: null }, e.currentTarget)} />
+          </div>
+        )}
+      </section>
       {chosen !== null && (
         <Card
           title={chosen.title}
