@@ -1,5 +1,5 @@
-import { Copy } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { Copy, Database } from "lucide-react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { API, type DataAskResult, type DataAutonomy, type DataCell, type DataPageBody, type DataTableInfo, type DataTables, postDataAsk, useManualApi } from "../api.js";
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
@@ -39,6 +39,15 @@ export function DataPage() {
   const [page, setPage] = useState(1);
   const [filter, setFilter] = useState<{ column: string; value: string } | null>(null);
 
+  // Each press of an empty state's button opens the table list and puts the focus on the chosen table, else the first; 0
+  // until the first press. The list takes it as its key, to open again after it was closed.
+  const [listed, setListed] = useState(0);
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (listed > 0) (nav.current?.querySelector<HTMLElement>("button[aria-pressed=true]") ?? nav.current?.querySelector("button"))?.focus();
+  }, [listed]);
+  const showTables = () => setListed(listed + 1);
+
   const choose = (name: string) => {
     setTable(name);
     setPage(1);
@@ -51,9 +60,9 @@ export function DataPage() {
       <AutonomyLine />
       {tables.data?.csrf_token ? <AskBox token={tables.data.csrf_token} /> : null}
       <div data-raw className="flex min-w-0 gap-4 max-md:flex-col">
-        <nav aria-label={t("data.tables")} className="w-64 shrink-0 max-md:w-full lg:w-72">
+        <nav ref={nav} aria-label={t("data.tables")} className="w-64 shrink-0 max-md:w-full lg:w-72">
           {tables.isError ? <ErrorNote error={tables.error} /> : !tables.data ? <Loading rows={1} label="loading.dataTables" onRetry={() => void tables.refetch()} /> : (
-            <Disclosure summary={t("data.browse")} lazy>
+            <Disclosure key={listed} defaultOpen={listed > 0} summary={t("data.browse")} lazy>
               <ul className="space-y-0.5 text-sm">
                 {tables.data.tables.map((tb) => (
                   <li key={tb.name}>
@@ -78,9 +87,15 @@ export function DataPage() {
         </nav>
         <div className="min-w-0 flex-1">
           {table === null ? (
-            <EmptyState title={t("data.choose")} />
+            <EmptyState
+              icon={Database}
+              title={t("data.choose")}
+              description={t("data.chooseHelp")}
+              action={<Button disabled={!tables.data} onClick={showTables}>{t("data.chooseAction")}</Button>}
+              chatExample={t("data.chooseExample")}
+            />
           ) : (
-            <TableRows key={`${table}|${page}|${filter?.column ?? ""}|${filter?.value ?? ""}`} table={table} info={tables.data?.tables.find((x) => x.name === table) ?? null} page={page} setPage={setPage} filter={filter} setFilter={(f) => { setFilter(f); setPage(1); }} />
+            <TableRows key={`${table}|${page}|${filter?.column ?? ""}|${filter?.value ?? ""}`} table={table} info={tables.data?.tables.find((x) => x.name === table) ?? null} page={page} setPage={setPage} showTables={showTables} filter={filter} setFilter={(f) => { setFilter(f); setPage(1); }} />
           )}
         </div>
       </div>
@@ -111,12 +126,13 @@ function AutonomyLine() {
 }
 
 function TableRows({
-  table, info, page, setPage, filter, setFilter,
+  table, info, page, setPage, showTables, filter, setFilter,
 }: {
   table: string;
   info: DataTableInfo | null;
   page: number;
   setPage: (n: number) => void;
+  showTables: () => void;
   filter: { column: string; value: string } | null;
   setFilter: (f: { column: string; value: string } | null) => void;
 }) {
@@ -167,7 +183,15 @@ function TableRows({
       </div>
       <TableInfo info={info} />
       {d.rows.length === 0 ? (
-        <EmptyState title={filter ? t("data.noMatch") : t("data.empty")} />
+        filter ? <EmptyState title={t("data.noMatch")} /> : (
+          <EmptyState
+            icon={Database}
+            title={t("data.empty")}
+            description={t("data.emptyHelp")}
+            action={<Button onClick={showTables}>{t("data.emptyAction")}</Button>}
+            chatExample={t("data.emptyExample", { table: d.table })}
+          />
+        )
       ) : (
         <DataTable
           label={d.table}

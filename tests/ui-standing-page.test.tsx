@@ -161,8 +161,18 @@ describe("Standing approvals section (stubbed API)", { timeout: TEST_MS }, () =>
     await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/v1/standing", expect.anything()), SLOW);
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.getByRole("region", { name: "In effect" }).textContent).toContain("No rule is in effect yet.");
-    expect(screen.getByRole("region", { name: "Waiting for you" }).textContent).toContain("Nothing waits for a verdict");
+    const empty = within(screen.getByRole("region", { name: "Waiting for you" })).getByText("Nothing waits for a verdict").closest<HTMLElement>("[data-empty]")!;
     expect(screen.queryByText("Auto-approve plans")).toBeNull();
+    expect(empty.textContent).toContain("or ask in chat: try 'which rules do the agents follow now?'");
+    // Its button opens Details at "How this works", and the focus goes there with it.
+    const details = () => document.querySelector("details[data-page-details]")!;
+    expect(details().querySelector("[data-how]")?.closest("details[open]") ?? null).toBeNull();
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = function (this: Element) { scrolled(this.hasAttribute("data-how")); };
+    fireEvent.click(within(empty).getByRole("button", { name: "How rules work" }));
+    expect(details().hasAttribute("open")).toBe(true);
+    expect(scrolled).toHaveBeenCalledWith(true);
+    expect(document.activeElement).toBe(details().querySelector("summary"));
   });
 
   it("the switch opens the Turn on dialog, not an inline form; its confirm posts the rule and its new state with the CSRF token", async () => {
