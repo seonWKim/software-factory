@@ -1,5 +1,7 @@
 # 4. Agents: the chat turn
 
+**`chat.keep-going.start` is held** ([08](08-permissions.md)).
+
 **A plan answer names the problem and each decision, and carries the item's card when it waits for the owner** (decision changed 2026-12-14; current; replaces "a plan answer is the done-when lines and paths", see History). `items.plan` answers `problem` (newest spec's), `decisions` (each `{ question, default }` from the spec's `decision_items`; `default` null when it has none) and `waiting` (true when the item's `why.next_actor` is `human`), beside its existing fields. `rowsRead` notes an `items.plan` read with `needs` set to `waiting`, so `itemCards` builds the card (Approve, Change) only for an item that waits; one that does not gets none. `CHAT_SYSTEM` tells the model to say the problem in a sentence or two, then each decision as a numbered line with its default (or that it has none), and to name no button: the card carries them. Test: `tests/chat-plan-reply.test.ts`.
 
 **A reply that names an item or task id nobody gave the model is asked for once more, then replaced by a note** (added 2026-12-14, wi_b84e6ace; current; replaces none). That live data comes from `call_feature`, never from memory, was only a line of `CHAT_SYSTEM`.
