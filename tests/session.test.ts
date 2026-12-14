@@ -3,7 +3,8 @@ import { DEFAULT_COORDINATION } from "../src/core/coordination.js";
 import { Sessions, sessionLastCommit } from "../src/core/session.js";
 import { alarmStep } from "../src/core/alarms.js";
 import { ALARM_DEFAULTS, STALL_DEFAULTS } from "../src/core/config.js";
-import { alarmCommand, alarmText, releaseItem } from "../src/ui/alarms.js";
+import { alarmCommand, alarmText } from "../src/ui/alarms.js";
+import { systemActions } from "../src/ui/system-actions.js";
 import { SIZE_CAP_APPROVED } from "../src/shared/size-caps.js";
 import type { SplitLimits } from "../src/shared/split-rule.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -152,7 +153,9 @@ describe("the idle-session alarm", () => {
     expect(await h.own()).toHaveLength(1);
     expect(alarmText(a!)).toContain("release it");
     expect(alarmCommand(a!)).toContain("Release");
-    expect(await releaseItem(h.store, a!)).toBe(h.it0.id);
+    // Its Needs-you row: the sentence, and the item its Release posts to session.release.
+    const rows = await systemActions({ store: h.store, factory: null, deps: {}, now: h.clock.now(), dashboardRev: null });
+    expect(rows).toContainEqual(expect.objectContaining({ code: "alarm", alert_id: a!.id, pattern: "session_idle", release_item: h.it0.id }));
   });
 
   it("counts from the last commit when one is read", async () => {

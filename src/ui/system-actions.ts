@@ -14,7 +14,7 @@ import { MIGRATION_PENDING } from "../shared/updater.js";
 import { type Check, TOKEN_WARN_DAYS } from "../core/health-check.js";
 import type { ApiDeps } from "./api.js";
 import type { FactoryStatus } from "./factory-status.js";
-import { type AutoStopNote, type ChatCheckResult, alarmCommand, alarmDetail, alarmFullText, alarmUntil, chatCheckResult, lastAutoStop, openAlarms, redMainDetail } from "./alarms.js";
+import { type AutoStopNote, type ChatCheckResult, alarmCommand, alarmDetail, alarmFullText, alarmUntil, chatCheckResult, lastAutoStop, openAlarms, redMainDetail, releaseItem } from "./alarms.js";
 import type { ResumablePause } from "../resume-cmd.js";
 import { RESUME_IN_NEEDS_YOU, activePauses } from "./pause-api.js";
 import type { UiMigrate } from "./migrate-api.js";
@@ -70,6 +70,8 @@ export interface SystemAction {
   output_tail?: string | null;
   /** On the alarm of the auto-mode stop still in force (design 03-risk): its Needs-you row's sentence and menu. */
   auto_stop?: AutoStopNote;
+  /** On an idle-session alarm (design 05-alarms): the session's item, which its row's Release posts (session.release). */
+  release_item?: string;
   /** On an expired calendar sign-in: the calendar source its row's Reconnect signs in to. */
   calendar?: string;
   /** On a claim pause: the pause's name, which its Needs-you row's Resume now posts. */
@@ -247,6 +249,8 @@ export async function systemActions(x: SystemInput): Promise<SystemAction[]> {
       Object.assign(row, { failing_tests: output?.failing_tests ?? [], output_tail: output?.output_tail ?? null });
     }
     if (stop?.alert_id === a.id) row.auto_stop = stop;
+    const release = await releaseItem(x.store, a);
+    if (release !== null) row.release_item = release;
   }
 
   // A local base whose newest delivered push to origin is a conflict (design 05-sources, Base reconcile): its reconcile item
