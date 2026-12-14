@@ -1,4 +1,4 @@
-import type { HostSampleStore } from "./host-metrics.js"; import type { ProjectCap } from "../shared/claim-rules.js"; import type { TierHistory } from "../shared/budget.js"; import type { ChildRestart } from "../shared/updater.js"; import type { CoordinationSettings, DependencyLink } from "../shared/stores/coordination.js";
+import type { RefusalCode } from "../shared/commands.js"; import type { HostSampleStore } from "./host-metrics.js"; import type { ProjectCap } from "../shared/claim-rules.js"; import type { TierHistory } from "../shared/budget.js"; import type { ChildRestart } from "../shared/updater.js"; import type { CoordinationSettings, DependencyLink } from "../shared/stores/coordination.js";
 import type {
   Actor, BlockedOn, BudgetAnswer, BudgetCheckpoint, BudgetCheckpointId, ClaimDecision, ClaimPauseName, DependencyEdge, DependencyState, Tier, Handoff,
   FiledPattern, FiledPatternId, HostSleep, ImproveReport, ImproveReportId, ImproveWindow, Run, RunAttempt, RunId, RunInput, RunKind, RunOutcome, RunResume,
@@ -971,9 +971,9 @@ export interface FactoryStore extends HostSampleStore, LearnedSettingsStore, Com
   recordAppCommandRequest(input: NewAppCommandRequest): Promise<{ created: boolean; request: AppCommandRequest }>;
   /**
    * Marks request `seq` handled now, with `refusal` (null: applied). Conditional: only a pending request changes,
-   * so a second mark of the same request changes nothing and returns false. Returns whether this call marked it.
+   * so a second mark of the same request changes nothing and returns false. `refusal_code` (default null) is stored with a refusal. Returns whether this call marked it.
    */
-  markAppCommandRequest(seq: number, refusal: string | null): Promise<boolean>;
+  markAppCommandRequest(seq: number, refusal: string | null, refusal_code?: RefusalCode | null): Promise<boolean>;
   /** The request with `seq` (a number) or idempotency key (a string), or null. Read-only. */
   getAppCommandRequest(ref: number | string): Promise<AppCommandRequest | null>;
   /** The requests whose `args.work_item_id` is `id`, oldest first, the newest `limit`; handled or not. Read-only (the item API's `replies`). */
@@ -1160,8 +1160,8 @@ export interface AppCommandRequest extends NewAppCommandRequest {
   created_at: Timestamp;
   /** When the controller handled it (applied or refused); null while pending. */
   handled_at: Timestamp | null;
-  /** The refusal text posted for it; null when applied or pending. */
-  refusal: string | null;
+  /** The refusal text posted for it, and its code (null when none was stored); both null when applied or pending. */
+  refusal: string | null; refusal_code: RefusalCode | null;
 }
 
 /** One local merge check: whether the PR's head merged cleanly into the base, as git computed it. */
