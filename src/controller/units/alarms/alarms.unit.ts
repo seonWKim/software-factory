@@ -4,15 +4,14 @@
 import { HELD_ITEMS, type HeldPattern, RESTART_WINDOW_MS, alarmStep, heldKey, holdPatch, releasePatch, stopsAuto } from "../../../core/alarms.js";
 import { ALARM_DEFAULTS, STALL_DEFAULTS } from "../../../core/config.js";
 import { SYSTEM } from "../support.js";
-import type { SessionHold } from "../../../interfaces/factory-store.js";
-import type { Timestamp } from "../../../shared/types.js";
+import type { RunId, Timestamp, WorkItemId } from "../../../shared/types.js";
 import type { Ctx } from "../context.js";
 import { controllerUnit } from "../context.js";
 
 declare module "../../../core/controller-deps.js" {
   interface ControllerDeps {
     /** The newest commit time in a session run's folder on this host (sessionLastCommit), built once by compose.ts. Absent: an idle session counts from its start. */
-    session_last_commit?: (run: SessionHold) => Promise<Timestamp | null>;
+    session_last_commit?: (run: { run_id: RunId; work_item_id: WorkItemId }) => Promise<Timestamp | null>;
   }
 }
 

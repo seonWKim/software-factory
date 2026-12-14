@@ -64,10 +64,7 @@ interface SpendBudgets {
 /** The shares of a budget, in percent, that alert once each per period. */
 const SPEND_THRESHOLDS = [80, 100] as const;
 /** Longer than the longest period: the key names its period, so the dedupe only has to outlast it. */
-const SPEND_DEDUPE_MS = 8 * DAY_MS;
-/** The idle-session alert's dedupe (design 05-alarms): its key names the session run, so one alert per run while the session lasts. */
-const SESSION_IDLE_DEDUPE_MS = 8 * DAY_MS;
-const HOUR_MS = 3_600_000;
+const SPEND_DEDUPE_MS = 8 * DAY_MS; /** The idle-session alert's: its key names the session run, so one per run. */ const SESSION_IDLE_DEDUPE_MS = 8 * DAY_MS;
 
 /** A pattern the detector found, before its detail is scanned and stored. */
 interface AlarmFinding {
@@ -259,26 +256,16 @@ export async function alarmStep(d: AlarmDeps, settings: AlarmSettings & { probe_
   return stored;
 }
 
-/**
- * The idle-session check (design 05-alarms): each open session that holds queued runs, idle since its last commit
- * (`lastCommit`) or else its start for at least `hours`, stores one `session_idle` alert keyed on its run, counted in
- * whole hours idle. The store's dedupe keeps it to one per session run. Returns the alerts this call stored.
- */
+/** Each open session holding queued runs, idle since its last commit (`lastCommit`) or else its start for `hours` or more: one `session_idle` alert per session run, counted in whole hours (design 05-alarms). */
 async function sessionIdleStep(d: AlarmDeps, now: Date, hours: number): Promise<Alert[]> {
   const stored: Alert[] = [];
   for (const s of await d.store.listSessionHolds()) {
-    const since = Date.parse((d.lastCommit ? await d.lastCommit(s) : null) ?? s.started_at);
-    const idle = Math.floor((now.getTime() - since) / HOUR_MS);
-    if (Number.isNaN(idle) || now.getTime() - since < hours * HOUR_MS) continue;
-    const detail = `the session on ${s.work_item_id} holds queued runs with no new commit for ${idle} hour${idle === 1 ? "" : "s"}`;
-    const scan = await d.scanner.scan("ui", detail);
-    const r = await d.store.recordAlert(
-      { pattern: "session_idle", pattern_key: `session_idle:${s.run_id}`, error_code: "session_idle", count: idle, detail: scan.clean ? detail : null },
-      SESSION_IDLE_DEDUPE_MS,
-    );
-    if (!r.created) continue;
-    stored.push(r.alert);
-    d.log.warn("alarm: session_idle", { alert_id: r.alert.id, run_id: s.run_id, count: idle });
+    const idle = (now.getTime() - Date.parse((d.lastCommit ? await d.lastCommit(s) : null) ?? s.started_at)) / 3_600_000;
+    if (!(idle >= hours)) continue; // NaN (an unreadable time) alerts nothing
+    const count = Math.floor(idle), detail = `the session on ${s.work_item_id} holds queued runs with no new commit for ${count} hour${count === 1 ? "" : "s"}`;
+    const clean = (await d.scanner.scan("ui", detail)).clean;
+    const r = await d.store.recordAlert({ pattern: "session_idle", pattern_key: `session_idle:${s.run_id}`, error_code: "session_idle", count, detail: clean ? detail : null }, SESSION_IDLE_DEDUPE_MS);
+    if (r.created) stored.push(r.alert), d.log.warn("alarm: session_idle", { alert_id: r.alert.id, run_id: s.run_id, count });
   }
   return stored;
 }

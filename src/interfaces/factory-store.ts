@@ -103,10 +103,7 @@ export interface NewAlert {
   detail: string | null;
 }
 
-export interface Alert extends NewAlert { id: string; created_at: Timestamp; /** listAlerts only: its pattern's last dismissal (design 05-alarms); absent: none. */ dismissed_at?: Timestamp }
-
-/** An open interactive session that holds at least one queued run: its own `interactive` run, that run's start and its item. */
-export interface SessionHold { run_id: RunId; started_at: Timestamp; work_item_id: WorkItemId }
+export interface Alert extends NewAlert { id: string; created_at: Timestamp; /** listAlerts only: its pattern's last dismissal (design 05-alarms); absent: none. */ dismissed_at?: Timestamp } /** An open interactive session that holds at least one queued run: its own `interactive` run, that run's start and its item. */ export interface SessionHold { run_id: RunId; started_at: Timestamp; work_item_id: WorkItemId }
 
 /** An improve run's report as the improver builds it; the store adds `id` and `created_at`. */
 export interface NewImproveReport extends ImproveWindow {
@@ -831,9 +828,7 @@ export interface FactoryStore extends HostSampleStore, LearnedSettingsStore, Com
    */
   recordAlert(alert: NewAlert, dedupe_ms: number): Promise<{ created: true; alert: Alert } | { created: false }>;
   /** The newest alerts first (created_at, then id, both descending), at most `limit`, with their pattern's `dismissed_at`. Read-only. */
-  listAlerts(opts: { limit: number }): Promise<Alert[]>;
-  /** Each open interactive session that holds a queued run (its stored `session` claim decision), oldest session first. Read-only (the idle-session alarm, design 05-alarms). */
-  listSessionHolds(): Promise<SessionHold[]>; /** Replaces alert `alert_id`'s detail (egress-scanned, or null); its time, count and dismissal stay. An unknown id changes nothing. */ setAlertDetail(alert_id: string, detail: string | null): Promise<void>;
+  listAlerts(opts: { limit: number }): Promise<Alert[]>; /** Each open interactive session that holds a queued run (its stored `session` claim decision), oldest session first. Read-only (the idle-session alarm, design 05-alarms). */ listSessionHolds(): Promise<SessionHold[]>; /** Replaces alert `alert_id`'s detail (egress-scanned, or null); its time, count and dismissal stay. An unknown id changes nothing. */ setAlertDetail(alert_id: string, detail: string | null): Promise<void>;
 
   // Restart history (design 05-restarts): one row per unexpected child exit, so the restart alarm's count and window survive a restart of the factory and every replica on a shared store sees every host's restarts.
 
