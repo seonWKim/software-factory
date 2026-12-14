@@ -100,4 +100,19 @@ describe("interactive finish after the session absorbed a newer base", () => {
     expect(done.lines).toContain("- scope: files outside allowed_paths: src/b/y.ts");
     expect(h.broker.stores).toEqual([]);
   });
+
+  it("passes after main moved again past the merged commit, counting none of main's files", async () => {
+    const h = await absorbed();
+    h.merge();
+    commit(h.repo, { "src/d/q.ts": "q\n", "src/b/y.ts": "b3\n" }, "main moves again");
+    const done = await h.s.finish({});
+    expect(done.lines.join("\n")).not.toContain("refused");
+    expect(done.ok).toBe(true);
+  });
+
+  it("passes when main moved and the branch never merged it", async () => {
+    const h = await absorbed();
+    commit(h.repo, { "src/d/q.ts": "q\n" }, "main moves again");
+    expect((await h.s.finish({})).ok).toBe(true);
+  });
 });

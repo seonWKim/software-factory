@@ -162,9 +162,9 @@ export function WorkTab({ switcher, toTasks }: { switcher: ReactNode; toTasks: (
       ) : (
         <Card>
           {items.isError ? <ErrorNote error={items.error} /> : !items.data ? <Loading rows={6} label="loading.items" onRetry={() => void items.refetch()} /> : rows.length === 0 && !state && !q.trim() && !ids ? (
-            <EmptyState icon={ListTodo} title={t("items.emptyTitle")} description={t("items.emptyBody")} action={<Link href={`${BASE}tasks`} className={LINK_CLASS} onClick={(e) => { e.preventDefault(); toTasks(); }}>{t("items.emptyAction")}</Link>} />
+            <EmptyState icon={ListTodo} title={t("items.emptyTitle")} description={t("items.emptyBody")} action={<Link href={`${BASE}tasks`} className={LINK_CLASS} onClick={(e) => { e.preventDefault(); toTasks(); }}>{t("items.emptyAction")}</Link>} chatExample={t("items.emptyExample")} />
           ) : tree ? (
-            nodes.length === 0 ? <EmptyState icon={ListTodo} title={t("items.noMatch")} /> : (
+            nodes.length === 0 ? <EmptyState title={t("items.noMatch")} /> : (
               <ItemsTree nodes={nodes} rows={rows} now={now} expanded={expanded} onExpanded={setExpanded} />
             )
           ) : (

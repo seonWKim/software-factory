@@ -20,6 +20,7 @@ export const TIMELINE_WORDS: Record<string, string> = {
   spec_approved: "{who} approved the plan",
   spec_rejected: "{who} rejected the plan",
   spec_revision_requested: "{who} asked for a new plan",
+  departures_approved: "Change of plan approved",
   changes_requested: "{who} asked for changes",
   retry_requested: "{who} asked for a retry",
   resolve_requested: "{who} asked to fix the conflict",
