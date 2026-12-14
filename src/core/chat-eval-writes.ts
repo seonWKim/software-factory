@@ -41,6 +41,7 @@ export function withHeldWrites(deps: ChatDeps): ChatDeps {
       held.push(write);
       return { created: true, write };
     },
+    listWorkItemsWhere: async () => [], listTasks: async () => [], // no open work: add_task reads it first
     recordAgentWrite: never, addTask: never, createWorkItem: never,
   };
   return { ...deps, store, project: async () => "eval", writes: { owner, declared: () => ({ reversible: false }), call: never } };
