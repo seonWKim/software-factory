@@ -202,6 +202,7 @@ export const tasks = {
   "calendarEvent.errorTime": "Set the date, start and end time.",
   "calendarEvent.errorEnd": "The end must be after the start.",
   "calendarEvent.errorEndDate": "The end date must not be before the date.",
+  "calendar.pageDescription": "Your tasks and events, and what the factory runs on a schedule.",
   "calendar.title": "Calendar",
   "calendar.hint": "Calendars the factory reads, shown with your tasks. Connect signs in through the browser; the secrets go only to the secret file. Changes apply with no restart.",
   "calendar.connected": "connected",

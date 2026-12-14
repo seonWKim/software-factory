@@ -290,14 +290,14 @@ export function RulesPage() {
   const [round, setRound] = useState(0);
   const v = rules.data;
   const title = t("page.rules");
-  if (rules.isError) return <><PageHeader title={title} width="read" /><ErrorNote error={rules.error} /></>;
-  if (!v) return <><PageHeader title={title} width="read" /><Loading rows={3} label="loading.rules" onRetry={() => void rules.refetch()} /></>;
+  if (rules.isError) return <><PageHeader title={title} width="read" description={t("rules.pageDescription")} /><ErrorNote error={rules.error} /></>;
+  if (!v) return <><PageHeader title={title} width="read" description={t("rules.pageDescription")} /><Loading rows={3} label="loading.rules" onRetry={() => void rules.refetch()} /></>;
   // Rule and skill verdicts are the owner's: the token only when the page's user may judge.
   const token = v.judge === null ? v.csrf_token : null;
   if (!v.enabled) {
     return (
       <>
-        <PageHeader title={title} width="read" />
+        <PageHeader title={title} width="read" description={t("rules.pageDescription")} />
         <div className="space-y-4">
           <LedgerOff view={v} />
           {skills.length > 0 && (
