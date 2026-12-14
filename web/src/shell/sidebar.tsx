@@ -1,4 +1,4 @@
-import { createContext, useContext, useId } from "react";
+import { createContext, type ReactNode, useContext, useId } from "react";
 import { createPortal } from "react-dom";
 import { type MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
@@ -39,14 +39,16 @@ export function useSecondColumn(): SideColumn | null {
  * toggle, as the Chat page's recent chats are at the right. The page draws it, so a tab switches in place; a modified
  * click opens the tab's own address. Collapsed, only the toggle is left, beside the page's title, which makes room for it; its icon then stands on the page's left edge.
  */
-export function SecondColumn<T extends string>({ column, page, tabs, value, onChange, hrefOf }: {
+export function SecondColumn<T extends string>({ column, page, tabs, value, onChange, hrefOf, children }: {
   column: SideColumn;
   /** The page's name. */
   page: string;
-  tabs: readonly { id: T; label: string }[];
-  value: T;
-  onChange: (id: T) => void;
-  hrefOf: (id: T) => string;
+  tabs?: readonly { id: T; label: string }[];
+  value?: T | null;
+  onChange?: (id: T) => void;
+  hrefOf?: (id: T) => string;
+  /** Shown where the tab list would be, when there are no tabs. */
+  children?: ReactNode;
 }) {
   const slot = useContext(ColumnSlot);
   const id = useId();
@@ -62,16 +64,16 @@ export function SecondColumn<T extends string>({ column, page, tabs, value, onCh
           {!column.collapsed && <p className="min-w-0 truncate px-2 text-sm font-semibold">{page}</p>}
           <SideToggle side="left" column={column} name={t("nav.column", { page })} title={t(column.collapsed ? "nav.columnShow" : "nav.columnHide", { page })} controls={id} />
         </div>
-        <ul id={id} hidden={column.collapsed} className="space-y-1">
+        {tabs === undefined ? <div id={id} hidden={column.collapsed}>{children}</div> : <ul id={id} hidden={column.collapsed} className="space-y-1">
           {tabs.map((x) => (
             <li key={x.id}>
               <Link
-                href={hrefOf(x.id)}
+                href={hrefOf?.(x.id) ?? ""}
                 aria-current={x.id === value ? "page" : undefined}
                 onClick={(e) => {
                   if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
                   e.preventDefault();
-                  onChange(x.id);
+                  onChange?.(x.id);
                 }}
                 className={cn(LINK_ROW, "px-2", x.id === value ? cn(CURRENT, "font-medium") : "hover:bg-surface-2")}
               >
@@ -79,7 +81,7 @@ export function SecondColumn<T extends string>({ column, page, tabs, value, onCh
               </Link>
             </li>
           ))}
-        </ul>
+        </ul>}
       </div>
     </nav>,
     slot,

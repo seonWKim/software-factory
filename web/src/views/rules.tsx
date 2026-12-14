@@ -18,6 +18,8 @@ import { ErrorNote, Loading } from "../components/ui/parts.js";
 import { EmptyState, Notice, PageHeader, PageToolbar } from "../components/ui/notice.js";
 import { ValueBlock } from "../components/ui/key-value.js";
 import { t } from "../i18n/index.js";
+import { CustomizeGroups } from "../shell/customize-groups.js";
+import { SecondColumn, useSecondColumn } from "../shell/sidebar.js";
 import { AgentsHomePicker } from "./agents-home-picker.js";
 import { Applied, AppliedSearch, hasAppliedTools } from "./rules-applied.js";
 import { Pushbacks } from "./rules-pushbacks.js";
@@ -277,6 +279,16 @@ function DetailsPart({ title, children, ...rest }: { title: string; children: Re
 }
 
 export function RulesPage() {
+  const column = useSecondColumn();
+  return (
+    <>
+      {column && <SecondColumn column={column} page={t("page.rules")}><CustomizeGroups current="rules" /></SecondColumn>}
+      <RulesBody />
+    </>
+  );
+}
+
+function RulesBody() {
   const rules = useApi<RulesView>(API.rules);
   const standing = useApi<StandingView>(API.standing);
   // The skill drafts waiting for a verdict, and how many suggestions wait on the Proposals page, from the proposals list;
