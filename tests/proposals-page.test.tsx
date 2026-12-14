@@ -197,9 +197,13 @@ describe("Proposals page", () => {
     expect(item("prop_1").textContent).toContain("Open the dashboard from this computer to decide.");
   });
 
-  it("an empty list says what the page is for", async () => {
+  it("an empty list says when one comes, links to the failures it comes from, and gives a question for the chat", async () => {
     current = { csrf_token: TOKEN, proposals: [] };
     show();
-    expect(await screen.findByText("No proposals yet", undefined, SLOW)).toBeTruthy();
+    const empty = (await screen.findByText("No proposals yet", undefined, SLOW)).closest<HTMLElement>("[data-empty]")!;
+    expect(empty.querySelector("svg")).not.toBeNull();
+    expect(empty.textContent).toContain("Once a day the factory looks for failures that keep coming back.");
+    expect(within(empty).getByRole("link", { name: "See recent failures" }).getAttribute("href")).toBe("/app/health?tab=failures");
+    expect(empty.textContent).toContain("or ask in chat: try 'which failures keep coming back?'");
   });
 });
