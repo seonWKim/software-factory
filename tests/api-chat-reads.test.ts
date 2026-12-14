@@ -39,6 +39,7 @@ const store = {
   listWorkItemsWhere: async (f: { stage?: string; updated_since?: string; exclude_closed?: boolean; limit?: number }) => ITEMS.filter((i) => (f.exclude_closed === true ? i.stage !== "CLOSED" : i.stage === f.stage) && (f.updated_since === undefined || i.updated_at >= f.updated_since)).slice(0, f.limit),
   listMergeEvaluations: async (since: string) => ITEMS.filter((i) => MERGED_AT[i.id] !== undefined && MERGED_AT[i.id]! >= since)
     .sort((a, b) => MERGED_AT[a.id]!.localeCompare(MERGED_AT[b.id]!)).map((i) => ({ work_item_id: i.id, title: i.title, merge_sha: i.merge_sha, merged_at: MERGED_AT[i.id] })),
+  listRuns: async () => [],
   listSettingChanges: async (limit: number) => CHANGES.slice(0, limit),
 };
 const d = { clock, store, scanner } as unknown as ServerDeps;
@@ -83,7 +84,7 @@ describe("items.plan", () => {
   it("answers id, title, done-when lines, allowed paths and updated_at", async () => {
     const r = await call("items.plan", { id: "wi_plan" });
     expect(r.status).toBe(200);
-    expect(r.value).toEqual({ id: "wi_plan", title: "Title wi_plan", done_criteria: ["It works"], allowed_paths: ["src/a.ts"], updated_at: iso(1) });
+    expect(r.value).toEqual({ id: "wi_plan", title: "Title wi_plan", problem: null, done_criteria: ["It works"], decisions: [], waiting: false, allowed_paths: ["src/a.ts"], updated_at: iso(1) });
   });
   it("answers 404 for an unknown item", async () => {
     expect((await call("items.plan", { id: "wi_nope" })).status).toBe(404);
