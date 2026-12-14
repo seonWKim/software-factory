@@ -71,7 +71,7 @@ export async function renameClashingMigrations(w: Worker, item: WorkItem, handle
   const lines = async (args: string[]) => (await w.git(handle, args)).split("\n").filter(Boolean);
   const main = takenStamps(await lines(["ls-tree", "-r", "--name-only", baseSha, "--", "src/"]));
   const fork = (await w.git(handle, ["merge-base", "HEAD", baseSha])).trim();
-  const added = [...takenStamps(await lines(["diff", "--name-only", "--diff-filter=A", fork, "HEAD"])).values()];
+  const added = [...takenStamps(await lines(["diff", "--diff-filter=A", "--name-only", fork, "HEAD"])).values()];
   if (added.length === 0) return;
   const { renames } = freeMigrationStamps({ allowed_paths: added }, main);
   if (renames.size === 0) return;
