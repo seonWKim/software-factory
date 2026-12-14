@@ -2,6 +2,7 @@
 // read: its size cap, its time, and a failed read. The turn that uses it: tests/chat-agent.test.ts, tests/api-chat.test.ts.
 
 import { describe, expect, it } from "vitest";
+import { localWithOffset } from "../src/shared/plain-words.js";
 import { asksForStatus, digestMessages, namingMergedTotal, readDigest, readFor } from "../src/core/chat-digest.js";
 import { CALL_FEATURE_MAX_CHARS } from "../src/core/trim-result.js";
 
@@ -92,7 +93,7 @@ describe("namingMergedTotal", () => {
 describe("readDigest", () => {
   it("answers the digest marked with its feature and the time it was read", async () => {
     const text = await readDigest(async (id) => ({ status: 200, value: { asked: id } }), AT);
-    expect(JSON.parse(text!)).toEqual({ id: "overview.brief", read_at: "2026-12-12T09:00:00.000Z", result: { asked: "overview.brief" } });
+    expect(JSON.parse(text!)).toEqual({ id: "overview.brief", read_at: localWithOffset("2026-12-12T09:00:00.000Z"), result: { asked: "overview.brief" } });
   });
 
   it("keeps a digest under a tool result's cap, naming the list it cut", async () => {

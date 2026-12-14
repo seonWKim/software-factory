@@ -6,7 +6,7 @@
 - **Kept, with no word of the chat.** Its spend rows (totals stay) and its turns' rows (status, reason, times, `item_ids`), which only `chat.turns` (Health's Chat Card) reads. Tasks, changes and their command rows stay.
 - **It does not come back.** `controller_chat_removals` keeps the session id. `chat.send` with it is a 409 before any model call; `startChatTurn`, `appendChatMessages` and `finishChatTurn` read it in their own transactions, so a late writer stores no word. A notice on its way there goes to the next chat.
 - **Refused (409).** While a turn of it runs, and for the Factory thread. A turn still `running` after an hour (`CHAT_TURN_LOST_MS`) was lost by a restart: it blocks nothing.
-- **From a chat turn** it is held for the owner's Confirm in every mode (`ALWAYS_HELD_CAPABILITIES`). Tests: `tests/api-chats-remove.test.ts`.
+- **From a chat turn** it is held for the owner's Confirm in `full` too, since `chats.remove` declares no `without_asking` (design 08-permissions). Tests: `tests/api-chats-remove.test.ts`.
 
 **`chats.recent` lists the owner's chats, one row per session, and only real conversations** (decision added 2026-12-13, wi_596843be phase 1; current; replaces "a list of chats is made from `chat.turns`", see History; the page: [09-dashboard-chat.md](09-dashboard-chat.md)). `GET /api/v1/chats/recent` (`src/api/capabilities/chats.ts`), `limit` 20, at most 100: `chats` (`session_id`, `preview`, `last_at`) and `total`, which counts all. Store: `listChatSessions`, `countChatSessions`.
 

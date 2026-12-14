@@ -42,6 +42,20 @@ export async function readSchedules(d: Pick<UiDeps, "store">): Promise<ApiResult
   return { status: 200, value: { schedules: await Promise.all((await d.store.listSchedules({ check_pages: true })).map(shown)) } };
 }
 
+/**
+ * The ready-made schedules (design 09-dashboard-schedules): fields as add takes them, with no zone (the page's browser
+ * gives it) and no token cap (the default holds). An agent or feedback run has only Read, Glob and Grep on a fresh
+ * checkout, and feedback the titles of recent items too, so a text asks for no more than that.
+ */
+const TEMPLATES = [
+  { title: "Nightly check", cadence: "daily", spec: "21:00", action: "agent", body: "Read the project's code and tests. Say what looks broken or untested and the likely cause. Change nothing." },
+  { title: "Weekly brief", cadence: "weekly", spec: "mon 08:00", action: "agent", body: "Read the project's docs and code. Write one page: what the project does now, what looks unfinished, and the one thing you would do next." },
+  { title: "Feedback review", cadence: "weekly", spec: "fri 16:00", action: "feedback", body: "Read the code and the list of recent tasks. Find problems that come up more than once and suggest a task for each." },
+] as const;
+
+/** GET /api/v1/schedules/templates: the ready-made schedules, a static list; reads no store. */
+export const readScheduleTemplates = (): ApiResult => ({ status: 200, value: { templates: TEMPLATES } });
+
 /** What an occurrence's claim came to, as the chat says it. */
 const OUTCOME_WORDS: Record<ScheduleRun["outcome"], string> = {
   fired: "started", refused: "did not run: its earlier run was still going", skipped: "skipped: too many builds were queued",

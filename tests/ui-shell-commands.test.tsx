@@ -238,14 +238,14 @@ describe("command help", () => {
     expect(named(within(help).getByRole("region", { name: "Commands" }))).toEqual(expect.arrayContaining(NAMES));
   });
 
-  it("⌘K opens the search, which lists the commands and filters them as you type", async () => {
+  it("⌘K opens the search, which lists no item command help, typed or not", async () => {
     history.replaceState(null, "", "/app/items/wi_1");
     mount();
     await screen.findByRole("heading", { name: "Spec waiting" });
     fireEvent.keyDown(document, { key: "k", metaKey: true });
     const search = screen.getByRole("dialog", { name: "Search" });
-    expect(named(within(search).getByRole("region", { name: "Commands" }))).toEqual(expect.arrayContaining(NAMES));
+    expect(within(search).queryByRole("region", { name: "Commands" })).toBeNull();
     fireEvent.change(within(search).getByRole("searchbox"), { target: { value: "verdict" } });
-    expect(named(within(search).getByRole("region", { name: "Commands" }))).toEqual(["/verdict"]);
+    expect(search.textContent).not.toContain("/verdict");
   });
 });

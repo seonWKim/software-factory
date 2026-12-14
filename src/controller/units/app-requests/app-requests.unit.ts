@@ -2,7 +2,7 @@
 // and through the commands unit a sentence and a proposal's Confirm all and Cancel; anything else is refused).
 // Moved out of the legacy controller (RFC 0015 M5); it reads through the kernel's reader and writes through the kernel.
 
-import { COMMANDS, mergeEntered } from "../../../core/commands.js"; import { MERGE_REQUESTED } from "../../../shared/phase.js"; import { APP_REQUEST, mergeQueued } from "../../../shared/phase.js"; import { refusalText } from "../../../shared/commands.js";
+import { refusalCodeOf, type RefusalCode } from "../../../shared/commands.js"; import { COMMANDS, mergeEntered } from "../../../core/commands.js"; import { MERGE_REQUESTED } from "../../../shared/phase.js"; import { APP_REQUEST, mergeQueued } from "../../../shared/phase.js"; import { refusalText } from "../../../shared/commands.js";
 import { LOCAL_SOURCE, MERGE_COMMAND } from "../../../shared/local-commands.js";
 import { type Actor, type StateChangeDetail, type UserId, type WorkItem, type WorkItemId } from "../../../shared/types.js";
 import type { AppCommandRequest } from "../../../interfaces/factory-store.js";
@@ -87,7 +87,7 @@ export class AppRequestsUnit {
       if (now?.blocked_on === "human" && now.version === item.version) refusal = UNCHANGED;
     }
     if (refusal !== null && r.command === MERGE_COMMAND) await this.c.unit("merge-queue").returned(item.id, refusal);
-    await this.finishAppRequest(r, item, refusal === null ? null : say(refusal));
+    await this.finishAppRequest(r, item, refusal === null ? null : say(refusal), refusal === null ? null : refusalCodeOf(refusal));
   }
 
   /**
@@ -114,12 +114,12 @@ export class AppRequestsUnit {
   }
 
   /** Posts `text` (a refusal) once on the item's source, keyed on the request, then marks the request handled. */
-  async finishAppRequest(r: AppCommandRequest, item: WorkItem | null, text: string | null): Promise<void> {
+  async finishAppRequest(r: AppCommandRequest, item: WorkItem | null, text: string | null, code: RefusalCode | null = null): Promise<void> {
     if (text !== null) {
       this.c.k.d.log.info("app command refused", { request_seq: r.seq, work_item_id: item?.id ?? null, command: r.command.slice(0, 64) });
       if (item) await this.c.unit("outbox").post(item, item.source, text, `<!-- factory:refused:app-${r.seq} -->`);
     }
-    await this.c.k.commit({ writes: [{ kind: "app_request_handled", seq: r.seq, refusal: text }] });
+    await this.c.k.commit({ writes: [{ kind: "app_request_handled", seq: r.seq, refusal: text, code }] });
   }
 }
 

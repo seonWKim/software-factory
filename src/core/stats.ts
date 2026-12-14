@@ -6,7 +6,7 @@ import { DAY_MS } from "../shared/time.js";
 import type { SourceRef, Tier, WorkItemId } from "../shared/types.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { TierRuleResult } from "../shared/policy.js";
-import type { StatsRecord } from "../shared/stores/stats.js"; import { TIER_RULE_MAX_BAD, TIER_RULE_SAMPLE, bad, tierRule } from "../shared/merge-stats.js";
+import type { StatsRecord } from "../shared/stores/stats.js"; import { TIER_RULE_MAX_BAD, TIER_RULE_SAMPLE, bad, ruleBad, rejectedOnAudit, tierRule } from "../shared/merge-stats.js";
 
 // Per-tier human-correction numbers and the per-tier merge record for `factory stats` (design §6 Measurement).
 // Read-only: nothing here writes, and no dial or merge reads these numbers or the rule.
@@ -157,6 +157,12 @@ interface TierMergeRow {
   reverted_or_fixed: number;
   /** Explicit owner verdicts (`/verdict`) other than accept on those merges. */
   not_accept: number;
+  /** Of those, merges with a stored audit sample. */
+  audited: number;
+  /** Of the audited, merges with at least one explicit verdict (accept, changes or reject). */
+  answered: number;
+  /** Of the audited, merges with an explicit reject. */
+  rejected: number;
   /** The tier's merges the rule read (at most 50, of any age). */
   sample: number;
   /** Of the sample, merges with a revert or a fix-forward. */
@@ -179,8 +185,11 @@ export function aggregateTierMerges(all: readonly MergeEvaluation[], recent: rea
       merged: window.length,
       reverted_or_fixed: window.filter(bad).length,
       not_accept: sum(window.map((m) => m.explicit.changes + m.explicit.reject)),
+      audited: window.filter((m) => m.audited).length,
+      answered: window.filter((m) => m.audited && m.explicit.accept + m.explicit.changes + m.explicit.reject > 0).length,
+      rejected: window.filter(rejectedOnAudit).length,
       sample: sample.length,
-      sample_bad: sample.filter(bad).length,
+      sample_bad: sample.filter(ruleBad).length,
       sample_critical: sum(sample.map((m) => m.critical)),
       rule,
       qualifies: rule === "met",
@@ -269,7 +278,7 @@ export function tierLabel(tier: Tier | null): string {
 function ruleText(r: TierMergeRow): string {
   if (r.rule === "never") return "never";
   if (r.rule === "too_few") return `too few merges (${r.sample} of ${TIER_RULE_SAMPLE})`;
-  return r.rule === "met" ? "met" : `not met (${r.sample_bad} reverted or fixed, ${r.sample_critical} critical)`;
+  return r.rule === "met" ? "met" : `not met (${r.sample_bad} reverted, fixed or rejected, ${r.sample_critical} critical)`;
 }
 
 /** Lines laid out in columns, two spaces apart. */
@@ -282,15 +291,15 @@ function columns(header: string[], rows: string[][]): string[] {
 /** The merge table of `factory stats`: one row per tier, then what it counts. */
 function formatTierMerges(rows: readonly TierMergeRow[]): string[] {
   const table = columns(
-    ["tier", "merged_30d", "reverted_or_fixed", "not_accept", "rule"],
-    rows.map((r) => [tierLabel(r.tier), String(r.merged), String(r.reverted_or_fixed), String(r.not_accept), ruleText(r)]),
+    ["tier", "merged_30d", "reverted_or_fixed", "not_accept", "audited_30d", "answered_30d", "rejected_30d", "rule"],
+    rows.map((r) => [tierLabel(r.tier), String(r.merged), String(r.reverted_or_fixed), String(r.not_accept), String(r.audited), String(r.answered), String(r.rejected), ruleText(r)]),
   );
   return [
     "",
     ...table,
     "",
-    `merged_30d: merges in the last ${MERGE_WINDOW_DAYS} days; reverted_or_fixed and not_accept (explicit /verdict other than accept) count those merges.`,
-    `rule: met when a tier's last ${TIER_RULE_SAMPLE} merges have at most ${TIER_RULE_MAX_BAD} reverted or fixed forward and no critical /verdict; tiers 4 and 5 never. Nothing merges on it yet.`,
+    `merged_30d: merges in the last ${MERGE_WINDOW_DAYS} days; reverted_or_fixed and not_accept (explicit /verdict other than accept) count those merges; audited_30d, answered_30d (audited with an explicit verdict) and rejected_30d (audited with an explicit reject) count the audited ones.`,
+    `rule: met when a tier's last ${TIER_RULE_SAMPLE} merges have at most ${TIER_RULE_MAX_BAD} reverted, fixed forward or audited and rejected and no critical /verdict; tiers 4 and 5 never. Nothing merges on it yet.`,
   ];
 }
 
