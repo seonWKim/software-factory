@@ -74,11 +74,7 @@ export const ROUTINE_TOOLS: readonly ToolSpec[] = [Read, Glob, Grep, Browse];
 /** The write roles' tools (implement, review, update, resolve). Order is the runner's `--tools` order. */
 export const WRITE_TOOLS: readonly ToolSpec[] = [Bash, Read, Edit, Write, Glob, Grep];
 
-/**
- * Shared tool specs by name, in the given order, for a role's list (roleSpec) and callers with their own fixed list
- * (canary, golden). Throws on a name the shared module does not define, so a typo cannot silently drop a tool.
- * `Browser` (design 05-browser) needs `browser`, the selected backend's page read; with none it is left out.
- */
+/** Shared tool specs by name, in order, for roleSpec and fixed lists (canary, golden). Throws on an unknown name, so a typo cannot drop a tool. `Browser` (design 05-browser) needs `browser`, the backend's page read; with none it is left out. */
 export function toolsNamed(names: readonly string[], browser: ReadPage | null = null): ToolSpec[] {
   return names.flatMap((name) => {
     if (name === BROWSER_TOOL) return browser === null ? [] : [browserTool(browser)];

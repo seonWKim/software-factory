@@ -1,7 +1,6 @@
 // Which browser backend the factory runs (design 05-browser), built once by compose.ts from `browser.backend` and
 // `browser.allow`: the worker's Browser tool gets its page reader, browser.read the setup itself.
 
-import { uiPort } from "../config-values.js";
 import { browserConfig } from "../core/config.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { Loaded } from "../load-config.js";
@@ -11,13 +10,14 @@ import { type BrowserSetup, type PageAsk, type PageRead, readPage } from "./read
 
 /**
  * The selected BrowserBackend, the egress scanner each requested URL passes, the `browser.allow` hosts and the
- * dashboard's port (`ui.port`, which no page reaches), or null while `browser.backend` is left out or `none`.
+ * dashboard's port (`ui.port`, which no page reaches; compose reads it, as an engine imports no root file), or null
+ * while `browser.backend` is left out or `none`.
  */
-export async function selectBrowser(loaded: Pick<Loaded, "plugins" | "registry" | "file">, ctx: Contexts["browser"], create: typeof createPlugin, scanner: EgressScanner): Promise<BrowserSetup | null> {
+export async function selectBrowser(loaded: Pick<Loaded, "plugins" | "registry" | "file">, ctx: Contexts["browser"], create: typeof createPlugin, scanner: EgressScanner, dashboardPort: number): Promise<BrowserSetup | null> {
   const name = loaded.plugins.browser;
   if (name === undefined) return null;
   const backend = await create(loaded.registry, "browser", name, ctx);
-  return { backend, scanner, allow: browserConfig(loaded.file).allow, dashboard_port: uiPort(loaded.file.ui) };
+  return { backend, scanner, allow: browserConfig(loaded.file).allow, dashboard_port: dashboardPort };
 }
 
 /** One page read bound to `setup` (the Browser tool's), or null with no backend, so no Browser tool is offered. */

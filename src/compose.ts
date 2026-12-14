@@ -65,7 +65,7 @@ import { importedMcpRefusals, listRequestedMcpTools } from "./import/mcp-tool-li
 import { startPackMcpServer } from "./impl/runner/pack-mcp-client.js";
 import { PackGuidance } from "./impl/capability/project-guidance.js";
 import { LearnedRules, joinGuidance } from "./core/learned-rules.js";
-import { checkToolchainEnv, codeVersion, expandHome, readRestarts, uiCommandsActor, uiUserId, workerIndexBase } from "./config-values.js";
+import { checkToolchainEnv, codeVersion, expandHome, readRestarts, uiCommandsActor, uiPort, uiUserId, workerIndexBase } from "./config-values.js";
 import { type Loaded, extraDenyRunner, loadConfig, localProject, resolvedConfig, sandboxEnforcement } from "./load-config.js";
 import { reviewReplay } from "./golden-replay.js"; import { goldenReplay } from "./golden.js";
 import { brokerGuard, skillImproveWiring } from "./skill-evals.js";
@@ -326,7 +326,7 @@ export async function build(
     broker: guarded, local, passports,
     scanner, storage, llm,
     ...credentialPresence(credentialCheck),
-    clock, config, browser: pageReader(await selectBrowser(loaded, { ...base, clock }, createPlugin, scanner)), // the Browser tool's backend; null (browser.backend none): no Browser tool (design 05-browser)
+    clock, config, browser: pageReader(await selectBrowser(loaded, { ...base, clock }, createPlugin, scanner, uiPort(loaded.file.ui))), // the Browser tool's backend; null (browser.backend none): no Browser tool (design 05-browser)
     prompts: loaded.prompts,
     log: new ConsoleLogger(clock, "worker"),
     toolEnv: baseEnv(), host_exec: runProcess, // the restart run's command, on the host in the base checkout (design 04-gate-commands)
@@ -492,7 +492,7 @@ export async function buildUiParts(loaded: Loaded, opts: { identity: CliIdentity
   };
   // The mode switch, the auto-merge tier and a loosening change need approve_merge on the project (design 08-settings), as the Merge button.
   settings.mayApproveMerge = async () => refusalOf(await onProject(opts.identity.user, "approve_merge"));
-  settings.sandbox = () => sandboxEnforcement(loaded); settings.browser = await selectBrowser(loaded, { ...p.base, clock }, createPlugin, scanner); // `mode auto` needs the OS sandbox, as from the CLI (design 05-sandbox.md); browser.read's backend, null: 404 (design 05-browser)
+  settings.sandbox = () => sandboxEnforcement(loaded); settings.browser = await selectBrowser(loaded, { ...p.base, clock }, createPlugin, scanner, uiPort(loaded.file.ui)); // `mode auto` needs the OS sandbox, as from the CLI (design 05-sandbox.md); browser.read's backend, null: 404 (design 05-browser)
   settings.editFile = configWriter({ loaded, store, sandbox: sbx, now: () => clock.now().toISOString(), actor: opts.identity.user, loadConfig, project: async () => (await settings.resolveProject())?.key ?? null });
   settings.calendar = (await import("./ui/calendar-api.js")).uiCalendar(loaded, {
     store, actor: settings.actor, clock, base: settings.base, connect: async (r) => (await import("./setup.js")).connectCalendar(r),
