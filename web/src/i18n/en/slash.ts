@@ -88,4 +88,10 @@ export const slash = {
   "slash.resume": "Resume work",
   "slash.resume.about": "Go on after a stop",
   "slash.resume.ask": "Resume work?",
+  "slash.dismissAlarm": "Dismiss an alarm",
+  "slash.dismissAlarm.about": "Clear an alarm that needs you",
+  "slash.dismissAlarm.ask": "Dismiss this alarm?",
+  "slash.changeStanding": "Change an automatic approval",
+  "slash.changeStanding.about": "Turn an automatic approval on or off, or change its limit",
+  "slash.changeStanding.ask": "Change this automatic approval?",
 } as const;

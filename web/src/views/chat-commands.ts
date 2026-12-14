@@ -62,6 +62,8 @@ export const COMMANDS: readonly OwnerCommand[] = [
   { id: "proposals.improve-run", words: "improveNow" },
   { id: "pauses.stop-agents", words: "stop" },
   { id: "pauses.resume", words: "resume" },
+  { id: "pauses.dismiss-alarm", words: "dismissAlarm", takes: true },
+  { id: "standing.write", words: "changeStanding", takes: true },
 ];
 
 export const commandName = (c: OwnerCommand): string => t(`slash.${c.words}`);
