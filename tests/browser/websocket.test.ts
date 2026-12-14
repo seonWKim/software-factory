@@ -8,19 +8,21 @@ import { TargetGuard, socketGuard } from "../../src/impl/browser/targets.js";
 const POLICY = { allow: ["docs.example.com"], dashboard_port: 4310 };
 const ws = (url: string) => ({ url, method: "GET", form_submit: false });
 
-/** Runs the in-page guard in a fresh realm on `page`, and says which WebSocket URLs it lets open. */
-function opens(page: string, urls: string[]): string[] {
+/**
+ * Runs the in-page guard in a fresh realm on `page`, and says which WebSocket URLs it lets open when the page
+ * script `open` (an expression over `url`, run in that realm) makes the socket.
+ */
+function opens(page: string, urls: string[], open = "new WebSocket(url)"): string[] {
   class FakeSocket {
     constructor(readonly url: string) {}
   }
   const realm: Record<string, unknown> = { WebSocket: FakeSocket, WebSocketStream: class {}, location: { href: page }, URL, DOMException };
   realm.globalThis = realm;
   runInNewContext(socketGuard(POLICY), realm);
-  const Guarded = realm.WebSocket as new (url: string) => FakeSocket;
   expect(realm.WebSocketStream).toBeUndefined();
-  return urls.filter((u) => {
+  return urls.filter((url) => {
     try {
-      return new Guarded(u) instanceof FakeSocket;
+      return runInNewContext(open, Object.assign(realm, { url })) instanceof FakeSocket;
     } catch {
       return false;
     }
@@ -41,6 +43,21 @@ describe("WebSockets", () => {
     const urls = ["ws://localhost:5173/hmr", "wss://docs.example.com/live", "wss://evil.test/feed", "ws://localhost:4310/"];
     expect(opens("http://localhost:5173/", urls)).toEqual(["ws://localhost:5173/hmr", "wss://docs.example.com/live"]);
     expect(opens("https://evil.test/", urls)).toEqual([]);
+  });
+
+  it("are refused in the page however the script reaches the constructor: prototype.constructor, an instance, a subclass, a reassignment", () => {
+    const urls = ["wss://docs.example.com/live", "wss://evil.test/feed"];
+    const ways = [
+      "new WebSocket.prototype.constructor(url)",
+      'new (Object.getPrototypeOf(new WebSocket("ws://localhost:5173/")).constructor)(url)',
+      "new (class extends WebSocket {})(url)",
+      "Reflect.construct(WebSocket.prototype.constructor, [url])",
+      "(() => { try { WebSocket.prototype.constructor = Object; } catch {} try { WebSocket.prototype = {}; } catch {} return new WebSocket.prototype.constructor(url); })()",
+    ];
+    for (const open of ways) {
+      expect(opens("http://localhost:5173/", urls, open), open).toEqual(["wss://docs.example.com/live"]);
+      expect(opens("https://evil.test/", urls, open), open).toEqual([]);
+    }
   });
 
   it("close the page Chrome reports opening a refused one, and fail the read", async () => {
