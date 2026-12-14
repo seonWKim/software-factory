@@ -364,7 +364,8 @@ export function RulesPage() {
             <Link href={`${BASE}proposals`} data-proposals-link className={LINK_CLASS}>{t("rules.proposalsLink", { count: suggestions })}</Link>
           </p>
         )}
-        {waiting.length + skills.length + suggestions === 0 && v.error === null && (!noRules ? <EmptyState title={t("rules.emptyTitle")} description={anyInEffect && t("rules.empty")} /> : (
+        {proposals.length > 0 && <p data-standing-pointer className={`text-sm ${muted}`}>{t("rules.standingPointer")}</p>}
+        {waiting.length + skills.length + suggestions + proposals.length === 0 && v.error === null && (!noRules ? <EmptyState title={t("rules.emptyTitle")} description={anyInEffect && t("rules.empty")} /> : (
           <EmptyState
             icon={ScrollText}
             title={t("rules.emptyTitle")}
@@ -429,6 +430,7 @@ export function RulesPage() {
             <p className={`${PROSE} ${muted}`}>{t("rules.footer")}</p>
             <p className={`${PROSE} ${muted}`}>{t("standing.intro")}{standingToken === null && sv !== undefined && t("standing.noWrite")}</p>
             <p className={`${PROSE} ${muted}`}>{t("rules.groupAppliedLine")}</p>
+            {(v.applied?.left_out ?? []).length > 0 && <p data-limit className={`${PROSE} ${muted}`}>{t("rules.limit", { cap: v.applied?.cap ?? 4000 })}</p>}
           </DetailsPart>
         </div>
       </Disclosure>

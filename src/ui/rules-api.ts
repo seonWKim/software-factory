@@ -39,7 +39,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { RULE_VERDICTS, type RuleVerdict } from "../core/learned-rules.js";
+import { LEARNED_RULES_MAX, RULE_VERDICTS, cutLearnedRules, type RuleVerdict } from "../core/learned-rules.js";
 import type { SkillVerdict } from "../core/skill-improve.js";
 import { isHotspot } from "../core/hotspots.js";
 import { errorText } from "../shared/log.js";
@@ -320,9 +320,10 @@ async function readApplied(tacit: TacitLedger, text: (v: string) => Promise<stri
         incidents: r.incidents === undefined ? null : await Promise.all(r.incidents.map(text)), judged: await opt(r.judged), raw: await opt(r.raw),
       });
     }
-    return { rules, elsewhere: await Promise.all(a.elsewhere.map(text)) };
+    const leftOut = cutLearnedRules(tacit.enabled ? await tacit.rules() : []).leftOut;
+    return { rules, elsewhere: await Promise.all(a.elsewhere.map(text)), left_out: leftOut, cap: LEARNED_RULES_MAX };
   } catch {
-    return { rules: [], elsewhere: [] };
+    return { rules: [], elsewhere: [], left_out: [] as string[], cap: LEARNED_RULES_MAX };
   }
 }
 
