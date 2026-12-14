@@ -1,10 +1,18 @@
 # 4. Agents: the chat turn
 
+**A reply that names an item or task id nobody gave the model is asked for once more, then replaced by a note** (added 2026-12-14, wi_b84e6ace; current; replaces none). That live data comes from `call_feature`, never from memory, was only a line of `CHAT_SYSTEM`.
+
+- **The check.** `runSteps` checks each reply with no tool call (`inventedIds`, `chat-reply.ts`): each `wi_` or `tk_` id in it, and each bare short id (`4a049fe8`), must be in what the model was given (the conversation, this turn's tool results, the read sent with the question, the system prompt with its memory block), or be a stored item's or task's. The model's own words in this turn do not count. A short id (8 or more characters) passes as the start of a full one, or where a result shows it with no prefix. The store is read only for an id that is in none of these, so a normal answer costs nothing more.
+- **One retry.** The next call ends with the rejected reply and the feedback to call `call_feature` first; neither is stored. It is one per turn and one of the `CHAT_MAX_STEPS` calls. When the turn already called a write, the retry offers none, so no write is made twice.
+- **The second miss**, or a first one on the last call, answers `CHAT_INVENTED_ID_NOTE`, stored as the reply, with the usual lines for what the turn added.
+- **Streaming.** The reply streams as it is written (`idGate`), up to the first id the model was not given; the rest waits for the check. So an invented id never streams, but the words before it may; the page replaces them with the final reply. The text of a step that calls a tool is no reply: not checked, sent whole, as before. Holding every reply whole would show nothing until the turn ends.
+- **A bare short id** is 8 hex characters with a letter and a digit, standing alone: no date, word, longer hash, link or path. A commit the model read passes, cut to 8 too, as the start of any hex run counts. Tests: `tests/chat-agent.test.ts` ("ids in a reply").
+
 **The chat turn's parts are one file each, and `src/core/chat-agent.ts` holds the turn and its step loop only** (decision changed 2026-12-14; current; replaces one file for all of it, see History). It was at its 600-line limit, so most chat work changed it and collided. Code moved, no behaviour changed. A change edits the part it is about:
 
 - **`chat-system.ts`**: `CHAT_SYSTEM`; a new rule for the model is a line there.
 - **`chat-build.ts`**: the build tools (`build_change`, `build_now`, `revise_build`) and `openBuild`.
-- **`chat-reply.ts`**: the lines added to the model's reply (what was added, refusals, sources) and the readers of the turn's results.
+- **`chat-reply.ts`**: the lines added to the model's reply (what was added, refusals, sources), the readers of the turn's results and the check for invented ids.
 - **`chat-tool-call.ts`**: one tool call: its phase, its run, what the model reads of a held write.
 - **`factory-thread.ts`**: the coordinator's thread lines. `FACTORY_THREAD` comes from `src/shared/stores/chat.ts`.
 
@@ -58,7 +66,7 @@
 - **Cut to fit.** `trimResult` (`src/core/trim-result.ts`) keeps `CALL_FEATURE_ROWS` (20) rows of each top-level list and only the keys in `fields`; over `CALL_FEATURE_MAX_CHARS` (16,000) the largest lists lose their last rows until it fits, each named in `trimmed`. Only an answer with no list to cut is `too_large`.
 - **The eval** answers it from `CHAT_EVAL_FIXTURE_LARGE` (72 items, 25 blocked on the owner).
 
-**A chat `call_write` of `items.command` is held for the owner's confirm in every permission mode, `full` too; only the owner's click on the held card applies it** (decision changed 2026-12-12, wi_c9c1c688; current; resolves RFC 0028 open question 2; replaces, for `items.command` only, "run in `full`" in the `call_write` decision below, see History). A model-started approve or merge must not count as the owner's ([10-event-outbound.md](10-event-outbound.md)). `permissionGate` (`src/core/authorize.ts`) holds a `call write` whose capability is on `ALWAYS_HELD_CAPABILITIES` (`chats.remove` too). Tests: `tests/chat-agent-tools.test.ts`, `tests/held-writes.test.ts`.
+**A chat `call_write` of `items.command` is held for the owner's confirm in every permission mode, `full` too; only the owner's click on the held card applies it** (decision changed 2026-12-12, wi_c9c1c688; current; resolves RFC 0028 open question 2; replaces, for `items.command` only, "run in `full`" in the `call_write` decision below, see History). A model-started approve or merge must not count as the owner's ([10-event-outbound.md](10-event-outbound.md)). `permissionGate` (`src/core/authorize.ts`) holds a `call write` in `full` unless its capability declares `without_asking`, and `items.command` declares none ([08-permissions.md](08-permissions.md), 2026-12-13; `chats.remove` too). Tests: `tests/chat-agent-tools.test.ts`, `tests/held-writes.test.ts`.
 
 **`system.load` names what the heavy processes are, by kind and, for each checkout, its item or its folder** (decision changed 2026-12-14; current; in full: History). `psReader` (`src/shared/host-load.ts`) gives each process one kind: `test run`, `run`, `factory` or `other`. A row holds the name, CPU, kind and checkout folder name, never arguments or environment, and `places`: "for <item title>" for a checkout on an item's branch, else "in <folder>". `loadWords` writes `places` in the brackets ("3 node (test runs for Fix the load answer, in slot-0) 300%"), so a detached checkout is not worded as the item's run; `items` and `folders` stay as the API returns them. Tests: `tests/host-load.test.ts`.
 

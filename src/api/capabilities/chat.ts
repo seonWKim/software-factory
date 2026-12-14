@@ -177,7 +177,8 @@ async function turnRunner(
     owner,
     declared: (id: string) => {
       const cap = registry.capabilities.find((x) => x.id === id && x.method === "POST");
-      return cap ? { reversible: cap.reversible === true } : null;
+      // A permission "source" route is the machine's, never the chat's: it answers as no such feature.
+      return cap && cap.permission !== "source" ? { reversible: cap.reversible === true, without_asking: cap.without_asking === true } : null;
     },
     // A credential file reads as missing here too (projects.read-file takes a path).
     call: async (id: string, input: Record<string, unknown>) =>
@@ -376,15 +377,15 @@ export const CHAT: readonly Declared[] = [
     permission: "owner", method: "POST", path: "/api/v1/chat/command",
     input: object({ item: string(), command: string(), note: optional(string()), proposal: optional(string()) }),
     output: object({
-      seq: integer(), command: string(), outcome: optional(string()), refusal: optional(nullable(string())), state: optional(jsonObject()),
+      seq: integer(), command: string(), outcome: optional(string()), refusal: optional(nullable(string())), refusal_code: optional(nullable(string())), state: optional(jsonObject()),
     }),
     run: async (c, i) => {
       const { itemCommandSend } = await import("../../ui/commands.js");
       const { item, ...body } = i;
       const r = await itemCommandSend(c.d, item, Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined)));
-      const v = r.value as { error?: string; seq: number; command: string; outcome?: string; refusal?: string | null; state?: Record<string, unknown> };
+      const v = r.value as { error?: string; seq: number; command: string; outcome?: string; refusal?: string | null; refusal_code?: string | null; state?: Record<string, unknown> };
       if (r.status !== 202) return refuse(r.status, v.error ?? "The command was not sent.");
-      return { seq: v.seq, command: v.command, ...(v.outcome !== undefined && { outcome: v.outcome }), ...("refusal" in v && { refusal: v.refusal ?? null }), ...(v.state && { state: v.state }) };
+      return { seq: v.seq, command: v.command, ...(v.outcome !== undefined && { outcome: v.outcome }), ...("refusal" in v && { refusal: v.refusal ?? null, refusal_code: v.refusal_code ?? null }), ...(v.state && { state: v.state }) };
     },
   }),
   declare({

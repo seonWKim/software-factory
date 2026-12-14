@@ -10,7 +10,7 @@ import { issue, newStore, system } from "./helpers/store.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { config, prompts, recordingLog, triageSpec } from "./helpers/fakes/config.js";
-
+import { requestThenTick } from "./helpers/request-then-tick.js";
 /** Writes hold/release into the same list the runner writes to, so the order is visible. */
 class RecordingAwake implements KeepAwake {
   constructor(private readonly events: string[]) {}
@@ -41,13 +41,13 @@ async function setup(triage: Triage, awake: (events: string[]) => KeepAwake, opt
     clock, config, prompts, log, scanner: new PatternEgressScanner(async () => []), toolEnv: {}, awake: awake(events),
   });
   const status = async () => (await store.listRuns(item.id))[0]?.status;
-  return { worker, events, status, log };
+  return { worker, events, status, log, store, clock };
 }
 
 describe("worker: keep awake around each claimed run", () => {
   it("holds before the agent runs and releases after a successful run", async () => {
     const s = await setup(() => ({ output: triageSpec }), (e) => new RecordingAwake(e));
-    expect(await s.worker.tick()).toBe(true);
+    expect(await requestThenTick(s.store, s.clock, () => s.worker.tick())).toBe(true);
     expect(s.events).toEqual(["hold", "run", "release"]);
     expect(await s.status()).toBe("succeeded");
   });
@@ -56,21 +56,21 @@ describe("worker: keep awake around each claimed run", () => {
     const s = await setup(() => {
       throw new Error("agent crashed");
     }, (e) => new RecordingAwake(e));
-    expect(await s.worker.tick()).toBe(true);
+    expect(await requestThenTick(s.store, s.clock, () => s.worker.tick())).toBe(true);
     expect(s.events).toEqual(["hold", "run", "release"]);
     expect(await s.status()).toBe("failed");
   });
 
   it("releases after a run whose agent returns a failed status", async () => {
     const s = await setup(() => ({ status: "failed", error: "boom" }), (e) => new RecordingAwake(e));
-    expect(await s.worker.tick()).toBe(true);
+    expect(await requestThenTick(s.store, s.clock, () => s.worker.tick())).toBe(true);
     expect(s.events).toEqual(["hold", "run", "release"]);
     expect(await s.status()).toBe("failed");
   });
 
   it("never holds when there is no run to claim", async () => {
     const s = await setup(() => ({ output: triageSpec }), (e) => new RecordingAwake(e), { enqueue: false });
-    expect(await s.worker.tick()).toBe(false);
+    expect(await requestThenTick(s.store, s.clock, () => s.worker.tick())).toBe(false);
     expect(s.events).toEqual([]);
   });
 
@@ -85,7 +85,7 @@ describe("worker: keep awake around each claimed run", () => {
         throw new Error("gone");
       },
     }));
-    expect(await s.worker.tick()).toBe(true);
+    expect(await requestThenTick(s.store, s.clock, () => s.worker.tick())).toBe(true);
     expect(s.events).toEqual(["hold", "run", "release"]);
     expect(await s.status()).toBe("succeeded");
     expect(s.log.lines.filter((l) => l.level === "warn").map((l) => l.msg)).toEqual(["keep-awake hold failed", "keep-awake release failed"]);
@@ -98,7 +98,7 @@ describe("worker: keep awake around each claimed run", () => {
       vi.spyOn(none, "release").mockImplementation(async () => void e.push("release"));
       return none;
     });
-    expect(await s.worker.tick()).toBe(true);
+    expect(await requestThenTick(s.store, s.clock, () => s.worker.tick())).toBe(true);
     expect(s.events).toEqual(["hold", "run", "release"]);
     expect(await s.status()).toBe("succeeded");
   });

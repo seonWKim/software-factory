@@ -1,6 +1,6 @@
 // The controller units' shared kernel (RFC 0015 M5).
 
-import { LiveSettings } from "../../core/settings.js"; import { modeOf } from "../../shared/settings-keys.js"; import { settingValues } from "../../shared/settings-values.js"; import { type ProjectSettings } from "../../shared/project-settings.js";
+import type { RefusalCode } from "../../shared/commands.js"; import { LiveSettings } from "../../core/settings.js"; import { modeOf } from "../../shared/settings-keys.js"; import { settingValues } from "../../shared/settings-values.js"; import { type ProjectSettings } from "../../shared/project-settings.js";
 import { threadDelivery } from "../../core/local-merge.js"; import { LOCAL_SOURCE } from "../../shared/local-commands.js";
 import { errorText } from "../../shared/log.js"; import { applyNameCallers, changedNamesOf, importsName, PHASES_FEEDBACK_MARK, phasesFeedback } from "../../core/name-callers.js"; import type { AddedPath } from "../../shared/spec-comment.js";
 import { askDetail } from "../../shared/owner-asks.js";
@@ -124,7 +124,7 @@ export type ControllerWrite =
   /** A delivered thread entry's URL onto its item's link field (DeliveryCompleted). */
   | { kind: "link_delivery"; seq: number }
   /** An app request (the status page) handled: applied, or refused with `refusal`. Conditional on it being unhandled. */
-  | { kind: "app_request_handled"; seq: number; refusal: string | null }
+  | { kind: "app_request_handled"; seq: number; refusal: string | null; code?: RefusalCode | null }
   /** A standing rule turned on or off (`/standing`), keyed on its gate and tier. */
   | { kind: "standing_rule"; rule: Parameters<Store["putStandingRule"]>[0] }
   /** A standing approval proposed, keyed on its gate, tier and run. */
@@ -369,7 +369,7 @@ export class Kernel {
       else if (w.kind === "host_sample") { if (await store.writeHostSample(w.sample)) await store.pruneHostSamples(w.retention_ms); }
       else if (w.kind === "host_alert_clear") await store.dismissAlert(w.alert_id, w.actor);
       else if (w.kind === "alert_detail") await store.setAlertDetail(w.alert_id, w.detail);
-      else if (w.kind === "app_request_handled") await store.markAppCommandRequest(w.seq, w.refusal);
+      else if (w.kind === "app_request_handled") await store.markAppCommandRequest(w.seq, w.refusal); // the code is carried, not stored (design 04-app-requests)
       else if (w.kind === "standing_rule") await store.putStandingRule(w.rule);
       else if (w.kind === "standing_proposal") await store.recordStandingProposal(w.proposal);
       else if (w.kind === "emit") await this.deliveries.emit(w.draft, this.d.clock.now().toISOString());

@@ -32,6 +32,7 @@ export const TABLE_DOCS: Readonly<Record<string, string>> = {
   controller_inbox: "Bus messages the controller already handled, kept so a message is handled once.",
   controller_item_thread: "Each work item's thread: the factory's and people's entries in order.",
   controller_merge_checks: "The latest check of whether each item's change merges cleanly.",
+  controller_audit_samples: "Each merge sampled for the owner to audit, once per merge commit.",
   controller_merge_evaluations: "Each merged item: its tier, who merged it and its token cost.",
   controller_merge_queue_entries: "Items waiting in or passing through a merge queue, with their state.",
   controller_merge_queues: "One merge queue per project and base branch.",

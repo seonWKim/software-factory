@@ -174,6 +174,25 @@ describe("/ commands", () => {
     await waitFor(() => expect(box.value).toBe(""));
   });
 
+  it.each([
+    ["/dismiss", /^Dismiss an alarm/, "Dismiss this alarm?", "pauses.dismiss-alarm", "Dismiss an alarm", "the nightly alarm"],
+    ["/change", /^Change an automatic approval/, "Change this automatic approval?", "standing.write", "Change an automatic approval", "merge limit 5"],
+  ])("%s takes the owner's words and sends them only after Confirm", async (typed, name, ask, id, title, words) => {
+    page();
+    const box = await type(typed);
+    fireEvent.click(await option(name));
+    await confirmRow(title);
+    await type(words);
+    const asked = within(await confirmRow(ask));
+    expect(asked.getByText(words)).toBeTruthy();
+    const confirm = asked.getByRole("button", { name: "Confirm" }) as HTMLButtonElement;
+    await waitFor(() => expect(confirm.disabled).toBe(false), SLOW);
+    expect(fake.sends).toHaveLength(0);
+    fireEvent.click(confirm);
+    await waitFor(() => expect(fake.sends.map((s) => s.body.text)).toEqual([`Command: /${id}\n\n${title}: ${words}`]), SLOW);
+    await waitFor(() => expect(box.value).toBe(""));
+  });
+
   it("Cancel and Escape drop it and send nothing, and the focus goes back to the message box", async () => {
     page();
     for (const leave of [(r: HTMLElement) => fireEvent.click(within(r).getByRole("button", { name: "Cancel" })), (r: HTMLElement) => fireEvent.keyDown(r, { key: "Escape" })]) {

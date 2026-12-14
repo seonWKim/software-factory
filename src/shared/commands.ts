@@ -330,6 +330,15 @@ export function refusalText(command: string, reason: string): string {
   return `\`${command}\` was not applied: ${reason}.`;
 }
 
+/**
+ * A refusal's code, carried beside its text so a page matches the code, not the words (design 04-app-requests). The
+ * first six are the shared texts below; the rest are request-path and over-cap refusals that carry their text inline.
+ */
+export type RefusalCode =
+  | "closed" | "budget_checkpoint" | "dependency_hold" | "spec_not_waiting" | "no_files" | "recheck_paths"
+  | "note_blocked" | "paths_invalid" | "decision_answer" | "split_filing" | "split_paths" | "option_paths"
+  | "floor_tier" | "rule_of_two" | "over_cap_no_size" | "over_cap_note" | "merge" | "not_allowed";
+
 /** The reason for any command on a closed item. */
 export const CLOSED_REFUSAL = "the work item is closed";
 
@@ -398,6 +407,16 @@ export const noFilesRefusal = (it: WorkItem, runs: readonly Run[]): string | nul
 
 /** The reason for `/retry +paths` on an item whose `/retry` re-checks its premise first (design 04-spec-gate-commands, 2026-11-20). */
 export const RECHECK_PATHS_REFUSAL = "the item's last change is more than a day old, so `/retry` re-checks its premise with a new triage run first, and `+paths` does not apply to that; reply `/retry` without `+paths`, then `/approve +paths <path>...` on the new spec";
+
+/** The code of a refusal text one of the shared texts above gave, else null (a later refusal the controller words itself). */
+export function refusalCodeOf(text: string): RefusalCode | null {
+  if (text === CLOSED_REFUSAL) return "closed";
+  if (text === CHECKPOINT_REFUSAL) return "budget_checkpoint";
+  if (text === NO_FILES_REFUSAL) return "no_files";
+  if (text === RECHECK_PATHS_REFUSAL) return "recheck_paths";
+  if (text.includes("`/approve` does not lift a dependency hold")) return "dependency_hold";
+  return text.startsWith(NOT_WAITING) ? "spec_not_waiting" : null;
+}
 
 /**
  * Why `/approve` cannot apply to `it` whatever its runs say, in the controller's words; null when the controller may
