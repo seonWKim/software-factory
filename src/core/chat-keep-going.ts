@@ -24,9 +24,14 @@ type Reads = Pick<FactoryStore, "listSettingOverrides">;
 type Writes = Reads & Pick<FactoryStore, "setSettingOverride">;
 const HOUR_MS = 60 * 60_000;
 
+/** The stored window, ended or not, or null. */
+async function storedWindow(store: Reads): Promise<PermissionWindow | null> {
+  return windowOfJson((await store.listSettingOverrides()).find((r) => r.key === KEY && r.project === "")?.value);
+}
+
 /** The window that runs at `now` (its end after now), or null. */
 async function runningWindow(store: Reads, now: Date): Promise<PermissionWindow | null> {
-  const w = windowOfJson((await store.listSettingOverrides()).find((r) => r.key === KEY && r.project === "")?.value);
+  const w = await storedWindow(store);
   return w !== null && Date.parse(w.ends_at) > now.getTime() ? w : null;
 }
 
@@ -40,15 +45,18 @@ const TOO_LONG = `Keep going runs above 0 and at most ${KEEP_GOING_MAX_HOURS} ho
 
 /**
  * Starts the window as `actor` at `now`, for the hours asked (hoursOf), in mode full: a new window under `newId()`, or,
- * while one runs, the same window with its end now plus the hours. 400 with nothing written when the hours are not allowed.
+ * while one is stored, ended or not, the same window with its end now plus the hours. An ended window is stored until
+ * the auto-window unit has posted its report, so keeping its id lets that one report cover both parts and none is lost;
+ * the unit's report is keyed by the id, so a race with its post and clear gives at most one report per id.
+ * `extended` says a window was still running. 400 with nothing written when the hours are not allowed.
  */
 async function startKeepGoing(store: Writes, a: { hours: unknown; actor: string; now: Date; newId: () => string }): Promise<{ status: 400; error: string } | { window: PermissionWindow; extended: boolean }> {
   const hours = hoursOf(a.hours);
   if (hours === null) return { status: 400, error: TOO_LONG };
-  const running = await runningWindow(store, a.now);
-  const window: PermissionWindow = { id: running?.id ?? a.newId(), mode: "full", ends_at: new Date(a.now.getTime() + hours * HOUR_MS).toISOString() };
+  const stored = await storedWindow(store);
+  const window: PermissionWindow = { id: stored?.id ?? a.newId(), mode: "full", ends_at: new Date(a.now.getTime() + hours * HOUR_MS).toISOString() };
   await store.setSettingOverride({ key: KEY, project: "", value: JSON.stringify(window), actor: a.actor });
-  return { window, extended: running !== null };
+  return { window, extended: stored !== null && Date.parse(stored.ends_at) > a.now.getTime() };
 }
 
 /** Ends the running window at `now` (its end set to now), as `actor`; null, with nothing written, when none runs. */

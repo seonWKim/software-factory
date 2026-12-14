@@ -7,7 +7,7 @@ import { Router, type ControllerUnits } from "../src/controller/index.js";
 import { Kernel } from "../src/controller/units/kernel.js";
 import autoWindowUnit from "../src/controller/units/auto-window/auto-window.unit.js";
 import { CHAT_DENIED, CHAT_WRITES, CHAT_WRITE_DENIED, OwnerAuth, permissionGate, readPermissionMode } from "../src/core/authorize.js";
-import { KEEP_GOING_MAX_HOURS, chatWritesInWindow, endKeepGoing, keepGoingCardOf } from "../src/core/chat-keep-going.js";
+import { KEEP_GOING_MAX_HOURS, chatWritesInWindow, endKeepGoing, keepGoingCardOf, startAnswer } from "../src/core/chat-keep-going.js";
 import type { ControllerDeps } from "../src/core/controller-deps.js";
 import { type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -254,18 +254,24 @@ describe("End now", () => {
   });
 });
 
+/** A store, the page's calls, the auto-window unit's poll and the Factory thread's reports. */
+async function ending() {
+  const clock = new FakeClock(START);
+  const { store } = await newStore(clock);
+  const none = async () => { throw new Error("no message is written"); };
+  const deps = { store, clock, config, scanner: cleanScanner, log: silent, auth: {}, settings: { values: () => ({}) }, sources: [] } as unknown as ControllerDeps;
+  const k = new Kernel(deps, { record: none, announce: none, emit: none, actions: none, byKey: none }, { beforeMerge: none });
+  const router = new Router([autoWindowUnit] as unknown as ControllerUnits, k, {
+    kinds: [], messages: [], guard: async (_w, fn) => fn(), reader: k.reader, commit: (d) => k.commit(d), now: () => tickAt("event", 1, clock.now().getTime()),
+  });
+  const poll = () => router.step("auto window", tickAt("poll", 1, clock.now().getTime()));
+  const reports = async () => (await store.listChatMessages(FACTORY_THREAD)).map((m) => m.content);
+  return { clock, store, k, poll, reports, call: await pageDeps(store, clock) };
+}
+
 describe("the window's end", () => {
   it("posts the one existing report once and clears the window", async () => {
-    const clock = new FakeClock(START);
-    const { store } = await newStore(clock);
-    const none = async () => { throw new Error("no message is written"); };
-    const deps = { store, clock, config, scanner: cleanScanner, log: silent, auth: {}, settings: { values: () => ({}) }, sources: [] } as unknown as ControllerDeps;
-    const k = new Kernel(deps, { record: none, announce: none, emit: none, actions: none, byKey: none }, { beforeMerge: none });
-    const router = new Router([autoWindowUnit] as unknown as ControllerUnits, k, {
-      kinds: [], messages: [], guard: async (_w, fn) => fn(), reader: k.reader, commit: (d) => k.commit(d), now: () => tickAt("event", 1, clock.now().getTime()),
-    });
-    const poll = () => router.step("auto window", tickAt("poll", 1, clock.now().getTime()));
-    const call = await pageDeps(store, clock);
+    const { clock, store, poll, call } = await ending();
     await call("POST", "/api/v1/chat/keep-going/start", { hours: 1 });
     const [w] = await windows(store);
     await poll();
@@ -278,6 +284,44 @@ describe("the window's end", () => {
     const reports = (await store.listChatMessages(FACTORY_THREAD)).map((m) => m.content);
     expect(reports).toEqual([expect.stringContaining(`[window ${w!.value.id}]`)]);
     expect(await windows(store)).toEqual([]);
+  });
+
+  it("after End now, a Start before the next tick keeps the ended window's id, so one report covers both parts", async () => {
+    const { clock, store, poll, reports, call } = await ending();
+    await call("POST", "/api/v1/chat/keep-going/start", { hours: 1 });
+    const [w] = await windows(store);
+    clock.advance(1_000);
+    await call("POST", "/api/v1/chat/keep-going/end", {});
+    expect((await call("POST", "/api/v1/chat/keep-going/start", { hours: 2 })).value).toMatchObject({ extended: false });
+    expect((await windows(store)).map((s) => s.value)).toEqual([{ id: w!.value.id, mode: "full", ends_at: new Date(clock.now().getTime() + 2 * HOUR).toISOString() }]);
+    await poll();
+    expect(await reports()).toEqual([]);
+    clock.advance(2 * HOUR);
+    await poll();
+    await poll();
+    expect(await reports()).toEqual([expect.stringContaining(`[window ${w!.value.id}]`)]);
+    expect(await windows(store)).toEqual([]);
+  });
+
+  it("gives at most one report per window id when the unit posts and clears around a start", async () => {
+    const { clock, store, k, poll, reports, call } = await ending();
+    await call("POST", "/api/v1/chat/keep-going/start", { hours: 1 });
+    const [w] = await windows(store);
+    const mark = `[window ${w!.value.id}]`;
+    clock.advance(1_000);
+    await endKeepGoing(store, { actor: OWNER, now: clock.now() });
+    // The unit posts and clears between the start's read and its write.
+    const racing = { listSettingOverrides: () => store.listSettingOverrides(), setSettingOverride: async (i: Parameters<FactoryStore["setSettingOverride"]>[0]) => { await poll(); return store.setSettingOverride(i); } };
+    expect(await startAnswer(racing, { hours: 1, actor: OWNER, now: clock.now() })).toMatchObject({ window: { id: w!.value.id } });
+    // The unit decided on the ended window, then the start wrote, then the unit posts and clears that id.
+    await call("POST", "/api/v1/chat/keep-going/end", {});
+    await poll();
+    await call("POST", "/api/v1/chat/keep-going/start", { hours: 1 });
+    await k.commit({ writes: [{ kind: "window_report", window_id: w!.value.id, text: "ended" }] });
+    clock.advance(2 * HOUR);
+    await poll();
+    await poll();
+    expect((await reports()).filter((r) => r.includes(mark))).toHaveLength(1);
   });
 });
 
