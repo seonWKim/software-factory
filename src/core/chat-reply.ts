@@ -70,17 +70,21 @@ export function addedIn(turn: readonly NewChatMessage[]): Added | null {
   return null;
 }
 
-/** An item or task id a text names (wi_…, tk_…), full or short. */
-const NAMED_ID = /\b(?:wi|tk)_[A-Za-z0-9_-]*[A-Za-z0-9]/g;
+/**
+ * An item or task id a text names: wi_… or tk_…, full or short, or a bare short id, 8 hex characters with a letter and
+ * a digit that stand alone (no date, no word, no part of a longer hash, a link or a path).
+ */
+const NAMED_ID = /\b(?:wi|tk)_[A-Za-z0-9_-]*[A-Za-z0-9]|(?<![\w/.#?&=%-])(?=\d*[a-f])(?=[a-f]*\d)[0-9a-f]{8}(?![\w/-]|\.\w)/g;
 /** The end of a text still being written that is, or may become, such an id. */
-const OPEN_ID = /\b(?:wi?|tk?|(?:wi|tk)_[A-Za-z0-9_-]*)$/;
+const OPEN_ID = /\b(?:wi?|tk?|(?:wi|tk)_[A-Za-z0-9_-]*)$|(?<![\w/.#?&=%-])[0-9a-f]{1,8}$/;
 /** The reply of a turn whose second try still names an invented id. */
 export const CHAT_INVENTED_ID_NOTE = "I could not check the item and alert ids in that answer against live data, so I left it out. Ask again to retry.";
 /** What the model reads after its rejected reply; never stored. */
 export const inventedIdFeedback = (ids: readonly string[]): string => `Your reply names ${ids.join(", ")}, which no tool result in this turn contained. Call call_feature for them first, then answer.`;
 
-/** Whether `known`, the text the model was given, shows `id`: whole, or for a short id (8 or more hex characters) as the start of a full one or without its prefix. */
+/** Whether `known`, the text the model was given, shows `id`: whole, or for a short id (8 or more hex characters) as the start of a full one or without its prefix; a bare one, as the start of any hex run. */
 function shows(known: string, id: string): boolean {
+  if (!/^(?:wi|tk)_/.test(id)) return new RegExp(`(?<![0-9a-f])${id}`).test(known);
   const ids: readonly string[] = known.match(NAMED_ID) ?? [], rest = id.slice(3);
   return ids.includes(id) || (/^[0-9a-f-]{8,}$/.test(rest) && (ids.some((k) => k.startsWith(id)) || new RegExp(`\\b${rest}`).test(known)));
 }
@@ -90,8 +94,10 @@ export async function inventedIds(reply: string, known: string, store: Partial<P
   const invented: string[] = [];
   for (const id of new Set(reply.match(NAMED_ID) ?? [])) {
     if (shows(known, id)) continue;
-    const stored = id.length < "wi_".length + 8 ? [] : await (id.startsWith("wi_") ? store.findWorkItemIds?.(id) : store.findTaskIds?.(id));
-    if (!stored?.length) invented.push(id);
+    const rest = id.replace(/^(?:wi|tk)_/, ""), long = rest.length >= 8;
+    const item = long && !id.startsWith("tk_") ? await store.findWorkItemIds?.(`wi_${rest}`) : [];
+    const task = long && !id.startsWith("wi_") && !item?.length ? await store.findTaskIds?.(`tk_${rest}`) : [];
+    if (!item?.length && !task?.length) invented.push(id);
   }
   return invented;
 }

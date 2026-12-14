@@ -287,8 +287,8 @@ async function runSteps(
     const windowed = await windowHistory(d.llm, [...earlier, ...turn.slice(0, 1).map(toLLM), ...digest, ...turn.slice(1).map(toLLM)], summaries, signal);
     if (windowed.usage) spent(windowed.usage);
     const messages = [...windowed.messages, ...(feedback?.splice(0) ?? [])];
-    // What the model was given: an id in it is not invented. An earlier reply is the model's own text, so it does not count.
-    const known = [system, ...[...earlier, ...digest, ...turn].filter((m) => m.role !== "assistant").map((m) => m.content)].join("\n");
+    // What the model was given, the conversation too: an id in it is not invented. Its own words in this turn do not count.
+    const known = [system, ...[...earlier, ...digest, ...turn.filter((m) => m.role !== "assistant")].map((m) => m.content)].join("\n");
     const stream = onText && idGate(known, onText);
     let r: LLMResponse;
     try {

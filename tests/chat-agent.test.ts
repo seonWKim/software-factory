@@ -754,7 +754,7 @@ describe("chatTurn with a digest", () => {
 });
 
 describe("chatTurn: ids in a reply", () => {
-  const listing: ChatTool = { name: "call_feature", read_only: true, description: "Reads.", input_schema: { type: "object" }, call: async () => ({ ok: true, content: { id: "wi_real1", short: "4a049fe8" } }) };
+  const listing: ChatTool = { name: "call_feature", read_only: true, description: "Reads.", input_schema: { type: "object" }, call: async () => ({ ok: true, content: { id: "wi_real1", short: "4a049fe8", commit: "9c0b1d2e3f4a5", item: "wi_5b6c7d8e1234567890abcdef12345678" } }) };
   const read = call("call_feature", { id: "items.list" });
   /** A provider that also writes each step's text to the request's text callback, `size` characters at a time. */
   const writing = (llm: ReturnType<typeof scripted>, size = 5): LLMProvider => ({ complete: async (req) => {
@@ -792,6 +792,8 @@ describe("chatTurn: ids in a reply", () => {
     ["the first 8 characters of the owner's id", [{ text: "wi_680d98be is done." }], "What about wi_680d98be1234567890abcdef12345678?", {}],
     ["an id of the read sent with the question", [{ text: "wi_real2 needs you." }], "What needs me?", { opts: { digest: '{"id":"wi_real2"}' } }],
     ["a stored item's short id no result shows", [{ text: "See wi_680d98be." }], "And the other?", { store: { findWorkItemIds: async (p: string) => ["wi_680d98be1234567890abcdef12345678"].filter((id) => id.startsWith(p)) } }],
+    ["a stored item's bare short id no result shows", [{ text: "See 680d98be." }], "And the other?", { store: { findWorkItemIds: async (p: string) => ["wi_680d98be1234567890abcdef12345678"].filter((id) => id.startsWith(p)) } }],
+    ["a stored task's bare short id no result shows", [{ text: "See 680d98be." }], "And the other?", { store: { findTaskIds: async (p: string) => ["tk_680d98be1234567890abcdef12345678"].filter((id) => id.startsWith(p)) } }],
     ["a stored task's short id no result shows", [{ text: "See tk_680d98be." }], "And the other?", { store: { findTaskIds: async (p: string) => ["tk_680d98be1234567890abcdef12345678"].filter((id) => id.startsWith(p)) } }],
   ] as [string, Step[], string, Parameters<typeof turnOf>[2]][])("%s passes with no retry", async (_name, steps, text, over) => {
     const { r, seen } = await turnOf(steps, text, over);
@@ -799,17 +801,37 @@ describe("chatTurn: ids in a reply", () => {
     expect(seen).toHaveLength(steps.length);
   });
 
-  it("an id an earlier turn read passes with no retry, one only an earlier reply named does not", async () => {
-    const llm = scripted([{ text: "", tool_calls: [read] }, { text: "One is open." }, { text: "wi_real1." }, { text: "wi_fake9." }, { text: "None." }]);
+  it("an invented bare short id gets the one retry, then the note", async () => {
+    const once = await turnOf([{ text: "Merge `7e57ab1e`." }, { text: "", tool_calls: [read] }, { text: "Merge 4a049fe8." }], "What waits?");
+    expect(once.r).toMatchObject({ ok: true, reply: "Merge 4a049fe8." });
+    expect(once.seen[1]!.messages.at(-1)!.content).toContain("Your reply names 7e57ab1e, which");
+    const twice = await turnOf([{ text: "7e57ab1e는 대기 중" }, { text: "7e57ab1e, 7e57ab1f" }], "What waits?");
+    expect(twice.r).toMatchObject({ ok: true, reply: CHAT_INVENTED_ID_NOTE });
+    expect(twice.seen).toHaveLength(2);
+  });
+
+  it("what a result shows, and 8 characters that are no short id, pass with no retry and no store read", async () => {
+    const find = vi.fn(async () => []);
+    const text = "4a049fe8 and 5b6c7d8e; commit 9c0b1d2e3f4a5, short 9c0b1d2e; on 20261214, deadbeef; 0a1b2c3d4e; https://x.dev/7e57ab1e, src/7e57ab1e.ts, 7e57ab1e-1234, #7e57ab1e";
+    const { r, seen } = await turnOf([{ text: "", tool_calls: [read] }, { text }], "What is open?", { store: { findWorkItemIds: find, findTaskIds: find } });
+    expect(r).toMatchObject({ ok: true, reply: text });
+    expect(seen).toHaveLength(2);
+    expect(find).not.toHaveBeenCalled();
+  });
+
+  it("an id the conversation holds passes with no retry, one named only in this turn's own words does not", async () => {
+    const llm = scripted([{ text: "", tool_calls: [read] }, { text: "One is open." }, { text: "wi_real1." }, { text: "7e57ab1e is in." }, { text: "Looking at wi_fake9.", tool_calls: [read] }, { text: "wi_fake9." }, { text: "None." }]);
     const { d, store } = await turnDeps(llm, new ChatToolBroker([listing]));
     try {
       await chatTurn(d, "s1", "What is open?");
       expect(await chatTurn(d, "s1", "Which?")).toMatchObject({ ok: true, reply: "wi_real1." });
       expect(llm.seen).toHaveLength(3);
       const seq = (await store.listChatMessages("s1")).length;
-      await store.appendChatMessages("s1", [{ seq, role: "assistant", content: "wi_fake9 too." }]);
+      await store.appendChatMessages("s1", [{ seq, role: "assistant", content: "7e57ab1e merged." }]);
+      expect(await chatTurn(d, "s1", "And that one?")).toMatchObject({ ok: true, reply: "7e57ab1e is in." });
+      expect(llm.seen).toHaveLength(4);
       expect(await chatTurn(d, "s1", "Which else?")).toMatchObject({ ok: true, reply: "None." });
-      expect(llm.seen).toHaveLength(5);
+      expect(llm.seen).toHaveLength(7);
     } finally {
       await store.close();
     }
@@ -862,6 +884,12 @@ describe("chatTurn: ids in a reply", () => {
     pieces.length = 0;
     await turnOf([{ text: "See wi_680d98be, with two." }], "Which?", { opts: { onText }, store: { findWorkItemIds: async () => ["wi_680d98be1234567890abcdef12345678"] } });
     expect(pieces.join("")).toBe("See wi_680d98be, with two.");
+
+    // A bare short id split over pieces: an invented one never streams, a known one does.
+    pieces.length = 0;
+    await turnOf([{ text: "Two wait: 7e57ab1e, then more." }, { text: "", tool_calls: [read] }, { text: "One waits: 4a049fe8, for you." }], "What is open?", { opts: { onText } });
+    expect(pieces.length).toBeGreaterThan(3);
+    expect(pieces.join("")).toBe("Two wait: \n\nOne waits: 4a049fe8, for you.");
 
     pieces.length = 0;
     await turnOf([{ text: "wi_fake1" }, { text: "wi_fake2" }], "Hi", { opts: { onText } });
