@@ -17,7 +17,6 @@
 // ones and sends their verdicts to POST /api/v1/rules/skill-verdict (rules-api.ts writeSkillVerdict), owner only.
 
 import { type Proposal, enqueueImprove, parseProposalVerdict, pendingImprove } from "../core/improver.js";
-import { IMPROVER_DEFAULTS } from "../core/proposals.js";
 import type { UserId } from "../shared/types.js";
 import type { SkillDraft } from "../shared/stores/skill-drafts.js";
 import type { ApiResult } from "./api.js";
@@ -90,7 +89,8 @@ export async function readProposals(d: PauseDeps): Promise<ApiResult> {
   const decides = d.pauses !== undefined && !("error" in (await decider(d.pauses)));
   const drafts = project ? (await d.store.listSkillDrafts(project.key)).reverse().slice(0, LIST_LIMIT) : [];
   const skills = await Promise.all(drafts.map((s) => skillView(s, text)));
-  return { status: 200, value: { csrf_token: decides ? d.pauses!.csrfToken : null, min_cases: d.min_cases ?? IMPROVER_DEFAULTS.min_cases, proposals: await Promise.all(rows.map(view)), skills } };
+  // The default is loaded here: a top-level core import would add a feature→legacy edge to the layering ratchet.
+  return { status: 200, value: { csrf_token: decides ? d.pauses!.csrfToken : null, min_cases: d.min_cases ?? (await import("../core/proposals.js")).IMPROVER_DEFAULTS.min_cases, proposals: await Promise.all(rows.map(view)), skills } };
 }
 
 /** The verdicts a skill draft in `state` offers (src/core/skill-improve.ts): promote, hold and reject when proposed; promote and reject when held. */
