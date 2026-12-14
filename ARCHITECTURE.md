@@ -216,7 +216,7 @@ The controller units, the plugins and the topics below are generated from the di
 | `checks-gate` | none | none | `checks` (poll) |
 | `cleanup` | none | none | none |
 | `closes` | `source_closed` | none | `after poll` (poll) |
-| `commands` | `budget_continue`, `help_requested`, `paths_requested`, `plain_comment`, `pr_changes_requested`, `resolve_requested`, `retry_requested`, `revise_requested`, `spec_approved`, `spec_rejected`, `unknown_command` | none | none |
+| `commands` | `budget_continue`, `help_requested`, `paths_requested`, `plain_comment`, `pr_changes_requested`, `resolve_requested`, `retry_requested`, `revise_requested`, `spec_approved`, `spec_rejected`, `unknown_command` | none | `computer queue` (poll) |
 | `coordination` | none | none | `coordination` (poll) |
 | `coordinator` | none | none | `coordinator` (tick) |
 | `golden-gate` | none | none | `golden replay` (poll) |
