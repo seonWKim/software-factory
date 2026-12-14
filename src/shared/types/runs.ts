@@ -52,7 +52,8 @@ export interface PrCheckResult {
 
 /** An interactive run's scanned notes and last finish. Its person, transcript URL and token total are run columns. */
 export interface SessionRecord { notes: SessionNote[]; last_finish: SessionFinish | null }
-export interface SessionNote { at: Timestamp; text: string }
+/** `departure`: recorded with `--departure`, so it waits for the owner's yes (design 05-interactive-sessions). Absent: a plain note. */
+export interface SessionNote { at: Timestamp; text: string; departure?: true }
 /** One `session finish` attempt: passed and pushed (`ok`), or the reasons it was refused. */
 export interface SessionFinish { at: Timestamp; ok: boolean; reasons: string[]; pr_number: number | null }
 

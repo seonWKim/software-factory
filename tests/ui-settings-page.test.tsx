@@ -165,21 +165,20 @@ const regions = () => [...document.querySelectorAll<HTMLElement>("section[aria-l
 const fileValue = (row: HTMLElement) => row.querySelectorAll("details[data-details] dd")[2]!;
 
 describe("Settings page", () => {
-  it("has a Commands from the page section (#page-commands) under Where settings live: who commands act as, and and no how-to-act sentence", async () => {
+  it("has a Buttons on item pages section (#page-commands) under Where settings live: who they act for, and no how-to-turn-on sentence", async () => {
     await show();
     const section = document.querySelector<HTMLElement>("#page-commands")!;
     expect(section.closest("section")!.getAttribute("aria-label")).toBe("Where settings live");
-    expect(within(section).getByRole("heading", { level: 3, name: "Commands from the page" })).not.toBeNull();
-    await waitFor(() => expect(section.textContent).toContain("Commands act as local:me@example.com (from environment)"));
+    expect(within(section).getByRole("heading", { level: 3, name: "Buttons on item pages" })).not.toBeNull();
+    await waitFor(() => expect(section.textContent).toContain("Buttons on item pages act for you."));
     expect(section.textContent).not.toContain("ui.user_id");
-    expect(section.textContent).not.toContain("another user");
   });
 
-  it("says commands are off when the session has no actor", async () => {
+  it("says the buttons on item pages are turned off when the session has no actor", async () => {
     session = { ...session, commands_enabled: false, actor: null, actor_source: null };
     await show();
     const section = document.querySelector<HTMLElement>("#page-commands")!;
-    await waitFor(() => expect(section.textContent).toContain("Item commands are off"));
+    await waitFor(() => expect(section.textContent).toContain("Approve, retry and other buttons on item pages are turned off."));
   });
 
   it("shows a row per settable key with its value, source and applies-at", async () => {
@@ -448,10 +447,14 @@ describe("Settings page", () => {
     const select = within(hold).getByRole("combobox", { name: `${keyLabel("hold_policy")}` });
     expect(optionsOf(select).map((o) => o.value)).toEqual(["hold", "start", "wait"]);
     expect(optionsOf(select).map((o) => o.textContent)).toEqual([
-      "Hold: keeps the run queued until /approve",
-      "Start: the run starts at once.",
-      "Wait: starts the run after the minutes below",
+      "Wait for me to approve",
+      "Start anyway",
+      "Start after a delay",
     ]);
+    expect(keyLabel("hold_policy")).toBe("When two tasks would edit the same files");
+    // The chat command appears once, inside Details.
+    expect(hold.textContent?.match(/\/approve/g)).toHaveLength(1);
+    expect(hold.querySelector("details")?.textContent).toContain("From chat: /approve starts a paused task now.");
     expect(hold.querySelector("textarea")).toBeNull();
     expect(within(hold).queryByLabelText(`${keyLabel("hold_policy")} minutes`)).toBeNull();
     // start writes {"mode":"run"}.
@@ -463,6 +466,7 @@ describe("Settings page", () => {
     pick(select, "wait");
     const minutes = within(hold).getByLabelText(`${keyLabel("hold_policy")} minutes`) as HTMLInputElement;
     expect(minutes.value).toBe("120");
+    expect(within(hold).getByText("Wait this many minutes")).toBeTruthy();
     fireEvent.change(minutes, { target: { value: "5" } });
     fireEvent.click(within(hold).getByRole("button", { name: `Save ${keyLabel("hold_policy")}` }));
     await waitFor(() => expect(posts).toHaveLength(2));
@@ -518,7 +522,25 @@ describe("Settings page", () => {
     expect(screen.queryByRole("region", { name: "Speed" })).toBeNull();
   });
 
-  it("each tab holds its sections: Integrations has Integrations, Calendar and Contexts; Advanced has the goal groups, then Where settings live with the file keys, PR-only keys, History, Commands and the changes not applied", async () => {
+  it("General's Appearance card holds the mode, the six theme chips with previews and the See-through panels switch", async () => {
+    await show("");
+    const card = screen.getByRole("region", { name: "Appearance" });
+    expect(within(within(card).getByRole("radiogroup", { name: "Mode" })).getAllByRole("radio").map((r) => r.textContent)).toEqual(["System", "Light", "Dark"]);
+    const chips = within(within(card).getByRole("group", { name: "Theme" })).getAllByRole("button");
+    expect(chips.map((c) => c.textContent)).toEqual(["Gongbang", "Nord", "Rosé Pine", "Gruvbox", "High contrast", "Color-blind safe"]);
+    expect(chips.map((c) => c.querySelector("[data-theme-preview]")?.getAttribute("data-theme-preview"))).toEqual(["gongbang", "nord", "rose-pine", "gruvbox", "high-contrast", "color-blind-safe"]);
+    expect(chips.filter((c) => c.getAttribute("aria-pressed") === "true").map((c) => c.textContent)).toEqual(["Gongbang"]);
+    const seeThrough = within(card).getByRole("switch", { name: "See-through panels" });
+    expect(seeThrough.getAttribute("aria-checked")).toBe("false");
+    // The switch saves through appearance.write with the session's token.
+    fireEvent.click(seeThrough);
+    await waitFor(() => expect(posts.map((p) => [p.url, JSON.parse(String(p.init.body))])).toEqual([["/api/v1/appearance", { see_through: true }]]));
+    expect(new Headers(posts[0]!.init.headers).get("x-csrf-token")).toBe("t");
+    fireEvent.click(seeThrough);
+    document.documentElement.removeAttribute("data-see-through");
+  });
+
+  it("each tab holds its sections: Integrations has Integrations, Calendar and Contexts; Advanced has the goal groups, then Where settings live with the file keys, PR-only keys, History, Buttons on item pages and the changes not applied", async () => {
     view.ignored = [{ key: "max_loops", project: null, value: "9", reason: "above the config file's limit" }];
     await show("integrations");
     expect(selectedTab()).toBe("Integrations");
@@ -531,7 +553,7 @@ describe("Settings page", () => {
     // The fixture has no Chat context key, so that group is left out.
     expect(regions()).toEqual(["Speed", "Cost", "Safety and approvals", "When something goes wrong", "Notices and schedule", "Internals", "Where settings live"]);
     const storage = screen.getByRole("region", { name: "Where settings live" });
-    expect([...storage.querySelectorAll("h3")].map((h) => h.textContent)).toEqual(["Project", "Change on a branch you merge", "Read only here", PR_ONLY, "History", "Commands from the page", "Changes not applied"]);
+    expect([...storage.querySelectorAll("h3")].map((h) => h.textContent)).toEqual(["Project", "Change on a branch you merge", "Read only here", PR_ONLY, "History", "Buttons on item pages", "Changes not applied"]);
     view.ignored = [];
   });
 

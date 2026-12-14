@@ -4,8 +4,9 @@ import type { TrustedGit } from "../shared/pre-push.js";
 // Test selection (design 04-pre-push-gates, test tiers, owner decision 2026-12-05): a build's checks (the implement
 // run's rounds, its Stop check and the interactive finish) and the merge check run the test command on the test files
 // that can reach the diff's changed files, plus the always-run list. A test that reads a file or folder by a literal
-// path reaches what it reads (the read rule, decided 2026-11-23). A changed file on the full list (`full`, global files
-// such as package.json) or a hub runs the whole command, except at the Stop check, which never goes full (`goWhole:
+// path reaches what it reads (the read rule, decided 2026-11-23); one whose read paths are all variables reaches the
+// paths its string literals name, and is always picked when they name none (decided 2026-12-13). A changed file on the
+// full list (`full`, global files such as package.json) or a hub runs the whole command, except at the Stop check, which never goes full (`goWhole:
 // false`, decided 2026-12-07): there such a file is walked like any other. The full suite runs on main after merges, in batches
 // (design 03-risk, batched full suite), so a test this graph cannot see is caught there.
 
@@ -33,10 +34,11 @@ const inGraph = (p: string) => GRAPH_ROOTS.some((r) => p.startsWith(r));
 
 /**
  * The relative import specifiers git grep matches: `from "./x"`, `import "./x"`, `import("./x")`, `require("./x")`,
- * `vi.mock("./x")` and `vi.importActual<...>("./x")`. POSIX ERE, so no `\s`; SPECIFIERS is the same in JS.
+ * `vi.mock("./x")` and `vi.importActual<...>("./x")`; also `const X = "./x"`, the path of an `import(X)` (decided
+ * 2026-12-14: wider, never narrower). POSIX ERE, so no `\s`; SPECIFIERS is the same in JS.
  */
-const GREP_PATTERN = `(from|import|require|vi\\.mock|vi\\.importActual)(<[^>]*>)?[[:space:]]*\\(?[[:space:]]*["']\\.\\.?/[^"']*["']`;
-const SPECIFIERS = /(?:from|import|require|vi\.mock|vi\.importActual)(?:<[^>]*>)?\s*\(?\s*["'](\.\.?\/[^"']*)["']/g;
+const GREP_PATTERN = `(from|import|require|vi\\.mock|vi\\.importActual|const[[:space:]]+[A-Za-z_$][A-Za-z0-9_$]*[[:space:]]*=)(<[^>]*>)?[[:space:]]*\\(?[[:space:]]*["']\\.\\.?/[^"']*["']`;
+const SPECIFIERS = /(?:from|import|require|vi\.mock|vi\.importActual|const\s+[A-Za-z_$][\w$]*\s*=)(?:<[^>]*>)?\s*\(?\s*["'](\.\.?\/[^"']*)["']/g;
 /** A type-only statement (`import type`, `export type`): no runtime edge. The full typecheck covers it (RFC 0023 §3). */
 const TYPE_ONLY = /^\s*(?:import|export)\s+type\b/;
 
@@ -167,44 +169,86 @@ function pathsOf(expr: string, file: string, bindings: ReadonlyMap<string, strin
   return joined;
 }
 
-/**
- * Reader lists by read file, each with the path its reader names (a folder ending in `/`), from `git grep -z` output
- * of the files under tests/ that make a read call. A path that names a tracked file links that file; one that names
- * a folder links every tracked file under it. A glob reads from the folder before its first pattern segment. The
- * repository root and a path outside it link nothing.
- */
-export function readersOf(grep: string, known: ReadonlySet<string>): Map<string, Map<string, string>> {
+/** Lines by file from `git grep -z` output (`path\0line` per line). */
+function linesByFile(grep: string): Map<string, string[]> {
   const lines = new Map<string, string[]>();
   for (const row of grep.split("\n")) {
     const [from, line] = row.split("\0");
-    if (from && line !== undefined) lines.set(from, [...(lines.get(from) ?? []), line]);
+    if (!from || line === undefined) continue;
+    const of = lines.get(from);
+    if (of) of.push(line);
+    else lines.set(from, [line]);
   }
-  const by = new Map<string, Map<string, string>>();
-  const link = (from: string, file: string, via: string) => {
-    if (file === from) return;
+  return lines;
+}
+
+/** The paths the read calls among `text`, lines of `file`, name (pathsOf); empty when every call's path is a variable. */
+function readPaths(text: readonly string[], file: string): string[] {
+  const bindings = new Map<string, string[]>();
+  for (const line of text) {
+    for (const m of line.matchAll(BINDING)) bindings.set(m[1]!, [...(bindings.get(m[1]!) ?? []), expressionAt(line, m.index + m[0].length).expr]);
+  }
+  return text.flatMap((line) => [...line.matchAll(READ_CALL)].flatMap((m) => pathsOf(expressionAt(line, m.index + m[0].length).expr, file, bindings)));
+}
+
+/**
+ * The tracked files the path `raw` reads, and the path it names (a folder ends in `/`): the file, every file under the
+ * folder, or every file under the folder before a glob's first pattern segment. None for the repository root, a path
+ * outside it or an untracked one.
+ */
+function trackedReads(raw: string, known: ReadonlySet<string>): { path: string; files: string[] } {
+  const segs = raw.split("/");
+  const magic = segs.findIndex((s) => /[*?[{]/.test(s));
+  const path = fold(magic === -1 ? segs : segs.slice(0, magic));
+  if (!path) return { path: "", files: [] };
+  if (known.has(path)) return { path, files: [path] };
+  return { path: `${path}/`, files: [...known].filter((f) => f.startsWith(`${path}/`)) };
+}
+
+type Readers = Map<string, Map<string, string>>;
+
+/** Links `from` as a reader of every other tracked file `raw` reads; whether there is one. The first path linked to a file stays. */
+function linkReads(by: Readers, from: string, raw: string, known: ReadonlySet<string>): boolean {
+  const { path, files } = trackedReads(raw, known);
+  const others = files.filter((f) => f !== from);
+  for (const file of others) {
     const set = by.get(file) ?? new Map<string, string>();
-    if (!set.has(from)) set.set(from, via);
+    if (!set.has(from)) set.set(from, path);
     by.set(file, set);
-  };
-  for (const [from, text] of lines) {
-    const bindings = new Map<string, string[]>();
-    for (const line of text) {
-      for (const m of line.matchAll(BINDING)) bindings.set(m[1]!, [...(bindings.get(m[1]!) ?? []), expressionAt(line, m.index + m[0].length).expr]);
-    }
-    for (const line of text) {
-      for (const m of line.matchAll(READ_CALL)) {
-        for (const raw of pathsOf(expressionAt(line, m.index + m[0].length).expr, from, bindings)) {
-          const segs = raw.split("/");
-          const magic = segs.findIndex((s) => /[*?[{]/.test(s));
-          const path = fold(magic === -1 ? segs : segs.slice(0, magic));
-          if (!path) continue;
-          if (known.has(path)) link(from, path, path);
-          else for (const f of known) if (f.startsWith(`${path}/`)) link(from, f, `${path}/`);
-        }
-      }
-    }
   }
+  return others.length > 0;
+}
+
+/**
+ * Reader lists by read file, each with the path its reader names (a folder ending in `/`), from `git grep -z` output
+ * of the files under tests/ that make a read call (trackedReads says which files a path reads).
+ */
+export function readersOf(grep: string, known: ReadonlySet<string>): Readers {
+  const by: Readers = new Map();
+  for (const [from, text] of linesByFile(grep)) for (const raw of readPaths(text, from)) linkReads(by, from, raw, known);
   return by;
+}
+
+/** A quote and the plain literal it opens. The literal is not consumed, so an apostrophe in text cannot shift the pairs after it. */
+const LITERAL = /(["'`])(?=([^"'`\\$]+)\1)/g;
+
+/**
+ * The test files that make a read call and whose every read call names no path the scan can work out (a helper's
+ * parameter, a variable): each is linked in `by` to the tracked files and folders its string literals name. Returns
+ * the ones with no such literal, which may read anything.
+ */
+async function linkLiteralReads(git: TrustedGit, grep: string, known: ReadonlySet<string>, by: Readers): Promise<string[]> {
+  const unresolved = [...linesByFile(grep)]
+    .filter(([file, text]) => isTest(file) && text.some((line) => line.search(READ_CALL) !== -1) && readPaths(text, file).length === 0)
+    .map(([file]) => file);
+  if (unresolved.length === 0) return [];
+  const quoted = linesByFile(await grepOrNone(git, ["-z", "-I", "-E", "[\"'`]", "--", ...unresolved]));
+  return unresolved.filter((file) => {
+    const literals = new Set((quoted.get(file) ?? []).flatMap((line) => [...line.matchAll(LITERAL)].map((m) => m[2]!)));
+    let named = false;
+    for (const l of literals) if (!l.startsWith("/") && linkReads(by, file, l, known)) named = true;
+    return !named;
+  });
 }
 
 /** `git grep` output, or "" when nothing matches (git grep exits 1). */
@@ -219,9 +263,11 @@ async function grepOrNone(git: TrustedGit, args: string[]): Promise<string> {
 /**
  * The test files the `changed` files reach in the tree `git` reads, and the reads among them: each changed test file,
  * each importer walk (a test importer is picked, a hub is neither picked nor walked, any other is walked further) and
- * each changed file's readers under tests/ (readersOf). selectTests and the merge queue's base-move rule share it.
+ * each changed file's readers under tests/ (readersOf, linkLiteralReads). selectTests and the merge queue's base-move
+ * rule share it. `any_read` lists the tests that may read anything, whatever changed: never part of `tests`, because
+ * they are in every selection, so the base-move rule would otherwise re-check after every base move.
  */
-export async function reachedTests(git: TrustedGit, changed: readonly string[], cfg: TestSelectionConfig): Promise<{ tests: string[]; reads: ReadPick[] }> {
+export async function reachedTests(git: TrustedGit, changed: readonly string[], cfg: TestSelectionConfig): Promise<{ tests: string[]; reads: ReadPick[]; any_read: string[] }> {
   const sources = changed.filter(inGraph);
   const all = (await git(["ls-files", "-z"])).split("\0").filter(Boolean);
   const tracked = new Set(all.filter(inGraph));
@@ -231,7 +277,10 @@ export async function reachedTests(git: TrustedGit, changed: readonly string[], 
   // The read scan: one grep lists the files under tests/ making a read call, one more returns their lines. A test
   // reads files outside the import graph too (docs/, prompts/), so every changed file's readers count.
   const reading = (await grepOrNone(git, ["-l", "-z", "-I", "-E", READ_PATTERN, "--", "tests/"])).split("\0").filter(Boolean);
-  const readers = reading.length === 0 ? new Map<string, Map<string, string>>() : readersOf(await grepOrNone(git, ["-z", "-I", "-E", READ_LINES, "--", ...reading]), new Set([...all, ...changed]));
+  const scan = reading.length === 0 ? "" : await grepOrNone(git, ["-z", "-I", "-E", READ_LINES, "--", ...reading]);
+  const readable = new Set([...all, ...changed]);
+  const readers = readersOf(scan, readable);
+  const any_read = await linkLiteralReads(git, scan, readable, readers);
   const picked = new Set(sources.filter((p) => isTest(p) && tracked.has(p)));
   const seen = new Set(sources);
   const queue = [...sources];
@@ -255,7 +304,7 @@ export async function reachedTests(git: TrustedGit, changed: readonly string[], 
       else if (!cfg.hubs.includes(from)) queue.push(from);
     }
   }
-  return { tests: [...picked].sort(), reads };
+  return { tests: [...picked].sort(), reads, any_read };
 }
 
 /**
@@ -263,8 +312,8 @@ export async function reachedTests(git: TrustedGit, changed: readonly string[], 
  * HEAD is the merged result). A changed hub or a changed file on the full list (`cfg.full`, matchesFull): full. Otherwise each
  * changed test file is picked, and each changed file's importers are walked: a test importer is picked, a hub is
  * neither picked nor walked, any other is walked further. Each changed file's readers under tests/ (readersOf) are
- * treated the same way, named in `reads`. The always-run list is added. `goWhole: false` (the Stop check) turns off the
- * full rule: a changed hub or full-list file is then an ordinary changed file, its importers walked.
+ * treated the same way, named in `reads`. The tests that may read anything (`any_read`) and the always-run list are
+ * added. `goWhole: false` (the Stop check) turns off the full rule: a changed hub or full-list file is then an ordinary changed file, its importers walked.
  */
 export async function selectTests(git: TrustedGit, baseSha: string, cfg: TestSelectionConfig, opts: { goWhole?: boolean } = {}): Promise<TestSelection> {
   const changed = (await git(["diff", "--name-only", "-z", "--no-renames", `${baseSha}...HEAD`])).split("\0").filter(Boolean).sort();
@@ -272,11 +321,12 @@ export async function selectTests(git: TrustedGit, baseSha: string, cfg: TestSel
     const reason = fullReason(p, cfg);
     if (reason) return { full: true, reason };
   }
-  const { tests: reached, reads } = await reachedTests(git, changed, cfg);
-  const files = [...reached, ...cfg.always.filter((a) => !reached.includes(a))];
-  const reason = reached.length === 0 && !changed.some(inGraph)
+  const { tests: reached, reads, any_read } = await reachedTests(git, changed, cfg);
+  const unnamed = any_read.filter((t) => !reached.includes(t) && !cfg.always.some((a) => t.startsWith(a)));
+  const files = [...reached, ...unnamed, ...cfg.always.filter((a) => !reached.includes(a))];
+  const reason = reached.length === 0 && unnamed.length === 0 && !changed.some(inGraph)
     ? `${cfg.always.length} files, no source or test file changed and no test reads a changed file: the always-run list only`
-    : `${files.length} files, ${reached.length} reaching the ${changed.length} changed files, plus ${cfg.always.length} always-run`;
+    : `${files.length} files, ${reached.length} reaching the ${changed.length} changed files, plus ${cfg.always.length} always-run${unnamed.length > 0 ? ` and ${unnamed.length} reading a path the scan cannot name` : ""}`;
   reads.sort((a, b) => (a.test < b.test ? -1 : a.test > b.test ? 1 : 0));
   return { full: false, files, reason, changed, ...(reads.length > 0 ? { reads } : {}) };
 }

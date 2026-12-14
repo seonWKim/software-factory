@@ -73,8 +73,32 @@ globalThis.mydaySteps = (() => {
     return { url, at, action, role: roleOf(el), name: nameOf(el), order };
   }
 
-  /** The actions the runner can replay: input and select need typed values, which a claimed run does not carry yet. */
-  const RUN_ACTIONS = ["click", "submit"];
+  /** The actions the runner can replay. */
+  const RUN_ACTIONS = ["click", "submit", "input", "select"];
+
+  /** Fires the events a page listens for after a value is set. */
+  function fire(el, types) {
+    const Ev = el.ownerDocument?.defaultView?.Event ?? globalThis.Event;
+    for (const type of types) el.dispatchEvent(new Ev(type, { bubbles: true }));
+  }
+
+  /** Sets an input's value and fires input and change; answers false for a control that takes no value. */
+  function fill(el, value) {
+    if (!("value" in el) || tag(el) === "SELECT") return false;
+    el.value = value;
+    fire(el, ["input", "change"]);
+    return true;
+  }
+
+  /** Picks the select's option whose value or text is `value`, then fires change; answers false when none matches. */
+  function pick(el, value) {
+    if (tag(el) !== "SELECT") return false;
+    const option = [...el.options].find((o) => o.value === value) ?? [...el.options].find((o) => (o.textContent ?? "").trim() === value);
+    if (!option) return false;
+    el.value = option.value;
+    fire(el, ["change"]);
+    return true;
+  }
 
   /** The first control under `root` whose role is `role` and whose name is `name`, as Playwright's getByRole, or null. */
   function getByRole(root, role, { name }) {
@@ -83,15 +107,18 @@ globalThis.mydaySteps = (() => {
   }
 
   /**
-   * Runs one claimed step on the page under `root`: finds its control with getByRole(role, { name }) and clicks it, or
+   * Runs one claimed step on the page under `root`: finds its control with getByRole(role, { name }) and clicks it, fills it (input) or picks its option (select) with `step.value`, or
    * submits its form (the form itself, else the control's form, else a click). Answers `{ ok: true }`, or `{ ok: false,
-   * reason }` for an action it does not run or a control it cannot find. It reads no value, as the reporting side.
+   * reason }` for an action it does not run or a control it cannot find. 
    */
   function run(root, step) {
-    if (["input", "select"].includes(step?.action)) return { ok: false, reason: "fill and select are not supported yet" };
     if (!RUN_ACTIONS.includes(step?.action)) return { ok: false, reason: `${step?.action} steps are not run yet` };
     const el = getByRole(root, step.role, { name: step.name });
     if (el === null) return { ok: false, reason: `control not found: ${step.role} "${step.name}"` };
+    if (step.action === "input" || step.action === "select") {
+      const value = String(step.value ?? "");
+      return (step.action === "input" ? fill(el, value) : pick(el, value)) ? { ok: true } : { ok: false, reason: `${step.action} could not set ${step.role} "${step.name}"` };
+    }
     const form = tag(el) === "FORM" ? el : el.form;
     if (step.action === "submit" && typeof form?.requestSubmit === "function") form.requestSubmit();
     else el.click();

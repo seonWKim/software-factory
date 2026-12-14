@@ -61,9 +61,22 @@ const ONE_SCHEDULE = object({ schedule: optional(string()) });
 
 export const SCHEDULES: readonly Declared[] = [
   declare({
-    id: "schedules.list", area: "schedules", description: "Every schedule, Check a page ones too, as stored, with skip_when_busy.",
+    id: "schedules.list", area: "schedules", description: "Every schedule, Check a page ones too, as stored, with skip_when_busy and repeats (its cadence in words).",
     permission: "read", method: "GET", path: "/api/v1/schedules", input: object({}), output: object({ schedules: array(jsonObject()) }),
     run: async (c) => answer((await handlers()).readSchedules(c.d)),
+  }),
+  declare({
+    id: "schedules.today", area: "schedules",
+    description: "What every schedule did since local midnight, in words with local times: what it repeats on (repeats), its next time, and each run's result and output; says counts the ones that ran.",
+    permission: "read", method: "GET", path: "/api/v1/schedules/today", input: object({}), output: object({ says: string(), schedules: array(jsonObject()) }),
+    run: async (c) => answer((await handlers()).readSchedulesToday(c.d)),
+  }),
+  declare({
+    id: "schedules.templates", area: "schedules",
+    description: "The ready-made schedules the Schedules page offers while there are none, each with the fields schedules.add takes (title, cadence, spec, action, body); reading them stores nothing.",
+    permission: "read", method: "GET", path: "/api/v1/schedules/templates", input: object({}),
+    output: object({ templates: array(object({ title: string(), cadence: string(), spec: string(), action: string(), body: string() })) }),
+    run: async () => answer(Promise.resolve((await handlers()).readScheduleTemplates())),
   }),
   declare({
     id: "schedules.runs", area: "schedules", description: "One schedule's runs, oldest first (?schedule=<id>).",

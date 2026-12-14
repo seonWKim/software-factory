@@ -1,4 +1,4 @@
-// Grid and compare over stored skill-eval runs (design 06-measurement), pure: `factory eval results <skill> --by
+// Grid and compare over stored skill-eval runs (design 06-skill-evals), pure: `factory eval results <skill> --by
 // version,model`, `factory eval compare` and GET /api/v1/evals/<skill>/grid and /compare all use these, so the
 // grouping and the paired compare live once. The per-version read and the version diff (GET /api/v1/evals/<skill>/versions
 // and /diff) link runs to skill versions by folder hash here too, and the diff read tallies the two versions' cases

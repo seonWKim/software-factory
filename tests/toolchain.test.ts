@@ -9,6 +9,7 @@ import { keyRefusal, PR_ONLY_KEYS } from "../src/core/settings.js";
 import { Edit, Read, Write } from "../src/worker/tools/index.js";
 import { type ToolContext } from "../src/shared/tools/types.js";
 import { FORBIDDEN_ENV, guardPolicy } from "../src/shared/tools/policy.js";
+import { lockHash } from "../src/shared/kept-deps.js";
 import { WARM_FAILED, Worker } from "../src/worker/index.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { ClaudeCodeRunner, TOOLCHAIN_HOMES, buildAgentEnv, buildHarnessSettings } from "../src/impl/runner/claude-code-runner.js";
@@ -20,7 +21,7 @@ import { config } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
 import { issue, system } from "./helpers/store.js";
 import { tempDir } from "./helpers/temp-dir.js";
-
+import { requestThenTick } from "./helpers/request-then-tick.js";
 // The `toolchain` block (design 05-sandbox.md, issue #334): read-only caches, non-secret agent env, and a warm
 // step the worker runs before the agent. With no block, everything is as it was before the block existed.
 
@@ -246,6 +247,35 @@ describe("the worker's warm step", () => {
     expect(run.outcome).toMatchObject({ status: "failed", error_code: WARM_FAILED, detail: expect.stringContaining(`\`${WARM}\` exited 1`) });
   });
 
+  /** A pooled slot: every folder carries `kept_deps` stamped for `stamped`, and holds `lock` as its package-lock.json. */
+  async function pooled(stamped: string, lock: string) {
+    const w = await world({ toolchain });
+    const create = w.f.sandbox.create.bind(w.f.sandbox);
+    w.f.sandbox.create = async (spec) => ({ ...(await create(spec)), kept_deps: lockHash(stamped) });
+    const reattach = w.f.sandbox.reattach.bind(w.f.sandbox);
+    w.f.sandbox.reattach = async (id) => { const h = await reattach(id); return h && { ...h, kept_deps: lockHash(stamped) }; };
+    w.f.sandbox.files["package-lock.json"] = lock;
+    return w;
+  }
+
+  it("a pooled slot whose lock hash matches the lock file skips warm_command and logs it", async () => {
+    const { f } = await pooled("lock v1", "lock v1");
+    await f.submit();
+    await f.step();
+    expect(f.agentCalls("implement")).toBe(1);
+    expect(f.sandbox.commands).not.toContain(WARM);
+    expect(f.log.lines.filter((l) => l.msg.startsWith("warm step skipped"))).not.toHaveLength(0);
+  });
+
+  it("a pooled slot whose lock file changed runs warm_command again", async () => {
+    const { f } = await pooled("lock v1", "lock v2");
+    await f.submit();
+    await f.step();
+    expect(f.agentCalls("implement")).toBe(1);
+    expect(f.sandbox.commands).toContain(WARM);
+    expect(f.log.lines.filter((l) => l.msg.startsWith("warm step skipped"))).toHaveLength(0);
+  });
+
   it("with no toolchain block: no warm step, and the agent spec has no toolchain fields", async () => {
     const { f } = await world({});
     await f.submit();
@@ -306,7 +336,7 @@ describe("the resolve run's warm step", () => {
     const path = "src/main/java/UseCaseController.java";
     const { f, item, events } = await conflicted(path, ["./gradlew", "--offline", "test"], { toolchain });
     f.runner.script.resolve = resolving(f, path);
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     expect(events).toEqual(["warm", "merge"]);
     expect(f.agentCalls("resolve")).toBe(1);
     const run = (await f.runs(item, "resolve"))[0]!;
@@ -318,7 +348,7 @@ describe("the resolve run's warm step", () => {
     const path = "src/shared/policy.ts";
     const { f, item } = await conflicted(path, ["npm", "run", "typecheck"], { toolchain });
     f.runner.script.resolve = resolving(f, path);
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     const run = (await f.runs(item, "resolve"))[0]!;
     expect(run.outcome).toMatchObject({ status: "succeeded", data: { result: "pushed", head_sha: "resolvedsha" } });
     expect(run.outcome?.status === "succeeded" && run.outcome.data).not.toHaveProperty("needs_human");
@@ -330,7 +360,7 @@ describe("the resolve run's warm step", () => {
     const { f, item, events } = await conflicted(path, ["./gradlew", "--offline", "test"], { toolchain });
     f.runner.script.resolve = resolving(f, path);
     f.sandbox.exits[WARM] = 1;
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     expect(events).toEqual(["warm"]);
     expect(f.agentCalls("resolve")).toBe(0);
     const run = (await f.runs(item, "resolve"))[0]!;
@@ -341,7 +371,7 @@ describe("the resolve run's warm step", () => {
     const path = "src/main/java/UseCaseController.java";
     const { f, events } = await conflicted(path, ["./gradlew", "--offline", "test"], {});
     f.runner.script.resolve = resolving(f, path);
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     expect(events).toEqual(["merge"]);
     const spec = f.runner.specs.find((s) => s.role === "resolve")!;
     expect(spec).not.toHaveProperty("readable_paths");

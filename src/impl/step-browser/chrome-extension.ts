@@ -1,4 +1,4 @@
-// The chrome_extension StepBrowser (design 08-schedules-actions, docs/plugins/step-browser.md): the steps run in the
+// The chrome_extension StepBrowser (design 08-automation, docs/plugins/step-browser.md): the steps run in the
 // owner's own Chrome, played back by the paired extension (the owner's answer, 2026-12-04), which claims the pending
 // run Confirm queued through the pending-run routes. This side launches nothing: it polls that run in the store on the
 // injected Clock for up to 30 seconds. A run a source claimed answers claimed true. A run still pending when the wait

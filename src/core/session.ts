@@ -7,7 +7,7 @@ import { parseTriage } from "../shared/outputs.js";
 import { IMPLEMENT_KINDS, INTERACTIVE, SESSION_ABANDONED, SESSION_RELEASED, branchFor, effectiveTier, floorTier } from "../shared/policy.js";
 import { NumstatError, diffGates, scopeGate } from "../shared/pre-push.js";
 import { type LearnedSettingsSource, settingValues } from "../shared/settings-values.js";
-import { itemSizeCaps } from "../shared/size-caps.js";
+import { itemSizeCaps } from "../shared/size-caps.js"; import { departureLines, sessionDepartures } from "../shared/commands.js";
 import type { Run, RunId, SourceRef, SourceType, WorkItem, WorkItemId, WorkItemPatch } from "../shared/types.js";
 import { type LocalRoute, TRUSTED_GIT_ENV, baseRefspec, hasTool, prTitle, routeFor, runPushIntents } from "./worker-deps.js";
 import type { AuthProvider, ExternalIdentity } from "../shared/auth-provider.js";
@@ -47,8 +47,9 @@ interface SessionDeps {
   slot?: (run_id: RunId, progress?: (line: string) => void) => FinishSlot;
 }
 
-/** A host test slot as the finish uses it: the checks run under it (round `interactive`), renewed each heartbeat. */
+/** A host test slot as the finish uses it: the checks run under it (round `interactive`) with `env` (the CPU share), renewed each heartbeat. */
 export interface FinishSlot {
+  readonly env: Readonly<Record<string, string>>;
   runChecks<R>(commands: GateEntry[], signal: AbortSignal, run: (cs: readonly GateEntry[], sig: AbortSignal) => Promise<{ results: R[]; failed: R | null }>, unwrap: undefined, round: "interactive"): Promise<{ results: R[]; failed: R | null }>;
   renew(): Promise<void>;
 }
@@ -254,7 +255,7 @@ export class Sessions {
   }
 
   async status(id?: WorkItemId): Promise<SessionResult> {
-    const f = await this.pick(id);
+    const f = await pickSession(this.d, id);
     if ("refuse" in f) return refused(f.refuse);
     const [run, item] = [await this.d.store.getRun(f.file.run_id), await this.d.store.getWorkItem(f.file.work_item_id)];
     if (!run || !item) return refused("the session's run or item is gone from the store");
@@ -268,10 +269,10 @@ export class Sessions {
     ] };
   }
 
-  /** A note (egress-scanned), `--tokens` and/or `--transcript` on the open session. A finding stores nothing. */
-  async note(o: { id?: WorkItemId; text?: string; tokens?: number; transcript?: string }): Promise<SessionResult> {
+  /** A note (egress-scanned; with `--departure` it waits for the owner's yes), `--tokens` and/or `--transcript` on the open session. A finding stores nothing. */
+  async note(o: { id?: WorkItemId; text?: string; departure?: true; tokens?: number; transcript?: string }): Promise<SessionResult> {
     if (o.text === undefined && o.tokens === undefined && o.transcript === undefined) return refused("refused: give a note text, --tokens or --transcript");
-    const open = await this.open(o.id);
+    const open = await openSession(this.d, o.id);
     if ("refuse" in open) return refused(open.refuse);
     const update: SessionUpdate = {};
     if (o.text !== undefined) {
@@ -280,6 +281,7 @@ export class Sessions {
       const scan = await this.d.scanner.scan("comment", text);
       if (!scan.clean) return refused(`refused: the note was blocked by the leak scanner (${scan.findings.map((x) => x.rule).join(", ")}); nothing was stored`);
       update.note = text;
+      if (o.departure) update.departure = true;
     }
     if (o.tokens !== undefined && !isTokenCount(o.tokens)) return refused("refused: --tokens takes a whole number of 0 or more");
     if (o.tokens !== undefined) update.tokens = o.tokens;
@@ -293,13 +295,14 @@ export class Sessions {
   }
 
   /**
-   * The finish's checks, the full test command under a host test slot (round `interactive`, as the worker's runs take
-   * one): waits on the store's poll, prints one wait line, renews the slot each heartbeat and frees it at the end,
-   * also on a failure. An abort while it waits ends with no results; the caller reads the signal.
+   * The finish's checks, the full test command or one narrowed to more than 100 test files under a host test slot
+   * (round `interactive`, as the worker's runs take one): waits on the store's poll, prints one wait line, renews the
+   * slot each heartbeat and frees it at the end, also on a failure. `run` gets the slot's env, also for a smaller
+   * narrowed command, which takes no slot. An abort while it waits ends with no results; the caller reads the signal.
    */
-  private async checkUnderSlot<R>(run_id: RunId, commands: GateEntry[], signal: AbortSignal, progress: ((line: string) => void) | undefined, run: (cs: readonly GateEntry[], sig: AbortSignal) => Promise<{ results: R[]; failed: R | null }>): Promise<{ results: R[]; failed: R | null }> {
+  private async checkUnderSlot<R>(run_id: RunId, commands: GateEntry[], signal: AbortSignal, progress: ((line: string) => void) | undefined, run: (cs: readonly GateEntry[], sig: AbortSignal, env: FinishSlot["env"]) => Promise<{ results: R[]; failed: R | null }>): Promise<{ results: R[]; failed: R | null }> {
     const { clock, config } = this.d;
-    if (!this.d.slot) return run(commands, signal);
+    if (!this.d.slot) return run(commands, signal, {});
     const slot = this.d.slot(run_id, progress);
     const stop = new AbortController();
     const beat = (async () => {
@@ -309,7 +312,7 @@ export class Sessions {
       }
     })();
     try {
-      return await slot.runChecks(commands, signal, run, undefined, "interactive");
+      return await slot.runChecks(commands, signal, (cs, sig) => run(cs, sig, slot.env), undefined, "interactive");
     } catch (err) {
       if (signal.aborted) return { results: [], failed: null };
       throw err;
@@ -329,7 +332,7 @@ export class Sessions {
    * run once outbound delivered the PR. Safe to run again after a refused store: nothing was recorded.
    */
   async finish(o: { id?: WorkItemId; tokens?: number; signal?: AbortSignal; progress?: (line: string) => void }): Promise<SessionResult> {
-    const open = await this.tokens(o);
+    const open = await withTokens(this.d, o);
     if ("refuse" in open) return refused(open.refuse);
     const { file, item } = open;
     const stored: SandboxHandle = { id: file.folder.id, workdir: file.folder.workdir };
@@ -368,7 +371,7 @@ export class Sessions {
     // selection); a change to a global file, or no `repo.test_selection`: the whole command.
     const sel = new PrePushSelection(cfg.repo, (line) => this.d.log.info(line, { work_item_id: item.id, run_id: file.run_id }));
     const commands = await sel.commands([cfg.repo.test_command], git, base);
-    const checked = await this.checkUnderSlot(file.run_id, commands, signal, o.progress, (cs, sig) => runChecks({ sandbox: this.d.sandbox, handle, commands: cs, env: { ...this.d.toolEnv }, timeout_ms: cfg.run_timeout_ms, signal: sig, redact: [] }));
+    const checked = await this.checkUnderSlot(file.run_id, commands, signal, o.progress, (cs, sig, env) => runChecks({ sandbox: this.d.sandbox, handle, commands: cs, env: { ...this.d.toolEnv, ...env }, timeout_ms: cfg.run_timeout_ms, signal: sig, redact: [] }));
     if (o.signal?.aborted) return this.refuseFinish(file, ["tests: stopped before they finished"]);
     if (checked.failed) {
       const shown = await this.failureLines(checked.failed.tail);
@@ -409,18 +412,12 @@ export class Sessions {
     await this.d.sandbox.destroy(handle).catch(() => undefined); // everything in it is on its branch now
     this.d.log.info("session finished", { work_item_id: item.id, run_id: file.run_id, pr_pending: pr_intent !== null });
     const sent = pr_intent === null ? `committed the local branch ${file.branch} (no push, no PR)` : `queued the push of ${file.branch} and its PR (outbound delivers them)`;
-    return { ok: true, lines: [...lines, `${sent}; the item goes to review next`] };
+    return { ok: true, lines: [...lines, `${sent}; the item goes to review next`, ...(done.run ? departureLines(sessionDepartures(done.run).map((d) => d.text)) : [])] };
   }
 
-  /** The run fails `abandoned`; the controller releases the item. The remote branch and the run folder are kept. */
+  /** The run fails `abandoned`; the controller releases the item (abandonSession). */
   async abandon(o: { id?: WorkItemId; tokens?: number }): Promise<SessionResult> {
-    const open = await this.tokens(o);
-    if ("refuse" in open) return refused(open.refuse);
-    const { file } = open;
-    const done = await this.d.store.completeRun(file.run_id, file.token, { status: "failed", error_code: SESSION_ABANDONED, detail: "the person abandoned the session", infra: false });
-    if (!done.ok) return refused("refused: the session has already ended");
-    await this.d.files.remove(file.work_item_id);
-    return { ok: true, lines: [`abandoned the session on ${file.work_item_id}; the controller releases the item (${SESSION_RELEASED})`, `the remote branch ${file.branch}, if pushed, and the run folder ${file.folder.workdir} are kept`] };
+    return abandonSession(this.d, o);
   }
 
   /**
@@ -452,39 +449,13 @@ export class Sessions {
     return route.local && hasTool(route.broker, PREFLIGHT);
   }
 
-  /** The one session meant: `id`, else the only open one on this machine. */
-  private async pick(id?: WorkItemId): Promise<{ file: SessionFile } | { refuse: string }> {
-    const all = id ? [await this.d.files.read(id)].filter((f) => f !== null) : await this.d.files.list();
-    if (all.length === 0) return { refuse: `no open session${id ? ` on ${id}` : ""} on this machine` };
-    if (all.length > 1) return { refuse: `several open sessions; name one: ${all.map((f) => f.work_item_id).join(", ")}` };
-    return { file: all[0]! };
-  }
-
-  /** The session, still running with our token; an ended one is forgotten locally and refused. */
-  private async open(id?: WorkItemId): Promise<{ file: SessionFile; run: Run; item: WorkItem } | { refuse: string }> {
-    const f = await this.pick(id);
-    if ("refuse" in f) return { refuse: `refused: ${f.refuse}` };
-    const [run, item] = [await this.d.store.getRun(f.file.run_id), await this.d.store.getWorkItem(f.file.work_item_id)];
-    if (run && item && run.status === "running" && run.lease?.token === f.file.token) return { file: f.file, run, item };
-    await this.d.files.remove(f.file.work_item_id);
-    return { refuse: `refused: the session on ${f.file.work_item_id} has already ended${run ? ` (${run.status})` : ""}` };
-  }
-
-  /** open(), then `--tokens` stored as the run's latest total. */
-  private async tokens(o: { id?: WorkItemId; tokens?: number }) {
-    const open = await this.open(o.id);
-    if ("refuse" in open || o.tokens === undefined) return open;
-    if (!isTokenCount(o.tokens)) return { refuse: "refused: --tokens takes a whole number of 0 or more" };
-    const t = await this.d.store.updateSession(open.file.run_id, open.file.token, { tokens: o.tokens });
-    return t.ok ? open : { refuse: "refused: the session has ended" };
-  }
 
   /**
    * The base the finish gates diff against, by the implement run's rule (syncBase): the base branch fetched from the
    * factory repo as the worker fetches it (`updateBase`, then `baseRefspec` into the run folder's `origin/<base>`).
-   * When that tip moved forward from `start` (the base the session started on) and HEAD contains it, the session has
-   * merged or rebased onto it, and the gates diff against it, so files only the base changed are not counted. Else
-   * `start`, as before (also when the fetch fails: a local action never waits on the forge). Either way the gates see
+   * When that tip moved forward from `start` (the base the session started on), the gates diff against the merge-base
+   * of HEAD and the tip: the newest base commit the session merged or rebased onto (`start` itself when it took none), so
+   * files only the base changed are not counted, though the base moved again after the merge. Else `start`, as before (also when the fetch fails: a local action never waits on the forge). Either way the gates see
    * the tree HEAD has against one base commit, so an edit made in a merge commit itself still counts.
    */
   private async gateBase(handle: SandboxHandle, item: WorkItem, start: string): Promise<string> {
@@ -497,10 +468,12 @@ export class Sessions {
       if ((await run(["fetch", "--quiet", "--no-tags", repo.path, baseRefspec(this.d.config, route.local)])).exit_code !== 0) return start;
       const fetched = await run(["rev-parse", "--verify", "--end-of-options", `origin/${repo.base_branch}^{commit}`]);
       if (fetched.exit_code !== 0 || fetched.stdout.trim() !== fresh) return start;
-      // Forward only from the session's own base, and already in the branch: what syncBase merges, the session merged.
-      const forward = await run(["merge-base", "--is-ancestor", start, fresh]);
-      const contained = forward.exit_code === 0 ? await run(["merge-base", "--is-ancestor", fresh, "HEAD"]) : forward;
-      return contained.exit_code === 0 ? fresh : start;
+      // Forward only from the session's own base; then the newest main commit the branch holds (its merge-base with the tip).
+      if ((await run(["merge-base", "--is-ancestor", start, fresh])).exit_code !== 0) return start;
+      const common = await run(["merge-base", "HEAD", fresh]);
+      const held = common.stdout.trim();
+      if (common.exit_code !== 0 || held === "") return start;
+      return (await run(["merge-base", "--is-ancestor", start, held])).exit_code === 0 ? held : start;
     } catch (err) {
       this.d.log.warn("finish: the base fetch failed; the gates diff against the session's start base", { work_item_id: item.id, error: err instanceof Error ? err.message : "unknown" });
       return start;
@@ -550,6 +523,50 @@ export function parseTarget(s: string): { kind: "issue"; number: number } | { ki
   const n = /^#?(\d+)$/.exec(t);
   if (n) return { kind: "issue", number: Number(n[1]) };
   return /^wi_[A-Za-z0-9]+$/.test(t) ? { kind: "item", id: t as WorkItemId } : null;
+}
+
+/** What ends a session needs: the store and this machine's session files (`session abandon`, the session.release capability). */
+export interface SessionEnds { store: FactoryStore; files: SessionFiles }
+
+/**
+ * The run fails `abandoned`; the controller releases the item. The remote branch and the run folder are kept. `session
+ * abandon` and the session.release capability (design 05-interactive-sessions, 2026-12-11) both end a session here.
+ */
+export async function abandonSession(d: SessionEnds, o: { id?: WorkItemId; tokens?: number }): Promise<SessionResult> {
+  const open = await withTokens(d, o);
+  if ("refuse" in open) return refused(open.refuse);
+  const { file } = open;
+  const done = await d.store.completeRun(file.run_id, file.token, { status: "failed", error_code: SESSION_ABANDONED, detail: "the person abandoned the session", infra: false });
+  if (!done.ok) return refused("refused: the session has already ended");
+  await d.files.remove(file.work_item_id);
+  return { ok: true, lines: [`abandoned the session on ${file.work_item_id}; the controller releases the item (${SESSION_RELEASED})`, `the remote branch ${file.branch}, if pushed, and the run folder ${file.folder.workdir} are kept`] };
+}
+
+/** The one session meant: `id`, else the only open one on this machine. */
+async function pickSession(d: SessionEnds, id?: WorkItemId): Promise<{ file: SessionFile } | { refuse: string }> {
+  const all = id ? [await d.files.read(id)].filter((f) => f !== null) : await d.files.list();
+  if (all.length === 0) return { refuse: `no open session${id ? ` on ${id}` : ""} on this machine` };
+  if (all.length > 1) return { refuse: `several open sessions; name one: ${all.map((f) => f.work_item_id).join(", ")}` };
+  return { file: all[0]! };
+}
+
+/** The session, still running with our token; an ended one is forgotten locally and refused. */
+async function openSession(d: SessionEnds, id?: WorkItemId): Promise<{ file: SessionFile; run: Run; item: WorkItem } | { refuse: string }> {
+  const f = await pickSession(d, id);
+  if ("refuse" in f) return { refuse: `refused: ${f.refuse}` };
+  const [run, item] = [await d.store.getRun(f.file.run_id), await d.store.getWorkItem(f.file.work_item_id)];
+  if (run && item && run.status === "running" && run.lease?.token === f.file.token) return { file: f.file, run, item };
+  await d.files.remove(f.file.work_item_id);
+  return { refuse: `refused: the session on ${f.file.work_item_id} has already ended${run ? ` (${run.status})` : ""}` };
+}
+
+/** openSession(), then `--tokens` stored as the run's latest total. */
+async function withTokens(d: SessionEnds, o: { id?: WorkItemId; tokens?: number }) {
+  const opened = await openSession(d, o.id);
+  if ("refuse" in opened || o.tokens === undefined) return opened;
+  if (!isTokenCount(o.tokens)) return { refuse: "refused: --tokens takes a whole number of 0 or more" };
+  const t = await d.store.updateSession(opened.file.run_id, opened.file.token, { tokens: o.tokens });
+  return t.ok ? opened : { refuse: "refused: the session has ended" };
 }
 
 function isTokenCount(n: number): boolean {

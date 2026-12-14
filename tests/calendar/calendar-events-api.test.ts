@@ -172,7 +172,7 @@ describe("GET /api/v1/calendar/events", () => {
     await sync();
     const r = await get("?from=2026-11-12&to=2026-11-15");
     expect((r.body.days as Day[]).map((d) => d.synced)).toEqual([false, false, false, false]);
-    expect(r.body.calendar).toEqual([{ source: "home", synced_at: null, failed: true }, { source: "work", synced_at: NOW.toISOString(), failed: false }]);
+    expect(r.body.calendar).toEqual([{ source: "home", synced_at: null, failed: true, error: "down" }, { source: "work", synced_at: NOW.toISOString(), failed: false }]);
   });
 
   it("with no source listed, no day is synced", async () => {
@@ -189,8 +189,21 @@ describe("GET /api/v1/calendar/events", () => {
     clock.advance(CALENDAR_SYNC_MS);
     await sync();
     const r = await get("?from=2026-11-13&to=2026-11-13");
-    expect(r.body.calendar).toEqual([{ source: "work", synced_at: NOW.toISOString(), failed: true }]);
+    expect(r.body.calendar).toEqual([{ source: "work", synced_at: NOW.toISOString(), failed: true, error: "down" }]);
     expect(r.body.days).toMatchObject([{ date: "2026-11-13", synced: true, events: [{ id: "holiday" }, { id: "standup" }, { id: "lunch" }] }]);
+  });
+
+  it("a failed source's error leaves through the egress scan, and the Tasks read carries no error text", async () => {
+    const work = new FakeCalendarSource(events);
+    work.failWith = `token ${["ghp", "a1B2".repeat(9)].join("_")} refused`;
+    const { sync, get, raw } = await harness([{ name: "work", source: work }]);
+    await sync();
+    const [source] = (await get("?from=2026-11-13&to=2026-11-13")).body.calendar as { failed: boolean; error: string }[];
+    expect(source!.failed).toBe(true);
+    expect(source!.error).not.toBe("");
+    expect(source!.error).not.toContain("ghp_");
+    const tasks = JSON.parse(await raw("/api/v1/tasks")) as { calendar: unknown };
+    expect(tasks.calendar).toEqual([{ source: "work", synced_at: null, failed: true }]);
   });
 
   it("a valid read calls no calendar source and writes nothing", async () => {

@@ -163,7 +163,7 @@ describe("app command requests: approve", () => {
     expect(fromComment).toHaveLength(1);
     expect(fromApp[0]!.body).toBe(fromComment[0]!.body);
     expect(fromApp[0]!.source).toEqual(byApp.source);
-    expect(fromApp[0]!.body).toMatch(/^`\/approve` was not applied: the spec is not waiting for approval/);
+    expect(fromApp[0]!.body).toMatch(/^`\/approve` was not applied: the plan is not waiting for approval/);
     expect((await h.store.getAppCommandRequest(r.seq))!.refusal).toBe(fromApp[0]!.body);
     expect(await h.store.getWorkItem(byApp.id)).toEqual(byApp);
   });
@@ -1002,11 +1002,11 @@ describe("the Merge button's Merging… state (item page; on a Needs-you row, th
     rtl.render(wrap(client, createElement(Row)));
     await rtl.waitFor(() => expect(firstItem().disabled).toBe(false));
     post = async () => json({
-      seq: 5, outcome: "refused", refusal: "`/approve` was not applied: the spec is not waiting for approval (the item is waiting for a human merge).",
+      seq: 5, outcome: "refused", refusal: "`/approve` was not applied: the plan is not waiting for approval (the item is waiting for a human merge).",
       state: { stage: "REVIEW", blocked_on: "human", blocked_reason: "merge_pending", phase: "waiting for a human merge", label: null },
     }, 202);
     rtl.fireEvent.click(firstItem() as never);
-    await rtl.waitFor(() => expect(rtl.screen.getByText("/approve was not applied: the spec is not waiting for approval (the item is waiting for a human merge).")).toBeTruthy());
+    await rtl.waitFor(() => expect(rtl.screen.getByText("/approve was not applied: the plan is not waiting for approval (the item is waiting for a human merge).")).toBeTruthy());
     expect((client.getQueryData(["/api/v1/items"]) as { items: { blocked_reason: string }[] }).items[0]!.blocked_reason).toBe("merge_pending");
   });
 

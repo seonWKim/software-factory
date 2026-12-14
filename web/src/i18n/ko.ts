@@ -1,6 +1,6 @@
 import type { Catalog } from "./index.js";
 
-// Korean text. A partial catalog: a key it lacks shows in English (index.ts t()). It holds the Suggestions page so far.
+// Korean text. A partial catalog: a key it lacks shows in English (index.ts t()). It holds the Suggestions page and a Skills row's actions so far.
 export const ko: Partial<Catalog> = {
   "suggestions.new": "새 제안",
   "suggestions.answered": "답한 제안",
@@ -37,4 +37,15 @@ export const ko: Partial<Catalog> = {
   "suggestions.failed": "답을 보내지 못했습니다: {error}",
   "suggestions.noAnswer": "여기서는 소유자만 답할 수 있습니다.",
   "suggestions.chatCard": "제안",
+  "plugins.stateChanged": "가져온 뒤 바뀌었습니다. 새로 고치세요",
+  "plugins.skillActions": "{name} 작업",
+  "plugins.skillRefresh": "새로 고침",
+  "plugins.skillRefreshed": "{name} 스킬을 새로 고쳤습니다. 에이전트가 다시 쓸 수 있습니다.",
+  "plugins.skillCurrent": "{name} 스킬은 이미 최신입니다.",
+  "plugins.skillRefused": "{name} 스킬을 새로 고치지 못했습니다. 파일을 고친 뒤 다시 시도하세요.",
+  "plugins.skillRemove": "제거",
+  "plugins.skillRemoveTitle": "{name} 스킬을 제거할까요?",
+  "plugins.skillRemoveConsequence": "팩토리가 이 스킬을 더 이상 추적하지 않습니다. 파일과 저장된 버전은 그대로 남습니다.",
+  "plugins.skillRemoved": "{name} 스킬을 제거했습니다. 다시 가져오면 되돌릴 수 있습니다.",
+  "plugins.skillAbsent": "{name} 스킬은 이미 제거되었습니다.",
 };

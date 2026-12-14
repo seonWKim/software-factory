@@ -26,6 +26,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
     const dropped = ["identity_local_users", "identity_local_user_changes"];
     const DOMAIN_TABLES = [
       ...BASELINE_TABLES.map((t) => renamed.get(t) ?? t).filter((t) => !(ARCHIVE_ONLY as readonly string[]).includes(t) && !merged.includes(t) && !dropped.includes(t)),
+      "controller_audit_samples",
       "legacy_inbound_app_requests",
       "legacy_inbound_commands",
       // Rebuilt without pr_number (src/controller/migrations/20261112T1200-controller-change-ref-only); kept until its contract step.
@@ -76,6 +77,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
       "controller_chat_messages", // chat messages and tool calls (docs/plugins/llm-provider.md): src/state/migrations/20261126T1200-state-chat-sessions
       "controller_coordinator_actions", "controller_coordinator_due", // the coordinator (design 05-coordinator): the *-controller-coordinator-actions migration
       "controller_chat_spend", // chat turn spend (design 04-chat-agent): src/state/migrations/20261126T1300-state-chat-spend
+      "controller_chat_removals", // chats the owner removed, ids only (design 04-chat-agent): src/state/migrations/20261213T1300-state-chat-removals
       "controller_chat_turns", // chat turn outcomes (design 04-chat-agent): src/state/migrations/20261126T1400-state-chat-turns
       "controller_held_writes", // agent writes the permission gate held (design 08-permissions): src/state/migrations/20261127T1100-state-held-writes
       "controller_activity_events", // activity events an ActivitySource posted (design 08-activity): src/state/migrations/20261204T1000-state-activity-events
@@ -214,8 +216,24 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
     });
   });
 
+  describe("setAlertDetail (design 05-alarms, main_checks)", () => {
+    it("replaces one alert's detail and leaves its time, its dedupe window and every other alert alone", async () => {
+      const { store, clock } = await make();
+      const alert = (pattern_key: string) => ({ pattern: "main_checks" as const, pattern_key, error_code: "main_checks", count: 1, detail: "first" });
+      await store.recordAlert(alert("main_checks:main"), 3_600_000);
+      await store.recordAlert(alert("main_checks:next"), 3_600_000);
+      const before = await store.listAlerts({ limit: 10 });
+      const main = before.find((a) => a.pattern_key === "main_checks:main")!;
+      clock.advance(60_000);
+      await store.setAlertDetail(main.id, "second");
+      await store.setAlertDetail("al_nope", "lost");
+      expect(await store.listAlerts({ limit: 10 })).toEqual(before.map((a) => (a.id === main.id ? { ...a, detail: "second" } : a)));
+      expect(await store.recordAlert(alert("main_checks:main"), 3_600_000)).toEqual({ created: false });
+    });
+  });
+
   describe("controller_host_samples (docs/plugins/host-metrics.md)", () => {
-    const sample = (used: number) => ({ swap_used_mb: used, swap_total_mb: 2048, free_memory_percent: 40, processes: [{ name: "fseventsd", rss_mb: 5, compressed_mb: 1 }] });
+    const sample = (used: number) => ({ swap_used_mb: used, swap_total_mb: 2048, free_memory_percent: 40, processes: [{ pid: 301, started: "Sat Dec 12 09:00:00 2026", name: "fseventsd", rss_mb: 5, compressed_mb: 1 }] });
     const rows = async (store: Awaited<ReturnType<typeof make>>["store"]) =>
       (await store.listTableRows({ table: "controller_host_samples" }))!.rows.sort((a, b) => String(a.slot_at).localeCompare(String(b.slot_at)));
 
@@ -243,6 +261,21 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
       expect(await store.pruneHostSamples(7 * 24 * 3600_000)).toBe(1);
       // Exactly 7 days old is kept: only a slot that started before the cut goes.
       expect((await rows(store)).map((r) => r.swap_used_mb)).toEqual([2]);
+    });
+
+    it("lists the samples whose slot started within the given span, newest first, processes parsed", async () => {
+      const { store, clock } = await make();
+      clock.set("2026-12-11T09:55:00.000Z");
+      await store.writeHostSample(sample(1));
+      clock.set("2026-12-11T10:03:00.000Z");
+      await store.writeHostSample(sample(2));
+      clock.set("2026-12-11T10:12:00.000Z");
+      await store.writeHostSample(sample(3));
+      // 20 minutes: the 09:50 slot is older and left out.
+      expect(await store.listHostSamples(20 * 60_000)).toEqual([
+        { slot_at: "2026-12-11T10:10:00.000Z", sampled_at: "2026-12-11T10:12:00.000Z", ...sample(3) },
+        { slot_at: "2026-12-11T10:00:00.000Z", sampled_at: "2026-12-11T10:03:00.000Z", ...sample(2) },
+      ]);
     });
   });
 });

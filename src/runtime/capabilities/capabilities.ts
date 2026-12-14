@@ -5,12 +5,13 @@
 // one per configured endpoint. Pack MCP servers are listed beside them by src/ui/plugins-api.ts.
 //
 // Names only: the registry reads folder listings, a skill file's front matter description, tool descriptors and
-// plugin selections, never a secret, a skill file's body or a credential. An imported skill is read from its file each
+// plugin selections, never a secret or a credential, nor a skill file's body (but skillBody, below). An imported skill is read from its file each
 // time (readSkillRefs): its bytes are hashed against the stored SHA-256 and only its front matter description is kept.
 // "Last used" comes from runs already stored (their finish time, their reported model and their stored transcript), so
 // a tool call writes nothing new. Pure but for the skill folder listing and the skill file reads.
 //
-// A skill's version (skillVersion) is the one place a skill folder's bodies are read: they are hashed, never kept.
+// A skill's text is read in two places: its version (skillVersion) hashes a skill folder's files and keeps none, and
+// skillBody gives one skill's own text when the owner adds it to a chat message (plugins.skills.text).
 
 import { sha256Hex } from "../../shared/hash.js";
 import { open, readFile, readdir } from "node:fs/promises";
@@ -52,8 +53,8 @@ export interface CapabilitySources {
 export type SkillRefSource = string;
 
 /**
- * An imported skill's state, read from its file at read time: `ok` (its bytes still hash to the stored SHA-256),
- * `missing` (the file is gone or unreadable) or `changed` (it hashes to something else; import it again).
+ * An imported skill's state, read from its file at read time: `ok` (its bytes still hash to the stored SHA-256, and
+ * its folder to the stored version), `missing` (the file is gone or unreadable) or `changed` (import it again).
  */
 export type SkillState = "ok" | "missing" | "changed";
 
@@ -75,6 +76,8 @@ export interface SkillRef {
   /** The absolute path of its SKILL.md. */
   path: string;
   sha256: string;
+  /** The skill folder's version (skillVersion) at import; null for a row stored before it was kept: SKILL.md only. */
+  folder_sha256: string | null;
 }
 
 export interface Capability {
@@ -215,18 +218,35 @@ export async function readSkills(folders: readonly string[]): Promise<Skill[]> {
 /**
  * The imported skills: each pointer of kind `skill` (one per source and path; a command is never a skill), read from
  * its file now. The file's bytes are hashed: a gone or unreadable file is `missing`, a different SHA-256 is
- * `changed`, and only an `ok` one gives its front matter description. The text is never kept. Its folder is the
- * skills folder that holds its own.
+ * `changed`, as is a folder whose version is not the stored one (a row with none is compared by its file only), and
+ * only an `ok` one gives its front matter description. The text is never kept. Its folder is the skills folder that
+ * holds its own.
  */
 export async function readSkillRefs(refs: readonly SkillRef[]): Promise<Skill[]> {
   const out: Skill[] = [];
   for (const r of refs.filter((x) => x.kind === "skill")) {
     const bytes = await readFile(r.path).catch(() => null);
-    const state: SkillState = bytes === null ? "missing" : sha256Hex(bytes) === r.sha256 ? "ok" : "changed";
+    let state: SkillState = bytes === null ? "missing" : sha256Hex(bytes) === r.sha256 ? "ok" : "changed";
+    if (state === "ok" && r.folder_sha256 !== null && (await skillVersion(dirname(r.path)).catch(() => null)) !== r.folder_sha256) state = "changed";
     const description = state === "ok" ? frontMatterDescription(bytes!.subarray(0, FRONT_MATTER_BYTES).toString("utf8")) : null;
     out.push({ name: r.name, folder: dirname(dirname(r.path)), description, imported: { source: r.source, path: r.path, state } });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name) || a.folder.localeCompare(b.folder));
+}
+
+/**
+ * A listed skill's text without its front matter, trimmed: an imported one's from its SKILL.md path, a folder one's from
+ * `<name>/SKILL.md` or `<name>.md` in its folder. Null when no such file can be read.
+ */
+export async function skillBody(skill: Skill): Promise<string | null> {
+  const files = skill.imported ? [skill.imported.path] : [join(skill.folder, skill.name, "SKILL.md"), join(skill.folder, `${skill.name}.md`)];
+  for (const file of files) {
+    const text = await readFile(file, "utf8").catch(() => null);
+    if (text === null) continue;
+    const front = frontMatterLines(text);
+    return (front === null ? text : text.replace(/^\uFEFF/, "").split(/\r?\n/).slice(front.length + 2).join("\n")).trim();
+  }
+  return null;
 }
 
 /** Every regular file under `dir`, as absolute paths; symbolic links and other entries are left out. */

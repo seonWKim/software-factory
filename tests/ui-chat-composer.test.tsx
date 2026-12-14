@@ -40,7 +40,7 @@ describe("the unsent draft", () => {
     const c = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     open(c);
     fireEvent.change(await field(), { target: { value: "not sent" } });
-    fireEvent.click(screen.getByRole("button", { name: "New chat" }));
+    fireEvent.click(await screen.findByRole("button", { name: "New chat" }));
     await waitFor(() => expect(cachedDraft(c)).toBe(""));
     await waitFor(async () => expect((await field()).value).toBe(""));
   });
@@ -52,6 +52,60 @@ describe("the unsent draft", () => {
     cleanup();
     open(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
     expect((await field()).value).toBe("");
+  });
+});
+
+describe("a draft in the address (?draft=)", () => {
+  const cached = (c: QueryClient) => (c.getQueryData(["chat", "conversation"]) as { draft?: string } | undefined)?.draft ?? "";
+  const open = (query: string, draft?: string) => {
+    const c = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    if (draft !== undefined) c.setQueryData(["chat", "conversation"], { said: [], draft });
+    history.replaceState(null, "", `/app/chat?${query}`);
+    render(wrap(createElement(App), c));
+    return c;
+  };
+
+  it("fills the empty composer, takes the focus and sends nothing", async () => {
+    const c = open(`draft=${encodeURIComponent("Which tasks did you finish this week?")}`);
+    await waitFor(async () => expect((await field()).value).toBe("Which tasks did you finish this week?"));
+    expect(document.activeElement).toBe(await field());
+    expect(cached(c)).toBe("Which tasks did you finish this week?");
+    // The session's token is in, so the page could send: it waits for the owner.
+    await waitFor(() => expect(sendButton().disabled).toBe(false), SLOW);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(fake.sends).toHaveLength(0);
+    // Chat keeps no visible title.
+    expect(screen.getByRole("heading", { level: 1 }).className).toBe("sr-only");
+  });
+
+  it("leaves the address once read, so coming back to the page never fills it again; the other parameters stay", async () => {
+    open("item=wi_item_abc123&draft=What+is+this");
+    await waitFor(async () => expect((await field()).value).toBe("What is this"));
+    expect(location.search).toBe("?item=wi_item_abc123");
+  });
+
+  it("never replaces text that is already in the composer", async () => {
+    const c = open("draft=from+a+link", "half a thought");
+    expect((await field()).value).toBe("half a thought");
+    await new Promise((r) => setTimeout(r, 50));
+    expect((await field()).value).toBe("half a thought");
+    expect(cached(c)).toBe("half a thought");
+  });
+
+  it("goes into the composer of the chat the address names, which still opens", async () => {
+    open("session=cs_ok&draft=and+then");
+    await screen.findByText("A build task.", {}, SLOW);
+    expect((await field()).value).toBe("and then");
+    expect(fake.sends).toHaveLength(0);
+  });
+
+  it("is plain text: markup stays as typed, hidden characters are dropped, and only spaces fill nothing", async () => {
+    open(`draft=${encodeURIComponent("<b>hi</b>\u202e\u200b\u{e0041}\nnext")}`);
+    await waitFor(async () => expect((await field()).value).toBe("<b>hi</b>\nnext"));
+    cleanup();
+    const c = open("draft=%20%0A%E2%80%8B");
+    expect((await field()).value).toBe("");
+    expect(cached(c)).toBe("");
   });
 });
 

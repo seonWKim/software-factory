@@ -11,6 +11,7 @@ import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, prompts, silent } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // A step's start_to_close stops the step's work (worker review finding 3): the agent's signal aborts, and the run's
 // folder is removed only after the agent returned, never under a running agent.
@@ -48,7 +49,7 @@ describe("a step past its start_to_close", () => {
     });
     source.queue.push({ kind: "item_requested", source: issueRef(9), requester: alice, title: "t", body: "b" });
     await controller.tickIntake();
-    const running = worker.tick();
+    const running = requestThenTick(store, clock, () => worker.tick());
     await waitUntil(() => events.includes("agent started"));
 
     // One heartbeat past the step's hour: the engine times the step out.

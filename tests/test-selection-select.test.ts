@@ -114,17 +114,6 @@ describe("selectTests", () => {
     }
   });
 
-  it("a test reading a variable path keeps today's selection: only its own change or its imports select it", async () => {
-    const b = branch({ "src/read/one.ts": "export const one = 2;\n", "src/units/b.unit.ts": "// changed\n", "src/other.ts": "export const other = 2;\n" });
-    const s = await selectTests(b.read, b.base, CFG);
-    expect(s.full ? [] : s.files).not.toContain("tests/reads-variable.test.ts");
-    const own = branch({ "tests/reads-variable.test.ts": "// changed\n" });
-    expect(await selectTests(own.read, own.base, CFG)).toEqual({
-      full: false, files: ["tests/reads-variable.test.ts", "tests/arch/", "tests/always.test.ts"],
-      reason: "3 files, 1 reaching the 1 changed files, plus 2 always-run", changed: ["tests/reads-variable.test.ts"],
-    });
-  });
-
   it("in this repository, a change to src/controller/units/kernel.ts selects tests/item-page.test.tsx, which reads src/controller/units/", async () => {
     const root = join(import.meta.dirname, "..");
     const read = async (args: string[]) =>

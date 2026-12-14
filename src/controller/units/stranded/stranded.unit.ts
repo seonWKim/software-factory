@@ -1,4 +1,4 @@
-// The safety net for a run outcome that never landed (design 05-restarts, 2026-11-11): an item RUNNING with nothing
+// The safety net for a run outcome that never landed (design 05-run-failures, 2026-11-11): an item RUNNING with nothing
 // blocking it, no queued or running run, and a last implement or resolve run that failed and was acknowledged waits
 // for nothing that will ever come. It gets the plain failed-run block once, so `/retry` applies.
 

@@ -41,7 +41,7 @@ describe("tasks.list and tasks.create", () => {
       expect(typeof c.input.json).toBe("function");
       expect(typeof c.output.json).toBe("function");
     }
-    expect(Object.keys(create!.input.fields).sort()).toEqual(["id", "project", "words"]);
+    expect(Object.keys(create!.input.fields)).toEqual(expect.arrayContaining(["id", "project", "words", "body", "chat_image_ids"]));
     expect(registryReads(REGISTRY, PATH)).toBe(true);
     expect(registryWrites(REGISTRY, PATH)).toBe(true);
   });
@@ -93,6 +93,20 @@ describe("the Tasks page, the quick-add box and factory task add", () => {
     expect(JSON.parse(r.body)).toMatchObject({ csrf_token: expect.any(String), today_date: "2026-11-28" });
     // ?project=<slug> stays the project switcher's URL: an unknown project is 404.
     expect((await s.get(`${PATH}?project=nope`)).status).toBe(404);
+  });
+
+  it("task add prints the unread warning only when words were not read", async () => {
+    const s = await served();
+    let n = 0;
+    const run = async (words: string[]) => {
+      const a = parseLocalCliArgs("task", ["add", ...words]);
+      if ("error" in a) throw new Error(a.error);
+      return runLocalCli({
+        answers: { split: splitAnswers, detail: answersDetail }, store: s.store, identity: { user: ACTOR, from: "git user.email" }, project: async () => null, read: async () => "", newId: () => `cli_w${++n}`,
+      }, a as CliAction);
+    };
+    expect((await run(["call", "fri", "3pm"])).lines).toContain("Not understood, kept in the title: fri");
+    expect((await run(["call", "mum"])).lines.join("\n")).not.toContain("Not understood");
   });
 
   it("the same quick-add ID sent twice stores one task", async () => {

@@ -9,17 +9,20 @@ import { storeSql } from "../src/impl/store/sql/store-sql.js";
 import { readTestSlots, recordTestSlotWait } from "../src/impl/store/sql/test-slots.js";
 import type { AgentRunSpec, GateHooks } from "../src/shared/agent-runner.js";
 import type { ExecOptions, ExecResult, SandboxHandle } from "../src/shared/sandbox.js";
+import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
+import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
+import { finishSlot } from "../src/session-cmd.js";
 import { testSlotCap } from "../src/worker/settings/test-slots.setting.js";
-import { TEST_SLOT_POLL_MS, TEST_SLOT_WAIT_CEILING_MS, TestSlot, isFullTestRun } from "../src/worker/test-slot.js";
+import { TEST_SLOT_POLL_MS, TEST_SLOT_WAIT_CEILING_MS, TestSlot, TestSlots, takesTestSlot } from "../src/worker/test-slot.js";
 import { config } from "./helpers/fakes/config.js";
 import { FakeSandbox } from "./helpers/fakes/runner.js";
 import { pipeline } from "./helpers/harness.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { tempDir } from "./helpers/temp-dir.js";
 
-// Host test slots in the test runs (design 04-pre-push-gates; phase 2 of 3 of local-28caa30d): a full test command
-// (argv equal to repo.test_command, no test files added) in a pre-push check, a merge check or a Stop check runs under
-// the run's slot, taken before it starts and freed when it ends; every other command takes none. Its time limit starts
+// Host test slots in the test runs (design 04-pre-push-tests): a full test command (argv equal to repo.test_command)
+// or one narrowed to more than 100 test files, in a pre-push check, a merge check or a Stop check, runs under the
+// run's slot, taken before it starts and freed when it ends; every other command takes none. Its time limit starts
 // at the grant, a waiting run holds its run timeout and its Stop check limit, and its waiting row is in the store.
 
 const TEST = ["npm", "test"];
@@ -68,13 +71,56 @@ function recorder(slots: () => Promise<{ held: RunId[] }>, exit: (argv: readonly
   return { ran, run };
 }
 
+/** `n` test file names. */
+const files = (n: number) => Array.from({ length: n }, (_, i) => `tests/f${i}.test.ts`);
+
 describe("which commands hold the slot", () => {
-  it("only the full test command: argv equal to repo.test_command with no test files added", () => {
-    expect(isFullTestRun(TEST, TEST)).toBe(true);
-    expect(isFullTestRun({ dir: "web", argv: TEST }, TEST)).toBe(true);
-    expect(isFullTestRun([...TEST, "--", "tests/a.test.ts"], TEST)).toBe(false);
-    expect(isFullTestRun(TYPECHECK, TEST)).toBe(false);
-    expect(isFullTestRun(["npm"], TEST)).toBe(false);
+  it("the full test command, and a narrowed one above 100 test files", () => {
+    expect(takesTestSlot(TEST, TEST)).toBe(true);
+    expect(takesTestSlot({ dir: "web", argv: TEST }, TEST)).toBe(true);
+    expect(takesTestSlot([...TEST, "--", "tests/a.test.ts"], TEST)).toBe(false);
+    expect(takesTestSlot(TYPECHECK, TEST)).toBe(false);
+    expect(takesTestSlot(["npm"], TEST)).toBe(false);
+    expect(takesTestSlot([...TEST, "--", ...files(100)], TEST)).toBe(false);
+    expect(takesTestSlot([...TEST, "--", ...files(101)], TEST)).toBe(true);
+    expect(takesTestSlot({ dir: "web", argv: [...TEST, "--", ...files(101)] }, TEST)).toBe(true);
+    expect(takesTestSlot([...TYPECHECK, ...files(101)], TEST)).toBe(false);
+  });
+
+  it("counts a Gradle `--tests <class>` pair once", () => {
+    const gradle = ["./gradlew", "test"];
+    const pairs = (n: number) => Array.from({ length: n }, (_, i) => ["--tests", `*.T${i}`]).flat();
+    expect(takesTestSlot([...gradle, ...pairs(100)], gradle)).toBe(false);
+    expect(takesTestSlot([...gradle, ...pairs(101)], gradle)).toBe(true);
+  });
+
+  it("a narrowed run of 100 test files takes no slot; one of 101 takes one before it starts and frees it when it ends", async () => {
+    const f = await slotFixture();
+    const r = recorder(f.slots);
+    const small = [...TEST, "--", ...files(100)], large = [...TEST, "--", ...files(101)];
+    const round = await f.slot(id("a")).runChecks([small, large, TYPECHECK], new AbortController().signal, r.run);
+    expect(round.failed).toBeNull();
+    expect(r.ran.map((x) => x.held)).toEqual([[], [id("a")], []]);
+    expect(await f.slots()).toEqual({ held: [], waiting: [] });
+  });
+
+  it("a large narrowed run waits while a merge check waits, with a slot free", async () => {
+    const f = await slotFixture(2);
+    const { item } = await f.store.createWorkItem(issue(1), system);
+    const { run: mc } = await f.store.enqueueRun({ work_item_id: item.id, kind: "merge-check", idempotency_key: "mc" });
+    expect(await f.store.takeTestSlot({ holder: id("other"), cap: 1, lease_ms: LEASE, merge_check: false })).toBe(true);
+    expect(await f.store.takeTestSlot({ holder: mc.id, cap: 1, lease_ms: LEASE, merge_check: true })).toBe(false);
+    const r = recorder(f.slots);
+    const slot = f.slot(id("a"));
+    const done = slot.runChecks([[...TEST, "--", ...files(101)]], new AbortController().signal, r.run);
+    await settle();
+    expect(slot.waiting()).toBe(true);
+    expect(r.ran).toEqual([]);
+    expect(await f.store.takeTestSlot({ holder: mc.id, cap: 2, lease_ms: LEASE, merge_check: true })).toBe(true);
+    await f.store.releaseTestSlot(mc.id, NOW);
+    f.clock.advance(TEST_SLOT_POLL_MS);
+    expect((await done).failed).toBeNull();
+    expect(r.ran.map((x) => [...x.held].sort())).toEqual([[id("a"), id("other")].sort()]);
   });
 
   it("a narrowed test command and every other check command take no slot", async () => {
@@ -417,5 +463,48 @@ describe("the waiting row", () => {
     expect(await f.store.takeTestSlot({ holder: id("b"), cap: 1, lease_ms: LEASE, merge_check: false })).toBe(true);
     f.clock.advance(LEASE);
     expect(await f.slots()).toEqual({ held: [], waiting: [] });
+  });
+});
+
+describe("the factory and a CLI session on one host", () => {
+  it("two processes on one database never hold more slots than the cap, and a crashed one's slot is freed", async () => {
+    const path = join(tempDir("sf-slot-two-"), "factory.db");
+    const { clock } = await newStore();
+    const open = () => new SqlFactoryStore(new SqliteDriver(path), clock);
+    const factory = open(), cli = open();
+    await factory.migrate();
+    const live = { values: () => ({ test_slots: 2, lease_ms: LEASE }) };
+    const slots = new TestSlots({ d: { store: factory, clock, log: { warn: () => {} } }, cfg: { repo: { test_command: TEST } }, live });
+    const finish = finishSlot({ store: cli, clock, config: { ...config, repo: { ...config.repo, test_command: TEST } }, live: live as never }, { warn: () => {} } as never);
+    const ends: (() => void)[] = [];
+    const run = async () => {
+      await new Promise<void>((r) => ends.push(r));
+      return { results: [], failed: null };
+    };
+    const signal = new AbortController().signal;
+    // Another process took a slot and died: its row stays until its lease ends.
+    expect(await factory.takeTestSlot({ holder: id("crashed"), cap: 2, lease_ms: LEASE, merge_check: false })).toBe(true);
+    const session = finish(id("session"));
+    const first = session.runChecks([TEST], signal, run, undefined, "interactive");
+    await settle();
+    expect(ends).toHaveLength(1);
+    // The session and the crashed run fill the host, so the factory's run waits.
+    const second = slots.run({ id: id("worker"), kind: "implement", attempt: 1 }, [TEST], signal, true, run);
+    await settle();
+    clock.advance(LEASE / 2);
+    await settle();
+    expect(ends).toHaveLength(1);
+    expect(await cli.listTestSlotHolds()).toEqual([id("crashed"), id("session")]);
+    // The session renews and the crashed run does not: its slot goes to the waiting run when its lease ends.
+    await session.renew();
+    clock.advance(LEASE / 2);
+    await settle();
+    expect(ends).toHaveLength(2);
+    expect(await cli.listTestSlotHolds()).toEqual([id("session"), id("worker")]);
+    ends[0]!();
+    await first;
+    ends[1]!();
+    await second;
+    expect(await cli.listTestSlotHolds()).toEqual([]);
   });
 });

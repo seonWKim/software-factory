@@ -1,4 +1,4 @@
-// The owner's answer to an accepted suggestion's confirm card (design 08-schedules-actions, phase 1 of
+// The owner's answer to an accepted suggestion's confirm card (design 08-automation, phase 1 of
 // local-task-tk_e51d0a15), which automation.run (src/api/capabilities/automation.ts) calls: confirm, save_task,
 // save_schedule or cancel on the held write (`automation run`, controller_held_writes) that stores the recorded steps.
 // Nothing runs before Confirm. Each answer claims the held write with one conditional update, so it runs once whoever

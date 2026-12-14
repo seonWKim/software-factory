@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import { type CliAction, type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
+import { type CliAction, type LocalCliDeps, runLocalCli, shortItemId } from "../src/core/local-cli.js";
 import type { UserId, WorkItemId } from "../src/shared/types.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -74,7 +74,7 @@ describe("approve answers the spec's decisions at intake (CLI)", () => {
     const id = await h.triaged();
     const r = await h.approve(id, "1: Only warn\n2: scope\nkeep it small");
     expect(r.code).toBe(0);
-    expect(r.lines[0]).toContain(`stored \`/approve\` for ${id}`);
+    expect(r.lines[0]).toContain(`stored \`/approve\` for ${shortItemId(id)}`);
     expect(r.lines.slice(1)).toEqual([
       "1. Fail the job, or only warn? → Only warn (your answer)",
       "2. Name the step? → scope (default taken)",
@@ -112,7 +112,7 @@ describe("approve answers the spec's decisions at intake (CLI)", () => {
     const h = await harness();
     const id = await h.triaged([]);
     const r = await h.approve(id, "1: a note");
-    expect(r).toEqual({ code: 0, lines: [expect.stringContaining(`stored \`/approve\` for ${id}`)] });
+    expect(r).toEqual({ code: 0, lines: [expect.stringContaining(`stored \`/approve\` for ${shortItemId(id)}`)] });
     expect((await h.store.listCliCommandsAfter(0, 10)).at(-1)).toMatchObject({ command: "approve", args: { item: id, text: "1: a note" } });
   });
 

@@ -1,4 +1,4 @@
-// Authoring skill-eval suites and cases (design 06-measurement): the rules the `factory eval suite` and `eval case`
+// Authoring skill-eval suites and cases (design 06-skill-evals): the rules the `factory eval suite` and `eval case`
 // commands share. One suite per skill; a case's `expected` must be checks the engine reads (checks.ts
 // parseCaseChecks: check texts, or check objects of a known kind with a weight of 0 or more and, for a rubric, an anchor
 // for each level 1 to 5), or nothing is written; a suite is deleted only while none of its runs is running, and its runs stay in the

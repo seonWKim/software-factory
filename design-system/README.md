@@ -2,13 +2,14 @@
 
 The dashboard's design source. Decisions: `docs/design/09-brand-and-tokens.md`.
 
-- `tokens.json` is the one token source (colours, pills, type with line heights, the type roles, spacing, radius, shadows `sm` and `lg` per theme), all colours as hex.
+- `tokens.json` is the one token source (colours, pills, type with line heights, the type roles, spacing, radius, shadows `sm` and `lg` per theme, motion durations and curves), all colours as hex.
 - `web/src/tokens.css` is generated from it: `npm run build:tokens`. Never edit it.
 - `foundations.md` states the colour, type, spacing and radius scales with the values `tokens.json` gives them.
 - `components.md` has a section for every shared component under `web/src/components/ui`: purpose, variants, sizes and states.
 - `patterns.md` states how a page is laid out: rows, actions, confirmations, states, where autonomous work shows, forms and keyboard.
 - `writing.md` states the rules for the words on a page and for `t()`.
 - `dx.md` lists the build steps, each check with its test and npm script, and the PR checklist for UI changes.
+- `skills/` holds outside design guides as text; start at `skills/README.md`. The rules in this folder win over them.
 - `icon.svg` is the master mark of Gongbang: a white open loop round a plain file on a dark square, ending in the ember dot. It has no letters.
 - Every page is a `PageHeader` (page title `text-xl` semibold) over `Card` blocks (section title `text-base` semibold), with `Badge` for states and `EmptyState` for empty lists (`components.md`).
 - `tests/design-system.test.ts` checks the generated file matches, that every text colour and every Badge tone meets WCAG AA (4.5:1) in both themes, and that no raw form element appears in `web/src/` outside `components/ui/`.
@@ -24,6 +25,9 @@ A UI change keeps these as they are. The triage spec lists them for a change und
 
 ## Changelog
 
+- 2026-12-12: softer shapes (RFC 0027 §4): `radius.control` 0.5rem (was 0.375rem), `radius.card` 1rem (was 0.875rem), a new `radius.row` 0.625rem (`rounded-row`), and a `selected` colour in every theme (`bg-selected`: the accent mixed up to 12% over `surface`). `Card` and `ModalPanel` have a border and no shadow; the current row and a pressed `Button` are `selected` with accent text; `LIST_BOX`, `MENU_ITEM` and the new `ROW_HOVER` take the row radius.
+- 2026-12-12: motion tokens `motion` (`press` 120 ms, `small` 150 ms, `menu` 180 ms, `panel` 240 ms) and `ease` (`out`, `move`), generated as `--mo-*` and `--ez-*`, with a Motion section in `patterns.md` (RFC 0030). Button, OverflowMenu, Popover, Dialog and Tooltip use them; the chevron, the segment and switch thumbs and the Toast moved onto them.
+- 2026-12-12: `skills/` holds copies of three outside design guides (RFC 0030); `skills/README.md` says what each is for and where our rules win.
 - 2026-12-06: `page.wide` is `100%` (was 77rem, 1232px): a list or table page fills the content area beside the sidebar (owner UI feedback on the Work tab). `page.read` stays 60rem. `check:responsive`'s `page-width` compares a percentage token as written.
 - 2026-11-26: `patterns.md` gains "Autonomous work is visible" (owner decision): every actor that acts without the owner has a place on a factory page with its current activity, its recent actions with outcome and reason, and a link to the transcript or log; a new autonomous feature is not done without it. `tests/design-system.test.ts` checks every schedule action kind is named on the Schedules page (`AUTONOMOUS_SURFACES`). No token changes.
 - 2026-11-24: `Button` gains `flush` (a ghost Button that opens a block lines its label up with the text above); `READ_WIDTH` (32rem) is the one intro width in place of `max-w-prose`; `LIST_BOX` drops a list box's side border inside a Card below `sm` (the Work tree, a Table's cards); `Field` with no `htmlFor` is a labelled group and its `help` is the hint slot; check:responsive gains `disclosure-align`. No token changes.

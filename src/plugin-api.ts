@@ -55,7 +55,7 @@ export interface Instances {
   clock: Clock;
   updater: Updater;
   awake: KeepAwake;
-  /** Reads the host's memory and swap (docs/plugins/host-metrics.md); nothing calls it yet. */
+  /** Reads the host's memory and swap (docs/plugins/host-metrics.md) for the host memory alarms (design 05-alarms). */
   host_metrics: HostMetrics;
   /** The credentials and the one forge client over them (docs/plugins/github-credentials.md). */
   github_auth: GitHubAccess;
@@ -199,6 +199,8 @@ export interface ConnectContext {
 export interface ConnectHook {
   /** The word after `factory setup <kind>`; unique within the kind. */
   command: string;
+  /** The name the dashboard shows the owner for this plugin, in plain words. Absent: the plugin's own name. */
+  label?: string;
   connect(ctx: ConnectContext): Promise<void>;
   disconnect(ctx: ConnectContext): Promise<void>;
   /**

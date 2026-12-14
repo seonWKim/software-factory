@@ -67,8 +67,10 @@ describe("Settings → Integrations: turning the TacitLedger on", () => {
     open(settings("none", "config"));
     flip();
     const d = await dialog();
-    await d.findByRole("radiogroup", { name: "Agents home" }, SLOW);
-    expect((d.getByRole("radio", { name: "/h/.agents (in use)" }) as HTMLInputElement).checked).toBe(true);
+    await d.findByText("Rules need two helper programs on this computer. They are ready.", {}, SLOW);
+    expect(d.queryByRole("radio")).toBeNull();
+    expect(d.queryByText(/\/h\/\.agents/)).toBeNull();
+    fireEvent.click(d.getByText("Details"));
     expect(d.getByText("The rules tools are ready in /h/.agents.")).not.toBeNull();
     expect(posted()).toEqual([]);
     expect(rulesReads()).toBe(1);
@@ -82,11 +84,16 @@ describe("Settings → Integrations: turning the TacitLedger on", () => {
   });
 
   it("with the home in use missing, Turn on is off, the missing file is shown and nothing is sent", async () => {
-    current = rules({ turn_on: null, home: { path: "/h/.agents", missing: "bin/evolve", homes: [{ path: "/h/.agents", missing: "bin/evolve" }] } });
+    const url = "https://example.test/setup.md";
+    current = rules({ turn_on: null, setup_url: url, home: { path: "/h/.agents", missing: "bin/evolve", homes: [{ path: "/h/.agents", missing: "bin/evolve" }] } });
     open(settings("none", "config"));
     flip();
     const d = await dialog();
-    await d.findByText(/The rules tools are missing or cannot run in \/h\/\.agents\./, {}, SLOW);
+    await d.findByText("The rules tools are missing on this computer.", { exact: false }, SLOW);
+    expect(d.queryByText(/They are missing/)).toBeNull();
+    expect(d.getByRole("link", { name: "How to set up rules" }).getAttribute("href")).toBe(url);
+    fireEvent.click(d.getByText("Details"));
+    d.getByText(/The rules tools are missing or cannot run in \/h\/\.agents\./);
     const on = d.getByRole("button", { name: "Turn on" }) as HTMLButtonElement;
     expect(on.disabled).toBe(true);
     fireEvent.click(on);

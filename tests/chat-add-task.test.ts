@@ -7,7 +7,9 @@ import { describe, expect, it } from "vitest";
 import { readFeatureMap } from "../src/api/feature-map.js";
 import { buildRegistry } from "../src/api/registry.js";
 import { AGENT_WRITE_IN_CHAT, CHAT_WRITES, authorizeWrite, permissionGate } from "../src/core/authorize.js";
-import { CHAT_SYSTEM, type ChatDeps, HELD_FOR_CONFIRM, chatTurn } from "../src/core/chat-agent.js";
+import { type ChatDeps, chatTurn } from "../src/core/chat-agent.js";
+import { HELD_FOR_CONFIRM } from "../src/core/chat-tool-call.js";
+import { CHAT_SYSTEM } from "../src/core/chat-system.js";
 import { ChatToolBroker, chatCallContext, featureMapTools } from "../src/core/chat-agent-tools.js";
 import { COMMAND_TABLE } from "../src/shared/command-table.js";
 import type { UserId } from "../src/shared/types.js";
@@ -66,7 +68,7 @@ describe("add a task: <words> in the chat", () => {
 
   it("a reply that already names the task is kept as the model wrote it", async () => {
     const { deps } = await setup("full", counter());
-    expect(await chatTurn(deps(adder(`Added tk_ct_1: ${TITLE}.`)), "s1", `add a task: ${WORDS}`)).toEqual({ ok: true, reply: `Added tk_ct_1: ${TITLE}.` });
+    expect(await chatTurn(deps(adder(`Added tk_ct_1: ${TITLE}.`)), "s1", `add a task: ${WORDS}`)).toEqual({ ok: true, cost_usd: 0, reply: `Added tk_ct_1: ${TITLE}.` });
   });
 
   it("the same chat turn sent again adds no second task: the task id is tk_ plus the turn's id", async () => {
@@ -82,10 +84,11 @@ describe("add a task: <words> in the chat", () => {
 
 describe("the chat's system prompt", () => {
   // core/ is forge-neutral (tests/boundaries.test.ts): the forge is GitHub when the GitHub plugin is on.
-  it("offers adding a task for work, never filing a GitHub (forge) or factory issue", () => {
-    expect(CHAT_SYSTEM).toMatch(/offer to add a task, never to file an issue, on the forge or in the factory/);
-    expect(CHAT_SYSTEM).toContain("add_task");
-    expect(CHAT_SYSTEM.replace(/never to file an issue, on the forge or in the factory/, "")).not.toMatch(/\bissue\b/i);
+  it("sends a code or doc change to build_change, keeps add_task for personal to-dos, and never files an issue", () => {
+    expect(CHAT_SYSTEM).not.toMatch(/offer to add a task/);
+    expect(CHAT_SYSTEM).toMatch(/change code or docs[^.]*calls build_change with a title and a body, never add_task and never an issue on the forge or in the factory/);
+    expect(CHAT_SYSTEM).toMatch(/Keep add_task for the owner's personal to-dos/);
+    expect(CHAT_SYSTEM.replace(/never an issue on the forge or in the factory/, "")).not.toMatch(/\bissue\b/i);
   });
 });
 
@@ -101,7 +104,7 @@ describe("the chat's add through permissionGate", () => {
     const tool = llm.seen[1]!.messages.find((m) => m.role === "tool")!.content;
     expect(JSON.parse(tool)).toEqual({ outcome: "held", mode: "ask_all", message: HELD_FOR_CONFIRM });
     expect(tool).not.toContain("hw_");
-    expect(r).toEqual({ ok: true, reply: "It waits for your confirm.", held: [{ id: held[0]!.id, tool: "add_task", summary: "call the bank" }] });
+    expect(r).toEqual({ ok: true, cost_usd: 0, reply: "It waits for your confirm.", held: [{ id: held[0]!.id, tool: "add_task", summary: "call the bank" }] });
   });
 
   it.each(["ask_irreversible", "full"] as const)("%s runs it at once (task add is reversible) and its row records origin agent and the mode", async (mode) => {

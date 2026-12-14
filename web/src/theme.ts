@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { type AppearanceReadOutput, appearanceRead, appearanceWrite } from "./api/generated.js";
+import { type AppearanceReadOutput, type AppearanceWriteInput, appearanceRead, appearanceWrite } from "./api/generated.js";
 import { getJson } from "./api/client.js";
 import type { Session } from "./api/overview.js";
 import { API } from "./api/routes.js";
@@ -12,6 +12,10 @@ import { API } from "./api/routes.js";
 
 export type ThemeChoice = AppearanceReadOutput["mode"];
 export type Appearance = AppearanceReadOutput;
+export type ThemeName = Appearance["theme"];
+
+/** The named themes in the Appearance card's order, the default first (tokens.css has a `data-theme` block for each). */
+export const THEMES = ["gongbang", "nord", "rose-pine", "gruvbox", "high-contrast", "color-blind-safe"] as const satisfies readonly ThemeName[];
 
 export const THEME_KEY = "sf-theme";
 
@@ -43,11 +47,16 @@ function setDark(dark: boolean): void {
   document.documentElement.classList.toggle("dark", dark);
 }
 
-/** Show the appearance once, with no listener: main.tsx paints it before the first render to avoid a flash. */
+/**
+ * Show the appearance once, with no listener: main.tsx paints it before the first render to avoid a flash.
+ * `data-see-through` on the root turns the top bar and the chat message box frosted (index.css, `panel`).
+ */
 export function paintChoice(a: Appearance): void {
+  const root = document.documentElement;
   setDark(a.mode === "system" ? typeof matchMedia === "function" && matchMedia(DARK_QUERY).matches : a.mode === "dark");
-  if (a.theme === DEFAULT_THEME) document.documentElement.removeAttribute("data-theme");
-  else document.documentElement.setAttribute("data-theme", a.theme);
+  if (a.theme === DEFAULT_THEME) root.removeAttribute("data-theme");
+  else root.setAttribute("data-theme", a.theme);
+  root.toggleAttribute("data-see-through", a.see_through);
 }
 
 /**
@@ -92,19 +101,32 @@ export function startTheme(): () => void {
   };
 }
 
-/** Shows `choice` now and saves it through appearance.write: the old choice's system listener goes, the new one's comes. */
-export function chooseTheme(choice: ThemeChoice): void {
+/**
+ * Shows the changed fields now, on every page at once, and saves only them through appearance.write: a new mode's
+ * system listener replaces the old one's.
+ */
+export function chooseAppearance(change: AppearanceWriteInput): void {
   choices += 1;
-  show({ ...(current ?? storedChoice()), mode: choice });
-  void getJson<Session>(API.session).then((s) => appearanceWrite(s.csrf_token, { mode: choice })).catch(() => {
+  show({ ...(current ?? storedChoice()), ...change });
+  void getJson<Session>(API.session).then((s) => appearanceWrite(s.csrf_token, change)).catch(() => {
     // not saved: the choice lasts for this page and this browser's copy
   });
 }
 
-/** The current mode, re-rendering when Settings or the More menu changes it. */
-export function useThemeChoice(): ThemeChoice {
+/** Shows the mode now and saves it (Settings' Appearance card and the More menu). */
+export function chooseTheme(choice: ThemeChoice): void {
+  chooseAppearance({ mode: choice });
+}
+
+/** The current appearance, re-rendering when Settings, the More menu or the server's answer changes it. */
+export function useAppearance(): Appearance {
   return useSyncExternalStore(
     (l) => (listeners.add(l), () => void listeners.delete(l)),
-    () => (current ?? storedChoice()).mode,
+    () => (current ??= storedChoice()),
   );
+}
+
+/** The current mode. */
+export function useThemeChoice(): ThemeChoice {
+  return useAppearance().mode;
 }

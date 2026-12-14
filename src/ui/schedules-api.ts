@@ -16,8 +16,9 @@
 // the proposal (a draft's ID and add fields, or improve's old and new text). Neither stores anything.
 
 import type { ScheduleFields, ScheduleWrite, writeSchedule } from "../core/schedule.js";
-import type { Schedule } from "../shared/stores/schedule.js";
+import type { Schedule, ScheduleRun } from "../shared/stores/schedule.js";
 import type { draftSchedule, improveSchedule } from "../core/schedule-draft.js";
+import { cadenceWords, whenText } from "../shared/plain-words.js";
 import type { LLMProvider } from "../shared/llm-provider.js";
 import type { UserId } from "../shared/types.js";
 import type { Logger } from "../shared/log.js";
@@ -26,19 +27,95 @@ import type { UiDeps } from "./deps.js";
 
 /**
  * A schedule as the routes return it: as stored, with `skip_when_busy` (true when `missed_rule` is skip), which the
- * Schedules page reads, and `grants`: a feedback schedule's grants, each in the plain words `schedule list` prints
+ * Schedules page reads, `repeats`, its cadence in words ("every 10 hours"), and `grants`: a feedback schedule's grants, each in the plain words `schedule list` prints
  * (grantList, design 08-schedules); none for no grants or another kind.
  */
 async function shown(s: Schedule) {
   // Loaded inside the call, as readScheduleRuns loads its module and the schedules capability the core's writes: a
   // top-level import of core would add a feature→legacy edge to the layering ratchet.
   const { grantList } = await import("../core/schedule-grants.js");
-  return { ...s, skip_when_busy: s.missed_rule === "skip", grants: grantList(s.action, s.id) };
+  return { ...s, skip_when_busy: s.missed_rule === "skip", repeats: cadenceWords(s.cadence), grants: grantList(s.action, s.id) };
 }
 
 /** GET /api/v1/schedules: every schedule, Check a page ones too, as stored, with `skip_when_busy` and `grants`. */
 export async function readSchedules(d: Pick<UiDeps, "store">): Promise<ApiResult> {
   return { status: 200, value: { schedules: await Promise.all((await d.store.listSchedules({ check_pages: true })).map(shown)) } };
+}
+
+/**
+ * The ready-made schedules (design 09-dashboard-schedules): fields as add takes them, with no zone (the page's browser
+ * gives it) and no token cap (the default holds). An agent or feedback run has only Read, Glob and Grep on a fresh
+ * checkout, and feedback the titles of recent items too, so a text asks for no more than that.
+ */
+const TEMPLATES = [
+  { title: "Nightly check", cadence: "daily", spec: "21:00", action: "agent", body: "Read the project's code and tests. Say what looks broken or untested and the likely cause. Change nothing." },
+  { title: "Weekly brief", cadence: "weekly", spec: "mon 08:00", action: "agent", body: "Read the project's docs and code. Write one page: what the project does now, what looks unfinished, and the one thing you would do next." },
+  { title: "Feedback review", cadence: "weekly", spec: "fri 16:00", action: "feedback", body: "Read the code and the list of recent tasks. Find problems that come up more than once and suggest a task for each." },
+] as const;
+
+/** GET /api/v1/schedules/templates: the ready-made schedules, a static list; reads no store. */
+export const readScheduleTemplates = (): ApiResult => ({ status: 200, value: { templates: TEMPLATES } });
+
+/** What an occurrence's claim came to, as the chat says it. */
+const OUTCOME_WORDS: Record<ScheduleRun["outcome"], string> = {
+  fired: "started", refused: "did not run: its earlier run was still going", skipped: "skipped: too many builds were queued",
+  checkpoint: "held: over its token limit, waits for the owner's approval", rejected: "did not run: the owner rejected it",
+};
+const OUTPUT_MAX = 300;
+const FILED_NAMED_MAX = 20;
+const UNFILED_WORDS: Record<string, string> = {
+  over_cap: "over the cap", no_evidence: "no evidence", no_title: "no title", withheld: "withheld by the leak scanner", already_open: "already open on another item",
+};
+
+/** A feedback run's stored output ({ filed, unfiled }, feedback-action.ts) in plain words, or null when the text is not that JSON. */
+function feedbackWords(text: string, shortId: (id: string) => string): string | null {
+  let o: unknown;
+  try { o = JSON.parse(text); } catch { return null; }
+  const { filed, unfiled } = (o ?? {}) as { filed?: unknown; unfiled?: unknown };
+  if (!Array.isArray(filed) || !Array.isArray(unfiled)) return null;
+  const f = filed as { id: string; title: string; created: boolean }[];
+  const named = f.slice(0, FILED_NAMED_MAX).map((t) => `${shortId(String(t.id))} "${t.title}"${t.created === false ? " (already filed)" : ""}`);
+  const more = f.length > FILED_NAMED_MAX ? `; and ${f.length - FILED_NAMED_MAX} more` : "";
+  const parts = [f.length === 0 ? "Filed no tasks." : `Filed ${f.length} ${f.length === 1 ? "task" : "tasks"}: ${named.join("; ")}${more}.`];
+  if (unfiled.length > 0) {
+    const counts = new Map<string, number>();
+    for (const u of unfiled as { reason: string }[]) counts.set(u.reason, (counts.get(u.reason) ?? 0) + 1);
+    parts.push(`Left out ${unfiled.length}: ${[...counts].map(([r, n]) => `${n} ${UNFILED_WORDS[r] ?? r}`).join(", ")}.`);
+  }
+  return parts.join(" ");
+}
+
+/**
+ * GET /api/v1/schedules/today: every schedule, Check a page ones too, with what it repeats on, its next time and its runs
+ * since local midnight, newest first, in words with local times: the chat's "what ran today" in one read.
+ */
+export async function readSchedulesToday(d: Pick<UiDeps, "store" | "clock" | "scanner">): Promise<ApiResult> {
+  const { Withholder } = await import("./withhold.js"); // inside the read, as readScheduleRuns loads its module
+  const w = new Withholder(d.scanner);
+  const { shortItemId } = await import("../core/local-cli-run.js");
+  // Scanned whole first; a feedback run's JSON is then said in words, any other output is cut.
+  const did = async (output: string): Promise<string> => {
+    const scanned = await w.plain(output);
+    if (scanned.withheld) return scanned.text;
+    const t = scanned.text;
+    return feedbackWords(t, shortItemId) ?? (t.length > OUTPUT_MAX ? `${t.slice(0, OUTPUT_MAX)}…` : t);
+  };
+  const now = d.clock.now();
+  const midnight = new Date(now);
+  midnight.setHours(0, 0, 0, 0);
+  const schedules = await Promise.all((await d.store.listSchedules({ check_pages: true })).map(async (s) => {
+    const runs = (await d.store.listScheduleRuns(s.id)).filter((r) => Date.parse(r.recorded_at) >= midnight.getTime()).reverse();
+    return {
+      id: s.id, title: s.title, repeats: cadenceWords(s.cadence), next: s.paused ? "paused" : s.next_due_at === null ? null : whenText(s.next_due_at, now),
+      // The output is scanned whole, then cut, so a cut never hides a secret from the scan.
+      ran_today: await Promise.all(runs.map(async (r) => ({
+        at: whenText(r.recorded_at, now), result: OUTCOME_WORDS[r.outcome],
+        ...(r.outcome === "fired" && { did: r.output === undefined ? "No result is stored yet." : await did(r.output) }),
+      }))),
+    };
+  }));
+  const ran = schedules.filter((s) => s.ran_today.some((r) => r.result === OUTCOME_WORDS.fired)).length;
+  return { status: 200, value: { says: `${ran === 0 ? "No schedule has" : ran === 1 ? "1 schedule has" : `${ran} schedules have`} started since midnight, of ${schedules.length}.`, schedules } };
 }
 
 /** One place a schedule shows on the Calendar page: a run (its occurrence) or the next slot, with the schedule's title. */

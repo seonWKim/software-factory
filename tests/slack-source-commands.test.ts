@@ -253,7 +253,7 @@ describe("slack source: one help and refusal text (issue #528)", () => {
     for (const [surface, text] of table) expect({ surface, text }).toEqual({ surface, text: expect.stringContaining(want) });
     expect(stored).toBe(want);
     // The dashboard shows it as plain text; the stored row keeps the backticks.
-    expect(plainRefusal(stored)).toBe("/approve was not applied: the spec is not waiting for approval (the item is triaging).");
+    expect(plainRefusal(stored)).toBe("/approve was not applied: the plan is not waiting for approval (the item is triaging).");
     // The CLI and Slack refused before any write: no `cli:` row (Slack's go through the CLI's), only the others' rows.
     expect((await f.store.listCliCommandsAfter(0, 10)).filter((c) => c.key.startsWith("cli:"))).toEqual([]);
   });
@@ -1026,6 +1026,13 @@ describe("slack source: View in Slack, the item modal (design 05-sources)", () =
     expect([f.api.calls.length, f.api.threadReplyCalls, f.api.identityCalls, f.api.updatedViews, f.api.pushedViews]).toEqual([calls, reads, ids, [], []]);
     expect(JSON.stringify([f.api.messages, f.api.views])).not.toContain("127.0.0.1");
     expect(await cliRows(f)).toEqual([]);
+  });
+
+  it("a spec whose comment offers no approve (it changes no file here) has no Approve in its modal", async () => {
+    const f = await setup();
+    const item = await localItem(f, "view-nothing", SPEC_PATCH, ["## Factory spec", "", "### In short", "AS-IS: a.", "", commandFooter({ phase: "spec_pending", has_pr: false }, ["approve"])].join("\n"));
+    const view = itemModal(item, (await f.store.listItemMessages(item.id)).map((m) => m.body), { owner: "o", name: "r" }) as unknown as View;
+    expect(buttonsOf(view)).toEqual([["Reject…", "sf_spec_reject"]]);
   });
 
   it("Approve inside the modal stores the thread button's approve; Other… and Reject… open their modal with views.push", async () => {

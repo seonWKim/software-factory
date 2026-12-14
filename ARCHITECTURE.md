@@ -203,13 +203,14 @@ graph TB
 The controller units, the plugins and the topics below are generated from the discovered descriptors (`npm run gen:architecture`; `tests/architecture/architecture-doc.test.ts` fails while a block is stale). Edit the text around them, not inside the markers.
 
 <!-- generated:units -->
-37 controller units, one `src/controller/units/<unit>/<unit>.unit.ts` each.
+40 controller units, one `src/controller/units/<unit>/<unit>.unit.ts` each.
 
 | Unit | Event kinds | Bus messages | Steps (tick) |
 |---|---|---|---|
 | `alarms` | none | none | `alarms` (poll) |
 | `app-requests` | none | none | none |
 | `auth` | none | none | none |
+| `auto-window` | none | none | `auto window` (poll) |
 | `calendar` | none | none | `calendar` (poll) |
 | `chat-eval` | none | none | `chat eval` (poll) |
 | `checks-gate` | none | none | `checks` (poll) |
@@ -219,10 +220,12 @@ The controller units, the plugins and the topics below are generated from the di
 | `coordination` | none | none | `coordination` (poll) |
 | `coordinator` | none | none | `coordinator` (tick) |
 | `golden-gate` | none | none | `golden replay` (poll) |
+| `host-metrics` | none | none | `host memory` (poll) |
 | `improve` | none | none | `improve` (tick) |
 | `intake` | `item_requested` | none | none |
 | `land` | none | none | `land requests` (tick) |
 | `local-merge` | none | none | `full suite` (poll), `red main fixed` (poll) |
+| `main-checks` | none | none | `main checks` (poll) |
 | `merge-check` | none | none | `merge check` (poll) |
 | `merge-queue` | none | `MergeCheckTimedOut` | `merge queue` (tick) |
 | `mirror` | none | none | `cli mirror` (tick) |

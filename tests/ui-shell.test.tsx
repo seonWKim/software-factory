@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Dashboard shell tests: app shell, sidebar, icon-only sidebar and top bar. Shared setup is in ui-shell-fixtures.tsx.
+// Dashboard shell tests: app shell, the icon rail (more in ui-shell-rail.test.tsx) and top bar. Shared setup is in ui-shell-fixtures.tsx.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { POLL_MS } from "../web/src/api.js";
@@ -28,13 +28,12 @@ describe("app shell", () => {
     expect(state.fetched.every((u) => u.startsWith("/api/v1/"))).toBe(true);
   });
 
-  it("the sidebar top shows the mark and the wordmark Gongbang", async () => {
+  it("the rail top shows the mark alone, no wordmark", async () => {
     mount();
     await waitBadge();
     const sidebar = screen.getByRole("complementary", { name: "Sidebar" });
-    const brand = sidebar.querySelector("p")!;
-    expect(brand.textContent).toBe("Gongbang");
-    const mark = within(brand).getByTestId("brand-mark");
+    expect(sidebar.textContent).not.toContain("Gongbang");
+    const mark = within(sidebar).getByTestId("brand-mark");
     expect(mark.getAttribute("aria-hidden")).toBe("true");
     expect(mark.querySelector("path")!.getAttribute("fill-rule")).toBe("evenodd");
     const ember = mark.querySelector("circle")!;
@@ -83,11 +82,15 @@ describe("app shell", () => {
     (RESPONSES as Record<string, unknown>)["/api/v1/settings"] = SETTINGS;
     history.replaceState(null, "", "/app/settings");
     mount();
-    return screen.findByRole("radiogroup", { name: "Theme" });
+    return screen.findByRole("radiogroup", { name: "Mode" });
   }
-  // The SegmentedControl is a radiogroup: the chosen theme is its aria-checked radio.
-  const choose = (name: string) => fireEvent.click(within(screen.getByRole("radiogroup", { name: "Theme" })).getByRole("radio", { name }));
-  const pressed = () => within(screen.getByRole("radiogroup", { name: "Theme" })).getAllByRole("radio").filter((b) => b.getAttribute("aria-checked") === "true").map((b) => b.textContent);
+  // The SegmentedControl is a radiogroup: the chosen mode is its aria-checked radio.
+  const choose = (name: string) => fireEvent.click(within(screen.getByRole("radiogroup", { name: "Mode" })).getByRole("radio", { name }));
+  const pressed = () => within(screen.getByRole("radiogroup", { name: "Mode" })).getAllByRole("radio").filter((b) => b.getAttribute("aria-checked") === "true").map((b) => b.textContent);
+  /** The theme chips of the Appearance card, in order, and the pressed one's label. */
+  const chips = () => within(screen.getByRole("group", { name: "Theme" })).getAllByRole("button");
+  const pressedChip = () => chips().filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.textContent);
+  const seeThrough = () => screen.getByRole("switch", { name: "See-through panels" });
   /** The mocked appearance.read answer: the server's stored choice. */
   const answer = (a: object) => void (RESPONSES["/api/v1/appearance"] = { mode: "system", theme: "gongbang", see_through: false, ...a });
   const themeAttr = () => document.documentElement.getAttribute("data-theme");
@@ -96,6 +99,7 @@ describe("app shell", () => {
   afterEach(() => {
     for (const url of ["/api/v1/settings", "/api/v1/appearance", "/api/v1/session"]) delete (RESPONSES as Record<string, unknown>)[url];
     document.documentElement.removeAttribute("data-theme");
+    document.documentElement.removeAttribute("data-see-through");
   });
 
   it("the top bar has no Theme control; Settings > General's Appearance offers System, Light and Dark, System pressed by default", async () => {
@@ -211,6 +215,62 @@ describe("app shell", () => {
     expect(storedChoice()).toEqual({ mode: "light", theme: "gongbang", see_through: false });
   });
 
+  it("Appearance shows six theme chips in order, Gongbang pressed by default, each with a light and a dark preview of its own theme", async () => {
+    answer({});
+    await mountAppearance();
+    await waitFor(() => expect(state.fetched).toContain("/api/v1/appearance"));
+    expect(chips().map((b) => b.textContent)).toEqual(["Gongbang", "Nord", "Rosé Pine", "Gruvbox", "High contrast", "Color-blind safe"]);
+    expect(pressedChip()).toEqual(["Gongbang"]);
+    for (const chip of chips()) {
+      const slug = chip.getAttribute("data-theme-chip")!;
+      const halves = [...chip.querySelectorAll(`[data-theme-preview="${slug}"] > [data-theme]`)];
+      // Each half sets its own data-theme, so it shows that theme's tokens whatever the page's theme is.
+      expect(halves.map((h) => [h.getAttribute("data-theme"), h.classList.contains("dark")])).toEqual([[slug, false], [slug, true]]);
+      expect(chip.querySelector("[aria-hidden]")).not.toBeNull();
+    }
+    expect(seeThrough().getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("picking a theme repaints the root at once and saves only the theme through appearance.write with the session's token", async () => {
+    answer({ mode: "light" });
+    RESPONSES["/api/v1/session"] = { as_of: AT, csrf_token: "tok", commands_enabled: true };
+    await mountAppearance();
+    await waitFor(() => expect(pressed()).toEqual(["Light"]));
+    fireEvent.click(chips()[1]!);
+    expect(themeAttr()).toBe("nord");
+    expect(pressedChip()).toEqual(["Nord"]);
+    expect(pressed()).toEqual(["Light"]);
+    await waitFor(() => expect(writes()).toEqual([{ theme: "nord" }]));
+    expect(state.posts.find((p) => p.url === "/api/v1/appearance")!.headers["x-csrf-token"]).toBe("tok");
+    fireEvent.click(chips()[0]!);
+    expect(themeAttr()).toBeNull();
+    await waitFor(() => expect(writes()).toEqual([{ theme: "nord" }, { theme: "gongbang" }]));
+  });
+
+  it("the See-through panels switch sets data-see-through on the root and saves see_through; off removes it", async () => {
+    answer({});
+    RESPONSES["/api/v1/session"] = { as_of: AT, csrf_token: "tok", commands_enabled: true };
+    await mountAppearance();
+    await waitFor(() => expect(state.fetched).toContain("/api/v1/appearance"));
+    expect(document.documentElement.hasAttribute("data-see-through")).toBe(false);
+    fireEvent.click(seeThrough());
+    expect(document.documentElement.hasAttribute("data-see-through")).toBe(true);
+    expect(seeThrough().getAttribute("aria-checked")).toBe("true");
+    await waitFor(() => expect(writes()).toEqual([{ see_through: true }]));
+    fireEvent.click(seeThrough());
+    expect(document.documentElement.hasAttribute("data-see-through")).toBe(false);
+    await waitFor(() => expect(writes()).toEqual([{ see_through: true }, { see_through: false }]));
+  });
+
+  it("the saved theme and see-through read back through appearance.read select their chip and switch", async () => {
+    answer({ theme: "gruvbox", see_through: true });
+    await mountAppearance();
+    await waitFor(() => expect(pressedChip()).toEqual(["Gruvbox"]));
+    expect(seeThrough().getAttribute("aria-checked")).toBe("true");
+    expect(themeAttr()).toBe("gruvbox");
+    expect(document.documentElement.hasAttribute("data-see-through")).toBe(true);
+  });
+
   it("an old browser value is not used: the server default applies until a choice is saved", async () => {
     stubScheme(false);
     localStorage.setItem(THEME_KEY, "dark");
@@ -251,10 +311,10 @@ describe("sidebar", () => {
     expect(links("System")).toEqual(["Health"]);
     expect(links("Setup")).toEqual(["Rules", "Plugins", "Settings"]);
     expect(document.querySelector("aside details, aside summary, aside [data-chevron]")).toBeNull();
-    expect(screen.getByRole("navigation", { name: "System" }).closest("div")!.className.split(" ")).toEqual(expect.arrayContaining(["mt-3", "border-t", "pt-3"]));
+    expect(side.querySelectorAll(".bg-border")).toHaveLength(2);
   });
 
-  it("Settings is a row at the bottom of the sidebar, selected while open, and no longer a top-bar link", async () => {
+  it("Settings is an icon at the bottom of the rail, selected while open, and no longer a top-bar link", async () => {
     mount();
     await waitBadge();
     expect(within(document.querySelector("header")!).queryByRole("link", { name: "Settings" })).toBeNull();
@@ -268,47 +328,26 @@ describe("sidebar", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();
     const open = within(side).getByRole("link", { name: "Settings" });
     expect(open.getAttribute("aria-current")).toBe("page");
-    expect(open.className.split(" ")).toEqual(expect.arrayContaining(["bg-sidebar-active", "font-medium"]));
+    expect(open.className.split(" ")).toEqual(expect.arrayContaining(["bg-selected", "text-accent"]));
   });
 });
 
-
-describe("sidebar in the icon-only layout", () => {
-  it("each link has a title and an accessible name, though its label is hidden", async () => {
-    const wide = window.innerWidth;
-    Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
-    try {
-      mount();
-      await waitBadge();
-      for (const nav of [screen.getByRole("navigation", { name: "Tasks" }), screen.getByRole("navigation", { name: "System" })]) {
-        const links = [...nav.querySelectorAll("a")];
-        expect(links.length).toBeGreaterThan(0);
-        for (const a of links) {
-          const label = a.querySelector("span")!.textContent!;
-          expect(a.getAttribute("title")).toBe(label);
-          expect(within(nav).getByRole("link", { name: label === "Tasks" ? "Tasks, 4 need you" : label })).toBe(a);
-        }
-      }
-    } finally {
-      Object.defineProperty(window, "innerWidth", { configurable: true, value: wide });
-    }
-  });
-});
 
 describe("top bar", () => {
   // jsdom has no layout, so this checks the classes that keep the bar inside a 390px screen (checked by screenshot).
-  it("stays on one row and keeps the Search button at full size", async () => {
+  it("stays on one row and keeps Search or run at full size", async () => {
+    vi.stubGlobal("innerWidth", 390);
     mount();
     await waitBadge();
     const header = document.querySelector("header")!;
     // One row at 390px (issue #763): a wrapping header dropped Theme onto a second row.
     expect(header.className.split(" ")).not.toContain("flex-wrap");
-    expect(within(header).getByRole("button", { name: "Search" }).closest(".shrink-0")).toBeTruthy();
+    expect(within(header).getByRole("button", { name: "Search or run" }).closest(".shrink-0")).toBeTruthy();
   });
 
-  it("holds only the mode, Stop all agents, Search and More (Refresh, the Appearance choices): no revision or Theme button (issue #79)", async () => {
+  it("holds only Projects, Search or run, the figures, the mode, Stop all agents and More (Refresh, the Appearance choices): no revision or Theme button (issue #79)", async () => {
     await atWidth(1024, async (header) => {
-      expect(within(header).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["Stop all agents", "Search", "More"]);
+      expect(within(header).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["Projects", "Search or run", "Stop all agents", "More"]);
       fireEvent.click(within(header).getByRole("button", { name: "More" }));
       const menu = within(header).getByRole("menu");
       expect(within(menu).getAllByRole("menuitem").map((m) => [m.textContent, m.getAttribute("aria-keyshortcuts")])).toEqual([["Refresh", "r"]]);
@@ -344,33 +383,31 @@ describe("top bar", () => {
     }
   }
 
-  it("below sm: Stop all agents is icon-only and Search stays its own button beside More", async () => {
+  it("below sm: Stop all agents is icon-only and Search or run stays its own icon beside it", async () => {
     await atWidth(390, async (header) => {
       const stop = within(header).getByRole("button", { name: "Stop all agents" });
       expect(stop.getAttribute("aria-label")).toBe("Stop all agents");
       expect(stop.textContent).toBe("");
       expect(stop.querySelector("svg")).toBeTruthy();
       expect(within(header).getByRole("button", { name: "More" })).toBeTruthy();
-      fireEvent.click(within(header).getByRole("button", { name: "Search" }));
+      fireEvent.click(within(header).getByRole("button", { name: "Search or run" }));
       expect(await screen.findByRole("dialog")).toBeTruthy();
     });
   });
 
-  it("at sm and wider: Stop all agents shows its text beside Search", async () => {
+  it("at sm and wider: Stop all agents shows its text beside Search or run", async () => {
     await atWidth(1024, async (header) => {
       const stop = within(header).getByRole("button", { name: "Stop all agents" });
       expect(stop.textContent).toBe("Stop all agents");
       expect(stop.hasAttribute("aria-label")).toBe(false);
-      expect(within(header).getByRole("button", { name: "Search" })).toBeTruthy();
+      expect(within(header).getByRole("button", { name: "Search or run" })).toBeTruthy();
     });
   });
 
-  it("has no Needs you chip and no age text; the sidebar Tasks badge keeps the count", async () => {
+  it("has no age text; the sidebar Tasks badge keeps the count", async () => {
     mount();
     await waitBadge();
     const header = document.querySelector("header")!;
-    expect(screen.queryByTestId("needs-you")).toBeNull();
-    expect(header.textContent).not.toMatch(/Needs you \(/);
     expect(header.textContent).not.toMatch(/updated|ago/);
     expect(header.textContent).not.toContain("not updated yet");
     expect(screen.getByRole("link", { name: "Tasks, 4 need you" }).textContent).toBe("Tasks4");
@@ -414,14 +451,17 @@ describe("top bar", () => {
     }
   });
 
-  it("the top bar shows the mode as a chip, not a switch: Auto with the merge tier or Manual, a link to Settings' Mode section that writes nothing", async () => {
+  it("the top bar shows the mode as a chip, not a switch: Auto mode (the merge level in its name) or Manual, a link to Settings' Mode section that writes nothing", async () => {
     const key = (k: string, value: string) => ({ key: k, description: "", kind: k === "mode" ? "mode" : "number", value, source: "default", file_value: null, default_value: value, applies_at: "", project_settable: false, projects: [] });
     const view = (mode: string) => ({ as_of: AT, csrf_token: "c", repo: "o/r", project: null, project_keys: [], keys: [key("mode", JSON.stringify(mode)), key("auto_merge_max_tier", "2")], pr_only: [], ignored: [], history: [] });
     try {
       (RESPONSES as Record<string, unknown>)["/api/v1/settings"] = view("auto");
       mount();
       const chip = await screen.findByTestId("mode");
-      expect(chip.textContent).toBe("Auto · merges ≤ risk level 2");
+      expect(chip.textContent).toBe("Auto mode");
+      expect(chip.getAttribute("aria-label")).toBe("Auto mode: merges up to risk level 2. Change it in Settings");
+      fireEvent.focus(chip.parentElement!);
+      expect(screen.getByRole("tooltip").textContent).toContain("Auto mode: merges up to risk level 2");
       expect(chip.getAttribute("href")).toBe("/app/settings#mode");
       expect(within(document.querySelector("header")!).queryByRole("switch")).toBeNull();
       fireEvent.click(chip);

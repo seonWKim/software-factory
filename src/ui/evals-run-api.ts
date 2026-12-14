@@ -1,4 +1,4 @@
-// POST /api/v1/evals/<skill>/runs (design 06-measurement, 09-dashboard-evals): Run now, one skill-eval run started from
+// POST /api/v1/evals/<skill>/runs (design 06-skill-evals, 09-dashboard-evals): Run now, one skill-eval run started from
 // the evals page, as `factory eval run <skill> --model <class> --judge-model <class> --replays <n>`. It runs after the
 // request guards (write-routes.ts: Host, Origin, Content-Type, CSRF token, body size) and the owner check (rules-api.ts
 // ownerOf: approve_spec, then the store's owner; passed in by the route table), whose refusal is a 403 with its reason. The run itself is UiEvals.run

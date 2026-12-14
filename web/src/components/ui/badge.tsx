@@ -16,8 +16,8 @@ export const TONE_CLASS: Readonly<Record<Tone, string>> = {
 };
 
 /**
- * The neutral fill is `surface-2`, the selected row's fill (Tr `current`, `aria-current="true"`), so inside that row the
- * neutral pill takes `surface` and stays a pill instead of reading as a bare dot and text.
+ * The neutral fill is `surface-2`, close to the selected row's `selected` fill (Tr `current`, `aria-current="true"`), so
+ * inside that row the neutral pill takes `surface` and stays a pill instead of reading as a bare dot and text.
  */
 export const NEUTRAL_IN_CURRENT = "[[aria-current=true]_&]:bg-surface";
 

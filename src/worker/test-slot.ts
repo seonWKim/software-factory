@@ -1,6 +1,6 @@
-// A run's host test slot (design 04-pre-push-gates, test slots; phase 2 of 3 of local-28caa30d). Only a full test
-// command (argv equal to `repo.test_command`, no test files added) in a pre-push check, a merge check or a Stop check
-// runs under it; every other command and a narrowed test command take none. The wait polls the store on the injected
+// A run's host test slot (design 04-pre-push-tests, test slots). Only the full test command (argv equal to
+// `repo.test_command`) or one narrowed to more than 100 test files (takesTestSlot), in a pre-push check, a merge check
+// or a Stop check, runs under it; every other command and a smaller narrowed test command take none. The wait polls the store on the injected
 // clock (never a sleep call) and is recorded as the run's waiting row; the worker's heartbeat renews a held slot with a
 // take by the same holder. A renewal that finds the slot gone stops the command, and the run waits for a new slot.
 // Each ended wait and each ended grant (released, or lost at a renewal) is one row the slot writes, with its round,
@@ -53,10 +53,17 @@ interface TestSlotDeps {
 /** A wait or a grant in progress: when it started and the cap read at that take. */
 interface Span { at: Date; cap: number }
 
-/** Whether `entry` is the full test command: its argv equals `test`, with no test files added. */
-export function isFullTestRun(entry: Entry, test: readonly string[]): boolean {
+/** A narrowed test command above this many test files takes a slot, like the full one (design 04-pre-push-tests). */
+const LARGE_RUN_FILES = 100;
+
+/**
+ * Whether `entry` runs under the slot: its argv is `test`, or `test` followed by more than LARGE_RUN_FILES test files
+ * (withTestFiles). The files are the arguments after `test` but `--` and `--tests`, so a Gradle `--tests <class>` pair counts once.
+ */
+export function takesTestSlot(entry: Entry, test: readonly string[]): boolean {
   const argv = "argv" in entry ? entry.argv : entry;
-  return test.length > 0 && argv.length === test.length && argv.every((a, i) => a === test[i]);
+  if (test.length === 0 || argv.length < test.length || !test.every((a, i) => a === argv[i])) return false;
+  return argv.length === test.length || argv.slice(test.length).filter((a) => a !== "--" && a !== "--tests").length > LARGE_RUN_FILES;
 }
 
 type State = "idle" | "waiting" | "held";
@@ -95,12 +102,12 @@ export class TestSlot {
   }
 
   /**
-   * `commands` through `run` in order, stopping at the first failure: the full test command on its own call under
-   * the slot, every other command with no slot. `unwrap`: the command as configured, for a caller that wraps each
+   * `commands` through `run` in order, stopping at the first failure: a command that takes the slot (takesTestSlot)
+   * on its own call under the slot, every other command with no slot. `unwrap`: the command as configured, for a caller that wraps each
    * one (the merge check's Node choice); absent: as given. `round`: what the waits and holds are recorded as.
    */
   async runChecks<E extends Entry, R>(commands: readonly E[], signal: AbortSignal, run: Checks<E, R>, unwrap: (entry: E) => Entry = (e) => e, round: TestSlotRound = this.merge_check ? "merge_check" : "pre_push"): Promise<Round<R>> {
-    const full = (e: E): boolean => isFullTestRun(unwrap(e), this.d.test_command);
+    const full = (e: E): boolean => takesTestSlot(unwrap(e), this.d.test_command);
     if (!commands.some(full)) return run(commands, signal);
     const results: R[] = [];
     for (let i = 0; i < commands.length; ) {
@@ -225,8 +232,13 @@ interface SlotWorker {
   live: { values(): { test_slots?: number | null; lease_ms: number } };
 }
 
-/** The run a slot belongs to: its ID (the holder), kind and attempt. */
-interface SlotRun { id: Holder; kind: string; attempt: number }
+/** The run a slot belongs to: its ID (the holder), kind and attempt, and the input that marks a full run on main. */
+interface SlotRun { id: Holder; kind: string; attempt: number; input?: { merge_check?: { full_suite?: unknown } } | null }
+
+/** Whether `run` is the full run on main: a merge-check run no merge waits for, so it has no merge-check priority and no larger CPU share. */
+export function isFullSuite(run: Pick<SlotRun, "kind" | "input">): boolean {
+  return run.kind === "merge-check" && Boolean(run.input?.merge_check?.full_suite);
+}
 
 /** A worker's test slots, one per run it executes, made at the run's first use and dropped at its end. */
 export class TestSlots {
@@ -234,19 +246,20 @@ export class TestSlots {
 
   constructor(private readonly w: SlotWorker) {}
 
-  /** The run's slot, made on first use; a merge-check run takes a freed slot before other runs. */
+  /** The run's slot, made on first use; a merge-check run takes a freed slot before other runs, the full run on main with them. */
   slot(run: SlotRun): TestSlot {
     let s = this.slots.get(run.id);
     if (!s) {
       const { d, live } = this.w;
+      const full_suite = isFullSuite(run);
       s = new TestSlot({
         store: d.store, clock: d.clock, test_command: this.w.cfg.repo.test_command,
         cap: () => testSlotCap(live.values().test_slots, d.cpus ?? availableParallelism()),
         lease_ms: () => live.values().lease_ms,
-        recordWait: (h, lease_ms) => recordTestSlotWait(d.store, d.clock.now(), { holder: h, lease_ms }),
+        recordWait: (h, lease_ms) => recordTestSlotWait(d.store, d.clock.now(), { holder: h, lease_ms, full_suite }),
         use: { attempt: run.attempt, kind: run.kind, record: (u) => d.store.recordTestSlotUse(u) },
         warn: (msg, fields) => d.log.warn(msg, fields),
-      }, run.id, run.kind === "merge-check");
+      }, run.id, run.kind === "merge-check" && !full_suite);
       this.slots.set(run.id, s);
     }
     return s;
@@ -268,6 +281,6 @@ export class TestSlots {
    */
   run<E extends Entry, R>(owner: SlotRun, commands: readonly E[], signal: AbortSignal, slot: true | ((entry: E) => Entry) | undefined, run: Checks<E, R>): Promise<Round<R>> {
     if (!slot) return run(commands, signal);
-    return this.slot(owner).runChecks(commands, signal, run, slot === true ? undefined : slot);
+    return this.slot(owner).runChecks(commands, signal, run, slot === true ? undefined : slot, owner.kind === "merge-check" ? "merge_check" : "pre_push");
   }
 }

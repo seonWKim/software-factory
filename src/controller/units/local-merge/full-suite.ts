@@ -1,4 +1,4 @@
-// The batched full suite on main (design 03-risk, owner decision 2026-12-05): the merge check runs only the tests a
+// The batched full suite on main (design 03-main-checks, owner decision 2026-12-05): the merge check runs only the tests a
 // change reaches (design 04-pre-push-gates, test tiers), so the full check list runs on the local base tip after
 // merges, in batches: once `repo.full_suite_every_merges` merges are untested, or once the oldest untested merge is
 // `repo.full_suite_max_wait_minutes` old, whichever comes first, and at once after a merge while a red main is open.

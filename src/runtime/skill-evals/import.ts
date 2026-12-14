@@ -1,4 +1,4 @@
-// `factory eval import <skill> [--source <plugin>]` (design 06-measurement): copies a skill's cases from a
+// `factory eval import <skill> [--source <plugin>]` (design 06-skill-evals): copies a skill's cases from a
 // SkillEvalSource into the skill's suite. Each case is stored as a local copy with id
 // `import:<source>:<skill>:<source case id>`; a re-import stores only ids not stored yet, and a stored case keeps its
 // input and expected. The source is only read, so an edit of an imported case never reaches it. Every new case passes

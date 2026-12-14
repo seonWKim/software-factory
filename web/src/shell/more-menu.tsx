@@ -2,6 +2,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Monitor, Moon, RotateCw, Sun } from "lucide-react";
 import { OverflowMenu } from "../components/ui/menu.js";
 import { t } from "../i18n/index.js";
+import type { FactoryState } from "../api.js";
+import { FactoryRevision } from "../views/system-banner.js";
 import { type ThemeChoice, chooseTheme, useThemeChoice } from "../theme.js";
 
 /** The theme choices, as Settings' Appearance card lists them, each with its icon. */
@@ -13,9 +15,9 @@ const THEMES = [
 
 /**
  * The top bar's More menu (design 09-dashboard-shell): Refresh (`r`), then the Appearance group, System, Light and Dark
- * with the current one checked, which applies at once as Settings' Appearance card does.
+ * with the current one checked, which applies at once as Settings' Appearance card does; last, the running revision.
  */
-export function MoreMenu() {
+export function MoreMenu({ factory }: { factory: FactoryState | null | undefined }) {
   const client = useQueryClient();
   const theme = useThemeChoice();
   return (
@@ -27,6 +29,7 @@ export function MoreMenu() {
         { group: t("theme.title") },
         ...THEMES.map(({ id, label, icon }) => ({ label: t(label), icon, checked: theme === id, action: `theme ${id}`, onSelect: () => chooseTheme(id) })),
       ]}
+      footer={factory?.rev && <FactoryRevision factory={factory} />}
     />
   );
 }

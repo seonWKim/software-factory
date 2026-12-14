@@ -20,21 +20,23 @@ import { FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.j
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { cleanScanner, config, prompts, silent } from "./helpers/fakes/config.js";
 import { issue, newStore, system } from "./helpers/store.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 const NARROW: readonly RunKind[] = ["triage", "review", "merge-check", "update", "restart", "improve"];
 const REPO = { owner: "o", name: "r" };
 
 /** A worker on `store` with live settings (16 slots, so the slot cap never stops a claim here); execute is a no-op that records the claimed kind. */
 async function worker(store: FactoryStore) {
+  const clock = new FakeClock();
   const settings = new LiveSettings({ config, base: { ...baseFromConfig(config), max_workers: 16 }, source: store, log: silent });
   await store.setSettingOverride({ key: "workers", project: "", value: "16", actor: "local:owner" });
   const w = new Worker({
     id: "w1" as WorkerId, store, sandbox: new FakeSandbox(), runner: new FakeRunner({}), broker: new FakeBroker(), storage: new MemoryStorage(),
-    clock: new FakeClock(), config, prompts, log: silent, scanner: cleanScanner, toolEnv: { PATH: "/usr/bin" }, awake: new NoKeepAwake(), settings,
+    clock, config, prompts, log: silent, scanner: cleanScanner, toolEnv: { PATH: "/usr/bin" }, awake: new NoKeepAwake(), settings,
   });
   const claimed: RunKind[] = [];
   vi.spyOn(w, "execute").mockImplementation(async (run: Run) => { claimed.push(run.kind); });
-  return { w, claimed };
+  return { w, claimed, clock };
 }
 
 /** One item per kind, each with one queued run of that kind. */
@@ -48,8 +50,8 @@ async function enqueue(store: FactoryStore, kinds: readonly RunKind[], first = 1
 }
 
 /** Ticks until the worker finds nothing to claim. */
-async function drain(w: Worker) {
-  for (let i = 0; i < 20 && (await w.tick()); i++);
+async function drain(store: FactoryStore, clock: FakeClock, w: Worker) {
+  for (let i = 0; i < 20 && (await requestThenTick(store, clock, () => w.tick())); i++);
 }
 
 const setKinds = (store: FactoryStore, kinds: readonly string[]) =>
@@ -60,8 +62,8 @@ describe("the worker's claim reads worker_kinds", () => {
     const { store } = await newStore();
     expect(WORKER_KINDS).toEqual(expect.arrayContaining(["implement", "improve", "merge-check", "resolve", "restart", "review", "triage", "update", "screenshot", "judge"]));
     await enqueue(store, WORKER_KINDS);
-    const { w, claimed } = await worker(store);
-    await drain(w);
+    const { w, claimed, clock } = await worker(store);
+    await drain(store, clock, w);
     expect([...claimed].sort()).toEqual([...WORKER_KINDS].sort());
   });
 
@@ -69,8 +71,8 @@ describe("the worker's claim reads worker_kinds", () => {
     const { store } = await newStore();
     await setKinds(store, NARROW);
     const ids = await enqueue(store, ["implement", "resolve", "review"]);
-    const { w, claimed } = await worker(store);
-    await drain(w);
+    const { w, claimed, clock } = await worker(store);
+    await drain(store, clock, w);
     expect(claimed).toEqual(["review"]);
     for (const kind of ["implement", "resolve"] as const) {
       expect((await store.listRuns(ids.get(kind)!)).map((r) => r.status), kind).toEqual(["queued"]);
@@ -81,10 +83,10 @@ describe("the worker's claim reads worker_kinds", () => {
     const { store } = await newStore();
     await setKinds(store, ["triage"]);
     await enqueue(store, ["implement"]);
-    const { w, claimed } = await worker(store);
-    expect(await w.tick()).toBe(false);
+    const { w, claimed, clock } = await worker(store);
+    expect(await requestThenTick(store, clock, () => w.tick())).toBe(false);
     await setKinds(store, ["triage", "implement"]);
-    expect(await w.tick()).toBe(true);
+    expect(await requestThenTick(store, clock, () => w.tick())).toBe(true);
     expect(claimed).toEqual(["implement"]);
   });
 });

@@ -1,4 +1,4 @@
-// The dashboard's Add model credential dialog (design 09-status-page, Needs you; 09-dashboard-system, Failures). GET
+// The dashboard's Add model credential dialog (design 09-needs-you, Needs you; 09-dashboard-system, Failures). GET
 // /api/v1/model-credential names the secrets the selected runners declare for their model credential (the `oneOf`
 // group compose.ts modelCredentialSecrets reads) and the page's CSRF token; POST /api/v1/model-credential writes the
 // pasted values to the factory's secret file through the setup writer (the one `npm run setup` and the calendar connect

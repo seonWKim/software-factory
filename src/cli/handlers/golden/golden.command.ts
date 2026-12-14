@@ -13,6 +13,10 @@ export default defineCommand({
                writes src/worker/roles/<name>/golden/<pr>/ (instruction.md, environment/diff.patch, case.json;
                no --role: review) from a factory PR's record; egress-scanned first, nothing written on a
                finding; a clean merge needs --expect should_pass
+  golden add --item <work item id> [--role <name>] [--expect should_flag|should_pass] [--force]
+               the same from a local item (no PR): the diff is its merge commit against the merge's first
+               parent (case.json base_sha), or an unmerged branch's head against its merge-base with the
+               base branch (needs --expect should_flag); roles review, implement, resolve (not triage)
   golden gen role/triage --from <closed item id> [--force]
                drafts six triage cases (one model call per persona) from a CLOSED item's spec into
                <state_dir>/golden/drafts/triage/<item id>/<persona>/ (instruction.md, case.json); all six are
@@ -50,6 +54,7 @@ export default defineCommand({
             store,
             project: (await storeProjectResolver(store, { owner, name })()) ?? (await resolveProject(github, { owner, name })),
             github: { pullDiff: (pr) => github.pullDiff({ owner, name }, pr) },
+            git: localGit(loaded.root, loaded.config.repo.base_branch),
             scanner: await p.scanner(secrets),
             rolesDir: join(loaded.root, ROLES_DIR),
           },
@@ -113,4 +118,14 @@ async function changedPaths(root: string, ref: string): Promise<string[]> {
   const mergeBase = (await git(["merge-base", ref, "HEAD"])).trim();
   const lines = `${await git(["diff", "--name-only", mergeBase])}\n${await git(["ls-files", "--others", "--exclude-standard"])}`;
   return [...new Set(lines.split("\n").filter((l) => l !== ""))];
+}
+
+/** Read-only git on the repo checkout, for `golden add --item`. */
+function localGit(root: string, baseBranch: string) {
+  const git = async (args: string[]) => (await promisify(execFile)("git", args, { cwd: root, timeout: 30_000, maxBuffer: 64 * 1024 * 1024 })).stdout;
+  return {
+    rev: (ref: string) => git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).then((o) => o.trim() || null, () => null),
+    diff: (from: string, to: string) => git(["diff", from, to]),
+    mergeBase: async (head: string) => (await git(["merge-base", baseBranch, head])).trim(),
+  };
 }

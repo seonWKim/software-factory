@@ -184,11 +184,9 @@ describe("item page: the Reject and Revise dialogs (issue #527)", () => {
   /** Clicks `name` once it is enabled; returns its dialog. */
   async function open(name: "reject" | "revise") {
     const label = name === "reject" ? "Reject" : "Revise";
-    // Reject is in the item's "…" menu; Revise is a button of the row.
-    const button = (await screen.findByRole("button", { name: name === "reject" ? "More commands" : label })) as HTMLButtonElement;
+    const button = (await screen.findByRole("button", { name: label })) as HTMLButtonElement;
     await waitFor(() => expect(button.disabled).toBe(false));
     fireEvent.click(button);
-    if (name === "reject") fireEvent.click(await screen.findByRole("menuitem", { name: label }));
     return screen.getByRole("dialog", { name: `${label} Forms` });
   }
 

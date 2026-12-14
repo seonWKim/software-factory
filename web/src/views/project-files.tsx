@@ -58,7 +58,7 @@ function Folder({ project, token, dir, entries, open, onOpen }: { project: strin
               variant="ghost"
               size="sm"
               aria-current={open === under(dir, e.name) ? "true" : undefined}
-              className="w-full justify-start text-left break-all aria-[current=true]:bg-surface-2"
+              className="w-full justify-start text-left break-all aria-[current=true]:bg-selected aria-[current=true]:enabled:hover:bg-selected"
               onClick={() => onOpen(under(dir, e.name))}
             >
               {e.name}

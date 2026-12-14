@@ -1,4 +1,4 @@
-// Settable at runtime (`factory settings set`): design 08-settings, phase 1 of the live file-only keys.
+// Settable at runtime (`factory settings set`): design 08-settable-keys, phase 1 of the live file-only keys.
 
 import { defineSetting } from "../../shared/setting.js";
 
