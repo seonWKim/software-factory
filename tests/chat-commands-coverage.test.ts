@@ -116,6 +116,7 @@ const NOT_IN_CHAT: readonly { id: string; reason: string }[] = [
   E("suggestions.answer", GAP),
   E("supervisor.read", "the supervisor page's state"),
   E("supervisor.write", "the supervisor page's controls"),
+  E("system.choose-path", "opens the folder window on the owner's Mac; the page's Choose folder button calls it"),
   E("tasks.body", "the task editor"),
   E("tasks.build", GAP),
   E("tasks.chat-build", "the chat reaches it through build_now, its own tool"),
