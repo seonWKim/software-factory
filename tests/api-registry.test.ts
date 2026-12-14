@@ -236,7 +236,10 @@ const STREAMS = declare({
     const answer = () => (i.answer === "refuse" ? refuse(409, `no ${SECRET}`) : i.answer === "bad" ? ({ said: 1 } as unknown as { said: string }) : { said: i.answer });
     if (i.stream !== true) return answer();
     return streamed(async (t) => {
-      for (const p of (i.pieces ?? "").split("|")) t.write(p);
+      for (const p of (i.pieces ?? "").split("|")) {
+        if (p.startsWith("step:")) await t.step({ id: "s", label: p.slice(5), state: "done", ms: 3 });
+        else t.write(p);
+      }
       return answer();
     });
   },
@@ -261,6 +264,13 @@ describe("a streamed capability", () => {
     expect(JSON.parse(plain.r.body)).toEqual({ said: "Hi" });
   });
 
+  it("sends a step event beside the text, and drops a step whose label holds a secret", async () => {
+    const { events } = await talk({ pieces: `Hi |step:Read Settings|step:Read ${SECRET}|there`, answer: "done", stream: true });
+    expect(events).toEqual([
+      { type: "step", id: "s", label: "Read Settings", state: "done", ms: 3 }, { type: "text", text: "Hi there" }, { type: "done", answer: { said: "done" } },
+    ]);
+  });
+
   it("sends no text after a scan finding in the text so far", async () => {
     const { events } = await talk({ pieces: `ok ${SECRET.slice(0, 10)}|${SECRET.slice(10)}|${"x".repeat(200)}`, answer: "done", stream: true });
     expect(events).toEqual([{ type: "done", answer: { said: "done" } }]);
@@ -270,7 +280,7 @@ describe("a streamed capability", () => {
     const doc = openApi(buildRegistry([STREAMS])) as { paths: Record<string, { post: { responses: { "200": { content: Record<string, unknown> } } } }> };
     expect(Object.keys(doc.paths[STREAMS.path]!.post.responses["200"].content)).toEqual(["application/json", "application/x-ndjson"]);
     const client = clientText(buildRegistry([STREAMS]));
-    expect(client).toContain('export const fixtureTalkStream = (token: string, input: Omit<FixtureTalkInput, "stream">, onText: (text: string) => void, signal?: AbortSignal)');
+    expect(client).toContain('export const fixtureTalkStream = (token: string, input: Omit<FixtureTalkInput, "stream">, onText: (text: string) => void, onStep: (step: Step) => void, signal?: AbortSignal)');
     expect(typeErrors(client)).toEqual([]);
     expect(clientText(FIXTURE)).not.toContain("postStream");
   });

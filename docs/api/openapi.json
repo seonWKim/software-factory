@@ -2193,6 +2193,41 @@
                     "duration_ms": {
                       "type": "integer"
                     },
+                    "steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "running",
+                              "done",
+                              "failed"
+                            ]
+                          },
+                          "ms": {
+                            "type": "integer"
+                          },
+                          "error": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "label",
+                          "state",
+                          "ms"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "timing": {
                       "type": "object",
                       "properties": {
@@ -3111,6 +3146,41 @@
                     "duration_ms": {
                       "type": "integer"
                     },
+                    "steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "running",
+                              "done",
+                              "failed"
+                            ]
+                          },
+                          "ms": {
+                            "type": "integer"
+                          },
+                          "error": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "label",
+                          "state",
+                          "ms"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "timing": {
                       "type": "object",
                       "properties": {
@@ -3192,6 +3262,40 @@
                         "type",
                         "text"
                       ]
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "type",
+                        "id",
+                        "label",
+                        "state",
+                        "ms"
+                      ],
+                      "properties": {
+                        "type": {
+                          "const": "step"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "enum": [
+                            "running",
+                            "done",
+                            "failed"
+                          ]
+                        },
+                        "ms": {
+                          "type": "integer"
+                        },
+                        "error": {
+                          "type": "string"
+                        }
+                      }
                     },
                     {
                       "type": "object",
@@ -3469,6 +3573,41 @@
                             },
                             "duration_ms": {
                               "type": "integer"
+                            },
+                            "steps": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "state": {
+                                    "type": "string",
+                                    "enum": [
+                                      "running",
+                                      "done",
+                                      "failed"
+                                    ]
+                                  },
+                                  "ms": {
+                                    "type": "integer"
+                                  },
+                                  "error": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "label",
+                                  "state",
+                                  "ms"
+                                ],
+                                "additionalProperties": false
+                              }
                             },
                             "timing": {
                               "type": "object",
