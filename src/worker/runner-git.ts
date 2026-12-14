@@ -75,12 +75,11 @@ export async function liveUntracked(w: GitCtx, handle: SandboxHandle): Promise<S
 
 /**
  * The listing behind folderState: every file's path, size and change time under the run folder, from `find` and
- * `stat` (GNU flags first, then BSD), never git. `.git/objects` and `node_modules` are skipped; links are not followed.
+ * `stat` (GNU flags first, then BSD), never git and never a shell. `.git/objects` and `node_modules` are skipped;
+ * links are not followed.
  */
-const FOLDER_LISTING = [
-  "find . \\( -path ./.git/objects -o -name node_modules \\) -prune -o -type f -exec sh -c",
-  `'stat -c "%n %s %Y" "$@" 2>/dev/null || stat -f "%N %z %m" "$@"' sh {} +`,
-].join(" ");
+const FOLDER_FIND = ["find", ".", "(", "-path", "./.git/objects", "-o", "-name", "node_modules", ")", "-prune", "-o", "-type", "f", "-exec", "stat"];
+const STAT_FORMATS = [["-c", "%n %s %Y"], ["-f", "%N %z %m"]];
 
 /**
  * The run folder's state (its `sbx_<hex>` checkout) for the progress watch (design 05-restarts): each file's size and
@@ -89,8 +88,11 @@ const FOLDER_LISTING = [
  * change to it is progress. Null when the folder cannot be listed: then that check is skipped. Never a failure.
  */
 export async function folderState(w: GitCtx, handle: SandboxHandle): Promise<string | null> {
-  const r = await w.d.sandbox.exec(handle, ["sh", "-c", FOLDER_LISTING], { env: w.d.toolEnv }).catch(() => null);
-  return r?.exit_code === 0 ? r.stdout.split("\n").sort().join("\n") : null;
+  for (const format of STAT_FORMATS) {
+    const r = await w.d.sandbox.exec(handle, [...FOLDER_FIND, ...format, "{}", "+"], { env: w.d.toolEnv }).catch(() => null);
+    if (r?.exit_code === 0) return r.stdout.split("\n").sort().join("\n");
+  }
+  return null;
 }
 
 /** At most one write of a run's last progress per this many ms; also the run folder check's period (design 05-restarts). */
@@ -117,10 +119,11 @@ export function progressRecorder(d: Pick<WorkerDeps, "store" | "clock">, run: Pi
 
 /**
  * The run folder check (design 05-restarts): every PROGRESS_RECORD_MS of the injected clock, reads the folder's state
- * and calls `changed` when it differs from the last one read. Stops when `signal` aborts. An unreadable state is skipped.
+ * and calls `changed` when it differs from the last one read. The first read waits one period, so a step shorter than
+ * that runs no listing. Stops when `signal` aborts. An unreadable state is skipped.
  */
 export async function watchFolder(clock: WorkerDeps["clock"], signal: AbortSignal, read: () => Promise<string | null>, changed: () => void): Promise<void> {
-  let before = await read().catch(() => null);
+  let before: string | null = null;
   while (!signal.aborted) {
     try {
       await clock.sleep(PROGRESS_RECORD_MS, signal);

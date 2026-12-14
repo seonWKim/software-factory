@@ -122,8 +122,10 @@ describe("watchFolder", () => {
     const stop = new AbortController();
     const done = watchFolder(clock, stop.signal, async () => { reads++; return states.shift() ?? "c"; }, () => changes++);
     await flush();
-    expect(reads).toBe(1); // the first state, read at once
+    expect(reads).toBe(0); // a step shorter than one interval runs no listing
     const tick = async () => { clock.advance(PROGRESS_RECORD_MS); await flush(); };
+    await tick(); // a: the first state
+    expect(reads).toBe(1);
     await tick(); // a: unchanged
     expect(changes).toBe(0);
     await tick(); // b: changed
