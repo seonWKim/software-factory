@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { FileDiff } from "lucide-react";
+import { type ReactNode, useRef, useState } from "react";
 import { useApi } from "../api.js";
 import { PROPOSALS_API, type ProposalEvidence, type ProposalRow, type ProposalVerdict, type ProposalsView, postProposalVerdict } from "../api/proposals.js";
 import { Badge } from "../components/ui/badge.js";
@@ -9,19 +10,23 @@ import { Card } from "../components/ui/card.js";
 import { Dialog } from "../components/ui/dialog.js";
 import { Disclosure } from "../components/ui/disclosure.js";
 import { KeyValue, ValueBlock } from "../components/ui/key-value.js";
+import { LINK_CLASS } from "../components/ui/link-style.js";
 import { ListRow, ROW_TITLE } from "../components/ui/list-row.js";
 import { OverflowMenu } from "../components/ui/menu.js";
 import { EmptyState, PageHeader } from "../components/ui/notice.js";
-import { ErrorNote, Loading } from "../components/ui/parts.js";
+import { ErrorNote, Loading, LIST_BOX } from "../components/ui/parts.js";
 import type { MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
 import { errorLabel, localDateTime, relativeTime } from "../lib/format.js";
+import { Link } from "../nav.js";
+import { BASE } from "../pages.js";
 
 // The Proposals page (design 09-dashboard-proposals, issue #496): the improve run's suggested changes to an entity file,
-// each with its golden evidence (catch and false-alarm rates before and after, the cases replayed) and the change behind
-// "Show the change". Each is a ListRow; a waiting or held one shows Promote and has Promote, Hold (not once held) and
-// Reject in its "⋯" menu. Promote and Reject cannot be undone, so each asks first in a Dialog; the verdict is
-// POST /api/v1/proposals/verdict with the CSRF token, and nothing changes before it. A refused send shows in the dialog.
+// each with one verdict line over its golden evidence (catch and false-alarm rates before and after), and its file, case
+// count and change behind "Details". Each is a ListRow; a waiting or held one shows Promote and has Promote, Hold (not
+// once held) and Reject in its "⋯" menu. Promote and Reject cannot be undone, so each asks first in a Dialog; the
+// verdict is POST /api/v1/proposals/verdict with the CSRF token, and nothing changes before it. A refused send shows in
+// the dialog.
 
 const muted = "text-xs text-pretty text-text-2";
 /** A row's padding: tighter on a phone, as the Rules page's rows. */
@@ -34,7 +39,20 @@ const STATES: Readonly<Record<string, MessageKey>> = {
 const REASONS: Readonly<Record<string, MessageKey>> = {
   proposal_cap: "proposals.reason.proposal_cap", draft_failed: "proposals.reason.draft_failed", replay_failed: "proposals.reason.replay_failed",
 };
-const pct = (v: number | null | undefined) => (v === null || v === undefined ? t("proposals.notMeasured") : `${Math.round(v * 100)}%`);
+/** A rate as the whole percent the row shows; null when it was not measured. */
+const percent = (v: number | null | undefined) => (v === null || v === undefined ? null : Math.round(v * 100));
+const pct = (v: number | null | undefined) => (percent(v) === null ? t("proposals.notMeasured") : `${percent(v)}%`);
+
+/** Whether the change helps, in one line, from the percents the row shows: a rise in false alarms is always worse. */
+function verdictLine(before: ProposalEvidence, after: ProposalEvidence): string {
+  const [catchBefore, catchAfter] = [percent(before.catch_rate), percent(after.catch_rate)];
+  const [alarmBefore, alarmAfter] = [percent(before.false_alarm_rate), percent(after.false_alarm_rate)];
+  if (catchBefore === null || catchAfter === null || alarmBefore === null || alarmAfter === null) return t("proposals.verdictNotMeasured", { count: after.cases.length });
+  if (alarmAfter > alarmBefore) return t("proposals.verdictWorseAlarms");
+  if (catchAfter < catchBefore) return t("proposals.verdictWorseCatch");
+  if (catchAfter > catchBefore) return t(alarmAfter < alarmBefore ? "proposals.verdictBetterFewer" : "proposals.verdictBetter", { points: catchAfter - catchBefore });
+  return t("proposals.verdictSame");
+}
 
 function Evidence({ before, after }: { before: ProposalEvidence; after: ProposalEvidence }) {
   const rate = (k: "catch_rate" | "false_alarm_rate") => t("proposals.beforeAfter", { before: pct(before[k]), after: pct(after[k]) });
@@ -44,18 +62,21 @@ function Evidence({ before, after }: { before: ProposalEvidence; after: Proposal
       items={[
         { key: "catch", term: t("proposals.catch"), value: rate("catch_rate") },
         { key: "alarm", term: t("proposals.falseAlarm"), value: rate("false_alarm_rate") },
-        { key: "cases", term: t("proposals.cases"), value: t("proposals.caseCount", { count: after.cases.length }) },
       ]}
     />
   );
 }
 
-/** The state's word, and why for one that offers no verdict. */
-function stateLine(p: ProposalRow): string | null {
-  if (p.state === "watching") return t("proposals.watchingHelp", { count: p.run_count });
-  if (p.state === "withheld") return t("proposals.withheldHelp", { rules: (p.rules ?? []).join(", ") });
-  if (p.state === "skipped" && p.reason) return REASONS[p.reason] ? t(REASONS[p.reason]!) : p.reason.replaceAll("_", " ");
-  return p.filed ? t("proposals.filed") : null;
+/** The state's one line: why a row offers no verdict, or what came of it. A promoted row's line ends in a link to its work item. */
+function stateLine(p: ProposalRow, needed: number): ReactNode {
+  if (p.state === "watching") return t("proposals.watchingHelp", { count: p.run_count, needed });
+  if (p.state === "withheld") return t("proposals.withheldHelp");
+  if (p.state === "rejected") return t("proposals.rejectedHelp");
+  if (p.state === "skipped" && p.reason) return REASONS[p.reason] ? t(REASONS[p.reason]!) : t("proposals.skippedUnknown");
+  if (!p.filed) return null;
+  const open = t("proposals.filedOpen");
+  const line = t("proposals.filed");
+  return p.filed_item === null ? line : <>{line} <Link href={`${BASE}items/${p.filed_item}`} className={LINK_CLASS}>{open}</Link></>;
 }
 
 /** The verdicts that cannot be undone, each asked first in a Dialog: what confirming does, and its button. */
@@ -64,7 +85,7 @@ const CONFIRM: Readonly<Record<"promote" | "reject", { title: MessageKey; conseq
   reject: { title: "proposals.confirmReject", consequence: "proposals.consequenceReject", label: "proposals.reject" },
 };
 
-function ProposalItem({ p, token }: { p: ProposalRow; token: string | null }) {
+function ProposalItem({ p, token, needed }: { p: ProposalRow; token: string | null; needed: number }) {
   const client = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -103,8 +124,9 @@ function ProposalItem({ p, token }: { p: ProposalRow; token: string | null }) {
   };
   const open = p.state === "pending" || p.state === "held";
   const decides = open && token !== null;
-  const line = stateLine(p);
-  const title = t("proposals.title", { file: p.file, failure: errorLabel(p.error_code), count: p.run_count });
+  const line = stateLine(p, needed);
+  const unknownCode = p.state === "skipped" && p.reason && !REASONS[p.reason] ? p.reason : null;
+  const title = t("proposals.title", { failure: errorLabel(p.error_code), count: p.run_count });
   return (
     <ListRow
       data-proposal={p.id}
@@ -134,12 +156,25 @@ function ProposalItem({ p, token }: { p: ProposalRow; token: string | null }) {
     >
       {line && <p className={muted}>{line}</p>}
       {p.why && <p className="text-sm text-pretty">{`${t("proposals.why")}: ${p.why}`}</p>}
-      {p.before && p.after && <Evidence before={p.before} after={p.after} />}
-      {p.diff && (
-        <Disclosure summary={t("proposals.showChange")}>
-          <ValueBlock>{p.diff}</ValueBlock>
-        </Disclosure>
+      {p.before && p.after && (
+        <>
+          <p className="text-sm font-medium text-pretty">{verdictLine(p.before, p.after)}</p>
+          <Evidence before={p.before} after={p.after} />
+        </>
       )}
+      <Disclosure summary={t("proposals.showChange")}>
+        <div className="flex flex-col gap-2">
+          <KeyValue
+            items={[
+              { key: "file", term: t("proposals.file"), value: p.file, valueProps: { "data-raw": true } },
+              ...(p.state === "withheld" && p.rules && p.rules.length > 0 ? [{ key: "rules", term: t("proposals.rulesFlagged"), value: p.rules.join(", "), valueProps: { "data-raw": true } }] : []),
+              ...(unknownCode ? [{ key: "code", term: t("proposals.reasonCode"), value: unknownCode, valueProps: { "data-raw": true } }] : []),
+              ...(p.before && p.after ? [{ key: "cases", term: t("proposals.cases"), value: t("proposals.caseCount", { count: p.after.cases.length }) }] : []),
+            ]}
+          />
+          {p.diff && <ValueBlock>{p.diff}</ValueBlock>}
+        </div>
+      </Disclosure>
       {open && p.needs_human_merge && <p className={muted}>{t("proposals.humanMerge")}</p>}
       {open && token === null && <p className={muted}>{t("proposals.noDecide")}</p>}
       {decides && (
@@ -164,12 +199,12 @@ function ProposalItem({ p, token }: { p: ProposalRow; token: string | null }) {
     </ListRow>
   );
 }
-function List({ title, rows, token }: { title: string; rows: ProposalRow[]; token: string | null }) {
+function List({ title, rows, token, needed }: { title: string; rows: ProposalRow[]; token: string | null; needed: number }) {
   if (rows.length === 0) return null;
   return (
     <Card title={title} count={rows.length}>
-      <ul aria-label={title} className="divide-y divide-border rounded-control border border-border">
-        {rows.map((p) => <ProposalItem key={p.id} p={p} token={token} />)}
+      <ul aria-label={title} className={`divide-y divide-border ${LIST_BOX}`}>
+        {rows.map((p) => <ProposalItem key={p.id} p={p} token={token} needed={needed} />)}
       </ul>
     </Card>
   );
@@ -186,11 +221,17 @@ export function ProposalsPage() {
     <div>
       <PageHeader title={t("page.proposals")} description={t("proposals.intro")} />
       {q.isError ? <ErrorNote error={q.error} /> : !v ? <Loading label="loading.proposals" onRetry={() => void q.refetch()} /> : v.proposals.length === 0 ? (
-        <EmptyState title={t("proposals.empty")} description={t("proposals.emptyHelp")} />
+        <EmptyState
+          icon={FileDiff}
+          title={t("proposals.empty")}
+          description={t("proposals.emptyHelp")}
+          action={<Link href={`${BASE}health?tab=failures`} className={`${LINK_CLASS} text-sm`}>{t("proposals.emptyAction")}</Link>}
+          chatExample={t("proposals.emptyExample")}
+        />
       ) : (
         <>
-          <List title={t("proposals.waiting")} rows={waiting} token={v.csrf_token} />
-          <List title={t("proposals.others")} rows={others} token={v.csrf_token} />
+          <List title={t("proposals.waiting")} rows={waiting} token={v.csrf_token} needed={v.min_cases} />
+          <List title={t("proposals.others")} rows={others} token={v.csrf_token} needed={v.min_cases} />
         </>
       )}
     </div>

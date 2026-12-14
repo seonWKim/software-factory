@@ -3,7 +3,8 @@
 // events and page steps of the last `suggestions_window_days` days (default 7), each egress-scanned (a flagged one is
 // left out), groups the steps by time into flows (more than FLOW_GAP_MS without a step starts a new one), reads the
 // earlier suggestions with the owner's answers, and makes one model call (prompts/suggest.md, no tools) through
-// the LLM provider compose binds. It writes at most `suggestions_max_per_run` (default 5) of the answer's
+// the LLM provider compose binds (six kinds: feedback, link, skill, plugin, automate (a schedule) and rule, each with the
+// proposed object it needs, stored as JSON text in proposed_action). It writes at most `suggestions_max_per_run` (default 5) of the answer's
 // suggestions, in the model's order, leaving out one whose title matches a suggestion dismissed in the last 30 days or
 // one still waiting for an answer (so a second run of an occurrence writes no title twice), one with no title, and one
 // the egress scanner flags. The run's tokens and cost go on its run row, so the schedule's token cap holds it.
@@ -16,11 +17,11 @@ export const DISMISS_WINDOW_DAYS = 30;
 /** More than this long without a page step starts a new flow (the owner's value: 5 minutes). */
 export const FLOW_GAP_MS = 5 * 60_000;
 /** The most stored events, and steps, one run reads (newest first) before the window filter, and the most earlier suggestions. */
-const EVENTS_LIMIT = 1000;
-const STEPS_LIMIT = 1000;
-const EARLIER_LIMIT = 100;
-const DAY_MS = 86_400_000;
-const KINDS: readonly SuggestRow["kind"][] = ["automate", "feedback", "link"];
+export const EVENTS_LIMIT = 1000;
+export const STEPS_LIMIT = 1000;
+export const EARLIER_LIMIT = 100;
+export const DAY_MS = 86_400_000;
+const KINDS: readonly SuggestRow["kind"][] = ["feedback", "link", "skill", "plugin", "automate", "rule"];
 
 /** The answer the model must give. */
 export const SUGGEST_SCHEMA = {
@@ -31,10 +32,12 @@ export const SUGGEST_SCHEMA = {
       type: "array",
       items: {
         type: "object",
-        required: ["kind", "title", "body", "evidence", "proposed_action"],
+        required: ["kind", "title", "body", "evidence", "proposed"],
         properties: {
           kind: { type: "string", enum: [...KINDS] },
-          title: { type: "string" }, body: { type: "string" }, evidence: { type: "string" }, proposed_action: { type: "string" },
+          title: { type: "string" }, body: { type: "string" }, evidence: { type: "string" },
+          // The proposed object each kind needs (prompts/suggest.md); stored as JSON text in proposed_action.
+          proposed: { type: "object" },
         },
       },
     },
@@ -46,15 +49,16 @@ type Unwritten = "no_title" | "dismissed" | "duplicate" | "over_cap" | "withheld
 
 const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 /** A title as the dismissal check compares it: trimmed, lower case, inner spaces as one. */
-const titleKey = (title: string): string => title.trim().toLowerCase().replace(/\s+/g, " ");
+export const titleKey = (title: string): string => title.trim().toLowerCase().replace(/\s+/g, " ");
 
-/** The suggestions of the model's answer, each field a trimmed string and the kind one of KINDS (else `feedback`). */
-function suggestionsOf(parsed: unknown): { kind: SuggestRow["kind"]; title: string; body: string; evidence: string; proposed_action: string }[] {
+/** The suggestions of the model's answer, each field a trimmed string and the kind one of KINDS (else `feedback`); `proposed_action` is the `proposed` object as JSON text (a plain `proposed_action` string when no object is given). */
+export function suggestionsOf(parsed: unknown): { kind: SuggestRow["kind"]; title: string; body: string; evidence: string; proposed_action: string }[] {
   const list = (parsed as { suggestions?: unknown } | null)?.suggestions;
   if (!Array.isArray(list)) return [];
   return list.map((s: Record<string, unknown>) => ({
     kind: KINDS.includes(s?.kind as SuggestRow["kind"]) ? (s.kind as SuggestRow["kind"]) : "feedback",
-    title: str(s?.title), body: str(s?.body), evidence: str(s?.evidence), proposed_action: str(s?.proposed_action),
+    title: str(s?.title), body: str(s?.body), evidence: str(s?.evidence),
+    proposed_action: s?.proposed !== null && typeof s?.proposed === "object" ? JSON.stringify(s.proposed) : str(s?.proposed_action),
   }));
 }
 
@@ -71,7 +75,7 @@ export function flowsOf(steps: readonly SuggestStep[]): SuggestStep[][] {
 }
 
 /** The model's user message: the limits, the window's events (oldest first), its flows with their steps numbered in order, and the earlier suggestions with their answers. */
-function suggestMessage(m: { max: number; days: number; events: readonly SuggestEvent[]; flows: readonly SuggestStep[][]; earlier: readonly SuggestRow[] }): string {
+export function suggestMessage(m: { max: number; days: number; events: readonly SuggestEvent[]; flows: readonly SuggestStep[][]; earlier: readonly SuggestRow[] }): string {
   const event = (e: SuggestEvent) => `- [${e.seq}] ${e.at} ${e.host}${e.url ? ` ${e.url}` : ""}${e.title ? ` "${e.title}"` : ""}`;
   const step = (s: SuggestStep, i: number) => `  ${i + 1}. ${s.at} ${s.action} ${s.role}${s.name ? ` "${s.name}"` : ""} on ${s.url}`;
   const flows = m.flows.flatMap((f, i) => [`Flow ${i + 1} (${f.length} steps, ${f[0]!.at} to ${f[f.length - 1]!.at}):`, ...f.map(step)]);

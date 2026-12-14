@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { WorkItemId, WorkerId } from "../src/shared/types.js";
+import type { WorkItemId } from "../src/shared/types.js";
 import { GitHubToolBroker } from "../src/impl/github/github-tool-broker.js";
 import { GitHubError, type GitHubClient } from "../src/impl/github/github-client.js";
 import type { ToolCallContext } from "../src/shared/tool-broker.js";
 import { cleanScanner } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
 
 // The implement preflight (design §5 Restarts): push access, the PR API and the base fetch are checked before
@@ -77,9 +78,9 @@ describe("implement preflight in the worker", () => {
 
 /** The broker over a fake GitHub client, with a real store so the lease check passes. */
 async function brokerFor(answer: (method: string, path: string) => unknown) {
-  const { store } = await newStore();
+  const { store, clock } = await newStore();
   const { item } = await store.createWorkItem(issue(1), system, { enqueue: { kind: "implement", idempotency_key: "k" } });
-  const run = (await store.claimRun({ worker_id: "w" as WorkerId, kinds: ["implement"], lease_ms: 60_000 }))!;
+  const run = (await claimNext(store, clock, "w", ["implement"]))!;
   const requests: string[] = [];
   const client = {
     async request(method: string, path: string) {

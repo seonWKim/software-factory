@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { FactoryConfig } from "../src/shared/config-types.js";
@@ -22,7 +21,9 @@ import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fake
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config as baseConfig, issueRef, prompts, silent, settingsWith, triageSpec } from "./helpers/fakes/config.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // Issue #136: every agent call's usage (input, output, cache read, cache write, cost, model) is recorded on
 // the run's outcome, failed runs included, and counted in token_cost, the budget and the dashboard's spend.
@@ -205,7 +206,7 @@ async function factory(opts: {
   const submit = async () => {
     source.queue.push({ kind: "item_requested", source: src, requester: alice, title: "t", body: "b" });
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
     return (await store.getWorkItemBySource("github_issue", src.id))!;
   };
@@ -265,9 +266,9 @@ describe("controller: failed runs add their usage once, in the ack transaction",
     const f = await factory({ broker: new FailingStoreBroker() });
     f.source.queue.push({ kind: "item_requested", source: issueRef(1), requester: alice, title: "t", body: "b" });
     await f.controller.tickIntake();
-    await f.worker.tick(); // triage
+    await requestThenTick(f.store, f.clock, () => f.worker.tick()); // triage
     await f.controller.tickRuns();
-    await f.worker.tick(); // implement fails at its branch store
+    await requestThenTick(f.store, f.clock, () => f.worker.tick()); // implement fails at its branch store
     const [run] = await f.store.listUnacknowledgedRuns(1);
     expect(run).toMatchObject({ kind: "implement", status: "failed" });
     const before = (await f.store.getWorkItem(run!.work_item_id))!.token_cost;
@@ -302,7 +303,7 @@ describe("controller: a succeeded run the item no longer expects still adds its 
       const { store } = await newStore(clock);
       const controller = new ControllerRole({ store, source: new FakeSource(), auth: new FakeAuth(), clock, config: baseConfig, log: silent, scanner: cleanScanner });
       const { item } = await store.createWorkItem(issue(1), system, { enqueue: { kind, idempotency_key: `ignored:${kind}` } });
-      const run = (await store.claimRun({ worker_id: w1, kinds: [kind], lease_ms: 60_000 }))!;
+      const run = (await requestThenTick(store, clock, w1, [kind]))!;
       expect(run.kind).toBe(kind);
       await store.transition({ id: item.id, expected_version: item.version, actor: system, reason: "x", patch: { stage: "CLOSED", close_reason: "completed" } });
       await store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary: "s", data: { tokens: full(5), usage: usage(5, 0.05) } });
@@ -338,7 +339,7 @@ describe("worker: a run with several agent calls stores the sum", () => {
   it("implement + conflict step: usage is summed, cost summed, model from the last call", async () => {
     const clock = new FakeClock();
     const { store } = await newStore(clock);
-    const root = realpathSync(mkdtempSync(join(tmpdir(), "sf-usage-")));
+    const root = tempDir("sf-usage-", { real: true });
     const origin = join(root, "origin.git");
     const dev = join(root, "dev");
     const repo = join(root, "repo");
@@ -379,7 +380,7 @@ describe("worker: a run with several agent calls stores the sum", () => {
     });
     source.queue.push({ kind: "item_requested", source: issueRef(9), requester: alice, title: "t", body: "b" });
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     const item = (await store.getWorkItemBySource("github_issue", issueRef(9).id))!;
     const runs = await store.listRuns(item.id);
     const impl = runs.find((r) => r.kind === "implement")!;
@@ -407,9 +408,10 @@ async function seedRun(
   outcome: RunOutcome,
 ) {
   const it = (await store.createWorkItem(issue(n), system)).item;
-  await store.transition({ id: it.id, expected_version: 1, patch: {}, actor: system, reason: "x", enqueue: { kind, idempotency_key: `k${n}` } });
+  const t = await store.transition({ id: it.id, expected_version: 1, patch: {}, actor: system, reason: "x", enqueue: { kind, idempotency_key: `k${n}` } });
+  if (!t.ok) throw new Error(t.reason);
   clock.set(finishedAt);
-  const r = (await store.claimRun({ worker_id: w1, kinds: [kind], lease_ms: 60_000 }))!;
+  const r = (await requestThenTick(store, clock, w1, [t.enqueued!.kind]))!;
   await store.completeRun(r.id, r.lease!.token, outcome);
   return it;
 }

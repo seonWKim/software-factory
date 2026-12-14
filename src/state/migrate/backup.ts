@@ -17,12 +17,12 @@ export interface TableSummary {
 }
 
 /** Only the rows whose `column` equals `value` (a merge copies several tables into one, RFC 0015 §12 D7). */
-export interface RowFilter {
+interface RowFilter {
   readonly column: string;
   readonly value: SqlValue;
 }
 
-export interface BackupManifest {
+interface BackupManifest {
   readonly id: string;
   readonly reason: string;
   readonly created_at: string;

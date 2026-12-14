@@ -6,7 +6,7 @@ import { Disclosure } from "../components/ui/disclosure.js";
 import { SUB_TITLE } from "../components/ui/card.js";
 import { IdDetails } from "../components/ui/copy.js";
 import { Markdown } from "../components/ui/markdown.js";
-import { Loading } from "../components/ui/parts.js";
+import { DETAIL_BOX, Loading } from "../components/ui/parts.js";
 import { Notice } from "../components/ui/notice.js";
 import type { MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
@@ -21,7 +21,7 @@ import { fileLines, line, proposalLine, quote, ruleName } from "./rules-shared.j
 // (and a waiting entry's kind, target and draft when it has them).
 
 /** What the detail needs of an entry: its ID and title, and a waiting entry's kind, target and draft when it has them. */
-export type DetailEntry = Pick<RuleRow, "id" | "title"> & Partial<Pick<RuleRow, "kind" | "target" | "draft">>;
+type DetailEntry = Pick<RuleRow, "id" | "title"> & Partial<Pick<RuleRow, "kind" | "target" | "draft">>;
 
 /** One part of the detail: its label, then its lines; nothing at all when it has none. */
 function DetailPart({ label, part, children }: { label: MessageKey; part: string; children: ReactNode[] }) {
@@ -111,7 +111,7 @@ function ReadingOrder({ entry, d, cited, applied }: { entry: DetailEntry; d: Rul
   const why = d.root_reason === undefined ? undefined : firstSentence(d.root_reason);
   const longReason = d.root_reason !== undefined && d.root_reason.trim() !== why;
   return (
-    <div data-rule-detail className="min-w-0 space-y-3 rounded-control bg-surface-2 p-3">
+    <div data-rule-detail className={`min-w-0 space-y-3 p-3 ${DETAIL_BOX}`}>
       <DetailPart label="rules.detailWhat" part="what">
         {[
           d.description !== undefined && <Clamp key="desc" data-detail-description className={line}>{d.description}</Clamp>,

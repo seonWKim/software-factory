@@ -15,6 +15,7 @@ import type { EgressChannel, EgressScanner, ScanResult } from "../src/shared/egr
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { IssueInput } from "../src/shared/source-adapter.js";
 import type { LLMProvider, LLMRequest } from "../src/shared/llm-provider.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { PROJECT, cleanScanner, config, prompts, silent } from "./helpers/fakes/config.js";
@@ -250,7 +251,7 @@ describe("improve proposals: the daily improve run", () => {
     const { store } = await newStore(clock);
     for (const n of [1, 2]) {
       await store.createWorkItem(issue(n), system, { enqueue: { kind: "triage", idempotency_key: `t${n}` } });
-      const run = (await store.claimRun({ worker_id: "seed" as WorkerId, kinds: ["triage"], lease_ms: 60_000 }))!;
+      const run = (await claimNext(store, clock, "seed", ["triage"]))!;
       await store.completeRun(run.id, run.lease!.token, { status: "failed", error_code: "checks_failed", detail: "npm test exited 1", infra: false });
       clock.advance(60_000);
     }

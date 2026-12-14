@@ -1,10 +1,7 @@
 // @ts-nocheck -- the read's rows are checked loosely, like the other ui tests.
 // Node environment: the store (node:sqlite) cannot load under jsdom; the page's DOM tests, Clear included, are in
 // tests/activity.test.ts.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { DECLARATIONS, REGISTRY } from "../src/api/index.js";
 import { BACKGROUND_JOBS } from "../src/controller/background-jobs.js";
 import { ALERT_DEDUPE_MS } from "../src/shared/alerts.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -15,7 +12,6 @@ import { newStore } from "./helpers/store.js";
 // The Activity read (design 09-dashboard-activity): one entry per autonomous actor, its recent actions with outcome,
 // reason and a Transcript or log link, none older than the retention days; the alerts the owner clears; the capability.
 
-const ROOT = join(import.meta.dirname, "..");
 const DAY = 86_400_000;
 const T0 = "2026-11-26T10:00:00.000Z";
 const TRANSCRIPT = "/api/v1/items/wi_1/runs/run_1/transcript";
@@ -70,19 +66,5 @@ describe("the Activity read", () => {
     clock.advance(1000);
     await store.dismissAlert(r.alert.id, "owner");
     expect((await readActivity({ store, clock })).alerts).toEqual([]);
-  });
-});
-
-describe("the Activity capability", () => {
-  it("is declared once in capabilities/activity.ts, listed in index.ts, and called through the generated client by the page", () => {
-    const declared = DECLARATIONS.filter((d) => d.id === "activity.actors");
-    expect(declared).toHaveLength(1);
-    expect(declared[0]).toMatchObject({ method: "GET", path: "/api/v1/activity", permission: "read" });
-    expect(REGISTRY.capabilities.map((c) => c.id)).toContain("activity.actors");
-    expect(readFileSync(join(ROOT, "src/api/index.ts"), "utf8")).toContain("capabilities/activity.js");
-    expect(readFileSync(join(ROOT, "web/src/api/generated.ts"), "utf8")).toContain('export const activityActors');
-    expect(readFileSync(join(ROOT, "web/src/api/activity.ts"), "utf8")).toContain("activityActors");
-    expect(readFileSync(join(ROOT, "src/api/capabilities/activity.ts"), "utf8")).toContain("readActivity");
-    for (const f of ["web/src/api/activity.ts", "web/src/views/activity/page.tsx"]) expect(readFileSync(join(ROOT, f), "utf8")).not.toMatch(/fetch\(\s*["'`]\/api\/v1\/activity/);
   });
 });

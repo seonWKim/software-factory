@@ -1,4 +1,4 @@
-// The recorded steps an accepted suggestion runs (design 08-schedules-actions, phase 1 of local-task-tk_e51d0a15), as
+// The recorded steps an accepted suggestion runs (design 08-automation, phase 1 of local-task-tk_e51d0a15), as
 // the controller holds them: the routines unit reads them from a suggestion's text, stores them and posts the confirm card, the
 // held-writes command saves them as a task, and the automation capability (src/api/capabilities/
 // automation.ts) hands them to the run (src/core/automation-run.ts). Also the browser that plays them back

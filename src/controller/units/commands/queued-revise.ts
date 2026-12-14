@@ -6,6 +6,7 @@
 
 import { type CommandEvent, type Decision, type Refusal, MAX_FEEDBACK_CHARS, SYSTEM, footerAfter } from "../support.js";
 import type { Ctx } from "../context.js";
+import { runKey } from "../../../shared/policy.js";
 import { AT_TRIAGE } from "../../../shared/stores/attachments.js";
 
 type ReviseEvent = Extract<CommandEvent, { kind: "revise_requested" }>;
@@ -19,13 +20,15 @@ export const REVISE_QUEUED = "revise_queued";
 export const REVISE_APPLIED = "revise_applied";
 /** The path a queued `/revise` took, as its reply names it. The live path ("sent to the running implementer") needs a runner that takes messages mid-run. */
 export const REVISE_QUEUED_PATH = "queued: applies when this run ends";
+/** The path a `/revise` took during a dependency hold (design 05-dependencies): applied when the hold clears. */
+export const REVISE_HOLD_PATH = "queued: applies when the dependency merges";
 /** The refusal of a `/revise` with no feedback after it. */
 export const FEEDBACK_REQUIRED = "it needs feedback after the command, e.g. `/revise keep the existing CLI flag`";
 
 /** The path an added context took, as its reply names it. */
 export const CONTEXT_QUEUED_PATH = "queued: one more triage run reads it when the current one ends";
 
-/** The comment IDs a settling row (`revise_applied`, `max_loops`) names in its `comment_ids` detail. */
+/** The comment IDs a settling row (`revise_applied`, `max_loops`, `max_revisions`) names in its `comment_ids` detail. */
 function settledIds(c: Pick<StateChange, "detail">): string[] {
   const raw = c.detail?.comment_ids;
   if (typeof raw !== "string") return [];
@@ -39,7 +42,7 @@ function settledIds(c: Pick<StateChange, "detail">): string[] {
 
 /** The queued `/revise` feedback of an item not applied yet, oldest first, from its state changes in order; `at` triage: its added context only, else none of it. */
 export function pendingRevises(changes: readonly Pick<StateChange, "reason" | "detail">[], at: typeof AT_TRIAGE | null = null): { comment_id: string; feedback: string }[] {
-  const settled = new Set(changes.filter((c) => c.reason === REVISE_APPLIED || c.reason === "max_loops").flatMap(settledIds));
+  const settled = new Set(changes.filter((c) => c.reason === REVISE_APPLIED || c.reason === "max_loops" || c.reason === "max_revisions").flatMap(settledIds));
   const out: { comment_id: string; feedback: string }[] = [];
   for (const c of changes) {
     const id = c.detail?.comment_id, feedback = c.detail?.feedback;
@@ -77,7 +80,9 @@ export async function queueRevise(c: Ctx, e: ReviseEvent, it: WorkItem, actor: A
 /** A `/revise` stored as queued feedback gets one reply naming the path it took, keyed on the comment ID. */
 export async function replyQueued(c: Ctx, item: WorkItem, comment_id: string): Promise<void> {
   const queued = (await c.k.reader.listStateChanges(item.id)).some((x) => x.reason === REVISE_QUEUED && x.detail?.comment_id === comment_id);
-  const body = item.stage === "NEW"
+  const body = item.blocked_on === "dependency"
+    ? `\`/revise\` ${REVISE_HOLD_PATH}. Your feedback goes into one spec revision (triage) as soon as the hold clears, before any implement run starts.`
+    : item.stage === "NEW"
     ? `\`/revise\` ${CONTEXT_QUEUED_PATH}. That triage run reads the filed text and the context you added, so the new spec reflects both.`
     : `\`/revise\` ${REVISE_QUEUED_PATH}. Your feedback goes to one more implement run on the item's branch right after the current run, before review.`;
   if (queued) await c.unit("outbox").post(item, item.source, body, `<!-- factory:revise-queued:${comment_id} -->`);
@@ -133,5 +138,38 @@ async function retriage(c: Ctx, it: WorkItem, d: NonNullable<Decision>, triageKe
     reason: REVISE_APPLIED,
     detail: { comment_ids: JSON.stringify(pending.map((p) => p.comment_id)), at: AT_TRIAGE },
     enqueue: { kind: "triage", idempotency_key: `${triageKey}:context-${pending[0]!.comment_id}` },
+  };
+}
+
+/**
+ * The release of a dependency hold (`d`, `dependency_released`) with `/revise` feedback queued during it: below the
+ * revision limit one `revise_applied` transition back to triage (the spec gate's revision, key `:v<n>`) that cancels the
+ * queued implement run; at the limit the item waits at the spec gate with `max_revisions`. Both rows name the comment
+ * IDs, so the feedback is not applied again. None pending: `d`.
+ */
+export async function applyQueuedOnRelease(c: Ctx, it: WorkItem, d: NonNullable<Decision>): Promise<NonNullable<Decision>> {
+  const pending = pendingRevises(await c.k.reader.listStateChanges(it.id));
+  if (pending.length === 0) return d;
+  const detail = { comment_ids: JSON.stringify(pending.map((p) => p.comment_id)) };
+  const limit = c.k.cfg.max_loops;
+  if (it.revision_count >= limit) {
+    const patch = { blocked_on: "human" as const, blocked_reason: "max_revisions", stage: "READY" as const };
+    await c.unit("outbox").comment(it, `max-revisions-hold:${it.id}`, [
+      `The spec was revised ${it.revision_count} times (limit \`max_loops\` = ${limit}), so the factory started no new triage run for the feedback queued during the dependency hold (\`max_revisions\`).`,
+      "",
+      "Reply `/approve` to implement the spec above, or `/reject <reason>` to close.",
+      "",
+      footerAfter({ ...it, ...patch }, patch),
+    ].join("\n"));
+    return { patch, actor: SYSTEM, reason: "max_revisions", detail, cancel_queued_runs: true };
+  }
+  const n = it.revision_count + 1;
+  return {
+    patch: { stage: "NEW", blocked_on: "none", blocked_reason: null, revision_count: n, spec_feedback: pending.map((p) => p.feedback).join("\n\n").slice(0, MAX_FEEDBACK_CHARS).trim() },
+    actor: SYSTEM,
+    reason: REVISE_APPLIED,
+    detail,
+    cancel_queued_runs: true,
+    enqueue: { kind: "triage", idempotency_key: `${runKey(it, "triage")}:v${n}` },
   };
 }

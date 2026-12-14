@@ -6,6 +6,7 @@
 // only (design §6, owner decision 2026-11-07: no model credential in GitHub Actions).
 
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { LoadedConfig, Prompts } from "./shared/config-types.js";
@@ -15,51 +16,28 @@ import { REVIEW_CONFIRM_SCHEMA, REVIEW_SCHEMA, TRIAGE_SCHEMA, findingLine, parse
 import { isCovered } from "./shared/policy.js";
 import type { RunKind, StateChange, WorkItem, WorkItemId } from "./shared/types.js";
 import { ROLES_DIR, goldenCasesByRole, loadRoles, replayInSandbox } from "./runtime/index.js";
+import { baseCheckoutRunner } from "./controller/golden-gate/base-checkout.js";
+import { type LocalGit, type PrOutcome, type PrRecord, readItemCase, recordOf } from "./controller/golden-gate/item-case.js";
 import { implementReplayRunner } from "./controller/golden-gate/implement-replay.js";
 import { loadTriageCases, triageReplayRunner } from "./controller/golden-gate/triage-replay.js";
 export { genTriageDrafts, parseGenArgs } from "./controller/golden-gate/triage-gen.js"; // golden gen (drafts triage cases from a closed item)
 import { ROLE_NAME, type RoleDescriptor } from "./shared/role.js";
 import { toolsNamed } from "./worker/index.js"; import { JUDGE_SCHEMA } from "./worker/runs/judge/judge.run.js"; import { ROUTINE_SCHEMA, parseRoutine } from "./worker/runs/routine/routine.run.js";
-import type { AgentRunner } from "./shared/agent-runner.js"; import { type ExtraDenyLoaded, extraDenyRunner } from "./load-config.js";
-import type { Clock } from "./interfaces/clock.js";
-import type { EgressChannel, EgressScanner } from "./shared/egress-scanner.js";
+import type { AgentRunner } from "./shared/agent-runner.js"; import { type ExtraDenyLoaded, extraDenyRunner, fillPrompt } from "./load-config.js";
+import type { Clock } from "./interfaces/clock.js"; import type { EgressChannel, EgressScanner } from "./shared/egress-scanner.js";
 import type { FactoryStore } from "./interfaces/factory-store.js";
 import type { Sandbox } from "./shared/sandbox.js";
 import type { SecretStore } from "./shared/secret-store.js";
 
-export const EXPECTS = ["should_flag", "should_pass"] as const;
-export type Expect = (typeof EXPECTS)[number];
+const EXPECTS = ["should_flag", "should_pass"] as const;
+type Expect = (typeof EXPECTS)[number];
 
+export type { LocalGit };
 /** Thrown for every refusal. Messages carry rule names and codes, never matched text. */
 export class GoldenError extends Error {}
 
 // ---------------------------------------------------------------------------------------------------------
 // PR records
-
-/**
- * What happened to a factory PR, from the store's records:
- * - `rejected`: the item closed with `close_reason: rejected` (a human closed the PR unmerged).
- * - `reverted`: merged, then a `reverted` row (design §6 revert tracking).
- * - `fixed_forward`: merged, then a `fixed_forward` row.
- * - `clean_merge`: merged, with neither row.
- * - `held`: anything else: the PR is open, or waits on a human.
- */
-export type PrOutcome = "clean_merge" | "rejected" | "reverted" | "fixed_forward" | "held";
-
-export interface PrRecord {
-  pr_number: number;
-  work_item_id: WorkItemId;
-  outcome: PrOutcome;
-  /** The human's merge or close row (actor ID only), or null when no human acted yet. */
-  human_verdict: { reason: string; actor_id: string; record_id: string } | null;
-  /** The latest `reverted` or `fixed_forward` row, or null. */
-  revert_reason: { reason: string; record_id: string; detail: StateChange["detail"] } | null;
-  /** IDs of the state_changes rows the outcome was read from, oldest first. */
-  source_record_ids: string[];
-}
-
-const HUMAN_VERDICT_REASONS = new Set(["pr_merged", "pr_closed_unmerged"]);
-const REVERT_REASONS = new Set(["reverted", "fixed_forward"]);
 
 /**
  * The PR's record, through the store APIs: `getWorkItemByPr` and `listStateChanges` (the merge/close rows
@@ -71,30 +49,7 @@ export async function readPrRecord(
   pr: number,
 ): Promise<{ item: WorkItem; record: PrRecord } | null> {
   const item = await store.getWorkItemByPr(project, String(pr));
-  if (!item) return null;
-  const changes = await store.listStateChanges(item.id);
-  const human = changes.filter((c) => HUMAN_VERDICT_REASONS.has(c.reason)).at(-1) ?? null;
-  const revert = changes.filter((c) => REVERT_REASONS.has(c.reason)).at(-1) ?? null;
-
-  let outcome: PrOutcome;
-  if (item.stage === "CLOSED" && item.close_reason === "rejected") outcome = "rejected";
-  else if (item.stage === "CLOSED" && item.close_reason === "completed") {
-    outcome = revert ? (revert.reason as "reverted" | "fixed_forward") : "clean_merge";
-  } else outcome = "held";
-
-  const rev = revert && (outcome === "reverted" || outcome === "fixed_forward") ? revert : null;
-  const sources = [human, rev].filter((c): c is StateChange => c !== null);
-  return {
-    item,
-    record: {
-      pr_number: pr,
-      work_item_id: item.id,
-      outcome,
-      human_verdict: human ? { reason: human.reason, actor_id: human.actor.id, record_id: human.id } : null,
-      revert_reason: rev ? { reason: rev.reason, record_id: rev.id, detail: rev.detail } : null,
-      source_record_ids: sources.map((c) => c.id),
-    },
-  };
+  return item && { item, record: await recordOf(store, item, pr) };
 }
 
 /**
@@ -102,7 +57,7 @@ export async function readPrRecord(
  * explicitly; `should_flag` never from a clean merge. Without `--expect`, a rejected, reverted or
  * fixed-forward PR defaults to `should_flag`; a held PR or a clean merge must say which.
  */
-export function decideExpect(outcome: PrOutcome, requested: Expect | undefined): Expect {
+function decideExpect(outcome: PrOutcome, requested: Expect | undefined): Expect {
   if (outcome === "clean_merge") {
     if (requested === "should_pass") return "should_pass";
     throw new GoldenError(requested === "should_flag" ? "a should_flag case cannot come from a clean merge" : "a clean merge can only be a should_pass case, and only with an explicit --expect should_pass");
@@ -127,8 +82,11 @@ function checkPr(pr: string): number {
 // ---------------------------------------------------------------------------------------------------------
 // golden add
 
-export interface AddOptions {
+interface AddOptions {
+  /** The PR number; empty with `item`. */
   pr: string;
+  /** `--item`: a local work item id, as written (no PR needed). */
+  item?: string;
   /** The role whose folder gets the case; `--role`, else review. */
   role: string;
   expect?: string;
@@ -136,39 +94,46 @@ export interface AddOptions {
 }
 
 export function parseAddArgs(args: readonly string[]): AddOptions {
-  const usage = "usage: factory golden add <pr> [--role <name>] [--expect should_flag|should_pass] [--force]";
+  const usage = "usage: factory golden add <pr> | --item <work item id> [--role <name>] [--expect should_flag|should_pass] [--force]";
   const out: AddOptions = { pr: "", role: "review", force: false };
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!;
     if (a === "--force") out.force = true;
-    else if (a === "--expect" || a === "--role") {
+    else if (a === "--expect" || a === "--role" || a === "--item") {
       const v = args[++i];
       if (v === undefined) throw new GoldenError(usage);
       if (a === "--role") out.role = checkRole(v);
+      else if (a === "--item") out.item = v;
       else out.expect = checkExpect(v)!;
     } else if (a.startsWith("--")) throw new GoldenError(`unknown option ${a}; ${usage}`);
     else if (out.pr === "") out.pr = a;
     else throw new GoldenError(usage);
   }
-  if (out.pr === "") throw new GoldenError(usage);
+  if ((out.pr === "") === (out.item === undefined)) throw new GoldenError(usage);
   return out;
 }
 
-export interface AddDeps {
-  store: Pick<FactoryStore, "getWorkItemByPr" | "listStateChanges">;
+interface AddDeps {
+  store: Pick<FactoryStore, "getWorkItemByPr" | "getWorkItem" | "listStateChanges">;
   /** The configured repo, resolved at startup: lookups use its key, messages its label (design 2026-11-01). */
   project: ProjectRef;
   /** Read-only. GitHubClient.pullDiff bound to the configured repo. */
   github: { pullDiff(pr: number): Promise<string> };
+  /** Read-only local git, for `--item`: absent, `--item` is refused. */
+  git?: LocalGit;
   scanner: EgressScanner;
   /** `<repo>/src/worker/roles`. */
   rolesDir: string;
 }
 
-export interface GoldenCase {
+const ITEM_ID = /^[A-Za-z0-9_-]+$/;
+
+interface GoldenCase {
   id: string;
-  pr_number: number;
+  pr_number: number | null;
   work_item_id: WorkItemId;
+  /** The commit a replay checks out first: the merge's first parent, or the branch's merge-base. Only on a case from `--item`. */
+  base_sha?: string;
   expect: Expect;
   outcome: PrOutcome;
   human_verdict: PrRecord["human_verdict"];
@@ -177,26 +142,36 @@ export interface GoldenCase {
 }
 
 /**
- * Writes `src/worker/roles/<role>/golden/<pr>/` (instruction.md, environment/diff.patch, case.json). Every file is G5-scanned with channel
+ * Writes `src/worker/roles/<role>/golden/<pr or item id>/` (instruction.md, environment/diff.patch, case.json). Every file is G5-scanned with channel
  * `commit` first (the files are meant to be committed); any finding writes nothing. The files are written
  * to a temp sibling and renamed into place, so a failure never leaves a partial case.
  */
 export async function addCase(deps: AddDeps, opts: AddOptions): Promise<{ dir: string; case: GoldenCase }> {
-  const pr = checkPr(opts.pr);
   const requested = checkExpect(opts.expect);
-  const id = String(pr);
+  const pr = opts.item === undefined ? checkPr(opts.pr) : null;
+  const id = opts.item ?? String(pr);
   const golden = join(deps.rolesDir, checkRole(opts.role), "golden");
   const dir = join(golden, id);
   const rel = `${ROLES_DIR}/${opts.role}/golden/${id}`;
+  if (opts.item !== undefined && !ITEM_ID.test(id)) throw new GoldenError("the work item id must be letters, digits, _ and -");
   if ((await stat(dir).then(() => true, () => false)) && !opts.force) throw new GoldenError(`${rel} already exists; pass --force to replace it`);
 
-  const found = await readPrRecord(deps.store, deps.project.key, pr);
-  if (!found) throw new GoldenError(`PR #${pr} has no factory work item in ${deps.project.label}`);
+  let found: { item: WorkItem; record: PrRecord; diff: string; base_sha?: string };
+  if (pr === null) {
+    const c = await readItemCase(deps.store, deps.git, id, opts.role);
+    if ("refused" in c) throw new GoldenError(c.refused);
+    found = c;
+  }
+  else {
+    const r = await readPrRecord(deps.store, deps.project.key, pr);
+    if (!r) throw new GoldenError(`PR #${pr} has no factory work item in ${deps.project.label}`);
+    found = { ...r, diff: "" };
+  }
   const { item, record } = found;
   const expect = decideExpect(record.outcome, requested);
 
-  const diff = await deps.github.pullDiff(pr);
-  const kase: GoldenCase = { id, pr_number: pr, work_item_id: item.id, expect, outcome: record.outcome, human_verdict: record.human_verdict, revert_reason: record.revert_reason, source_record_ids: record.source_record_ids };
+  const diff = pr === null ? found.diff : await deps.github.pullDiff(pr);
+  const kase: GoldenCase = { id, pr_number: pr, work_item_id: item.id, ...(found.base_sha === undefined ? {} : { base_sha: found.base_sha }), expect, outcome: record.outcome, human_verdict: record.human_verdict, revert_reason: record.revert_reason, source_record_ids: record.source_record_ids };
   const files: Record<string, string> = { [CASE_DIFF]: diff, [CASE_INSTRUCTION]: renderSpec(item), "case.json": `${JSON.stringify(kase, null, 2)}\n` };
   await scanAll(deps.scanner, "commit", Object.values(files), rel);
 
@@ -262,7 +237,7 @@ export interface GoldenRunDeps {
 }
 
 /** The plugin factories golden run needs. It never asks for the store or a broker. */
-export interface GoldenPlugins {
+interface GoldenPlugins {
   clock(): Promise<Clock>;
   secrets(): Promise<SecretStore>;
   scanner(secrets: SecretStore): Promise<EgressScanner>;
@@ -278,13 +253,15 @@ export async function buildGoldenRunDeps(
   const clock = await p.clock();
   const secrets = await p.secrets();
   const scanner = await p.scanner(secrets);
-  const rolesDir = join(loaded.root, ROLES_DIR), sandbox = await p.sandbox(), runner = triageReplayRunner(implementReplayRunner(extraDenyRunner(loaded, await p.runner(sandbox, secrets)), sandbox, rolesDir), rolesDir, TRIAGE_PARTS);
+  const rolesDir = join(loaded.root, ROLES_DIR), sandbox = await p.sandbox(), runner = baseCheckoutRunner(triageReplayRunner(implementReplayRunner(extraDenyRunner(loaded, await p.runner(sandbox, secrets)), sandbox, rolesDir), rolesDir, TRIAGE_PARTS), sandbox, rolesDir);
   // The loaded prompts carry their placeholders filled; a prompt file outside them is read as it is.
   const loadedPrompts: Record<string, string | undefined> = { ...loaded.prompts };
   const prompt = async (file: string) => loadedPrompts[file.replace(/\.md$/, "")] ?? readFile(join(loaded.root, "prompts", file), "utf8");
   const resultsDir = join(loaded.stateDir, "golden", "results");
   return { rolesDir, roles: await loadRoles(), prompt, resultsDir, sandbox, runner, scanner, clock, config: loaded.config, ...(loaded.model_by ? { model_by: loaded.model_by } : {}) };
 }
+
+export const goldenReplay = (p: GoldenPlugins, loaded: Parameters<typeof buildGoldenRunDeps>[1], built?: Promise<GoldenRunDeps>) => async (role: string, ids: readonly string[], replays: number, prompts: Readonly<Record<string, string>>) => { const d = await (built ??= buildGoldenRunDeps(p, loaded)); return runCases({ ...d, prompt: async (f) => (prompts[f] === undefined ? d.prompt(f) : fillPrompt(prompts[f], loaded.config.repo, loaded.plugins.forge ?? "local", loaded.config.toolchain)) }, { role, ids, replays }); }; // the golden gate's replay on a merge (design 06-measurement): golden run's parts, built on the first, with each changed prompt file's branch text, filled as at load, for the base's
 
 export const TRIAGE_PARTS = { schema: TRIAGE_SCHEMA, parse: (v: unknown) => parseTriage(v), covered: isCovered }; // a triage replay's schema, parser, path check
 
@@ -307,17 +284,17 @@ export interface Rate {
   value: number | null;
 }
 
-export interface ClassCounts { total: number; completed: number; flagged: number; errored: number }
+interface ClassCounts { total: number; completed: number; flagged: number; errored: number }
 
-export interface Rates {
+interface Rates {
   counts: Record<Expect, ClassCounts>;
   rates: { pass_rate: Rate; catch_rate: Rate; false_alarm_rate: Rate };
 }
 
 /** pass^k over a role's cases (design 06-measurement): `pass_k` is null with fewer than 2 replays; `unstable` lists `<role>/<case id>: m/k` for each case with mixed replays. */
-export interface Stability { replays: number; pass_k: Rate | null; unstable: string[] }
+interface Stability { replays: number; pass_k: Rate | null; unstable: string[] }
 
-export interface GoldenReport extends Rates, Stability {
+interface GoldenReport extends Rates, Stability {
   role: string;
   cases: CaseResult[];
   totals: Pick<CaseResult, "input_tokens" | "output_tokens" | "wall_ms">;
@@ -498,7 +475,7 @@ export const GOLDEN_MARGIN = 0.05;
  * Code that fills or sends every prompt: a change to one of these replays the cases of every prompt.
  * An entry ending in `/` is a directory. A change under `prompts/` replays only that prompt's cases.
  */
-export const PROMPT_CODE_PATHS: readonly string[] = [
+const PROMPT_CODE_PATHS: readonly string[] = [
   "src/golden.ts",
   "src/shared/outputs.ts",
   "src/shared/model-choice.ts",
@@ -520,7 +497,7 @@ export function affectedPrompts(changed: readonly string[] | null, all: readonly
   return all.filter((name) => changed.includes(`prompts/${name}`));
 }
 
-export interface CompareOptions {
+interface CompareOptions {
   /** The role whose cases replay: `--agent reviewer` (the only agent, until compare takes `role/<name>`) is review. */
   role: string;
   /** Path of the base prompt file (the head prompt is the repo's current one). */
@@ -555,9 +532,9 @@ export function parseCompareArgs(args: readonly string[]): CompareOptions {
   return { role: "review", base, ...(since !== undefined ? { since } : {}), all };
 }
 
-export type CompareOutcome = "pass" | "fail" | "skipped";
+type CompareOutcome = "pass" | "fail" | "skipped";
 
-export interface CompareReport {
+interface CompareReport {
   role: string;
   outcome: CompareOutcome;
   /** Why it skipped or failed; null on a pass. */

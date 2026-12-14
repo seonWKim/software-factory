@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { failingTestNames, renderMergeCheckFailure, renderRequest, renderWorkItem } from "../src/worker/support.js";
+import { GROUP_ALLOWED_PATHS_ABOVE, failingTestNames, renderMergeCheckFailure, renderRequest, renderWorkItem } from "../src/worker/support.js";
 import type { WorkItem } from "../src/shared/types.js";
 import { alice, issueRef, triageSpec } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
@@ -98,5 +98,32 @@ describe("prompts/implement.md: a failing done check (design 04-pre-push-gates, 
     expect(rule).toMatch(/names the failing command and the done-when line it checks/);
     expect(rule).toMatch(/that output is what to fix/);
     expect(rule).toMatch(/`manual` line is checked by a person and runs nothing/);
+  });
+});
+
+describe("renderWorkItem: allowed paths", () => {
+  const section = (paths: string[]) => {
+    const out = renderWorkItem({ id: "wi_x", source: { link: "l" }, problem: "p", allowed_paths: paths, done_criteria: [] } as unknown as WorkItem, { includeSpec: true });
+    return out.slice(out.indexOf("## Allowed paths")).split("\n").slice(1);
+  };
+  const files = (n: number) => Array.from({ length: n }, (_, i) => `tests/t${i}.test.ts`);
+
+  it("pins the threshold: 50 paths render one bullet each, 51 render grouped", () => {
+    expect(GROUP_ALLOWED_PATHS_ABOVE).toBe(50);
+    expect(section(files(50))).toEqual(files(50).map((p) => `- ${p}`));
+    expect(section(files(51)).join("\n")).toContain("tests/ (51 paths)");
+  });
+
+  it("renders 300 paths in one folder as fewer than 10 lines, with three examples and a note", () => {
+    const lines = section(files(300));
+    expect(lines.length).toBeLessThan(10);
+    expect(lines.join("\n")).toContain("tests/ (300 paths): tests/t0.test.ts, tests/t1.test.ts, tests/t2.test.ts");
+    expect(lines.join("\n")).toMatch(/only the exact allowed paths are writable/);
+  });
+
+  it("shows a lone path as itself and groups a top-level file apart", () => {
+    const text = section([...files(50), "src/a.ts", "README.md"]).join("\n");
+    expect(text).toContain("- src/a.ts");
+    expect(text).toContain("- README.md");
   });
 });

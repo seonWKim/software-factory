@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { localProject } from "../src/load-config.js";
@@ -12,8 +11,10 @@ import { OwnerAuth } from "../src/core/authorize.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
 import { cleanScanner, config, silent } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { BACKENDS, system, w1 } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // The local merge on a shared store (design 05-sources, Local items; enterprise): two controllers, standing in for
 // two replicas, apply `factory merge` to the same local change at once, then its green merge check. The base branch moves by one conditional
@@ -30,7 +31,7 @@ const commit = (dir: string, file: string, msg: string) => {
 
 describe.each(BACKENDS)("local merge on a shared store: $name", ({ make }) => {
   it("two controllers merging the same local change at once give one merge into main and one merged item", { timeout: 60_000 }, async () => {
-    const root = mkdtempSync(join(tmpdir(), "sf-store-local-merge-"));
+    const root = tempDir("sf-store-local-merge-");
     const repo = join(root, "repo");
     git(root, "init", "--quiet", "-b", "main", repo);
     commit(repo, "README.md", "init");
@@ -70,7 +71,7 @@ describe.each(BACKENDS)("local merge on a shared store: $name", ({ make }) => {
     expect(refusals).toEqual([null, null]);
     expect((await store.listStateChanges(id)).filter((c) => c.reason === "merge_returned")).toEqual([]);
     // Its merge-check run passes on the base, as a worker would report it; both replicas apply it at once.
-    const run = await store.claimRun({ worker_id: w1, kinds: ["merge-check"], lease_ms: 60_000 });
+    const run = await claimNext(store, clock, w1, ["merge-check"]);
     expect(run?.kind).toBe("merge-check");
     await store.completeRun(run!.id, run!.lease!.token, { status: "succeeded", summary: "s", data: { result: "green", base_sha: mainBefore } });
     await Promise.all([r1.tickRuns(), r2.tickRuns()]);

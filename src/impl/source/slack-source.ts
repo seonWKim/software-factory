@@ -2,7 +2,7 @@ import { sha256Hex } from "../../shared/hash.js";
 import { type ChatCommand, parseChatCommand } from "../../shared/command-table.js";
 import { commandFooter, commandState, parseComment, parseLink } from "../../shared/commands.js";
 import { type CommandName } from "../../shared/stores/command-specs.js";
-import type { Logger } from "../../core/log.js";
+import type { Logger } from "../../shared/log.js";
 import { inReactionWindow, reactionEvent, verdictReaction } from "../../core/reaction-verdict.js";
 import type { WorkStatus } from "../../shared/work-status.js";
 import type { SourceRef, WorkItem } from "../../shared/types.js";
@@ -42,7 +42,7 @@ const doneMarker = (ts: string, keep: readonly CommandName[]) => `slack:done:${t
 const TITLE_MAX = 120;
 /** A Slack message timestamp, the comment id of a typed command. */
 const MESSAGE_TS = /^\d+\.\d+$/;
-export { type SlackThread, parseSlackSourceId, slackLink, slackSourceId } from "./slack-thread.js";
+export { parseSlackSourceId, slackLink, slackSourceId } from "./slack-thread.js";
 
 /** One envelope's event and its dedupe key. */
 type Mapped = { event: SourceEvent; key: string };

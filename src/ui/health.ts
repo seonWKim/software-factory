@@ -55,7 +55,7 @@ interface RawRun {
  * Details; `action`, when the row offers one, what the page opens (the Add model credential dialog); `since` / `next`,
  * when the check names a time, its ISO instants (the page shows them in local time).
  */
-export interface HealthRow {
+interface HealthRow {
   status: CheckStatus;
   msg: string;
   detail?: string;
@@ -65,7 +65,7 @@ export interface HealthRow {
 }
 
 /** What GET /api/health returns. Every `msg` and `detail` has passed through the Withholder. */
-export interface HealthReport {
+interface HealthReport {
   /** When the reported run finished; null while `pending`. */
   checked_at: string | null;
   checks: HealthRow[];

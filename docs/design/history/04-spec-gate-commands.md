@@ -1,5 +1,6 @@
 ## History
 
+- **A premise re-check's triage did not read the `/retry` note** (decision changed 2026-12-11, local-task-tk_e4d1d91d; the premise re-check line under "A spec's premise is checked"). The note was stored on the `retry_requested` change only, so the new plan never saw it. Old wording: "one triage run keyed `<runKey>:recheck`, no implement run".
 - **`/approve` at `too_large` was accepted but not listed** (2026-11-24, phase 2 to phase 3 of local-task-tk_8bb1417c; replaced by "`/approve` applies at `too_large`, with a note" at the top of the topic file). The controller took `/approve <why>` there, but its phases left `too_large` out, so the footers, `/help`, the `SET_UP.md` table and the dashboard's Needs you row did not offer it.
 - **`/revise` was refused while the item was triaging** (decision changed 2026-11-23, wi_c3c370c8; the `/revise` on a New or in-triage item decision at the top of the topic file). A `NEW` item not blocked got "the spec is not waiting for approval (the item is triaging)"; to add to a filed brief the owner had to `/reject` it and file again, paying for triage twice.
 - **`/resolve +paths` and `/resolve` notes, moved out of the topic file to keep it under its size cap** (2026-11-23, wi_c3c370c8, no decision changed; still current). Kept as it was:

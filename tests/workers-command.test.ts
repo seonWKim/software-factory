@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { UserId, WorkerId } from "../src/shared/types.js";
+import type { UserId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { WORKERS_USAGE, parseWorkersArgs, runWorkersCommand } from "../src/worker/index.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
 
 const ME = "local:me@example.com" as UserId;
@@ -34,9 +35,9 @@ describe("workers command: effects", () => {
   it("pause <n> pauses the workers whose runs started last, status lists them, resume clears every pause", async () => {
     const { store, clock } = await newStore();
     for (let i = 1; i <= 3; i++) {
-      await store.createWorkItem(issue(i), system, { enqueue: { kind: "implement", idempotency_key: `i${i}` } });
+      const { item } = await store.createWorkItem(issue(i), system, { enqueue: { kind: "implement", idempotency_key: `i${i}` } });
       clock.advance(1);
-      await store.claimRun({ worker_id: `h:1:${i}` as WorkerId, kinds: ["implement"], lease_ms: 60_000 });
+      await claimRequested(store, clock, (await store.listRuns(item.id))[0]!, `h:1:${i}`);
     }
     const out = await run(store, { op: "pause", count: 2 });
     expect(out).toMatchObject({ code: 0, lines: ["paused 2 workers: h:1:3, h:1:2", expect.any(String)] });

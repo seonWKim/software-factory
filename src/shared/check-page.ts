@@ -26,7 +26,7 @@ export const overRunCap = (r: Pick<Routine, "run_cap_usd">, cost: number | null)
 
 export const local = (id: string): SourceRef => ({ type: "local", id, link: `local:${id}` });
 
-export const CARRIER = "routine:";
+const CARRIER = "routine:";
 
 export const HOLD = "routine-cap:";
 

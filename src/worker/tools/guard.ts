@@ -4,7 +4,7 @@ import { DEFAULT_PATH, ENV_EXAMPLE } from "../../shared/tools/policy.js";
 import type { ToolContext, ToolResult, ToolSpec } from "../../shared/tools/types.js";
 
 /** Env for the tools' own helper commands (realpath, cat, find, grep): no allowlist, no credential. */
-export const HELPER_ENV: Readonly<Record<string, string>> = { PATH: DEFAULT_PATH };
+const HELPER_ENV: Readonly<Record<string, string>> = { PATH: DEFAULT_PATH };
 const HELPER_TIMEOUT_MS = 60_000;
 
 export class Refusal extends Error {}
@@ -108,7 +108,7 @@ export interface ResolvedGuard {
   denies: string[];
 }
 
-export async function resolveGuard(ctx: ToolContext, target: string): Promise<{ guard: ResolvedGuard; canonical: string | null }> {
+async function resolveGuard(ctx: ToolContext, target: string): Promise<{ guard: ResolvedGuard; canonical: string | null }> {
   const { workdir, writable_paths, readable_paths, deny_paths } = ctx.policy;
   const rootList = [workdir, ...writable_paths, ...readable_paths];
   const all = await canonicalize(ctx, [target, ...rootList, ...deny_paths]);

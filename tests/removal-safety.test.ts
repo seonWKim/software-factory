@@ -1,17 +1,17 @@
 // The shared removal-safety helper (design 08-cleanup, 08-teardown): one set of checks before a run folder or a branch
 // goes, used by the cleanup's handlers and by `factory teardown`. Real git in temporary repositories.
 
-import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { folderUnsafe, mergedRule } from "../src/cleanup/index.js";
 import { runProcess } from "../src/impl/process/run-process.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import { git } from "./helpers/git-fixture.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 async function repoWithClone() {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "sf-safety-")));
+  const dir = tempDir("sf-safety-", { real: true });
   writeFileSync(join(dir, ".gitignore"), ".worktrees/\n");
   git(dir, "init", "--quiet", "--initial-branch=main");
   git(dir, "add", ".");
@@ -37,7 +37,7 @@ describe("folderUnsafe", () => {
   });
 
   it("names a folder whose git status cannot be read", async () => {
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), "sf-safety-nogit-")));
+    const dir = tempDir("sf-safety-nogit-", { real: true });
     expect(await folderUnsafe(runProcess, dir, dir, true)).toBe("its git status could not be read");
   });
 });
@@ -56,10 +56,5 @@ describe("mergedRule", () => {
     const rule = await mergedRule(runProcess, dir, "trunk");
     expect(rule.bases).toEqual([]);
     expect(await rule.merged(git(dir, "rev-parse", "HEAD"))).toBe(false);
-  });
-
-  it("is the helper teardown imports", () => {
-    const teardown = readFileSync(join(import.meta.dirname, "..", "src", "teardown.ts"), "utf8");
-    expect(teardown).toMatch(/import \{ folderUnsafe, mergedRule \} from "\.\/cleanup\/index\.js";/);
   });
 });

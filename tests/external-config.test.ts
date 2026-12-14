@@ -1,8 +1,7 @@
 // An external config (issue #336): `--config <path>` or FACTORY_CONFIG replaces the checked-in
 // factory.config.json, and its folder holds the state. Prompts still come from the code root.
 
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CONFIG_ENV } from "../src/shared/updater.js";
@@ -13,21 +12,24 @@ import { pendingIn } from "../src/impl/updater/git-worktree.plugin.js";
 import { CODE_ROOT_ENV, type CommandRunner } from "../src/shared/updater.js";
 import { REGISTRY, createPlugin } from "../src/plugins.js";
 import { checkLine, doctor, doctorChecks } from "../src/setup.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
 import { buildStatsStore } from "../src/compose.js";
 import { createUpdater } from "../src/supervisor.js";
 import { recordingLog } from "./helpers/fakes/config.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
 const CHECKED_IN = join(REPO_ROOT, "factory.config.json");
 const REAL = JSON.parse(readFileSync(CHECKED_IN, "utf8")) as Record<string, unknown>;
-const SOLO = { ...REAL, store: { type: "sqlite" } };
+// A relative worktrees_dir, so these cases check where a relative path resolves (the checked-in one is under HOME).
+const SOLO = { ...REAL, store: { type: "sqlite" }, worktrees_dir: ".worktrees" };
 
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
-const temp = (prefix: string) => mkdtempSync(join(tmpdir(), prefix));
+const temp = (prefix: string) => tempDir(prefix);
 
 /** A main checkout (the cwd and code root) with its own checked-in config and prompts. */
 function checkout(config: Record<string, unknown>): string {
@@ -107,12 +109,12 @@ describe("external config: where state lands", () => {
     const x = temp("sf-x-");
     const loaded = await loadConfig(main, { configFile: external(SOLO, x) });
     expect(loaded.stateDir).toBe(join(x, REAL.state_dir as string));
-    expect(loaded.worktreesDir).toBe(join(x, REAL.worktrees_dir as string));
+    expect(loaded.worktreesDir).toBe(join(x, SOLO.worktrees_dir));
     expect(loaded.config.repo.path).toBe(main);
     expect(loaded.config.deny_paths).toContain(join(x, REAL.state_dir as string, "db"));
     const base = new Plugins(loaded).base;
     const sandbox = await createPlugin(REGISTRY, "sandbox", "noop", base);
-    expect((sandbox as unknown as { worktreesDir: string }).worktreesDir).toBe(join(x, REAL.worktrees_dir as string));
+    expect((sandbox as unknown as { worktreesDir: string }).worktreesDir).toBe(join(x, SOLO.worktrees_dir));
   });
 
   it("no flag and no env var: the checked-in file under the code root, state and worktrees under the cwd", async () => {
@@ -122,7 +124,7 @@ describe("external config: where state lands", () => {
     expect(loaded.configFile).toBe(join(main, "factory.config.json"));
     expect(loaded.externalConfig).toBeNull();
     expect(loaded.stateDir).toBe(join(main, REAL.state_dir as string));
-    expect(loaded.worktreesDir).toBe(join(main, REAL.worktrees_dir as string));
+    expect(loaded.worktreesDir).toBe(join(main, SOLO.worktrees_dir));
   });
 
   it("the checked-in factory.config.json loads with its content unchanged, as the checked-in file and as --config", async () => {
@@ -166,7 +168,7 @@ describe("external config: state inside a denied folder (issue #471)", () => {
 
     const { default: command } = await import("../src/cli/handlers/doctor/doctor.command.js");
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
-    const ctx = { load: () => loadConfig(main, { configFile: file }) } as unknown as Parameters<typeof command.run>[1];
+    const ctx = { load: () => loadConfig(main, { configFile: file }), wiring: buildCliWiring() } as unknown as Parameters<typeof command.run>[1];
     expect(await command.run([], ctx)).toBe(1);
     const lines = log.mock.calls.map((c) => String(c[0]));
     expect(lines.filter((l) => l.startsWith("FAIL  state_dir "))).toHaveLength(1);

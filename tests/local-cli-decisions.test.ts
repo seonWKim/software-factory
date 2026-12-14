@@ -1,12 +1,13 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import { type CliAction, type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
+import { type CliAction, type LocalCliDeps, runLocalCli, shortItemId } from "../src/core/local-cli.js";
 import type { UserId, WorkItemId } from "../src/shared/types.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
 import { cleanScanner, config, silent, triageSpec } from "./helpers/fakes/config.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { PROJECT_KEY, newStore, w1 } from "./helpers/store.js";
 import { splitAnswers, storedAnswers } from "../src/shared/command-notes.js";
 import { answers, at, snapshot } from "./helpers/local-cli.js";
@@ -33,7 +34,7 @@ describe("approve answers the spec's decisions at intake (CLI)", () => {
     /** A local item whose triage run wrote a spec with `decisions`, waiting at the spec gate. */
     const triaged = async (decisions: unknown[] = DECISIONS): Promise<WorkItemId> => {
       const id = (await run({ action: "create", title: "t", bodyFile: "b" })).lines[0] as WorkItemId;
-      const r = (await store.claimRun({ worker_id: w1, kinds: ["triage"], lease_ms: 60_000 }))!;
+      const r = (await claimNext(store, clock, w1, ["triage"]))!;
       await store.completeRun(r.id, r.lease!.token, { status: "succeeded", summary: "s", data: { spec: { ...triageSpec, decisions } } });
       clock.advance(1000);
       await controller.tickRuns();
@@ -73,7 +74,7 @@ describe("approve answers the spec's decisions at intake (CLI)", () => {
     const id = await h.triaged();
     const r = await h.approve(id, "1: Only warn\n2: scope\nkeep it small");
     expect(r.code).toBe(0);
-    expect(r.lines[0]).toContain(`stored \`/approve\` for ${id}`);
+    expect(r.lines[0]).toContain(`stored \`/approve\` for ${shortItemId(id)}`);
     expect(r.lines.slice(1)).toEqual([
       "1. Fail the job, or only warn? → Only warn (your answer)",
       "2. Name the step? → scope (default taken)",
@@ -111,7 +112,7 @@ describe("approve answers the spec's decisions at intake (CLI)", () => {
     const h = await harness();
     const id = await h.triaged([]);
     const r = await h.approve(id, "1: a note");
-    expect(r).toEqual({ code: 0, lines: [expect.stringContaining(`stored \`/approve\` for ${id}`)] });
+    expect(r).toEqual({ code: 0, lines: [expect.stringContaining(`stored \`/approve\` for ${shortItemId(id)}`)] });
     expect((await h.store.listCliCommandsAfter(0, 10)).at(-1)).toMatchObject({ command: "approve", args: { item: id, text: "1: a note" } });
   });
 

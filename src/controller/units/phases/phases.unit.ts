@@ -4,13 +4,14 @@
 import { type TriageOutput, type TriagePhase, parseJudge, parseTriage } from "../../../shared/outputs.js";
 import { failureClass, runKey, sameStep, takenOver } from "../../../shared/policy.js";
 import { specDecisionDetail } from "../../../shared/standing-rules.js";
-import { withParentDependsOn } from "../../../shared/split-rule.js"; import { SPLIT_APPROVED, SPLIT_FILING, goalLinesText, parseSubIssues, phaseIssueBody, phaseLinkDetail, phaseMarker, phaseTitle } from "../../../shared/split-rule.js"; import { PHASE_HOLD, PHASES_OPEN } from "../../../shared/split-rule.js"; import { itemSizeCaps } from "../../../shared/size-caps.js"; import { atSizeCheckpoint } from "../../../shared/split-rule.js";
+import { withParentDependsOn } from "../../../shared/split-rule.js"; import { SPLIT_APPROVED, SPLIT_FILING, goalLinesText, parseSubIssues, phaseIssueBody, phaseLinkDetail, phaseMarker, phaseTitle } from "../../../shared/split-rule.js"; import { GOAL_LIMIT, GOAL_QUESTION, PHASE_HOLD, PHASES_OPEN } from "../../../shared/split-rule.js"; import { itemSizeCaps } from "../../../shared/size-caps.js"; import { atSizeCheckpoint } from "../../../shared/split-rule.js";
 import { type Actor, type Run, type SourceRef, type StateChange, type StateChangeDetail, type WorkItem, type WorkItemId, runTokenCount } from "../../../shared/types.js";
+import { isDependencySource } from "../../../shared/stores/coordination.js";
 import type { ActionRow } from "../../../outbound/index.js";
 import { type Decision, DELIVERY_FAILED, type Refusal, SYSTEM, completed, splitFiling, splitOpen, footerAfter } from "../support.js";
 import type { Ctx } from "../context.js";
 import { controllerUnit } from "../context.js";
-import { FIX_PHASE_CAP, GOAL_LIMIT, GOAL_PHASE_ADDED, GOAL_QUESTION, JUDGE_FAILED, JUDGE_QUEUED, JUDGE_SKIPPED, JUDGE_VERDICT, fixPhases, goalLines, judgeKey, judgeable, jsonStrings } from "./goal.js";
+import { FIX_PHASE_CAP, GOAL_PHASE_ADDED, JUDGE_FAILED, JUDGE_QUEUED, JUDGE_SKIPPED, JUDGE_VERDICT, fixPhases, goalLines, judgeKey, judgeable, jsonStrings } from "./goal.js";
 
 /** Held phases and open split parents looked at per intake tick (design 2026-11-01). */
 const PHASE_BATCH = 50;
@@ -220,7 +221,8 @@ export class PhasesUnit {
 
   /**
    * Phase `f.index` taken in as a work item under `ref`, linked to its parent, held after the first; keyed on `ref`.
-   * A local phase inherits its parent's `Depends on:` lines (withParentDependsOn).
+   * A local phase inherits its parent's `Depends on:` lines (withParentDependsOn) and their edges, written now, on
+   * every call, so its first implement run waits before any coordination pass (design 05-dependencies, 2026-12-05).
    */
   private async takeIn(it: WorkItem, actor: Actor, f: PhaseFiling, ref: SourceRef): Promise<SourceRef> {
     const title = phaseTitle(f.index, f.total, f.phase.title);
@@ -236,11 +238,24 @@ export class PhasesUnit {
         ...(f.prev ? {} : { enqueue: { kind: "triage" as const, idempotency_key: `${ref.type}:${ref.id}:triage` } }),
       },
     );
+    if (ref.type === "local") await this.recordPhaseDependsOn(item);
     if (created) {
       this.c.k.d.log.info("phase filed", { work_item_id: item.id, parent_work_item_id: it.id, phase: f.index, held: f.prev !== null });
       await this.c.unit("outbox").showStatus(item);
     }
     return ref;
+  }
+
+  /**
+   * The edges of local phase `item`, as the local source's dependencyLinks reads them from its `Depends on:` lines
+   * (each wi_ or tk_ id through localItemOf, by source id, each once), the phase itself left out; none written for
+   * none. Left unread (no read_at), so the next coordination pass still reads them, as recordDependsOn does.
+   */
+  private async recordPhaseDependsOn(item: WorkItem): Promise<void> {
+    const local = this.c.k.byType.get("local");
+    if (!local || !isDependencySource(local)) return;
+    const links = (await local.dependencyLinks(item.source)).filter((l) => l.depends_on !== item.source.id);
+    if (links.length > 0) await this.c.k.d.store.replaceDependencyEdges(item.id, links);
   }
 
   /**
@@ -400,11 +415,11 @@ export class PhasesUnit {
     const merged = completed(last);
     // A goal split's last merged phase waits for the judge's verdict: done closes it, any other stops it for the owner.
     if (merged && last && !(await this.judgedOn(id, last))) return;
-    const goalMet = merged && last ? (await this.judgement(id, last))?.reason === JUDGE_VERDICT : false;
+    const verdict = merged && last ? await this.judgement(id, last) : null, goalMet = verdict?.reason === JUDGE_VERDICT;
     const done = phases.filter(completed).length;
     await this.c.unit("outbox").comment(it, `split-done:${it.id}`, merged
       ? goalMet
-        ? `Closed because all ${ids.length} phases of this split were closed and the judge found the goal's lines met after the last phase.`
+        ? `Closed because all ${ids.length} phases of this split were closed and ${verdict?.detail?.answered_by === "approve" ? "the owner approved the goal as it is" : "the judge found the goal's lines met"} after the last phase.`
         : done === ids.length
         ? `Closed because all ${ids.length} phases of this split were closed as completed.`
         : `Closed because all ${ids.length} phases of this split were closed and the last phase was closed as completed (${done} of ${ids.length} completed).`
@@ -524,7 +539,7 @@ export class PhasesUnit {
   /** Stops goal split `it` for the owner on `phase` (blocked_on human, `blocked`: goal_question or goal_limit), with one comment keyed on the phase. */
   private async waitForOwner(it: WorkItem, run: Run, phase: number | null, blocked: string, reason: string, detail: StateChangeDetail, lines: string[]): Promise<Decision> {
     const patch = { blocked_on: "human" as const, blocked_reason: blocked };
-    const answers = "Reply `/approve` to go on (filing the proposed fix phase, if any), or `/reject <reason>` to close the goal.";
+    const answers = "Reply `/approve` to go on (filing the proposed fix phase, if any; after the last phase, closing the goal as completed), or `/reject <reason>` to close the goal.";
     await this.c.unit("outbox").comment(it, `${blocked.replace("_", "-")}:${it.id}:${phase ?? "?"}`, [...lines, "", answers, "", footerAfter(it, patch)].join("\n"));
     return { patch, actor: SYSTEM, reason, detail, ack_run: run.id };
   }
@@ -545,25 +560,20 @@ export class PhasesUnit {
     return { patch: splitOpen(it) ? {} : open, actor, reason: GOAL_PHASE_ADDED, detail: { ...verdict, applied: "fix", added_phase: index, sub_issue: ref.id } };
   }
 
-  /** Whether goal split `it` waits for the owner's answer on its goal: a goal question or the fix cap. */
-  waitsOnGoal(it: WorkItem): boolean {
-    return it.stage === "READY" && it.blocked_on === "human" && (it.blocked_reason === GOAL_QUESTION || it.blocked_reason === GOAL_LIMIT);
-  }
-
   /**
    * `/approve` on a goal waiting for the owner (design 04-split-specs, decision 4), inside the command's conditional
    * transition. The latest verdict's fix (`fix_*`) is filed as a fix phase, past the cap too. No fix: an applied next
-   * verdict on the judged phase lets judgedOn release the next held phase; on the last recorded phase it is refused.
+   * verdict on the judged phase lets judgedOn release the next held phase; on the last recorded phase an applied done
+   * lets closeSplitIfDone close the goal as completed.
    */
   async approveGoal(it: WorkItem, actor: Actor): Promise<Decision | Refusal> {
     const d = (await this.c.k.d.store.listStateChanges(it.id)).filter((c) => c.reason === JUDGE_VERDICT || c.reason === JUDGE_FAILED).at(-1)?.detail ?? {};
     const phase = typeof d.phase === "number" ? d.phase : null, last = await this.lastPhase(it.id), fix = storedFix(d);
     const of = `phase ${phase ?? "?"} of ${(await this.recordedPhases(it.id)).length}`;
     if (fix) return this.addFixPhase(it, actor, { ...d, answered_by: "approve" }, fix, `The owner approved the fix phase the judge proposed after ${of}`);
-    if (phase === null || last === null || phase >= (last.phase ?? 0)) {
-      return { refuse: `the goal's question is on ${of}, the last recorded phase, so no held phase is left to start; reply \`/reject <reason>\` to close the goal` };
-    }
-    return { patch: { blocked_on: "upstream", blocked_reason: PHASES_OPEN }, actor, reason: JUDGE_VERDICT, detail: { ...d, applied: "next", answered_by: "approve" } };
+    if (phase === null || last === null) return { refuse: `the goal's question names no recorded phase (${of}); reply \`/reject <reason>\` to close the goal` };
+    const applied = phase >= (last.phase ?? 0) ? "done" : "next";
+    return { patch: { blocked_on: "upstream", blocked_reason: PHASES_OPEN }, actor, reason: JUDGE_VERDICT, detail: { ...d, applied, answered_by: "approve" } };
   }
 }
 

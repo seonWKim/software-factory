@@ -22,6 +22,7 @@ import { AUTO, DELIVERY_FAILED, type Decision, SYSTEM, UNCHANGED_HEAD, MAX_FEEDB
 import type { Ctx } from "../context.js";
 import { controllerUnit } from "../context.js";
 import { deliveredMeanwhile, deliveryGaveUp, prDelivered, prPending, pushApplied, pushDelivered, pushPending, pushWait } from "./delivery.js";
+import { keptGrants } from "./auto-grant.js"; import { departureBlock, departuresComment } from "./departures.js";
 import { EMPTY_DIFF, emptyDiff, floorBlock, forgeAuthComment, needsHuman, preflightAccessComment, specRevision, unchangedHead } from "./notices.js";
 import { autoResolve, autoResolvedComment, resolveFailed } from "./resolve.js";
 import { failedBlock, failedCode, leakBlock, noAutoRetry, providerSetup, retryOrBlock, sessionReleased } from "./retry.js";
@@ -43,6 +44,14 @@ export {
 const CHANGES_REQUESTED = "changes_requested";
 /** The reason of the close of an implement run that answered already_done. */
 const ALREADY_DONE = "already_done";
+/** A run's changed paths when its outcome carries them as a list of strings (design 05-dependencies, pr_files); else null. */
+const outcomeFiles = (data: Record<string, unknown>): string[] | null =>
+  Array.isArray(data.files) && data.files.every((f) => typeof f === "string") ? (data.files as string[]) : null;
+/** The decision with the run's files as the item's pr_files; unchanged when the outcome has none. */
+const withFiles = (d: Decision, data: Record<string, unknown> | null | undefined): Decision => {
+  const files = data ? outcomeFiles(data) : null;
+  return d && files && d.reason !== "run_ignored" ? { ...d, patch: { ...d.patch, pr_files: files } } : d;
+};
 /** The state a PR waiting on its merge conflict is in; every comment that sets it ends with its footer (`/resolve`). */
 export const CONFLICT_PATCH = { stage: "REVIEW", blocked_on: "human", blocked_reason: CONFLICT_PENDING } as const;
 /**
@@ -105,17 +114,41 @@ async function alreadyDone(c: Ctx, it: WorkItem, run: Run, text: string, tokens:
 export class RunResultsUnit {
   constructor(private readonly c: Ctx) {}
 
+  /**
+   * The sweep, each poll interval: the runs whose end sent no runs.results message (or whose message failed), applied
+   * one by one through `applyRun`, as a message applies them.
+   */
   async runsStep(): Promise<void> {
-    for (const run of await this.c.k.reader.listUnacknowledgedRuns(20)) {
-      await this.c.k.guard(`run:${run.kind}`, () => this.apply(run));
-    }
-    // A store read only in auto mode: the items the runs just moved to merge_pending merge in the same tick.
+    for (const run of await this.c.k.reader.listUnacknowledgedRuns(20)) await this.applyRun(run.id);
+    await this.autoMerge();
+  }
+
+  /** A run's end arrived on runs.results (RunCompleted or RunFailed): that one run applied at once. */
+  async runFinished(run_id: Run["id"]): Promise<void> {
+    await this.applyRun(run_id);
+    await this.autoMerge();
+  }
+
+  /**
+   * One run applied by id: read again, so an unknown run or one already acknowledged (a second message, the sweep
+   * after a message, another replica) changes nothing.
+   */
+  async applyRun(run_id: Run["id"]): Promise<void> {
+    const run = await this.c.k.reader.getRun(run_id);
+    if (!run || run.acknowledged_at) return;
+    await this.c.k.guard(`run:${run.kind}`, () => this.apply(run));
+  }
+
+  /** A store read only in auto mode: the items the runs just moved to merge_pending merge in the same step. */
+  private async autoMerge(): Promise<void> {
     await this.c.k.guard("auto merge", () => this.c.unit("local-merge").autoMergeStep());
   }
 
   async apply(run: Run): Promise<void> {
     // A merge-check run changes no item stage: the merge queue decides on its entry and acks it (RFC 0015 M8); a restart run's result is posted and acked (local-merge unit); a judge run's applies to its goal split (phases unit).
     // Screenshot runs and screenshot reviews post and ack, changing no item state; a passing review on a UI change queues a screenshot run first (design 04-screenshots).
+    // A merge-check run with `full_suite` is the batched full suite on main (design 03-risk): the local-merge unit applies and acks it.
+    if (run.kind === "merge-check" && run.input?.merge_check?.full_suite) return this.c.unit("local-merge").fullSuiteChecked(run);
     if (run.kind === "merge-check" || run.kind === "restart" || run.kind === "judge") return run.kind === "restart" ? this.c.unit("local-merge").restarted(run) : run.kind === "judge" ? this.c.unit("phases").judgeResult(run) : this.c.unit("merge-queue").checked(run);
     if (isScreenshotStep(run)) return screenshotStep(this.c, run, runTokenCount(run)); else await this.c.k.guard("screenshots", () => queueScreenshots(this.c, run));
     // A succeeded improve run's groups are filed before its ack (design §7); a fault is logged and the run acked.
@@ -138,7 +171,7 @@ export class RunResultsUnit {
       // The agent asked for a human (decided 2026-11-07): a finished run with data, never retried on its own.
       if ((run.kind === "implement" || run.kind === "review" || run.kind === "resolve") && data.needs_human != null) {
         const ask = parseNeedsHuman(data.needs_human);
-        if (ask.ok && ask.value) return needsHuman(this.c, it, run, ask.value, tokens);
+        if (ask.ok && ask.value) return run.kind === "implement" ? withFiles(await needsHuman(this.c, it, run, ask.value, tokens), data) : needsHuman(this.c, it, run, ask.value, tokens);
         if (run.kind === "resolve") return resolveFailed(this.c, it, run, "invalid_output");
         return this.retryOrBlock(it, run, "task", "invalid_output");
       }
@@ -151,10 +184,22 @@ export class RunResultsUnit {
           const settings = this.c.k.settings(it.project), { floors } = settings, caps = await itemSizeCaps(this.c.k.reader, it.id, settings);
           // Migration timestamps, then path companions (design 04-triage.md): a new migration on a base branch's timestamp moves to the next free minute; companions on that answer, so one named only in
           // files_to_change is covered, and before the floor, which raises the tier or refuses a built-in rule's path.
-          const { answer, added } = applyCompanions(freeMigrationStamps(data.spec, takenStamps((await this.c.k.reader.baseFiles("src/")) ?? [])).answer, this.c.k.cfg.path_companions ?? [], floors);
+          const companioned = applyCompanions(freeMigrationStamps(data.spec, takenStamps((await this.c.k.reader.baseFiles("src/")) ?? [])).answer, this.c.k.cfg.path_companions ?? [], floors);
+          const callers = await this.c.k.reader.nameCallers(companioned.answer, it.spec_feedback);
+          const answer = callers.answer;
+          const added = [...companioned.added, ...callers.added];
+          // Over the cap, once: back to triage with the count and the cap, asking for phases (design 04-triage, 2026-12-10).
+          if (callers.phases !== null && it.revision_count < this.c.k.cfg.max_loops) {
+            const n = it.revision_count + 1;
+            return {
+              patch: { stage: "NEW", blocked_on: "none", blocked_reason: null, revision_count: n, spec_feedback: callers.phases, token_cost: tokens },
+              actor: SYSTEM, reason: "triaged", ack_run: run.id,
+              enqueue: { kind: "triage", idempotency_key: `${runKey(it, "triage")}:v${n}` },
+            };
+          }
           const parsed = parseTriage(answer, { check_commands: doneCheckCommands(this.c.k.cfg.repo) }); // done_checks required (design 04-triage); no caps: 1 or over 4 phases is refused, an oversize estimate with none waits at its size checkpoint below
           if (!parsed.ok) return this.retryOrBlock(it, run, "task", "invalid_output");
-          const spec = parsed.value;
+          const kept = keptGrants(await this.c.k.reader.listStateChanges(it.id), parsed.value.allowed_paths), spec = { ...parsed.value, allowed_paths: [...parsed.value.allowed_paths, ...kept] }; // earlier grants stay, and count for the floor (design 04-triage, 2026-12-13)
           const floor = floorTier(spec.allowed_paths, floors);
           const tier = effectiveTier(spec.tier, floor, it.tier);
           const fields = {
@@ -174,7 +219,7 @@ export class RunResultsUnit {
           const approved = async (note: readonly string[], how: { actor: Actor; reason: string; detail?: StateChangeDetail }, footer = footerAfter(it, { stage: "RUNNING" }), closes = false): Promise<Decision> => {
             const patch = closes ? { ...fields, stage: "CLOSED" as const, close_reason: CLOSES_ITEM_REASON, blocked_on: "none" as const, blocked_reason: null } : { ...fields, stage: "RUNNING" as const };
             const url = await this.c.unit("outbox").comment(it, `spec:${run.id}`,
-              renderSpec(spec, tier, { floor, previous: it.tier, added }, [...note, "", footer].join("\n"), { approved: true }), "spec_comment_url");
+              renderSpec(spec, tier, { floor, previous: it.tier, added, kept }, [...note, "", footer].join("\n"), { approved: true }), "spec_comment_url");
             return { patch: { ...patch, spec_comment_url: url }, ...how, ack_run: run.id, ...(closes ? {} : { enqueue: { kind: "implement" as const, idempotency_key: runKey({ ...it, ...fields }, "implement") } }) };
           };
           // A split spec always waits for a human: its /approve files issues on the source.
@@ -184,7 +229,7 @@ export class RunResultsUnit {
             const next = { ...it, ...fields };
             const patch = { ...fields, stage: "RUNNING" as const };
             const url = await this.c.unit("outbox").comment(it, `spec:${run.id}`,
-              renderSpec(spec, tier, { floor, previous: it.tier, added }, [
+              renderSpec(spec, tier, { floor, previous: it.tier, added, kept }, [
                 "The owner approved the split on the parent issue (`phases_auto_approve`), so this phase is implemented without its own `/approve`.",
                 "",
                 footerAfter(it, patch),
@@ -244,8 +289,8 @@ export class RunResultsUnit {
             return approved([autoAnswers(spec)], { actor: AUTO, reason: "spec_approved", detail }, autoApprovedFooter(commandState({ ...it, stage: "RUNNING" }), tier, this.c.k.d.clock.now().toISOString()));
           }
           const patch = { ...fields, stage: "READY" as const, blocked_on: "human" as const, blocked_reason: "spec_pending" };
-          const waits = noFiles ? `This spec cannot be approved: ${NO_FILES_REFUSAL}.\n\n` : oversize ? `${sizeCheckpointNote(spec, caps)}\n\n${held ? heldNote(missing, answers) : ""}` : held ? heldNote(missing, answers) : auto ? `Auto mode is on, but this spec waits for \`/approve\`: ${refusal}.\n\n` : "";
-          const url = await this.c.unit("outbox").comment(it, `spec:${run.id}`, renderSpec(spec, tier, { floor, previous: it.tier, added }, // no `/approve` in a no-file spec's footer
+          const waits = noFiles ? `This plan cannot be approved: ${NO_FILES_REFUSAL}.\n\n` : oversize ? `${sizeCheckpointNote(spec, caps)}\n\n${held ? heldNote(missing, answers) : ""}` : held ? heldNote(missing, answers) : auto ? `Auto mode is on, but this spec waits for \`/approve\`: ${refusal}.\n\n` : "";
+          const url = await this.c.unit("outbox").comment(it, `spec:${run.id}`, renderSpec(spec, tier, { floor, previous: it.tier, added, kept }, // no `/approve` in a no-file spec's footer
             `${waits}${noFiles ? commandFooter(commandState({ ...it, ...patch }), ["approve"]) : footerAfter(it, patch)}`, { missing, answers }), "spec_comment_url");
           return {
             patch: { ...patch, spec_comment_url: url },
@@ -254,11 +299,11 @@ export class RunResultsUnit {
           };
         }
         case "implement": {
-          if (data.floor_block === true) return floorBlock(this.c, it, run, data, tokens);
+          if (data.floor_block === true) return withFiles(await floorBlock(this.c, it, run, data, tokens), data);
           // No commits and an already_done answer that passed the check gate (design 04-pre-push-gates, decided 2026-11-28).
-          if (typeof data.already_done === "string" && data.already_done.trim()) return alreadyDone(this.c, it, run, data.already_done.trim(), tokens, doneChecksDetail(data));
+          if (typeof data.already_done === "string" && data.already_done.trim()) return withFiles(await alreadyDone(this.c, it, run, data.already_done.trim(), tokens, doneChecksDetail(data)), data);
           // What the PR changes, for the coordination cost (design §5, 2026-11-03); absent on older outcomes.
-          const files = Array.isArray(data.files) && data.files.every((f) => typeof f === "string") ? (data.files as string[]) : null;
+          const files = outcomeFiles(data);
           // The run stored its push and PR as intents (RFC 0015 M7): the item waits for outbound, and `prDelivered`
           // applies the PR number and queues the review once the PR delivery completes. One delivered before this
           // result is applied (outbound ran first) is applied here, so the wait never misses it.
@@ -307,7 +352,8 @@ export class RunResultsUnit {
           }
           // Any spec finding: the implementer cannot fix it inside the spec, so the spec is revised (issue #222).
           if (spec.length > 0) return specRevision(this.c, it, run, specFeedback(parsed.value), { tier, token_cost: tokens }, "review");
-          if (parsed.value.verdict === "bug") return this.c.unit("checks-gate").reviewBug(it, run, { tier, token_cost: tokens });
+          // A departure the owner has not answered asks them first (design 04-review).
+          if (parsed.value.verdict === "bug") return (await departureBlock(this.c, it, run, parsed.value, { tier, token_cost: tokens })) ?? this.c.unit("checks-gate").reviewBug(it, run, { tier, token_cost: tokens });
           return this.c.unit("checks-gate").checkGate(it, run, { tier, token_cost: tokens }, run.id);
         }
         case "resolve": {
@@ -318,15 +364,16 @@ export class RunResultsUnit {
           // The worker pushed the merge to the same PR branch. A fresh review checks it; its key comes from
           // this run's id, so it never collides with the review of an earlier loop or resolve.
           await autoResolvedComment(this.c, it, run);
-          if (await pushPending(this.c, data)) return pushWait(run, "resolved", { token_cost: tokens });
+          if (await pushPending(this.c, data)) return withFiles(pushWait(run, "resolved", { token_cost: tokens }), data);
           const pushed = await pushApplied(this.c, it, run);
-          return { ...pushed, patch: { ...pushed.patch, token_cost: tokens }, reason: "resolved", ack_run: run.id };
+          return withFiles({ ...pushed, patch: { ...pushed.patch, token_cost: tokens }, reason: "resolved", ack_run: run.id }, data);
         }
         case "manual":
           // Written already acknowledged, so never here; kept for exhaustiveness.
           return ack("run_ignored");
         case "interactive": {
           // `session finish` passed every gate and stored its branch through the broker (design §5, 2026-11-01): as an implement PR.
+          await departuresComment(this.c, it, run);
           const files = Array.isArray(data.files) && data.files.every((f) => typeof f === "string") ? { pr_files: data.files as string[] } : {};
           const detail = { run_id: run.id, ...(run.actor_id ? { actor_id: run.actor_id } : {}) };
           // A forge item's push and PR are outbound's (RFC 0015 M7), as an implement run's: the item waits for the PR.
@@ -394,6 +441,12 @@ export class RunResultsUnit {
 
   /** A failed or cancelled run's decision, before its usage is added (`apply` does that). A takeover's run: no retry (05-restarts). */
   async applyFailedRun(it: WorkItem, run: Run): Promise<Decision> {
+    const d = await this.failedDecision(it, run);
+    // A failed implement run's changed paths (design 05-dependencies, pr_files); a resolve failure keeps none.
+    return run.kind === "implement" && run.outcome?.status === "failed" ? withFiles(d, run.outcome as unknown as Record<string, unknown>) : d;
+  }
+
+  private async failedDecision(it: WorkItem, run: Run): Promise<Decision> {
     // One owner comment per forge-auth pause, from the run that started it (marker-keyed on the pause end).
     if (run.outcome?.status === "failed" && run.outcome.error_code === FORGE_AUTH && run.outcome.pause_started) {
       await forgeAuthComment(this.c, it, run);
@@ -474,6 +527,7 @@ export default controllerUnit({
   name: "run-results",
   create: (c: Ctx) => new RunResultsUnit(c),
   steps: [
-    { name: "runs", every: "tick", order: 90, run: (u) => u.runsStep() },
+    // A run's end applies on its runs.results message (the run-results handler); the sweep catches the rest.
+    { name: "runs", every: "poll", order: 89, run: (u) => u.runsStep() },
   ],
 });

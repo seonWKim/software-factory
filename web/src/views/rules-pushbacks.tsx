@@ -2,6 +2,7 @@ import { useState } from "react";
 import { type PushbackRow, type RulesView, postPushbackDismiss } from "../api.js";
 import { Button } from "../components/ui/button.js";
 import { Card } from "../components/ui/card.js";
+import { LIST_BOX } from "../components/ui/parts.js";
 import { Dialog } from "../components/ui/dialog.js";
 import { ListRow, ROW_TITLE } from "../components/ui/list-row.js";
 import { Tooltip } from "../components/ui/menu.js";
@@ -70,7 +71,7 @@ export function Pushbacks({ pushbacks, token }: { pushbacks: NonNullable<RulesVi
         {error !== null && <Notice tone="warn">{t("rules.pushbacksUnread")}</Notice>}
         {error === null && rows.length === 0 && <p className={muted}>{t("rules.pushbacksNone")}</p>}
         {rows.length > 0 && (
-          <ul aria-label={t("rules.groupPushbacks")} className="divide-y divide-border rounded-control border border-border">
+          <ul aria-label={t("rules.groupPushbacks")} className={`divide-y divide-border ${LIST_BOX}`}>
             {rows.map((r) => (
               <Pushback key={r.id} row={r} token={token} />
             ))}

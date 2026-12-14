@@ -4,6 +4,7 @@ import { Button } from "../components/ui/button.js";
 import { Markdown } from "../components/ui/markdown.js";
 import type { MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
+import { BUBBLE_OWNER, MESSAGE_FRAME } from "../components/ui/parts.js";
 import { cn } from "../lib/cn.js";
 import { When } from "./common.js";
 import { Card } from "../components/ui/card.js";
@@ -109,8 +110,8 @@ function Message({ m, now, open: initial }: { m: ThreadEntry; now: number; open:
       data-seq={m.seq}
       data-role={m.role}
       className={cn(
-        "min-w-0 scroll-mt-4 overflow-hidden rounded-control border border-border",
-        owner && "ml-auto w-full bg-surface-2 sm:max-w-[85%]",
+        "min-w-0 scroll-mt-4 overflow-hidden",
+        owner ? cn(BUBBLE_OWNER, "ml-auto w-full sm:max-w-[85%]") : MESSAGE_FRAME,
       )}
     >
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-border bg-bg px-3 py-2 text-xs text-text-2">

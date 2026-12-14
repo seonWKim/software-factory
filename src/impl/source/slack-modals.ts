@@ -1,6 +1,6 @@
 import { type ChatCommand, parseChatCommand } from "../../shared/command-table.js";
 import { commandPhase, phaseLabel } from "../../shared/commands.js";
-import type { Logger } from "../../core/log.js";
+import type { Logger } from "../../shared/log.js";
 import { noticeKind, waitReason } from "../../shared/notices.js";
 import type { SourceRef, WorkItem, WorkItemId } from "../../shared/types.js";
 import type { EgressScanner } from "../../shared/egress-scanner.js";
@@ -20,14 +20,14 @@ import {
 // thread's buttons; slack-source.ts only routes the envelopes here.
 
 /** The item modal's callback ID; its private_metadata is the item ID. */
-export const VIEW_ITEM = "sf_item";
+const VIEW_ITEM = "sf_item";
 /** Merge, in the item modal of a ready-to-merge item only (not a thread footer button); its value is the item ID. */
-export const ACTION_MERGE = "sf_merge";
+const ACTION_MERGE = "sf_merge";
 /** The title every item modal shows (Slack takes at most 24 characters). */
 const ITEM_TITLE = "Work item";
 
 /** What the modals need of the `slack` source: its deps, and its thread replies for an item from a Slack thread. */
-export interface ModalHost {
+interface ModalHost {
   readonly d: {
     api: SlackApi;
     channels: readonly string[];
@@ -84,7 +84,8 @@ function oneLine(a: NonNullable<ChatAnswer>): string {
  * The read-only item modal: the item's title, its state, the one-line reason it needs the owner, and the waiting spec
  * (or else the latest factory message) as mrkdwn, its command footer dropped, in sections of at most SECTION_MAX
  * characters; past MAX_SECTIONS the body is cut and ends with the note naming `factory task show <id>`. So it stays
- * under Slack's 100 blocks. Buttons that apply now: Approve, Other… (with a decision) and Reject… for a waiting spec;
+ * under Slack's 100 blocks. Buttons that apply now: Approve (when the spec comment offers it: not for a plan that changes
+ * no file here), Other… (with a decision) and Reject… for a waiting spec;
  * Merge for a ready-to-merge item; none otherwise.
  */
 export function itemModal(item: WorkItem, bodies: readonly string[], repo: SlackSourceDeps["repo"]): Record<string, unknown> {
@@ -99,7 +100,7 @@ export function itemModal(item: WorkItem, bodies: readonly string[], repo: Slack
   const spec = specBody === undefined ? null : waitingSpec(specBody);
   const buttons = phase === "spec_pending"
     ? [
-      button("Approve", ACTION_SPEC_APPROVE, item.id, "primary"),
+      ...(spec ? [button("Approve", ACTION_SPEC_APPROVE, item.id, "primary")] : []),
       ...(spec && spec.decisions.length > 0 ? [button("Other…", ACTION_SPEC_OTHER, item.id)] : []),
       button("Reject…", ACTION_SPEC_REJECT, item.id),
     ]
@@ -109,7 +110,7 @@ export function itemModal(item: WorkItem, bodies: readonly string[], repo: Slack
 }
 
 /** The item modal after a press on an item not from a Slack thread: one line, the press's result (owner answer 2). */
-export function resultModal(item_id: string, line: string): Record<string, unknown> {
+function resultModal(item_id: string, line: string): Record<string, unknown> {
   return modal(VIEW_ITEM, ITEM_TITLE, null, item_id, [section(escapeSlack(line).slice(0, SECTION_MAX))]);
 }
 

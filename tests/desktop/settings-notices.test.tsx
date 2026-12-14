@@ -103,10 +103,9 @@ describe("Settings page: Notices", () => {
     expect(kindsAlert.parentElement!.contains(within(s).getByLabelText("Quiet hours"))).toBe(false);
   });
 
-  it("the settable-keys table points the two keys to the Notices section instead of a field", async () => {
+  it("the Advanced tab's Notices and schedule group points the two keys to the Notices section instead of a field", async () => {
     history.replaceState(null, "", "/app/settings?tab=advanced");
-    await notices("Settable keys");
-    const table = await screen.findByRole("table", { name: "Settable keys" });
+    const table = await notices("Notices and schedule");
     for (const key of ["notice_kinds", "quiet_hours"]) {
       const tr = table.querySelector<HTMLElement>(`tr[data-key="${key}"]`)!;
       expect(tr.textContent).toContain("edit under Notices");

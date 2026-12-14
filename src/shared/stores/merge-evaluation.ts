@@ -26,6 +26,8 @@ export interface MergeEvaluation {
   readonly explicit: Readonly<Record<VerdictKind, number>>;
   /** The item's explicit verdicts with severity `critical`. */
   readonly critical: number;
+  /** A stored audit sample exists for this merge_sha (`controller_audit_samples`). */
+  readonly audited: boolean;
 }
 
 /** Which merges a read returns: merged at or after a time, within the last `within_ms` of the store's clock, or all (null). */

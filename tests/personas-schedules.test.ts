@@ -1,8 +1,9 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // scripts/personas-schedules.mjs (docs/design/08-schedules.md, "Persona feedback schedules"): the setup step that
 // gives each Gongbang persona one feedback schedule. The CLI is faked by passing `run`; the zone is passed.
@@ -22,7 +23,7 @@ const ZONE = "Asia/Seoul";
 
 /** A projects.json naming the two users' projects and the dev team, as the owner's file does. */
 function projectsFile(): string {
-  const dir = mkdtempSync(join(tmpdir(), "personas-schedules-"));
+  const dir = tempDir("personas-schedules-");
   const file = join(dir, "projects.json");
   const p = { project: "x", goal: "g", repo: "/r", cli: "c", dashboard: "http://127.0.0.1:1" };
   writeFileSync(file, JSON.stringify(Object.fromEntries(["gongbang-user-en", "gongbang-user-ko", ...TEAM].map((a) => [a, p]))));

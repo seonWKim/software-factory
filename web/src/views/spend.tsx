@@ -21,7 +21,7 @@ import { Card, CardSection } from "../components/ui/card.js";
 // tasks come one page at a time (the server's page, 20 by default) under the shared Pagination.
 
 /** A dollar amount in the active locale ("$12.50"). */
-const usd = (n: number): string => new Intl.NumberFormat(locale(), { style: "currency", currency: "USD" }).format(n);
+export const usd = (n: number): string => new Intl.NumberFormat(locale(), { style: "currency", currency: "USD" }).format(n);
 
 /** A budget in the active locale: whole dollars without cents, "$12.50" with them. */
 const budgetUsd = (n: number): string => new Intl.NumberFormat(locale(), { style: "currency", currency: "USD", minimumFractionDigits: Number.isInteger(n) ? 0 : 2 }).format(n);

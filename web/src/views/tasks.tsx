@@ -12,11 +12,12 @@ import { SegmentedControl } from "../components/ui/segmented-control.js";
 import { Tabs } from "../components/ui/tabs.js";
 import { useUrlParam } from "../lib/url-param.js";
 import { t } from "../i18n/index.js";
-import { type QuickAddKey, isUndo } from "../keys.js";
+import { QUICK_ADD_ATTR, type QuickAddKey, isUndo } from "../keys.js";
 import { NeedsYou } from "./task-work.js";
 import { needGroup, needsYou } from "./common.js";
 import { Link } from "../nav.js";
-import { itemPath } from "../pages.js";
+import { BASE, WORK_PATH, itemPath } from "../pages.js";
+import { SecondColumn, useSecondColumn } from "../shell/sidebar.js";
 import { LINK_CLASS } from "../components/ui/link-style.js";
 import { shortSource } from "../lib/format.js";
 import { ProjectFiles } from "./project-files.js";
@@ -62,8 +63,9 @@ import { Disclosure } from "../components/ui/disclosure.js";
 /**
  * The one paginated list of open tasks; page 1 opens on the overdue and today groups. The Done group sits below it,
  * closed on load: its rows (and their Reopen) are drawn only once it is opened (design 02-tasks-page, 2026-11-22).
+ * With no open task at all it shows the page's empty state; on a project tab, which only filters the list, one line.
  */
-function OpenTasks({ v }: { v: TasksView }) {
+function OpenTasks({ v, project, canAdd }: { v: TasksView; project: string | null; canAdd: boolean }) {
   const [wanted, setPage] = useState(1);
   const all = groupsOf(v);
   const groups = all.filter((g) => g.key !== "done");
@@ -74,7 +76,15 @@ function OpenTasks({ v }: { v: TasksView }) {
   const page = Math.min(wanted, pages);
   return (
     <div className="space-y-3">
-      {total === 0 && <EmptyState icon={CalendarCheck} title={t("tasks.emptyAll")} />}
+      {total === 0 && (project !== null ? <EmptyState title={t("tasks.emptyAll")} /> : (
+        <EmptyState
+          icon={CalendarCheck}
+          title={t("tasks.emptyAll")}
+          description={t("tasks.emptyHelp")}
+          action={canAdd && <Button variant="primary" onClick={() => document.querySelector<HTMLElement>(`[${QUICK_ADD_ATTR}]`)?.focus()}>{t("tasks.addLabel")}</Button>}
+          chatExample={t("tasks.emptyExample")}
+        />
+      ))}
       {pageOf(groups, page).map((g) => <Group key={g.key} title={g.title} rows={g.rows} overdue={g.overdue} date={g.date} />)}
       <Pagination page={page} pages={pages} onChange={setPage} />
       {done && (
@@ -176,9 +186,12 @@ export function TasksPage() {
   const [param, setParam] = useUrlParam("tab", (v) => v === "work");
   const tab: Tab = param === "work" ? "work" : "tasks";
   const choose = (id: Tab) => setParam(id === "work" ? id : null);
-  const switcher = <SegmentedControl label={t("tasks.tabs")} options={TABS} value={tab} onChange={choose} className="self-start" />;
+  // The tabs stand in the second column while it is open, else above the page.
+  const column = useSecondColumn();
+  const switcher = (column === null || column.collapsed) && <SegmentedControl label={t("tasks.tabs")} options={TABS} value={tab} onChange={choose} className="self-start" />;
   return (
     <>
+      {column && <SecondColumn column={column} page={t("page.tasks")} tabs={TABS} value={tab} onChange={choose} hrefOf={(id) => (id === "work" ? WORK_PATH : `${BASE}tasks`)} />}
       <PageHeader title={t("page.tasks")} description={t(tab === "work" ? "work.pageDescription" : "tasks.pageDescription")} />
       {tab === "work" ? <WorkTab switcher={switcher} toTasks={() => choose("tasks")} /> : <TasksTab switcher={switcher} />}
     </>
@@ -275,7 +288,7 @@ function TasksTab({ switcher }: { switcher: ReactNode }) {
         <Card label={t("tasks.listLabel")}>
           <div className="space-y-3">
             {q.isError ? <ErrorNote error={q.error} /> : !v ? <Loading rows={3} label="loading.tasks" onRetry={() => void q.refetch()} /> : <Rows.Provider value={{ token, titles, projects: known.current, completed: undo.completed }}>
-                <OpenTasks key={project ?? ""} v={v} />
+                <OpenTasks key={project ?? ""} v={v} project={project} canAdd={token !== null} />
               </Rows.Provider>}
             {v?.can_build && hasTasks(v) && <p className={muted}>{t("tasks.buildNote")}</p>}
           </div>

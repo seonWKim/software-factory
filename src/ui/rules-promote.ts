@@ -6,7 +6,7 @@
 // and sends nothing twice. Called by `writeRuleVerdict` in rules-api.ts after its guards and owner check.
 
 import type { RuleVerdict } from "../core/learned-rules.js";
-import { errorText } from "../core/log.js";
+import { errorText } from "../shared/log.js";
 import { MAX_TASK_BODY, taskBody } from "../core/tasks.js";
 import type { UserId } from "../shared/types.js";
 import {

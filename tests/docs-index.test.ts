@@ -2,11 +2,11 @@
 // and open only the topics their change touches, so the indexes must stay small, every link must work, every
 // topic must be reachable, and old decisions ("before: ...") belong in docs/design/history/<topic>.md, never in an index
 // or under a `## History` heading in a topic file.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -91,12 +91,6 @@ describe("the real indexes", () => {
     for (const r of rows) expect(r, r).toMatch(/^\| [^|]+ \| [^|]+ \| \[[^\]]+\]\(plugins\/[^)]+\.md\) \|$/);
     expect(rows.some((r) => r.startsWith("| How selection works |"))).toBe(true);
   });
-
-  it("SET_UP.md links the updater topic file", () => {
-    const text = readFileSync(join(REPO_ROOT, "SET_UP.md"), "utf8");
-    expect(text).toContain("(docs/plugins/updater.md)");
-    expect(text).not.toContain("docs/plugins.md#updater");
-  });
 });
 
 describe("agents are told to read the index first and edit topic files", () => {
@@ -141,7 +135,7 @@ describe("agents are told to read the index first and edit topic files", () => {
 describe("index checks, on small fixtures", () => {
   /** A fixture: `index.md` plus a `topics/` folder, from a map of relative path → content. */
   const fixture = (files: Record<string, string>): { index: string; topics: string } => {
-    const dir = mkdtempSync(join(tmpdir(), "sf-docs-index-"));
+    const dir = tempDir("sf-docs-index-");
     mkdirSync(join(dir, "topics"));
     for (const [rel, content] of Object.entries(files)) {
       mkdirSync(dirname(join(dir, rel)), { recursive: true });

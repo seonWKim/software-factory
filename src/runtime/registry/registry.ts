@@ -21,7 +21,7 @@ export const DESCRIPTOR_PATTERNS = {
   signal: /\.signal\.(?:ts|js)$/,
 } as const;
 
-export type DescriptorKind = keyof typeof DESCRIPTOR_PATTERNS;
+type DescriptorKind = keyof typeof DESCRIPTOR_PATTERNS;
 
 export interface Located<D> {
   /** Path relative to the source root. */
@@ -75,27 +75,31 @@ export class Registry {
 
   /**
    * Dispatch rules (RFC 0015 §6.2): a command has exactly one handler; an accepted type must be on a topic; with
-   * `consumed` (the components whose consumers the roles build), every handler sits in one of them, since a
-   * handler no consumer subscribes would let its messages pile up unread. Returns every violation; startup
-   * refuses a non-empty list.
+   * `components` (the components whose consumers the roles build), every handler sits in one of them, since a
+   * handler no consumer subscribes would let its messages pile up unread. With `consumed` (one role's share of
+   * `components`), the first two rules cover only that role's handlers and topics: another role's are its own
+   * check. Returns every violation; startup refuses a non-empty list.
    */
-  problems(consumed?: readonly string[]): string[] {
-    const out: string[] = [];
-    if (consumed) {
-      for (const h of this.handlers) {
-        const component = h.file.split("/")[0]!;
-        if (!consumed.includes(component)) out.push(`handler ${h.descriptor.name} (${h.file}) is in ${component}, which no role consumes (${consumed.join(", ")})`);
+  problems(components?: readonly string[], consumed?: readonly string[]): string[] {
+    const out = new Set<string>();
+    const mine = (component: string) => !consumed || consumed.includes(component);
+    const command = (type: string) => {
+      const n = this.handlersFor(type).length;
+      if (n !== 1) out.add(`command ${type} has ${n} handlers; a command needs exactly one`);
+    };
+    for (const h of this.handlers) {
+      const component = h.file.split("/")[0]!;
+      if (components && !components.includes(component)) out.add(`handler ${h.descriptor.name} (${h.file}) is in ${component}, which no role consumes (${components.join(", ")})`);
+      if (!mine(component)) continue;
+      for (const type of h.descriptor.accepts) {
+        if (!this.topicByType.has(type)) out.add(`message type ${type} is accepted by a handler but declared on no topic`);
+        else if (this.kindOf(type) === "command") command(type);
       }
     }
     for (const [type, located] of this.topicByType) {
-      const kind = located.descriptor.messages[type];
-      const n = this.handlersFor(type).length;
-      if (kind === "command" && n !== 1) out.push(`command ${type} has ${n} handlers; a command needs exactly one`);
+      if (mine(located.descriptor.owner) && located.descriptor.messages[type] === "command") command(type);
     }
-    for (const type of this.byType.keys()) {
-      if (!this.topicByType.has(type)) out.push(`message type ${type} is accepted by a handler but declared on no topic`);
-    }
-    return out;
+    return [...out];
   }
 }
 

@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { localProject } from "../src/load-config.js";
@@ -20,6 +19,7 @@ import { cleanScanner, config, prompts, silent, triageSpec } from "./helpers/fak
 import { newStore } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 import { git } from "./helpers/merge-record.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // End to end over a real git repo (as tests/merge-queue-flow.test.ts). A local change to web/ whose merged commit fails
 // the UI check while `main` alone passes it leaves the merge queue, `main` does not move, the item's thread names the
@@ -36,7 +36,7 @@ describe("merge queue: a failing UI check (real git)", { timeout: 120_000 }, () 
    * `o.test`: the test command (default: passes); `o.check_tz`: repo.check_tz; `o.machine_tz`: the worker's own TZ.
    */
   async function uiFactory(script: string, depth = 1, o: { test?: string[]; check_tz?: string; machine_tz?: string } = {}) {
-    const root = mkdtempSync(join(tmpdir(), "sf-ui-check-"));
+    const root = tempDir("sf-ui-check-");
     const repo = join(root, "repo");
     sh(root, "init", "--quiet", "-b", "main", repo);
     writeFileSync(join(repo, "package.json"), JSON.stringify({ name: "x", private: true, scripts: { "check:responsive": script } }));

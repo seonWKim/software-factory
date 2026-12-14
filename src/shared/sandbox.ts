@@ -9,6 +9,21 @@ export interface SandboxSpec {
   base_ref: string;
   /** Per-worker resources (Phase 2): ports, test DB. */
   ports?: number[];
+  /**
+   * The lane whose reserved folders the run takes first (the `pool` plugin, design 05-sandbox-pool.md, Lanes), e.g.
+   * MERGE_QUEUE_LANE. A run naming no lane never takes a lane's folder. A sandbox without lanes ignores it.
+   */
+  lane?: string;
+}
+
+/** The merge queue's lane: its merge-check runs (not the full suite) take the folder reserved for it, kept warm between checks. */
+export const MERGE_QUEUE_LANE = "merge-queue";
+
+/** Local mode: the factory repo's local base does not contain `origin/<base>`, so a run cut from it would be measured against an old commit. */
+export class BaseBehindOrigin extends Error {
+  constructor(readonly base: string) {
+    super(`local ${base} does not contain origin/${base}: it is behind origin, so a run would start from an old base`);
+  }
 }
 
 export interface SandboxHandle {
@@ -25,6 +40,23 @@ export interface SandboxHandle {
    * `origin/<base_ref>` in the run folder before the agent runs.
    */
   readonly base_sha?: string;
+  /**
+   * The lock file hash (`lockHash`, src/shared/kept-deps.ts) of the node_modules the sandbox kept in this folder
+   * from an earlier run (the `pool` plugin); the folder's own lock file hashes the same. Absent: nothing was kept.
+   */
+  readonly kept_deps?: string;
+}
+
+/** How the run that used a folder ended, as far as `destroy` needs it. */
+export interface FolderEnd {
+  /** The run failed or threw: a sandbox that keeps files between runs drops what the run may have left broken. */
+  readonly failed: boolean;
+  /**
+   * The run's install step passed on the folder's manifests as they are now, so its node_modules matches the lock
+   * file even when the run changed it (a merge check merging a branch that changes package-lock.json). Absent: a
+   * changed manifest drops what the folder kept.
+   */
+  readonly deps_installed?: boolean;
 }
 
 export interface ExecOptions {
@@ -83,6 +115,24 @@ export interface Sandbox {
    */
   listLocalFiles?(spec: { repo: string; ref: string; path: string }): Promise<string[] | null>;
   /**
+   * The files under the folder `path` in the local branch `ref` that hold `name` as a whole word, by `git grep` over
+   * objects (no clone, no fetch); null when the branch is missing. The caller reads their import statements.
+   */
+  grepLocalFiles?(spec: { repo: string; ref: string; path: string; name: string }): Promise<string[] | null>;
+  /**
+   * Read-only, from objects only (no checkout, no fetch, no write): a git function over the tree of the factory
+   * repo's local branch `ref`, with that branch's commit; null when the branch is missing. It runs `ls-files` (the
+   * tree's files) and `grep` (over the tree, paths repo-relative) and refuses every other verb. The merge queue's
+   * base-move rule walks the test graph of the new base with it (design 10-event-driven). Absent: that rule re-checks.
+   */
+  localTreeGit?(spec: { repo: string; ref: string }): Promise<{ commit: string; git: (args: string[]) => Promise<string> } | null>;
+  /**
+   * From objects only (no fetch, no checkout): the paths changed from `from` (absent: `to`'s first parent) to `to`,
+   * sorted; null when either commit cannot be read. `since_fork` (with `from`): what `to` changed since it left `from`
+   * (three-dot), which the merge queue's base-move rule reads as the branch's own files (design 10-event-driven).
+   */
+  localChangedFiles?(spec: { repo: string; to: string; from?: string; since_fork?: boolean }): Promise<string[] | null>;
+  /**
    * Trusted, from objects only (no checkout, no fetch, no ref written): the factory repo's trusted base (`origin/<base_ref>`,
    * or the local branch when nothing fetches origin) with its committer time, and, given `head_sha`, what that head changes
    * against it as `git diff <base>...<head>` lists it: each file with its added and removed line counts, and, given `path`
@@ -115,8 +165,11 @@ export interface Sandbox {
    * ends, whatever the outcome; a pause skips it. Absent: no reattach, a paused run always gets a new folder.
    */
   reattach?(id: string): Promise<SandboxHandle | null>;
-  /** Idempotent. Safe on an already-destroyed handle. */
-  destroy(handle: SandboxHandle): Promise<void>;
+  /**
+   * Idempotent. Safe on an already-destroyed handle. `end`: how the run ended, when the caller knows (the worker
+   * does); absent, a sandbox treats the run as not failed.
+   */
+  destroy(handle: SandboxHandle, end?: FolderEnd): Promise<void>;
 }
 
 export interface ChangesSpec {
@@ -185,3 +238,11 @@ export interface ReconcileStart {
 }
 
 export type NewBranchResult ={ created: true; sha: string } | { created: false; reason: "exists" | "base_moved" };
+
+/** The git argv a read-only tree read runs at `commit`: `ls-files` (as `ls-tree`) or `grep` with only -z -I -E -l, from objects only; any other verb throws. */
+export function treeGitArgv([verb, ...rest]: string[], commit: string): string[] {
+  const dash = rest.indexOf("--");
+  if (verb === "ls-files") return ["ls-tree", "-r", "--name-only", "-z", "--full-tree", commit];
+  if (verb !== "grep" || dash < 0 || rest.slice(0, dash).some((a) => a.startsWith("-") && !/^-[zIEl]$/.test(a))) throw new Error(`the tree read allows only ls-files and grep (flags -z -I -E -l): ${JSON.stringify(verb)}`);
+  return ["grep", "--no-textconv", ...rest.slice(0, dash), commit, ...rest.slice(dash)];
+}

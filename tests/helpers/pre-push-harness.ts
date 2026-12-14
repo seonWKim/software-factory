@@ -4,7 +4,7 @@ import type { FactoryConfig } from "../../src/shared/config-types.js";
 import type { Floor } from "../../src/shared/policy.js";
 import type { GateEntry } from "../../src/shared/checks.js";
 import { ControllerRole } from "../../src/runtime/roles/controller-role.js";
-import type { WorkItem, WorkerId } from "../../src/shared/types.js";
+import type { DoneCheck, WorkItem, WorkerId } from "../../src/shared/types.js";
 import { Worker } from "../../src/worker/index.js";
 import { NoKeepAwake } from "../../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
@@ -134,6 +134,8 @@ export async function setup(opts: {
   /** Files committed to the base branch before the item starts. */
   base?: Record<string, string>;
   floors?: Floor[];
+  /** The triage answer's done checks; absent: the one manual line of `spec`. */
+  done_checks?: DoneCheck[];
   /** Merged into the repo config: test_command and test_selection. */
   repo?: Partial<FactoryConfig["repo"]>;
 } = {}) {
@@ -154,7 +156,7 @@ export async function setup(opts: {
   const fixSteps: AgentRunSpec[] = [];
   const reply = (): Partial<AgentRunResult> => ({ output: { summary: "changed a", next_steps: "none" } });
   const runner = new FakeRunner({
-    triage: () => ({ output: spec }),
+    triage: () => ({ output: { ...spec, done_checks: opts.done_checks ?? spec.done_checks } }),
     implement: (s) => {
       if (s.prompt.includes("## Checks failed before push")) {
         fixSteps.push(s);

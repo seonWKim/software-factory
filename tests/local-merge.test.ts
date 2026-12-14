@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { FactoryConfig } from "../src/shared/config-types.js";
@@ -11,6 +10,7 @@ import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { cleanScanner, config, silent } from "./helpers/fakes/config.js";
 import { PROJECT_KEY, newStore } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // The local merge's reply says how to run the result (design 04-gate-commands, restart): with `repo.restart_command`
 // set, the Restart app button and `factory restart`; without it, the repo's README.md and bin/ when they exist, else
@@ -73,7 +73,7 @@ describe("NoOpSandbox.revertLocal", () => {
 
   /** A repo whose main is a merge of `factory/wi_1` (one file changed) onto `green`. */
   function merged() {
-    const root = mkdtempSync(join(tmpdir(), "sf-revert-"));
+    const root = tempDir("sf-revert-");
     const repo = join(root, "repo");
     git(root, "init", "--quiet", "-b", "main", repo);
     writeFileSync(join(repo, "a.txt"), "green\n");

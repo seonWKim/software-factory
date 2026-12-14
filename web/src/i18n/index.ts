@@ -42,7 +42,7 @@ export function formatDecimal(n: number): string {
 }
 
 /** The unit keys of the catalog: time units and the compact thousand and million suffixes. */
-export type UnitKey = "d" | "h" | "m" | "s" | "ms" | "million" | "thousand";
+type UnitKey = "d" | "h" | "m" | "s" | "ms" | "million" | "thousand";
 
 /** `n` with its unit suffix in the active locale: (12, "s") → "12s"; `decimal` shows one decimal: (2, "thousand", true) → "2.0k". */
 export function withUnit(n: number, unit: UnitKey, decimal = false): string {

@@ -23,6 +23,8 @@ export interface CheckResult {
   how: string;
   /** The last CHECK_TAIL_CHARS of stdout and stderr, redacted. Empty for a passing check. */
   tail: string;
+  /** The failing tests (and first assertion message) the whole redacted output names, at most 10; absent: none found or the check passed. */
+  failing_tests?: string[];
   /** The done-when lines this command checks (doneCheckRound); absent: none. */
   lines?: string[];
   /** A test file check whose file does not exist (doneCheckRound's `missing`): the file, and the closest existing one by name. */
@@ -35,11 +37,11 @@ export interface CheckRound {
   failed: CheckResult | null;
 }
 
-/** `repo.test_selection`: hand-written hub files (neither picked nor walked) and the always-run files or prefixes. */
-export interface TestSelectionConfig { hubs: string[]; always: string[] }
-
-/** Whether the check before push narrows the test command (enforce) or runs it whole and records the selection (shadow). */
-export type SelectionMode = "shadow" | "enforce";
+/**
+ * `repo.test_selection`: hand-written hub files (neither picked nor walked), the always-run files or prefixes, and the
+ * global files whose change runs the whole test command (folders end in `/`, `*` matches within a path segment).
+ */
+export interface TestSelectionConfig { hubs: string[]; always: string[]; full: string[] }
 
 /** What the text says in place of a redacted value. */
 export const REDACTED = "[redacted]";
@@ -93,7 +95,8 @@ export const CHECKS_FAILED_RUN = "checks_failed";
 
 /**
  * The run failure code of an implement run whose check could not start its tools: a module under node_modules
- * or a tool binary is missing (issue #229), or the JDK or Gradle is missing or cannot be set up. An infrastructure failure: the code cannot fix the host's install,
+ * or a tool binary is missing (issue #229), or the JDK or Gradle is missing, too old or cannot be set up, or a port is
+ * already in use. An infrastructure failure: the code cannot fix the host's install,
  * so the fix step is skipped and the retry does not spend a task attempt.
  */
 export const TOOLCHAIN_MISSING = "toolchain_missing";
@@ -105,10 +108,10 @@ export const TOOLCHAIN_MISSING = "toolchain_missing";
 export const BASE_CHECKOUT_DIR = ".factory-base";
 
 /** The tool a missing-toolchain line is about, in the alert's words (design 03-risk). */
-export type MissingTool = "the JDK" | "Gradle" | "the Node tools";
+type MissingTool = "the JDK" | "Gradle" | "the Node tools" | "the port";
 
 /** The patterns of a missing toolchain, each with the tool it is about. */
-export const SETUP_LINES: readonly { readonly re: RegExp; readonly tool: MissingTool }[] = [
+const SETUP_LINES: readonly { readonly re: RegExp; readonly tool: MissingTool }[] = [
   // Node: a dependency the check imports is not installed where it looks.
   { re: /Cannot find (?:module|package) ['"][^'"]*node_modules[^'"]*['"]/, tool: "the Node tools" },
   // A tool binary the check runs is not there.
@@ -122,6 +125,11 @@ export const SETUP_LINES: readonly { readonly re: RegExp; readonly tool: Missing
   { re: /JAVA_HOME is set to an invalid directory/, tool: "the JDK" },
   // Gradle finds no JDK for the toolchain the build asks for.
   { re: /No matching toolchain/, tool: "the JDK" },
+  // A JDK too old for the build: a class built for a newer one, or a javac older than the release asked for.
+  { re: /UnsupportedClassVersionError/, tool: "the JDK" },
+  { re: /error: invalid source release: \d+/, tool: "the JDK" },
+  // A port already in use is the host's, not the code's.
+  { re: /EADDRINUSE/, tool: "the port" },
   // The Gradle wrapper cannot download its distribution.
   { re: /Could not install Gradle/, tool: "Gradle" },
   { re: /UnknownHostException[^\n]*services\.gradle\.org/, tool: "Gradle" },
@@ -156,7 +164,7 @@ export function toolchainMissing(text: string): string | null {
 export const CHECK_TAIL_CHARS = 2000;
 
 /** `e`'s folder with `argv`: a plain argv when `e` has no folder. */
-export function withArgv(e: GateEntry, argv: string[]): GateEntry {
+function withArgv(e: GateEntry, argv: string[]): GateEntry {
   const dir = gateDir(e);
   return dir === undefined ? argv : { dir, argv };
 }
@@ -172,7 +180,7 @@ export function ranFields(e: GateEntry): Pick<CheckResult, "command" | "dir"> {
 export const nonEmptyStrings = (v: unknown): v is string[] => Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === "string" && x !== "");
 
 /** `dir` as a folder inside the run folder, `/`-separated with no `.` or empty part ("" is the run folder itself); null when absolute or above it. */
-export function insideRunFolder(dir: string): string | null {
+function insideRunFolder(dir: string): string | null {
   if (/^([/\\]|[A-Za-z]:)/.test(dir)) return null;
   const out: string[] = [];
   for (const seg of dir.split(/[/\\]/)) {
@@ -256,7 +264,7 @@ export function withTestFiles(cmd: GateEntry, files: readonly string[]): GateEnt
  * extension), the file name without its folder and extension, and `--tests <class>` for a test class name as it is.
  * The wildcard matches the test class in any package; its exact package is not read.
  */
-export function gradleTestFilters(files: readonly string[]): string[] {
+function gradleTestFilters(files: readonly string[]): string[] {
   return files.flatMap((f) => {
     if (!/[/\\]/.test(f) && !/\.(?:java|kt|kts|groovy|scala)$/.test(f)) return ["--tests", f];
     const name = f.replace(/\/+$/, "").split("/").pop() ?? f;
@@ -269,7 +277,7 @@ export function gradleTestFilters(files: readonly string[]): string[] {
 export const doneCheckCommands = (repo: FactoryConfig["repo"]): string[] => checkCommands(repo).map(commandText);
 
 /** The outcome of a test file check whose file does not exist (design 04-pre-push-gates), in place of its exit code. */
-export const missingTestFileText = (file: string): string => `the check names ${file}, which does not exist`;
+const missingTestFileText = (file: string): string => `the check names ${file}, which does not exist`;
 
 export function exitText(r: Pick<ExecResult, "exit_code" | "signal" | "timed_out">): string {
   return r.timed_out ? "timed out" : `exited ${r.exit_code ?? r.signal ?? "abnormally"}`;
@@ -285,7 +293,7 @@ export interface DoneCheckResult {
 }
 
 /** The argv of one done check: its repo check command, `repo.test_command` on its test file only, or null (manual). */
-export function doneCheckArgv(repo: FactoryConfig["repo"], c: DoneCheck): GateEntry | null {
+function doneCheckArgv(repo: FactoryConfig["repo"], c: DoneCheck): GateEntry | null {
   if ("manual" in c) return null;
   if ("test_file" in c) return withTestFiles(repo.test_command, [c.test_file]);
   return checkCommands(repo).find((cmd) => commandText(cmd) === c.command) ?? null;

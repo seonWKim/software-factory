@@ -48,10 +48,10 @@ export function canAutoMerge(tier: Tier, dials: Dials, incomplete = false): bool
 
 export { AUTO_ACTOR } from "./types/coordination.js";
 /** The lowest tier auto mode never approves or merges, whatever the settings say. */
-export const AUTO_NEVER_TIER = 4;
+const AUTO_NEVER_TIER = 4;
 
 /** One triage decision as auto mode reads it: its proposed default (null: none) and its owner-only flag. */
-export interface AutoDecision {
+interface AutoDecision {
   default: string | null;
   owner_only: boolean;
 }
@@ -151,7 +151,7 @@ export function failureClass(outcome: RunOutcome | null): FailureClass {
  * The error code on the outcome of a queued implement or update run that an accepted interactive takeover cancelled
  * (design §5 Restarts, 2026-11-19). The run stays `cancelled`; the outcome only marks it as no attempt.
  */
-export const INTERACTIVE_TAKEOVER = "interactive_takeover";
+const INTERACTIVE_TAKEOVER = "interactive_takeover";
 export const TAKEOVER_OUTCOME: RunOutcome = {
   status: "failed", error_code: INTERACTIVE_TAKEOVER, detail: "an interactive task took the item over before the run started", infra: false,
 };
@@ -201,9 +201,9 @@ export function stallIsGlobal(latest: Timestamp | null, stalledAt: number, stall
  * past it until a probe answers (`MODEL_ANSWERED`). `MODEL_STALL_SINCE` reads when the pause began.
  */
 export const MODEL_STALL = "model_stall" as const;
-export const MODEL_STALL_SINCE = "model_stall_since" as const;
+const MODEL_STALL_SINCE = "model_stall_since" as const;
 /** The time of the last probe that got an answer: it ends a stall pause whose probe time it is not before. */
-export const MODEL_ANSWERED = "model_answered" as const;
+const MODEL_ANSWERED = "model_answered" as const;
 
 /**
  * The error code of an implement run whose pre-push check failed twice and whose failing test files fail the
@@ -260,7 +260,7 @@ export const NETWORK_UNAVAILABLE = "network_unavailable";
 export const NETWORK = "network" as const;
 export const NETWORK_SINCE = "network_since" as const;
 /** When the last network probe passed (or the pause was ended by hand): ends a network pause not after it. */
-export const NETWORK_ANSWERED = "network_answered" as const;
+const NETWORK_ANSWERED = "network_answered" as const;
 
 /**
  * The claim pauses that end when a probe passes, not at a time, with their two helper rows: when the pause began
@@ -382,7 +382,7 @@ export function retryNotBefore(o: {
 const PAUSE_CODES: readonly string[] = [FORGE_AUTH, PREFLIGHT_ACCESS, GITHUB_RATE_LIMITED];
 
 /** The implement preflight's checks, in order. Each failure's detail starts with `<check>: `. */
-export const PREFLIGHT_CHECKS = ["push_access", "pr_api", "base_fetch"] as const;
+const PREFLIGHT_CHECKS = ["push_access", "pr_api", "base_fetch"] as const;
 
 /** The preflight check a failure's detail names (its `<check>: ` prefix); null when it names none. */
 export function preflightCheck(detail: string): (typeof PREFLIGHT_CHECKS)[number] | null {
@@ -416,7 +416,7 @@ export const REPEATED_FAILURE = "repeated_failure";
 export const FAST_FAILURE_MS = 60_000;
 
 /** The longest detail line the repeated-failure rule compares. */
-export const FAILURE_LINE_CHARS = 200;
+const FAILURE_LINE_CHARS = 200;
 
 /** The part of a failure's detail the repeated-failure rule compares: its first line, up to 200 characters. */
 export function failureLine(detail: string): string {

@@ -22,17 +22,26 @@ import type { CoordinationSettings, HoldPolicy } from "../shared/stores/coordina
  */
 
 /** Default `max_coordination_cost`: two ordinary shared files (2.0) run in parallel, a hotspot (3.0) does not. */
-export const DEFAULT_MAX_COORDINATION_COST = 2.5;
+const DEFAULT_MAX_COORDINATION_COST = 2.5;
 /** The weight of any shared path. */
-export const BASE_WEIGHT = 1.0;
+const BASE_WEIGHT = 1.0;
+/**
+ * The weight of a shared path under `tests/` (design §5, decided 2026-12-06): test overlap rarely becomes a merge
+ * conflict, yet tests were 87% of the shared files in holds. A learned or hotspot weight still wins.
+ */
+export const TEST_WEIGHT = 0.1;
+/** The most all shared test paths weighing TEST_WEIGHT add to a cost together, so test-only overlap never holds. */
+export const TEST_COST_CAP = 0.5;
+/** The folder whose paths weigh TEST_WEIGHT. */
+const TESTS_FOLDER = "tests/";
 /** Recorded conflicts from which a path weighs more than BASE_WEIGHT. */
-export const LEARNED_FROM = 2;
+const LEARNED_FROM = 2;
 /** Weight added per recorded conflict, from LEARNED_FROM on: 1.0 + 0.5 per conflict. */
-export const LEARNED_STEP = 0.5;
+const LEARNED_STEP = 0.5;
 /** A learned weight never goes above this. */
-export const LEARNED_CAP = 4.0;
+const LEARNED_CAP = 4.0;
 /** Default `hotspot_weight`. */
-export const DEFAULT_HOTSPOT_WEIGHT = 3.0;
+const DEFAULT_HOTSPOT_WEIGHT = 3.0;
 /**
  * Default `hotspot_paths`: the files nearly every change touches, and that conflict when two do. A mechanical path
  * (`docs/design.md`) is never a hotspot, so it is not listed here.
@@ -56,12 +65,12 @@ export const DEFAULT_MECHANICAL: readonly string[] = [
   "docs/plugins/",
 ];
 /** Default `mechanical_weight`: well below BASE_WEIGHT, so a few index and History lines never hold a run. */
-export const DEFAULT_MECHANICAL_WEIGHT = 0.25;
+const DEFAULT_MECHANICAL_WEIGHT = 0.25;
 
-export const HOLD_POLICY_MODES = ["hold", "run_after_minutes", "run"] as const;
+const HOLD_POLICY_MODES = ["hold", "run_after_minutes", "run"] as const;
 /** `minutes` of `run_after_minutes` when the value gives none. */
 export const DEFAULT_HOLD_MINUTES = 120;
-export const DEFAULT_HOLD_POLICY: HoldPolicy = { mode: "run_after_minutes", minutes: DEFAULT_HOLD_MINUTES };
+const DEFAULT_HOLD_POLICY: HoldPolicy = { mode: "run_after_minutes", minutes: DEFAULT_HOLD_MINUTES };
 
 /** A checked `hold_policy`; throws the config loader's message. `minutes` absent: DEFAULT_HOLD_MINUTES. */
 export function parseHoldPolicy(value: unknown): HoldPolicy {
@@ -80,7 +89,7 @@ export function parseHoldPolicy(value: unknown): HoldPolicy {
 }
 
 /** Default `conflict_window_days`: older conflicts add no learned weight. */
-export const DEFAULT_CONFLICT_WINDOW_DAYS = 3;
+const DEFAULT_CONFLICT_WINDOW_DAYS = 3;
 
 /** The oldest conflict time a claim at `now` counts: `conflict_window_days` before it. */
 export function conflictWindowStart(now: Date, s: Pick<CoordinationSettings, "conflict_window_days">): Timestamp {
@@ -113,7 +122,7 @@ function isHotspot(path: string, hotspots: readonly string[]): boolean {
  * Whether `path` is a mechanical path: equal to one, or under a mechanical folder. A folder that only holds one
  * (e.g. `docs/`) is not: it covers other files too.
  */
-export function isMechanical(path: string, mechanical: readonly string[]): boolean {
+function isMechanical(path: string, mechanical: readonly string[]): boolean {
   return mechanical.some((m) => isUnder(path, m));
 }
 
@@ -128,7 +137,8 @@ function conflictsOn(path: string, conflicts: ReadonlyMap<string, number>): numb
 /**
  * One shared path's weight: the highest of BASE_WEIGHT, its learned weight and, for a hotspot, the hotspot weight.
  * A mechanical path is never a hotspot: it weighs `mechanical_weight`, or its learned weight when that is higher
- * (from LEARNED_FROM recorded conflicts, which only real resolve runs add).
+ * (from LEARNED_FROM recorded conflicts, which only real resolve runs add). A path under `tests/` that is no
+ * hotspot weighs TEST_WEIGHT, or its learned weight from LEARNED_FROM recorded conflicts.
  */
 export function pathWeight(path: string, conflicts: ReadonlyMap<string, number>, s: CoordinationSettings): SharedPath {
   const n = conflictsOn(path, conflicts);
@@ -137,6 +147,9 @@ export function pathWeight(path: string, conflicts: ReadonlyMap<string, number>,
     return { path, weight, conflicts: n, hotspot: false, mechanical: true };
   }
   const hotspot = isHotspot(path, s.hotspots);
+  if (!hotspot && isUnder(path, TESTS_FOLDER)) {
+    return { path, weight: n >= LEARNED_FROM ? learnedWeight(n) : TEST_WEIGHT, conflicts: n, hotspot };
+  }
   return { path, weight: Math.max(BASE_WEIGHT, learnedWeight(n), hotspot ? s.hotspot_weight : 0), conflicts: n, hotspot };
 }
 
@@ -147,7 +160,15 @@ export function pathWeight(path: string, conflicts: ReadonlyMap<string, number>,
  */
 export const UNCLAIMED_INDEXES: readonly string[] = ["docs/design.md", "web/src/i18n/en.ts"];
 
-/** The cost of running two items side by side: the shared paths with their weights, and their sum. */
+/** Whether a shared path weighs TEST_WEIGHT, so it counts toward TEST_COST_CAP. */
+function plainTest(p: SharedPath): boolean {
+  return !p.hotspot && !p.mechanical && p.conflicts < LEARNED_FROM && isUnder(p.path, TESTS_FOLDER);
+}
+
+/**
+ * The cost of running two items side by side: the shared paths with their weights, and their sum, with the paths
+ * weighing TEST_WEIGHT adding at most TEST_COST_CAP together.
+ */
 export function coordinationCost(
   a: readonly string[],
   b: readonly string[],
@@ -156,8 +177,10 @@ export function coordinationCost(
 ): { shared: SharedPath[]; cost: number } {
   const claimed = (p: string) => !UNCLAIMED_INDEXES.includes(p) || (a.includes(p) && b.includes(p));
   const shared = pathsOverlap(a, b).filter(claimed).map((p) => pathWeight(p, conflicts, s));
-  // Weights are multiples of 0.25 by default; rounding keeps a sum like 2.4999999 from slipping under a threshold.
-  const cost = Math.round(shared.reduce((sum, p) => sum + p.weight, 0) * 1000) / 1000;
+  // Rounding keeps a sum like 2.4999999 (weights of 0.1 and 0.25) from slipping under a threshold.
+  const tests = Math.min(TEST_COST_CAP, shared.filter(plainTest).reduce((sum, p) => sum + p.weight, 0));
+  const rest = shared.filter((p) => !plainTest(p)).reduce((sum, p) => sum + p.weight, 0);
+  const cost = Math.round((tests + rest) * 1000) / 1000;
   return { shared, cost };
 }
 
@@ -168,7 +191,8 @@ export interface Holder {
   project: string;
   /** How comments name it: "#92". */
   ref: string;
-  kind: "running" | "pr" | "waiting";
+  /** `session`: an open interactive session; only the start decision's session hold names it, never coordinate's holders. */
+  kind: "running" | "pr" | "waiting" | "session";
   files: readonly string[];
   /** `files` are allowed_paths, because the holder's open PR has no stored file list. */
   fallback: boolean;
@@ -223,7 +247,7 @@ export function holdsOn(
 }
 
 /** An item as the session rule reads it: the files it claims are `files_to_change`, else `allowed_paths`. */
-export type ClaimingItem = Pick<WorkItem, "id" | "project" | "files_to_change" | "allowed_paths">;
+type ClaimingItem = Pick<WorkItem, "id" | "project" | "files_to_change" | "allowed_paths">;
 
 /**
  * The interactive session rule (design 05-dependencies, decided 2026-11-21): a session start next to running work,

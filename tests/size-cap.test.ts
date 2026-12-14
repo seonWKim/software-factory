@@ -163,14 +163,14 @@ describe("overCapApproval", () => {
   const approved = { patch: { stage: "RUNNING" as const }, detail: { note: "why" } };
 
   it("refuses with no note, or a blank one, with the size, the caps and the proposed cap", () => {
-    for (const note of [null, "", "  \n "]) expect(overCapApproval(over, actor, note, approved)).toEqual({ refuse: overCapNoteRequired(over as never) });
+    for (const note of [null, "", "  \n "]) expect(overCapApproval(over, actor, note, approved)).toEqual({ refuse: overCapNoteRequired(over as never), code: "over_cap_note" });
     const text = overCapNoteRequired(over as never);
     expect(text).toContain("2000 lines in 12 files is over the cap (`max_diff_lines` = 1500, `max_diff_files` = 40)");
     expect(text).toContain("reply `/approve <why>` to approve a one-time cap of 2000 lines and 40 files, so nothing was stored");
   });
 
   it("refuses at too_large when the blocked run recorded no size, note or not", () => {
-    expect(overCapApproval({ sizes: null }, actor, "why", approved)).toEqual({ refuse: OVER_CAP_NO_SIZE });
+    expect(overCapApproval({ sizes: null }, actor, "why", approved)).toEqual({ refuse: OVER_CAP_NO_SIZE, code: "over_cap_no_size" });
   });
 
   it("with a note: the approval's own transition gets the size_cap_approved record, which holds the one-time cap, and no patch field", () => {

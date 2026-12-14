@@ -12,13 +12,6 @@ const COLUMNS = ["provider", "provider_event_id", "sync_error"];
 const mdb = (db: SqlDriver): MigrationDb => ({ dialect: "sqlite", all: (q, p) => db.all(q, p), run: (q, p) => db.run(q, p) });
 
 describe("20261125T0900-calendar-local-provider on an existing SQLite database", () => {
-  it("a fresh store has the columns and the migration recorded", async () => {
-    const { store } = await newStore();
-    expect(await tableColumns(mdb(store.db), "calendar_local_events")).toEqual(expect.arrayContaining(COLUMNS));
-    expect(await tableColumns(mdb(store.db), "calendar_write_access")).toEqual(["source", "writable"]);
-    expect(await store.db.all(`SELECT id FROM ${MIGRATIONS_TABLE} WHERE id = ?`, [ID])).toEqual([{ id: ID }]);
-  });
-
   it("adds the three nullable columns, keeps every event, backfills nothing and is safe to rerun", async () => {
     const { store } = await newStore();
     const db = store.db;

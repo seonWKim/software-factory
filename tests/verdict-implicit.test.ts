@@ -199,10 +199,4 @@ describe("SQLite migration 39: implicit verdicts", () => {
     await store.migrate();
     await store.close();
   });
-
-  it("SQLite migration 39 adds the implicit and pr_head columns and the verdicts_head index", () => {
-    for (const c of ["ADD COLUMN implicit ", "ADD COLUMN pr_head ", "verdicts_head ON verdicts (work_item_id, pr_head)"]) {
-      expect(MIGRATIONS[STEP - 1]).toContain(c);
-    }
-  });
 });

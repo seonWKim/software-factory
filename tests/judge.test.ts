@@ -1,6 +1,4 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseJudge } from "../src/shared/outputs.js";
@@ -12,6 +10,7 @@ import { type AgentRunSpec, SESSION_ROLES } from "../src/shared/agent-runner.js"
 import { FakeRunner, FakeSandbox } from "./helpers/fakes/runner.js";
 import { cleanScanner, config } from "./helpers/fakes/config.js";
 import { REPO } from "./architecture/lib.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // The judge of a goal split (design 04-split-specs): its answer's schema, its read-only role and prompt, its golden
 // case (its run on the strong class: tests/runner.test.ts). No test calls a live model: every answer comes from a FakeRunner.
@@ -61,7 +60,7 @@ describe("judge role", () => {
 
 describe("judge golden replay", () => {
   it("replays its cases on the strong class with the judge schema: fix or ask flags a case, next or done passes it", async () => {
-    const tmp = await mkdtemp(join(tmpdir(), "sf-judge-"));
+    const tmp = tempDir("sf-judge-");
     const runner = new FakeRunner({
       judge: (s: AgentRunSpec) => ({ output: s.prompt.includes("No item is lost") ? { verdict: "fix", reason: "the last chunk is dropped", fix } : { verdict: "done", reason: "ok" } }),
     });

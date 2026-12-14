@@ -11,7 +11,7 @@ describe("unit-messages", () => {
     expect(handler.accepts).toEqual([MERGE_CHECK_TIMED_OUT]);
     const { store } = await newStore();
     const got: Envelope[] = [];
-    const decisions: Decisions = { consumeEvent: async () => {}, consumeCommand: async () => {}, deliveryCompleted: async () => {}, receive: async (m) => void got.push(m) };
+    const decisions: Decisions = { consumeEvent: async () => {}, consumeCommand: async () => {}, deliveryCompleted: async () => {}, runFinished: async () => {}, receive: async (m) => void got.push(m) };
     const m = envelope(
       { type: MERGE_CHECK_TIMED_OUT, subject: "mq:p:main", idempotency_key: "e1:check:v1:timeout", idempotency_key_ttl_ms: 1_000, payload: { entry_id: "e1", run_key: "e1:check:v1" } },
       { id: null, correlation_id: "c", project_id: "p", passport_id: null, occurred_at: "2026-11-08T00:00:00.000Z" },

@@ -11,7 +11,7 @@ import type { LLMProvider, LLMRequest, LLMResponse } from "./shared/llm-provider
 
 export type ModelClass = LLMRequest["model_class"];
 
-export interface LlmCheckDeps {
+interface LlmCheckDeps {
   provider: LLMProvider;
   /** The configured `plugins.llm` name. LLMProvider has no name of its own. */
   providerName: string;
@@ -22,7 +22,7 @@ export interface LlmCheckDeps {
   print?: (line: string) => void;
 }
 
-export interface LlmCheckResult {
+interface LlmCheckResult {
   ok: boolean;
   /** One line, scanned: why the check failed, or null when it passed. */
   reason: string | null;
@@ -59,7 +59,7 @@ export function parseLlmCheckArgs(args: readonly string[]): { model: ModelClass 
 }
 
 /** The fixed schema `{ ok: boolean, n: number }`, checked by hand: no extra keys, no missing ones. */
-export function matchesSchema(parsed: unknown): parsed is { ok: boolean; n: number } {
+function matchesSchema(parsed: unknown): parsed is { ok: boolean; n: number } {
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return false;
   const o = parsed as Record<string, unknown>;
   const keys = Object.keys(o).sort();

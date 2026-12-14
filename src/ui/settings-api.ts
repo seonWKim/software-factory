@@ -1,6 +1,6 @@
 // The Settings page's API (design §8 and §9, issue #236): GET /api/v1/settings reads every settable key with its
 // description, effective value, source, file value, project values, learned values (each resolved through settingsFor,
-// with its evidence run IDs and set time) and "applies at", the PR-only keys with their
+// with its evidence run IDs, their items and set time) and "applies at", the PR-only keys with their
 // descriptions and the last 50 audit rows; POST /api/v1/settings sets or resets one key, or (`"action": "edit-file"`)
 // sets one file-only key of factory.config.json on a new local branch (design 08-settings), or (`"action": "project-label"`)
 // stores the configured repo's project label. Every setting write goes through runSettings (src/settings-cmd.ts),
@@ -27,6 +27,7 @@ import { readProjectLabel, readStoredProject, saveProjectLabel } from "../core/p
 import { PR_ONLY_KEYS, SETTABLE_DEFAULTS, type GlobalSettableKey, type SettingsBase, effectiveSetting, isGateSettableKey, isProjectSettableKey, resolveSettings } from "../core/settings.js"; import { PROJECT_SETTABLE_KEYS, SETTABLE_KEYS, type SettableKey, type SettableValues, type SettingSource } from "../shared/settings-keys.js"; import { type LearnedSettingsSource, settingsFor } from "../shared/settings-values.js";
 import type { RunId, Timestamp, UserId, WorkItemId } from "../shared/types.js";
 import { ConfigFileChangesSql } from "../impl/store/sql/config-file-changes.js";
+import { whenText } from "../shared/plain-words.js";
 import { storeSql } from "../impl/store/sql/store-sql.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { Sandbox } from "../shared/sandbox.js";
@@ -44,8 +45,12 @@ import { Withholder } from "./withhold.js";
 export const CSRF_HEADER = "x-csrf-token";
 /** The rows `settings history` shows by default. */
 export const SETTINGS_HISTORY = 50;
+/** Changes read to find a key's rows when the history is filtered by key. */
+const HISTORY_SCAN = 1000;
 /** Work items read to find the configured repo's project key from a stored label. */
 const PROJECT_SCAN = 500;
+/** Characters kept of a learned value's item title (an untitled item shows its text). */
+const TITLE_MAX = 120;
 /** Learned audit rows read to find each learned value's evidence: far more than the per-project keys a daily run writes. */
 const LEARNED_SCAN = 500;
 
@@ -246,13 +251,14 @@ export async function learnedWithRecords(
 
 /** How the page edits a key. `json`: an object edited as JSON text (`model_by`, `hold_policy`). `text`: free text, sent as a JSON string. `list`: a list of strings, one control per item. */
 type Kind = "number" | "boolean" | "models" | "json" | "mode" | "text" | "list";
-/** The keys with a number box. A key whose built-in default is null is named here too (the spend budgets); `intake_label` is text. */
+/** The keys with a number box. A key whose built-in default is null is named here too (the spend budgets, test_slots); `intake_label` is text. */
 const NUMBER_KEYS: ReadonlySet<string> = new Set([
-  "max_attempts", "max_loops", "max_restart", "retry_base_ms", "retry_max_ms", "max_diff_lines", "max_diff_files", "run_timeout_ms",
+  "max_attempts", "max_loops", "max_restart", "test_slots", "retry_base_ms", "retry_max_ms", "max_diff_lines", "max_diff_files", "run_timeout_ms",
   "first_output_ms", "poll_interval_ms", "tick_ms", "heartbeat_ms", "lease_ms", "workers", "alarm_repeat_count", "alarm_window_minutes",
   "alarm_restart_count", "standing_approvals.threshold", "auto_merge_max_tier", "stall_ms", "probe_interval_ms", "auth_pause_ms",
   "max_coordination_cost", "hotspot_weight", "mechanical_weight", "spend.daily_budget_usd", "spend.weekly_budget_usd", "spend.coordinator_daily_usd",
   "conflict_hotspot_threshold", "agent_stop_check_ms", "suggestions_max_per_run", "suggestions_window_days",
+  "host_swap_limit_pct", "host_swap_samples", "host_process_limit_gb", "host_process_growth_gb_per_day", "host_samples_retention_days",
 ]);
 /** A key's kind from its built-in default's type; a number box only for a listed numeric key, so an unmapped key reads as text. */
 const kindOf = (k: SettableKey): Kind => {
@@ -265,6 +271,53 @@ const kindOf = (k: SettableKey): Kind => {
   if (typeof d === "object" && d !== null) return "json";
   return "text";
 };
+
+/** The change history rows, newest first (`key`: only that key's changes), strings withheld; `labels` caches project labels. */
+async function historyRows(d: UiDeps, text: (v: string) => Promise<string>, label: (p: string) => string, labels: Map<string, string>, key?: string) {
+  const changes = (await d.store.listSettingChanges(key === undefined ? SETTINGS_HISTORY : HISTORY_SCAN)).filter((c) => key === undefined || c.key === key).slice(0, SETTINGS_HISTORY);
+  for (const p of new Set(changes.map((c) => c.project).filter((p) => p !== ""))) {
+    if (!labels.has(p)) labels.set(p, await readProjectLabel(d.store, p));
+  }
+  const history = [];
+  for (const c of changes) {
+    history.push({
+      seq: c.seq,
+      at: c.at,
+      actor: await text(c.actor),
+      key: c.key,
+      project: c.project ? await text(label(c.project)) : null,
+      old_value: c.old_value === null ? null : await text(c.old_value),
+      new_value: c.new_value === null ? null : await text(c.new_value),
+    });
+  }
+  return history;
+}
+
+/** Who made a change, for the owner: a person's change is the owner's (one owner), any other the factory's own. */
+const byWords = (actor: string): string => (actor.startsWith("system:") ? "the factory" : "the owner");
+
+/** The change history alone (settings.history), newest first, with an optional key filter; with the key of a setting, also its value in force, as the Settings page shows it. */
+export async function readSettingsHistory(d: UiDeps, key?: string) {
+  const w = new Withholder(d.scanner);
+  const labels = new Map<string, string>();
+  const now = d.clock.now();
+  const history = (await historyRows(d, async (v) => (await w.plain(v)).text, (p) => labels.get(p) ?? p, labels, key))
+    .map((h) => ({ ...h, by: byWords(h.actor), when: whenText(h.at, now) }));
+  const row = key === undefined || d.settings === undefined ? undefined : (await readSettings(d, d.settings)).keys.find((k) => k.key === key);
+  if (row === undefined) return { history };
+  // The last change of the value for every project, when a stored value is in force; a project's own change is not it.
+  const last = row.source === "override" ? history.find((h) => h.project === null) : undefined;
+  const stored = history.length === 0 ? "; never changed in Settings" : "; no change made in Settings is in force now";
+  const from = last ? `, set by ${last.by} ${last.when}${last.old_value === null ? "" : ` (${last.old_value} before)`}` : `, from ${row.source === "default" ? "the factory's default" : "the factory's config file"}${stored}`;
+  return {
+    setting: {
+      key: row.key, says: `${row.key} is ${row.value} now${from}. ${history.length >= SETTINGS_HISTORY ? "At least " : ""}${count(history.length, "change")} recorded.`,
+      value: row.value, default_value: row.default_value, description: row.description, projects: row.projects,
+    },
+    history,
+  };
+}
+const count = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /** GET /api/v1/settings. */
 export async function readSettings(d: UiDeps, s: UiSettings) {
@@ -289,6 +342,18 @@ export async function readSettings(d: UiDeps, s: UiSettings) {
     if (!labels.has(p)) labels.set(p, await readProjectLabel(d.store, p));
   }
 
+  // One read per run and per item behind a learned value: the page names the items, not the runs.
+  const items = new Map<WorkItemId, Promise<{ id: WorkItemId; title: string } | null>>();
+  const readItem = async (id: WorkItemId) => {
+    const item = await d.store.getWorkItem(id);
+    return item && { id, title: (await w.plain(item.title ?? item.problem, { max: TITLE_MAX })).text };
+  };
+  const evidence = async (run_id: RunId) => {
+    const id = (await d.store.getRun(run_id))?.work_item_id;
+    if (id !== undefined && !items.has(id)) items.set(id, readItem(id));
+    return { run_id, item: id === undefined ? null : await items.get(id)! };
+  };
+
   const keys = [];
   for (const k of SETTABLE_KEYS) {
     const e = effectiveSetting(r, k);
@@ -312,6 +377,7 @@ export async function readSettings(d: UiDeps, s: UiSettings) {
           value: await text(fmt(v)),
           source: settingsFor(l.project, r.layers, learned.source)[k].layer,
           evidence_run_ids: rec?.evidence_run_ids ?? [],
+          evidence_runs: await Promise.all((rec?.evidence_run_ids ?? []).map(evidence)),
           set_at: rec?.set_at ?? l.updated_at,
         });
       }
@@ -350,22 +416,7 @@ export async function readSettings(d: UiDeps, s: UiSettings) {
     ignored.push({ key: i.key, project: i.project ? await text(label(i.project)) : null, value: await text(i.value), reason: await text(i.reason) });
   }
 
-  const changes = await d.store.listSettingChanges(SETTINGS_HISTORY);
-  for (const p of new Set(changes.map((c) => c.project).filter((p) => p !== ""))) {
-    if (!labels.has(p)) labels.set(p, await readProjectLabel(d.store, p));
-  }
-  const history = [];
-  for (const c of changes) {
-    history.push({
-      seq: c.seq,
-      at: c.at,
-      actor: await text(c.actor),
-      key: c.key,
-      project: c.project ? await text(label(c.project)) : null,
-      old_value: c.old_value === null ? null : await text(c.old_value),
-      new_value: c.new_value === null ? null : await text(c.new_value),
-    });
-  }
+  const history = await historyRows(d, text, label, labels);
 
   return {
     as_of: d.clock.now().toISOString(),

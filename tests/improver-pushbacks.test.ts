@@ -4,11 +4,12 @@
 
 import { describe, expect, it } from "vitest";
 import { PUSHBACK, enqueueImprove, fileReport, runImprove } from "../src/core/improver.js";
-import type { Run, WorkItem, WorkerId } from "../src/shared/types.js";
+import type { Run, WorkItem } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { MemoryStorage } from "./helpers/fakes/runner.js";
 import { PROJECT } from "./helpers/fakes/config.js";
@@ -31,7 +32,7 @@ async function world(start = "2026-03-04T01:00:00.000Z") {
   /** A new item whose triage run succeeded (the spec the owner pushes back on). */
   const specced = async (): Promise<{ item: WorkItem; run: Run }> => {
     const { item } = await store.createWorkItem(issue(++n), system, { enqueue: { kind: "triage", idempotency_key: `t${n}` } });
-    const claimed = (await store.claimRun({ worker_id: "seed" as WorkerId, kinds: ["triage"], lease_ms: 60_000 }))!;
+    const claimed = (await claimNext(store, clock, "seed", ["triage"]))!;
     await store.completeRun(claimed.id, claimed.lease!.token, { status: "succeeded", summary: "spec", data: {} });
     clock.advance(1_000);
     return { item: (await store.getWorkItem(item.id))!, run: (await store.getRun(claimed.id))! };

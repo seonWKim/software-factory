@@ -28,7 +28,7 @@ import { randomUUID } from "node:crypto";
 import { COMMAND_TABLE } from "../shared/command-table.js";
 import { COMMANDS, ROW_LABELS, commandSpec, mergeQueuedLabel, mergeRoute, requestTransition } from "../core/commands.js"; import { mergeQueued } from "../shared/phase.js"; import { commandPhase, commandsFor, itemCommandState, latestSpec, noFilesRefusal, parseCommandPaths, phaseLabel, refusalText } from "../shared/commands.js";
 import { type CommandName } from "../shared/stores/command-specs.js";
-import { refusalReply } from "../shared/owner-refusal.js";
+import type { RefusalCode } from "../shared/commands.js"; import { refusalReply } from "../shared/owner-refusal.js";
 import { CONFIRM_COMMAND, INTERPRET_MAX_CHARS, isProposalId, parseProposalMarker, typed } from "../core/interpret.js";
 import { CANCEL_APP_COMMAND, SENTENCE_APP_COMMAND } from "../core/local-cli.js";
 import { MERGE_COMMAND } from "../shared/local-commands.js";
@@ -43,6 +43,7 @@ import type { AuthDecision } from "../shared/auth-provider.js";
 import type { AppCommandRequest } from "../interfaces/factory-store.js";
 import { answersDetail, splitAnswers } from "../shared/command-notes.js";
 import type { UiDeps } from "./deps.js";
+import type { MigrateDeps } from "./migrate-api.js";
 import type { Pending } from "./priority.js";
 import { Withholder } from "./withhold.js";
 
@@ -71,11 +72,11 @@ export interface UiCommands {
 }
 
 /** The longest note a command takes. */
-export const MAX_NOTE = 2000;
+const MAX_NOTE = 2000;
 /** The replies the item API lists: the newest this many of the item's requests. */
-export const REPLIES_LIMIT = 50;
+const REPLIES_LIMIT = 50;
 /** A command the page may send: an item command, the local merge or the restart, neither of which has a comment command. */
-export type AppCommand = CommandName | typeof MERGE_COMMAND | typeof RESTART_COMMAND;
+type AppCommand = CommandName | typeof MERGE_COMMAND | typeof RESTART_COMMAND;
 const COMMENT_NAMES: readonly string[] = COMMANDS.map((c) => c.name);
 /**
  * Commands the page may send: every item command but `/help` and the account command `/link`, then the command
@@ -91,7 +92,7 @@ const NO_NOTE: readonly AppCommand[] = [MERGE_COMMAND, RESTART_COMMAND];
 /** Commands that need text: the reason or the feedback. */
 const NEEDS_TEXT: readonly AppCommand[] = ["reject", "revise"];
 
-export interface CommandsResult {
+interface CommandsResult {
   status: number;
   value: unknown;
 }
@@ -110,7 +111,7 @@ export const staleCsrf = (): CommandsResult => ({ status: 403, value: { error: "
 const PROPOSAL_REQUESTS: readonly string[] = [CONFIRM_COMMAND, CANCEL_APP_COMMAND];
 
 /** What the page may send: an item command with its note, a sentence (its words as the note), or a proposal's request. */
-export type PageRequest = { command: AppCommand; note?: string } | { command: typeof SENTENCE_APP_COMMAND; note: string } | { command: string; proposal: string };
+type PageRequest = { command: AppCommand; note?: string } | { command: typeof SENTENCE_APP_COMMAND; note: string } | { command: string; proposal: string };
 
 /** The body as a request, or why it is not one. */
 export function parseCommand(body: unknown): PageRequest | { error: string } {
@@ -148,11 +149,12 @@ export function parseCommand(body: unknown): PageRequest | { error: string } {
  * check and transition. The items.command and chat.command capabilities (design 04-chat-commands) both end here,
  * so a button in the chat sends exactly what the item page and a typed command send.
  */
-export async function itemCommandSend(d: UiDeps, id: string, body: unknown): Promise<CommandsResult> {
+export async function itemCommandSend(d: UiDeps & MigrateDeps, id: string, body: unknown): Promise<CommandsResult> {
   const c = d.commands;
   if (!c || c.actor === null) return err(503, COMMANDS_OFF);
   const parsed = parseCommand(body);
   if ("error" in parsed) return err(400, parsed.error);
+  if (id === "" || id === CONTRACT_TARGET) return contractCommand(d, parsed.command);
   const item = await d.store.getWorkItem(id as WorkItemId);
   if (!item) return err(404, "No such work item.");
   const key = `app:${randomUUID()}`;
@@ -162,6 +164,31 @@ export async function itemCommandSend(d: UiDeps, id: string, body: unknown): Pro
   const { request } = await d.store.recordAppCommandRequest({ key, actor: c.actor, command: parsed.command, args });
   const value = { request_id: request.key, seq: request.seq, command: request.command, work_item_id: item.id };
   return { status: 202, value: { ...value, ...(await applyNow(d, request, item)) } };
+}
+
+/** What the chat's `/approve` and `/reject` send as the item when they name none (or an empty item). */
+const CONTRACT_TARGET = "contract";
+
+/**
+ * `/approve` and `/reject` that name no item answer the contract checkpoint (Needs you, code contract_pending):
+ * approve runs migrate.contract (dry run, archive, drop; the caller's user id is the approver), reject keeps every table
+ * and stores the rejection (migrate.contract-reject), so the checkpoint stops asking. No request row is stored (`seq` 0): no controller handles it.
+ */
+async function contractCommand(d: MigrateDeps, command: string): Promise<CommandsResult> {
+  if (command !== "approve" && command !== "reject") return err(404, "No such work item.");
+  const value = { request_id: null, seq: 0, command, work_item_id: null };
+  if (!d.migrate || !d.pauses) return err(404, "No contract migration waits here.");
+  if (command === "reject") {
+    const { postContractReject } = await import("./migrate-api.js");
+    const rr = await postContractReject(d.migrate, d.pauses);
+    if (rr.status !== 200) return err(rr.status, (rr.value as { error?: string }).error ?? "The contract migration was not rejected.");
+    return { status: 202, value: { ...value, outcome: "kept", refusal: null, refusal_code: null } };
+  }
+  const { postContract } = await import("./migrate-api.js");
+  const r = await postContract(d.migrate, d.pauses, { confirm: true });
+  if (r.status !== 200) return err(r.status, (r.value as { error?: string }).error ?? "The contract migration was not run.");
+  const applied = (r.value as { applied: string[] }).applied;
+  return { status: 202, value: { ...value, outcome: applied.length === 0 ? "already_done" : "applied", refusal: null, refusal_code: null, applied } };
 }
 
 /** The commands the request path applies while the request is handled; every other one waits for the controller. */
@@ -186,6 +213,7 @@ async function applyNow(d: UiDeps, r: AppCommandRequest, item: WorkItem): Promis
     outcome: done.outcome,
     state: { stage: it.stage, blocked_on: it.blocked_on, blocked_reason: it.blocked_reason, phase: phaseLabel(commandPhase(it)), label },
     refusal,
+    refusal_code: done.outcome === "refused" ? done.code : null,
   };
 }
 
@@ -216,13 +244,13 @@ const NO_SETTINGS_FILE = { file: {}, layers: { defaults: {}, projects: {} } };
  */
 async function noFilesApprove(
   d: UiDeps, allowed: NonNullable<UiCommands["allowed"]>, r: AppCommandRequest, item: WorkItem,
-): Promise<{ outcome: "refused"; item: WorkItem; label: null; refusal: string } | null> {
+): Promise<{ outcome: "refused"; item: WorkItem; label: null; refusal: string; code: RefusalCode | null } | null> {
   const it = (await d.store.getWorkItem(item.id)) ?? item;
   const reason = noFilesRefusal(it, await d.store.listRuns(it.id));
   if (reason === null || !(await allowed("approve_spec")).allow) return null;
   const refusal = refusalText("/approve", reason);
   await d.store.markAppCommandRequest(r.seq, refusal);
-  return { outcome: "refused", item: it, label: null, refusal };
+  return { outcome: "refused", item: it, label: null, refusal, code: "no_files" };
 }
 
 /** GET /api/v1/session: the per-process token, whether commands are on, and who they act as; null (a 404) when not wired. */
@@ -238,7 +266,7 @@ export type PageAction = "approve_spec" | "approve_merge";
  * The page actor's grant of one action: allowed, or refused with the controller's reply (refusalReply). `restart`:
  * the server offers Restart app (UiCommands.restart), carried here because the item API hands itemCommands the grant.
  */
-export type ActorGrant = ({ allow: true } | { allow: false; reason: string }) & {
+type ActorGrant = ({ allow: true } | { allow: false; reason: string }) & {
   restart?: boolean;
   /** The item's state changes, for the rows' `repeated_stop` (stopCount) and an Approve's one-time cap (overCapRow); carried here for the same reason. Absent: not read. */
   changes?: (id: WorkItemId) => Promise<readonly StateChange[]>;
@@ -281,6 +309,8 @@ export interface ItemCommandRow {
   out_of_scope?: true;
   /** The item stopped the same way REPEATED_STOP times or more (stopCount): the page's main action is Revise or Reject, not Retry. Absent otherwise. */
   repeated_stop?: true;
+  /** The plan at the gate changes no file here (noFilesRefusal): no row is an Approve, which could only be refused, and the main action is Reject. Absent otherwise. */
+  changes_nothing?: true;
   /**
    * Approve only, on an item over its size caps (overCap, design 04-split-specs): the size, the caps in force and the
    * proposed one-time cap the controller's refusal names (overCapNoteRequired), so the page asks for the note first. Absent otherwise.
@@ -289,7 +319,7 @@ export interface ItemCommandRow {
 }
 
 /** The identical stops from which an item's main action is Revise or Reject (design 09-dashboard-item-commands, 2026-11-20). */
-export const REPEATED_STOP = 3;
+const REPEATED_STOP = 3;
 
 /** How many state changes set the item's current blocked_reason, the current stop included (0 when it has none). */
 export function stopCount(it: Pick<WorkItem, "blocked_reason">, changes: readonly StateChange[]): number {
@@ -350,13 +380,15 @@ async function askedPaths(it: WorkItem, runs: readonly Run[], text: (v: string) 
  * commands that take `+paths`, an out_of_scope resolve failure's on resolve (askedPaths). A merged item gets `restart` (the Restart app button) when the server
  * offers it (`grant.restart`), with the same grant as the item commands. With the project's `caps` (projectCaps), an
  * Approve over the item's caps carries `over_cap` (overCapRow); without them, or not over, the row is as it was.
+ * A plan at the gate that changes no file here has no Approve, and its rows carry `changes_nothing`.
  */
 export async function itemCommands(
   it: WorkItem, runs: readonly Run[], grant: ActorGrant, text: (v: string) => Promise<string | null>, caps: SplitLimits | null = null,
 ): Promise<ItemCommandRow[]> {
   const reason = grant.allow ? null : await text(grant.reason);
   const asked = await askedPaths(it, runs, text);
-  const cmds = commandsFor(itemCommandState(it, runs)).filter((c) => APP_COMMANDS.includes(c.name));
+  const nothing = noFilesRefusal(it, runs) !== null;
+  const cmds = commandsFor(itemCommandState(it, runs)).filter((c) => APP_COMMANDS.includes(c.name) && !(nothing && c.name === "approve"));
   // Its state changes say how often the item stopped with its current blocked_reason, and hold its one-time cap (none read when neither is asked).
   const changes = (it.blocked_reason !== null || caps) && grant.changes ? await grant.changes(it.id) : [];
   const stops = it.blocked_reason !== null ? stopCount(it, changes) : 0;
@@ -364,6 +396,7 @@ export async function itemCommands(
     name: c.name, usage: c.usage, description: c.description, allowed: grant.allow, reason,
     ...(asked.paths.length > 0 && asked.on.includes(c.name) ? { paths: asked.paths, ...(asked.scope ? { out_of_scope: true as const } : {}) } : {}),
     ...(stops >= REPEATED_STOP ? { repeated_stop: true as const } : {}),
+    ...(nothing ? { changes_nothing: true as const } : {}),
   }));
   const over = caps && rows.some((r) => r.name === "approve") ? overCapRow(it, runs, changes, caps) : null;
   if (over) for (const r of rows) if (r.name === "approve") r.over_cap = over;
@@ -466,7 +499,7 @@ export type MergeReadiness = { enabled: true; reason: null } | { enabled: false;
 export const NOT_WAITING = "not waiting for a merge";
 
 /** What mergeReadiness reads of the item's merge check (the item API's `merge_check`). */
-export interface MergeCheckState {
+interface MergeCheckState {
   state: "mergeable" | "checking" | "conflicts";
   conflicts: readonly unknown[];
 }

@@ -29,7 +29,8 @@ export interface TriageOutput {
   applied_defaults?: string[];
   allowed_paths: string[];
   /** Every file or directory the done criteria create or edit; each must be covered by `allowed_paths`. `pinned_tests`: those of them a base test file the spec quotes (design 04-triage, 2026-11-25); absent when none. */
-  files_to_change: string[]; pinned_tests?: string[];
+  files_to_change: string[]; pinned_tests?: string[]; changed_names?: string[]; // changed_names: exported names whose signature or type the spec changes (design 04-triage, 2026-12-10)
+  change_kinds?: string[]; annotated_companions?: { path: string; because: string; reason: string }[]; // kinds named by annotations; read by the triage run, not the model (design 04-triage, 2026-12-07)
   tier: Tier;
   tier_reason: string;
   /** Triage's estimate of the diff, before any code change (design 2026-11-01): added plus deleted lines. */
@@ -92,7 +93,7 @@ export const NEEDS_HUMAN_MAX_CHARS = 500;
 /** The most `needs_human.paths` the validators accept: one `/retry +paths` reply's worth. */
 export const NEEDS_HUMAN_MAX_PATHS = 10;
 
-export interface ImplementOutput {
+interface ImplementOutput {
   /** "" when the agent returned needs_human or spec_conflict without it. */
   summary: string;
   /** "" when the agent returned needs_human or spec_conflict without it. */
@@ -109,14 +110,14 @@ export interface ImplementOutput {
 export const ALREADY_DONE_MAX_CHARS = 500;
 
 /** Entries kept per `missing` / `deviations` list, and characters per entry. */
-export const PR_NOTE_MAX_ITEMS = 10;
-export const PR_NOTE_MAX_CHARS = 300;
+const PR_NOTE_MAX_ITEMS = 10;
+const PR_NOTE_MAX_CHARS = 300;
 
 /** The error code of an implement run whose agent returned a `spec_conflict`; its detail is the reason. */
 export const SPEC_CONFLICT = "spec_conflict";
 
 /** The longest `spec_conflict` reason the validator accepts: what a failed run's detail keeps. */
-export const SPEC_CONFLICT_MAX_CHARS = 500;
+const SPEC_CONFLICT_MAX_CHARS = 500;
 
 /** One reviewer finding (issue #222): `code`, a defect fixable inside the spec; `spec`, one that needs the spec changed (a file outside the allowed paths, a criterion against a repo rule). */
 export type ReviewFinding = { kind: "code" | "spec"; text: string };
@@ -137,7 +138,7 @@ export interface ReviewOutput {
 }
 
 /** A done-when line the change builds differently, and the reason the work item gives for it. */
-export type BuiltDifferently = { line: string; reason: string };
+type BuiltDifferently = { line: string; reason: string };
 
 /** The review's done-when lines built differently; [] when it has none. */
 export const builtDifferentlyOf = (r: Pick<ReviewOutput, "built_differently">): BuiltDifferently[] => r.built_differently ?? [];
@@ -202,7 +203,8 @@ export const TRIAGE_SCHEMA = {
     in_scope: strings,
     out_of_scope: strings,
     allowed_paths: { ...strings, minItems: 1 },
-    files_to_change: strings,
+    files_to_change: strings, change_kinds: strings, changed_names: { ...strings, description: "Exported names whose signature or type the spec changes; [] when it changes no export." },
+    new_files: { ...strings, description: "The tests/ paths the plan creates (its New files list, or the target of a move). Not swapped for an existing file." },
     tier: tierSchema,
     tier_reason: { type: "string" },
     estimated_lines: count,
@@ -291,7 +293,7 @@ export const REVIEW_SCHEMA = {
   },
 };
 
-export type ReviewConfirmOutput = { confirmed: boolean; reason: string }; // a confirm run's answer (design 04-agents): does the finding hold in the diff, and why
+type ReviewConfirmOutput = { confirmed: boolean; reason: string }; // a confirm run's answer (design 04-agents): does the finding hold in the diff, and why
 export const REVIEW_CONFIRM_SCHEMA = closed({ confirmed: { type: "boolean" }, reason: { type: "string" } });
 
 type Validation<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -430,8 +432,8 @@ function parsePhases(v: unknown): Validation<TriagePhase[] | undefined> {
 }
 
 /** Validates a triage answer; with both caps in `limits` an estimate over the split threshold also needs 2 to 4 phases, and `check_commands` (the triage branch's) requires done_checks. */
-export function parseTriage(v: unknown, limits?: Partial<SplitLimits> & { check_commands?: readonly string[] }): Validation<TriageOutput> {
-  if (!isRecord(v)) return { ok: false, error: "not an object" };
+export function parseTriage(v: unknown, limits?: Partial<SplitLimits> & { check_commands?: readonly string[]; kinds?: readonly string[] }): Validation<TriageOutput> {
+  if (!isRecord(v)) return { ok: false, error: "not an object" }; const kinds =(isStrs(v.change_kinds) ? v.change_kinds : []).filter((k) => (limits?.kinds ? limits.kinds.includes(k) : /^[a-z]+(?:-[a-z]+)*$/.test(k)));
   const {
     in_short, problem, done_criteria, desired_output, scope, allowed_paths, files_to_change, tier, tier_reason, estimated_lines,
     estimated_files,
@@ -466,7 +468,7 @@ export function parseTriage(v: unknown, limits?: Partial<SplitLimits> & { check_
   });
   if (markup) return { ok: false, error: markup };
   if (!isStrs(allowed_paths) || allowed_paths.length === 0 || !allowed_paths.every(isSafePath)) return { ok: false, error: "allowed_paths" };
-  const pinned = v.pinned_tests ?? []; // the base tests that pin the answer (design 04-triage, 2026-11-25)
+  const pinned = v.pinned_tests ?? [], changedNames = v.changed_names ?? []; if (!isStrs(changedNames) || !changedNames.every((n) => /^[A-Za-z_$][\w$]*$/.test(n))) return { ok: false, error: "changed_names" }; // pinned: the base tests that pin the answer (design 04-triage, 2026-11-25)
   if (!isStrs(files_to_change) || !files_to_change.every(isSafePath) || !isStrs(pinned) || !pinned.every((p) => files_to_change.includes(p))) return { ok: false, error: isStrs(files_to_change) && files_to_change.every(isSafePath) ? "pinned_tests: each must be in files_to_change" : "files_to_change" };
   const ownerOnly = ownerOnlyError("allowed_paths", allowed_paths) ?? ownerOnlyError("files_to_change", files_to_change);
   if (ownerOnly) return { ok: false, error: ownerOnly };
@@ -489,7 +491,7 @@ export function parseTriage(v: unknown, limits?: Partial<SplitLimits> & { check_
     value: {
       in_short, problem, done_criteria, desired_output, ...scoped, allowed_paths, files_to_change, tier, tier_reason, estimated_lines,
       estimated_files, decisions, decision_items, applied_defaults, ...(phases.value ? { phases: phases.value } : {}), ...(goal.value ? { goal_done_when: goal.value } : {}),
-      ...(checks.value ? { done_checks: checks.value } : {}), ...(pinned.length > 0 ? { pinned_tests: pinned } : {}),
+      ...(checks.value ? { done_checks: checks.value } : {}), ...(pinned.length > 0 ? { pinned_tests: pinned } : {}), ...(changedNames.length > 0 ? { changed_names: changedNames } : {}), ...(kinds.length > 0 ? { change_kinds: [...new Set(kinds)] } : {}),
     },
   };
 }
@@ -585,8 +587,8 @@ export function parseReviewConfirm(v: unknown): Validation<ReviewConfirmOutput> 
   return { ok: true, value: { confirmed: v.confirmed, reason: v.reason.trim() } };
 }
 
-export const JUDGE_VERDICTS = ["next", "fix", "done", "ask"] as const;
-export type JudgeOutput = { verdict: (typeof JUDGE_VERDICTS)[number]; reason: string; fix?: TriagePhase }; // a judge run's answer (design 04-split-specs): `fix` names the phase to add
+const JUDGE_VERDICTS = ["next", "fix", "done", "ask"] as const;
+type JudgeOutput = { verdict: (typeof JUDGE_VERDICTS)[number]; reason: string; fix?: TriagePhase }; // a judge run's answer (design 04-split-specs): `fix` names the phase to add
 /** A judge answer: a verdict of JUDGE_VERDICTS and a reason; `fix` needs a title, a problem, a done criterion and an allowed path. */
 export function parseJudge(v: unknown): Validation<JudgeOutput> {
   const verdict = isRecord(v) ? JUDGE_VERDICTS.find((x) => x === v.verdict) : undefined, reason = isRecord(v) && isStr(v.reason) ? v.reason.trim() : "", f = isRecord(v) ? v.fix : null;

@@ -16,6 +16,11 @@ CREATE TABLE runtime_config_file_changes (
     at            TEXT NOT NULL
   );
 
+CREATE TABLE runtime_contract_rejections (
+    contract_id TEXT PRIMARY KEY,
+    rejected_at TEXT NOT NULL
+  );
+
 CREATE TABLE runtime_hook_decisions (
     seq          INTEGER PRIMARY KEY AUTOINCREMENT,
     hook         TEXT NOT NULL,

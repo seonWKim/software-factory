@@ -1,5 +1,43 @@
 # 10. Event-driven factory: outbound, run roles and hooks
 
+- **A Rule of Two approval counts only when the owner sent it, not an agent session** (decision changed 2026-12-06,
+  wi_c5b99aee; replaces "the newest change by a person (`user` actor) is a person's approval", see History). The
+  owner's terminal and an agent session (the coordinator's, say) use the same CLI and the same identity, so the CLI
+  reads an agent-session marker from its environment: `SF_AGENT_SESSION` set, `CLAUDECODE=1` (Claude Code sets it in
+  every agent shell) or `CODEX_SANDBOX` set (`agentSession`, `src/cli/support.ts`). With a marker, every command row
+  it writes stores `write_origin` `agent`; without one, the owner's `human_command` as before. The command is
+  applied as any command, and the controller tags the state change it makes `write_origin: agent` (`AGENT_ORIGIN`,
+  `src/controller/units/commands/held-writes.ts`). `personApproved` skips such a change: it is neither a person's
+  approval nor auto mode's, so the change before it decides. An agent session's `/approve` on a Rule of Two hold is
+  recorded (`rule_of_two_approved`) but the run stays held until the owner's own `/approve`. A run agent's write the
+  permission gate already ran is told apart by its row's origin (`agent`, not `cli`) and stays unapplied.
+  `factory stats` prints the Rule of Two approvals of the last 30 days, the owner's and agent sessions', counted from
+  the stored `approve` command rows (`countApprovalsByOrigin`); earlier rows keep the origin they were stored with
+  (no backfill). The marker is self-reported: the factory reads it, it cannot prove it. Setting it in the agent
+  launcher is a follow-up.
+- **The worker announces a run's intents on its own bus** (decision changed 2026-12-06, owner goal "runs on the
+  bus"; replaces "the controller's outbox step announced every intent the worker recorded", see History). The
+  worker has a component bus (`src/worker/bus.ts`: `bus.component({ db, component: "worker", ... })`, its topic
+  tables ensured as the controller's build does) over `worker_outbox` and `worker_inbox` (migration
+  `20261205T1400-worker-bus-tables`, `ensureComponentTables` for `worker`). Right after `recordPush` records a run's
+  push and PR intents, the worker calls outbound's `announce(db, workerBus, project, now, "worker")`, so the
+  `DeliveryRequested` leaves from `worker_outbox` with producer `worker`; the worker pool relays that outbox on its
+  own ticks (`scheduleComponent`), so the intents reach `deliveries.requests` with the controller stopped. Compose
+  passes `announce` in with the bus: the worker imports nothing of outbound. `outbound_requests` dedupes across
+  producers, so the controller's outbox step is a catch-up: it announces only what no worker did (an intent the
+  worker's announce failed on, a comment, a worker with no bus). A failed worker announce is logged, never fails the
+  run. `ComponentBus` is one type in `src/bus/index.ts`, used by the controller, outbound and worker buses.
+- **Outbound runs as its own role** (decision changed 2026-12-05, owner goal "runs on the bus"; replaces "outbound
+  is wired and ticked inside the controller role", see History). `OutboundRole` (`src/runtime/roles/outbound-role.ts`)
+  is the process role that runs outbound: its bus, the `Outbound` sender, the aggregator consumer and their loop
+  (`consume`, `outbound-flush`, the relay) on `run(signal)`, built from the controller role's deps plus the sync
+  lease's fence checks (one `SyncFences`, `src/core/lease.ts`, that the controller role builds with the sync lease
+  and also hands the sync unit). It runs in the same process as the controller role, on its own signal: stopped, the
+  controller still decides and the intents wait on the bus; started again, they go out. Compose builds the controller
+  role, which builds the outbound role; `runLoops` and the supervised dev child run it as its own loop, restarted
+  on a crash, and a drain stops it last, after a flush (05-restarts, 2026-12-06); the outbox step and the manual ticks run the outbound role's drain right after the outbox step.
+  Each role's `checkDispatch` covers the components it consumes (controller role: inbound and controller; outbound
+  role: outbound; no argument: all three). Separate processes are still open (docs/architecture-open-items.md).
 - **Writes to the outside world leave through outbound** (since 2026-11-09, RFC 0015 M7, controller half, the
   worker's comments and the implement run's push and PR; the resolve, update, wip and session pushes and the PR body
   refresh are still broker calls). Controller units store intents (thread
@@ -148,8 +186,9 @@
   checks the Rule of Two** (owner decision 2026-11-09): every run the controller queues passes
   `TransitionsUnit.decide`, which asks `ruleOfTwoRefusal` before the budget check. A run whose role holds all three
   facts is queued only when a person approved the item: of its state changes, the decision being made included, the
-  newest one by a person (`user` actor: `/approve`, `/retry`, `/resolve`, ...) or by auto mode (`system:auto`) is a
-  person's (`personApproved`). Otherwise the run is held: the decision's other effects stand (an auto approval is
+  newest one by the owner (`user` actor: `/approve`, `/retry`, `/resolve`, ...; an agent session's command is skipped,
+  decision changed 2026-12-06, see the first decision above) or by auto mode (`system:auto`) is a person's
+  (`personApproved`). Otherwise the run is held: the decision's other effects stand (an auto approval is
   still recorded as `spec_approved`), the item blocks with `blocked_on: human`, `blocked_reason: rule_of_two` (no new
   stage), the held run's kind, key, input and not-before go on that state change's detail (`held_by: rule_of_two`),
   and one comment says why and what to reply. A person's `/approve` (`rule_of_two_approved`, the person as actor, a
@@ -161,8 +200,7 @@
   joined `src/worker/roles/` on the gate list. No role approves what it proposes, and no
   principal approves its own proposal (`approvalRefusal`). A golden case belongs to the role whose folder holds it
   (`src/worker/roles/<name>/golden/<case-id>/`; changed 2026-11-18, issue #492, see History). `src/worker/roles/` is on the gate list, so a role's facts change only by an owner merge
-  (`tests/architecture/rule-of-two.test.ts`; triage, implement and resolve have no golden cases yet, listed in its
-  ratchet). Every agent step takes its system prompt (the role's file under `prompts/`) and its tools from its role
+  (`tests/architecture/rule-of-two.test.ts`; every role has a golden case, so its ratchet lists none). Every agent step takes its system prompt (the role's file under `prompts/`) and its tools from its role
   (`Worker.roleSpec`; the run kind's role, or `resolve` for implement's conflict retry); a run kind names neither. A
   role whose prompt file is missing fails the run `prompt_missing` before the agent starts.
 - **Hooks veto or annotate, never approve** (since 2026-11-08, RFC 0015 M10; decision changed in the M6 leftovers:

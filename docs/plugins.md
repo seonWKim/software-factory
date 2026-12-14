@@ -18,7 +18,7 @@ kebab-case (KeepAwake is `keep-awake.md`).
 | SecretStore (guard) | `env-file` | [secret-store.md](plugins/secret-store.md) |
 | EgressScanner (guard) | `pattern` | [egress-scanner.md](plugins/egress-scanner.md) |
 | ToolBroker (guard) | `github`, `local` | [tool-broker.md](plugins/tool-broker.md) |
-| Sandbox | `noop` | [sandbox.md](plugins/sandbox.md) |
+| Sandbox | `noop`, `pool` | [sandbox.md](plugins/sandbox.md) |
 | AgentRunner | `claude-code`, `openai-compatible` | [agent-runner.md](plugins/agent-runner.md) |
 | LLMProvider | `claude-cli`, `openai-compatible` | [llm-provider.md](plugins/llm-provider.md) |
 | SourceAdapter | `github-issues`, `local`, `slack` | [source-adapter.md](plugins/source-adapter.md) |
@@ -27,6 +27,7 @@ kebab-case (KeepAwake is `keep-awake.md`).
 | Clock | `system` | [clock.md](plugins/clock.md) |
 | Updater | `git-worktree`, `none` | [updater.md](plugins/updater.md) |
 | KeepAwake | `caffeinate`, `none` | [keep-awake.md](plugins/keep-awake.md) |
+| HostMetrics | `darwin`, `none` | [host-metrics.md](plugins/host-metrics.md) |
 | GitHubCredentials | `token`, `app` | [github-credentials.md](plugins/github-credentials.md) |
 | NetworkProbe | `http` | [network-probe.md](plugins/network-probe.md) |
 | EventBus | `sql` | [event-bus.md](plugins/event-bus.md) |

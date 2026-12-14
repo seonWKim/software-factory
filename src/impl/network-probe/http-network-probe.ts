@@ -8,9 +8,9 @@ import { selectedLlms, selectedRunners, selectedSources } from "../../plugin-api
 import type { OpenAICompatibleConfig } from "../openai/config.js";
 
 /** The GitHub REST API every GitHub plugin calls; git pushes go to the same forge. */
-export const GITHUB_API = "https://api.github.com";
+const GITHUB_API = "https://api.github.com";
 /** The model API the Claude CLI plugins (claude-code, claude-cli) call. */
-export const ANTHROPIC_API = "https://api.anthropic.com";
+const ANTHROPIC_API = "https://api.anthropic.com";
 
 /** How long one HEAD may take before its endpoint counts as unreachable. */
 export const PROBE_TIMEOUT_MS = 10_000;

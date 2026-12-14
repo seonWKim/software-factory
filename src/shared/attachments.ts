@@ -7,10 +7,18 @@ import { commandPhase, phaseLabel } from "./commands.js";
 /** The largest image taken: 5 MB. */
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
-/** The longest URL and label taken. */
-export const MAX_URL_CHARS = 2000;
+/** Most chat image IDs one write copies onto an item: a message takes at most this many images (core/attachments.ts). */
+export const MAX_CHAT_IMAGE_IDS = 5;
 
-export const MAX_LABEL_CHARS = 200;
+/** The refusal of a `chat_image_ids` value that is not a list of at most MAX_CHAT_IMAGE_IDS non-empty IDs, else null. */
+export const chatImageIdsRefusal = (v: unknown, maxIdChars: number): string | null =>
+  Array.isArray(v) && v.length <= MAX_CHAT_IMAGE_IDS && v.every((i) => typeof i === "string" && i !== "" && i.length <= maxIdChars)
+    ? null : `chat_image_ids must be a list of at most ${MAX_CHAT_IMAGE_IDS} chat image IDs`;
+
+/** The longest URL and label taken. */
+const MAX_URL_CHARS = 2000;
+
+const MAX_LABEL_CHARS = 200;
 
 /** The type of an image from its first bytes (png, jpeg, gif, webp), else null. */
 export function imageType(b: Uint8Array): ImageType | null {
@@ -59,7 +67,7 @@ export function linkRefusal(url: string, label: string | null): string | null {
 export type AttachInput = { kind: "image"; bytes: Uint8Array; name: string; size?: number } | { kind: "link"; url: string; label: string | null };
 
 /** The egress scan `attach` runs on a link's text (structurally the EgressScanner's `scan`). */
-export interface TextScanner {
+interface TextScanner {
   scan(channel: "comment", content: string): Promise<{ clean: true } | { clean: false; findings: readonly { rule: string }[] }>;
 }
 

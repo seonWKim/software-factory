@@ -6,7 +6,7 @@
 // 04-gate-commands, 2026-11-15); the dashboard's request path runs them too, and `afterRequestApprove` does its rest.
 
 import { BUDGET_CHECKPOINT, parseBudgetAmount } from "../../../shared/budget.js";
-import { overCap, overCapApproval, APPROVED_RUN_QUEUED, HOLD_PATHS, approveCheck, approvesHold, commandNote, commandSpec, floorCommand, floorTierNeeded, floorWip, ruleOfTwoCommand, scanNote, specDecision, withTag, COORDINATOR_LIMIT_KEY, LIMIT_ALERTS_SCAN, coordinatorLimitAnswer, CANCEL_APP_COMMAND, SENTENCE_APP_COMMAND, localIdentity, specKind, localMergeRefusal, mergeReturned, prMergeRefusal, queuedRun, mergeCheckAgain, mergeCheckRetryRefusal, mergeCheckStopped, LOCAL_SOURCE, MERGE_COMMAND, RESTART_COMMAND, type WriteRequest, authorizeWrite } from "../../../core/commands.js"; import { APP_REQUEST, awaitingMerge } from "../../../shared/phase.js"; import { latestSpec, approvalSourceFor, approvedRefusal, CHECKPOINT_REFUSAL, CLOSED_REFUSAL, RECHECK_PATHS_REFUSAL, appliesLocally, noFilesRefusal, appliesOnPr, commandFooter, commandPhase, commandState, failedRunKind, helpReply, parseLink, phaseLabel, refusalText, specNotWaiting, unknownCommandReply } from "../../../shared/commands.js"; import { awaitingSpec } from "../../../shared/phase.js";
+import { overCap, overCapApproval, APPROVED_RUN_QUEUED, HOLD_PATHS, approveCheck, approvesHold, commandNote, commandSpec, floorCommand, floorTierNeeded, floorWip, ruleOfTwoCommand, scanNote, specDecision, withTag, COORDINATOR_LIMIT_KEY, LIMIT_ALERTS_SCAN, coordinatorLimitAnswer, CANCEL_APP_COMMAND, SENTENCE_APP_COMMAND, localIdentity, specKind, localMergeRefusal, mergeReturned, prMergeRefusal, queuedRun, mergeCheckAgain, mergeCheckRetryRefusal, mergeCheckStopped, LOCAL_SOURCE, MERGE_COMMAND, RESTART_COMMAND, type WriteRequest, authorizeWrite } from "../../../core/commands.js"; import { APP_REQUEST, awaitingMerge, waitsOnGoal } from "../../../shared/phase.js"; import { latestSpec, approvalSourceFor, approvedRefusal, CHECKPOINT_REFUSAL, CLOSED_REFUSAL, RECHECK_PATHS_REFUSAL, appliesLocally, noFilesRefusal, appliesOnPr, commandFooter, commandPhase, commandState, failedRunKind, helpReply, parseLink, phaseLabel, refusalText, specNotWaiting, unknownCommandReply } from "../../../shared/commands.js"; import { awaitingSpec } from "../../../shared/phase.js";
 import { AGENT_NEEDS_HUMAN, REPEATED_FAILURE, blockingRunKind, floorTier, isCovered, runKey, workItemIdFromBranch } from "../../../shared/policy.js";
 import { commandEvent, syncedCommand } from "../../../core/command-inbox.js"; import { HELD_CONFIRM_COMMAND } from "../../../shared/local-commands.js";
 import { CONFIRM_COMMAND, INTERPRET_MAX_CHARS, INTERPRET_MAX_ITEMS, interpretMessage, interpretReply, interpretTexts, openItems, proposalEvent } from "../../../core/interpret.js";
@@ -17,8 +17,8 @@ import { answersDetail, splitAnswers } from "../../../shared/command-notes.js";
 import { type Decision, type Refusal, type Widening, NO_WIDENING, type CommandEvent, COMMAND, MAX_CONFLICT_RETRIES, FLOOR_TIER, RULE_OF_TWO, CONFLICT_PENDING, SOURCE_CLOSE_PENDING, SYSTEM, retry, retryWip, footerAfter, alreadyAllowed } from "../support.js";
 import type { Ctx } from "../context.js";
 import { controllerUnit } from "../context.js";
-import { answerPlain, appProposal, confirmHeldWrite, confirmProposal, storeProposals } from "./proposals.js"; import { inboxApplies, writeGateDeps } from "./held-writes.js"; import { RUN_NEXT_COMMAND, runNext } from "./run-next.js";
-import { FEEDBACK_REQUIRED, applyQueued, queueRevise, replyQueued } from "./queued-revise.js"; import { scanClean } from "./scan.js"; import { recheckRetry } from "./premise-recheck.js"; import { commandText, pathsCommand } from "./paths.js"; import { noteCommand, noteOnSource } from "./note.js";
+import { answerPlain, appProposal, confirmHeldWrite, confirmProposal, storeProposals } from "./proposals.js"; import { AGENT_ORIGIN, inboxApplies, writeGateDeps } from "./held-writes.js"; import { RUN_NEXT_COMMAND, runNext } from "./run-next.js";
+import { FEEDBACK_REQUIRED, applyQueued, applyQueuedOnRelease, queueRevise, replyQueued } from "./queued-revise.js"; import { scanClean } from "./scan.js"; import { recheckRetry } from "./premise-recheck.js"; import { commandText, pathsCommand } from "./paths.js"; import { approveDepartures } from "./departures.js"; import { waitsOnDeparture } from "../../../shared/phase.js"; import { noteCommand, noteOnSource } from "./note.js";
 import { PR_REVISE, type PrFeedbackDeps, handlePrReview, itemOfPr, prFeedback } from "./pr-feedback.js"; import { RETRY, answerCheckpoint } from "./checkpoint.js"; import { type InfoSay, handleInfo, handleLink } from "./replies.js";
 
 type AppSender = { user_id: UserId } | null;
@@ -170,7 +170,8 @@ export class CommandsUnit {
     if (c.command === MERGE_COMMAND) return this.c.unit("pr-events").mergeCommand(item, localIdentity(c.actor), c.key, item.source);
     if (c.command === "hold") return void (await this.c.unit("coordination").holdCommand(item, { who: localIdentity(c.actor) }, c.key, String(c.args.text ?? "")));
     if (c.command === "note") return noteCommand(this.c, item, localIdentity(c.actor), c.key, String(c.args.text ?? ""), { say: refusalText, closed: CLOSED_REFUSAL });
-    const e = commandEvent(c, item.source); if (e) await this.c.dispatch(e);
+    // An agent session's command (write origin `agent`, design 10-event-outbound) is applied with that origin on its change, which personApproved skips.
+    const e = commandEvent(c, item.source); if (e && c.write_origin === "agent" && e.kind in COMMAND) return this.handleCommand(e as CommandEvent, AGENT_ORIGIN); if (e) await this.c.dispatch(e);
   }
 
   /** A guard-refused typed command's reply on its item, keyed on its comment as handleCommand's is; none for a row on no item. */
@@ -215,13 +216,13 @@ export class CommandsUnit {
    * saying why, keyed on the comment id. Commands on issues that are not work items are ignored entirely
    * (no reaction, no reply): they may be ordinary conversation on an unrelated issue.
    */
-  async handleCommand(e: CommandEvent): Promise<void> {
+  async handleCommand(e: CommandEvent, tag: StateChangeDetail | null = null): Promise<void> {
     const onPr = (e.kind === "resolve_requested" || e.kind === "revise_requested") && e.pr ? e.pr : null;
     const item = onPr ? await itemOfPr(this.c, PR_DEPS, onPr) : await this.c.k.reader.getWorkItemBySource(e.source.type, e.source.id);
     if (!item) return;
     // A `/revise` on the PR of a closed item is ordinary conversation now: no reaction, no reply (design §4).
     if (e.kind === "revise_requested" && onPr && item.stage === "CLOSED") return;
-    const refusal = await this.gateCommand(item, e);
+    const refusal = await this.gateCommand(item, e, null, tag);
     await this.c.unit("outbox").markSeen(e.source, e.comment_id);
     if (refusal === null) return;
     this.c.k.d.log.info("command refused", { work_item_id: item.id, command: e.kind, reason: refusal });
@@ -293,9 +294,9 @@ export class CommandsUnit {
         return r;
       }
       if (e.kind === "budget_continue") return it.stage === "CLOSED" ? CLOSED_REFUSAL : "the work item is not at a budget checkpoint";
-      // `/approve` while implementing: lifts a coordination-cost hold on the queued implement run (design §5).
+      const departures = await approveDepartures(this.c, it, e, actor, note, paths, tag); if (departures !== undefined) return departures; // the review's departures (design 04-review)
+      // `/approve` while implementing: lifts a coordination-cost hold on the queued implement run (design §5), queued with its paths, which `+paths` does not change (issue #280).
       if (e.kind === "spec_approved" && approvesHold(it)) {
-        // The held run is already queued with its paths; `+paths` does not change them (issue #280).
         if (paths.length > 0) return HOLD_PATHS;
         const r = await this.approveHold(it, actor);
         if (r === RETRY) continue;
@@ -336,7 +337,7 @@ export class CommandsUnit {
    * split off and checked (unless `paths` is false: an app request's other than APP_PATHS), the note what is left, capped. A finding or a bad path refuses it.
    */
   async commandInput(id: WorkItemId, e: CommandEvent, paths = true): Promise<{ note: string | null; paths: string[] } | Refusal> {
-    const text = commandText(e); if (text === null) return { note: null, paths: [] }; if (typeof text === "object") return text; // paths.ts: `/paths +a` as `+paths a`
+    const text = !paths && e.kind === "spec_approved" ? e.note : commandText(e); if (text === null) return { note: null, paths: [] }; if (typeof text === "object") return text; // paths.ts: `/paths +a` as `+paths a`; the dashboard's approve note as typed
     return this.scanned(id, COMMAND[e.kind], await commandNote((t) => this.c.k.d.scanner.scan("comment", t), text, COMMAND[e.kind], paths));
   }
 
@@ -414,7 +415,7 @@ export class CommandsUnit {
       return resolveCommand(e, it, actor, (await this.askedBy(it)) === "resolve", await this.c.unit("local-merge").conflicting(it), note, this.widen(it, paths));
     }
     // On the PR, in a Slack thread with a PR, or on a local item with no PR at the merge wait (its local branch, issue #563).
-    const asFeedback = e.kind === "revise_requested" && (it.source.type === "slack_thread" ? appliesOnPr : appliesLocally)(commandSpec("revise"), commandState(it));
+    const asFeedback = e.kind === "revise_requested" && (waitsOnDeparture(it) ? () => true : it.source.type === "slack_thread" ? appliesOnPr : appliesLocally)(commandSpec("revise"), commandState(it));
     if (e.kind === "revise_requested" && (e.pr || asFeedback)) {
       return prFeedback(this.c, PR_DEPS, it, { text: e.feedback, actor, reason: PR_REVISE, change_ref: e.pr?.change_ref ?? it.change_ref, key: { comment_id: e.comment_id } });
     }
@@ -422,7 +423,7 @@ export class CommandsUnit {
     // A routine's run held at its daily cap (routines unit): `/approve` raises today's cap by the last run's cost and runs it, `/reject` skips it.
     if (this.c.unit("routines").holds(it)) return this.c.unit("routines").answerCap(e.kind, it, actor);
     if (e.kind === "spec_approved") {
-      if (this.c.unit("phases").waitsOnGoal(it)) return this.c.unit("phases").approveGoal(it, actor);
+      if (waitsOnGoal(it)) return this.c.unit("phases").approveGoal(it, actor);
       const runs = await this.c.k.reader.listRuns(it.id), noFiles = noFilesRefusal(it, runs), over = overCap(it, runs, await this.c.k.reader.listStateChanges(it.id), latestSpec(runs), this.c.k.settings(it.project)), tooLarge = over !== null && "at" in over && over.at === "too_large";
       const a = tooLarge ? retry(it, actor, "implement", note, paths.length > 0 ? this.widen(it, paths) : null, (k) => this.c.unit("run-results").kindLabel(k), retryWip(runs)) : noFiles ? { refuse: noFiles } : await approveCheck(this.c.k.reader, it, { actor, note, paths, comment_id: e.comment_id, tag, widen: (p) => this.widen(it, p), answers: NOTE_ANSWERS });
       return a && "split" in a ? this.c.unit("phases").approveSplit(it, a.split, actor, a.note, e.comment_id, a.tag) : overCapApproval(over, actor, note, a);
@@ -439,7 +440,7 @@ export class CommandsUnit {
     const afterFailure = phase === "too_large" || phase === "failed_implement" || phase === "agent_needs_human" || phase === "repeated_failure" || phase === "max_loops" ||
       (e.kind === "revise_requested" && it.stage === "REVIEW" && it.origin !== "adopted" && (await this.c.unit("checks-gate").lastVerdict(it.id))?.verdict === "bug");
     if (afterFailure && e.kind === "revise_requested") return this.reviseAfterFailure(e, it, actor);
-    if (e.kind === "revise_requested" && ((phase === "implementing" && it.stage === "RUNNING") || phase === "triaging")) return queueRevise(this.c, e, it, actor); // added context on a New item (design 02-attachments)
+    if (e.kind === "revise_requested" && ((phase === "implementing" && it.stage === "RUNNING") || phase === "triaging" || phase === "dependency_hold")) return queueRevise(this.c, e, it, actor); // added context on a New item (design 02-attachments)
     if (!awaitingSpec(it)) {
       const onPr = e.kind === "revise_requested" && it.change_ref !== null && commandSpec("revise").pr_phases?.includes(phase)
         ? `; to send feedback to the implementer, reply \`/revise <feedback>\` on PR #${it.change_ref}` : "";
@@ -537,7 +538,7 @@ export class CommandsUnit {
       .filter((d) => d.decision === "held" && d.approved_by === null && queued.has(d.run_id))
       .at(-1);
     if (!held) {
-      return `the spec is not waiting for approval and no implement run is held by coordination cost (the item is ${phaseLabel(commandPhase(it))})`;
+      return `the plan is not waiting for approval and no implement run is held by coordination cost (the item is ${phaseLabel(commandPhase(it))})`;
     }
     const r = await this.c.k.commitItem([], { kind: "claim_approval", input: { id: it.id, expected_version: it.version, actor, run_id: held.run_id } });
     if (r.ok) {
@@ -564,6 +565,9 @@ export class CommandsUnit {
     if (it.blocked_on === "human" && it.blocked_reason === "max_loops") return "implement";
     return it.blocked_reason === RECURRING_FAILURE ? blockingRunKind(REPEATED_FAILURE, await this.c.k.reader.listRuns(it.id)) : (await this.blockedBy(it)) ?? failedRunKind(it);
   }
+
+  /** The decision that releases a dependency hold on `it`: `d`, or the spec revision its queued `/revise` feedback asks for (design 05-dependencies). */
+  releaseHold(it: WorkItem, d: Parameters<typeof applyQueuedOnRelease>[2]) { return applyQueuedOnRelease(this.c, it, d); }
 
   /** The command state of `it`, with the kind of run that asked at agent_needs_human and whether a failed merge check stopped it at max_loops. */
   async stateOf(it: WorkItem) {

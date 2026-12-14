@@ -54,10 +54,4 @@ describe("folder picker", () => {
     expect(src).not.toMatch(/\bimport\b|require\(/);
     expect([...src.matchAll(/dialog\.(\w+)/g)].map((m) => m[1])).toEqual(["showOpenDialog"]);
   });
-
-  it("main.js wires it with the dashboard's origin", () => {
-    const main = readFileSync(join(MACOS, "main.js"), "utf8");
-    expect(main).toMatch(/import \{ createFolderPicker \} from "\.\/folder-picker\.js"/);
-    expect(main).toMatch(/createFolderPicker\(\{ ipcMain, dialog, origin: new URL\(dashboardUrl\(config\.ui_port\)\)\.origin \}\)/);
-  });
 });

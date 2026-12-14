@@ -10,6 +10,7 @@ import type { UiChanges } from "./changes.js";
 import type { UiCommands } from "./commands.js";
 import type { FactoryStatus } from "./factory-status.js";
 import type { HealthMonitor } from "./health.js";
+import type { UiLand } from "./land-api.js";
 import type { DisplayNames } from "./names.js";
 import type { UiTacit } from "./rules-api.js";
 import type { UiSettings } from "./settings-api.js";
@@ -39,6 +40,8 @@ export interface UiDeps {
    * actor, a store-only project resolver and the per-process CSRF token. Absent: GET is a 404 and POST a 405.
    */
   settings?: UiSettings;
+  /** The configured improver minimum of cases (`improver.min_cases`) the Proposals page shows; absent: the default. */
+  min_cases?: number;
   /**
    * Where the worker stores run transcripts (`transcripts/<item>/<run>.json`), read back one byte range at a
    * time for the app's transcript view (design §9, issue #303). Absent: no run has a transcript link and the
@@ -61,6 +64,8 @@ export interface UiDeps {
   tacit?: UiTacit;
   /** A skill draft's verdicts on the Rules page (rules-api.ts writeSkillVerdict): compose.ts buildUiParts. Absent: each is refused. */
   skillImprove?: UiSkillImprove;
+  /** `land.branch` (POST /api/v1/land, `factory land`): the owner check, the project and the sandbox's local git reads (land-api.ts uiLand). Absent: a 405. */
+  land?: UiLand;
 }
 
 /**

@@ -13,14 +13,14 @@ export interface OpenAICompatibleConfig {
 }
 
 /** Hosts where plain http is allowed: the request never leaves the machine. */
-export const LOOPBACK_HOSTS = ["localhost", "127.0.0.1", "[::1]"] as const;
+const LOOPBACK_HOSTS = ["localhost", "127.0.0.1", "[::1]"] as const;
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
 /** The problem with a base_url, or undefined when it is fine. */
-export function baseUrlProblem(value: unknown): string | undefined {
+function baseUrlProblem(value: unknown): string | undefined {
   const at = "openai_compatible.base_url";
   if (value === undefined) return `${at} is required`;
   if (typeof value !== "string" || value.trim() === "") return `${at} must be a non-empty URL string`;

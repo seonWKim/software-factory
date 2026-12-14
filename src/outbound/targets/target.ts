@@ -7,6 +7,7 @@ import type { Forge, PrMergeResult } from "../../shared/forge.js";
 import type { SourceAdapter, SourceNotice } from "../../shared/source-adapter.js";
 import type { ActionRow } from "../intents.js";
 import type { LocalGit } from "./local-git.js";
+import type { ChatPoster } from "./chat-notify.js";
 
 /** One intent as a target delivers it: a thread entry's comment, or an action. */
 export type Delivery =
@@ -36,10 +37,12 @@ export interface TargetDeps {
   readonly git?: LocalGit | null;
   /** The owner's tacit ledger (issue #570, a TacitLedger); absent or not enabled: no capture is delivered here. */
   readonly tacit?: TacitCapture | null;
+  /** The chat's store (design 09-notifications): Needs-you notices of type `chat` are posted there; absent: none is delivered. */
+  readonly chat?: ChatPoster | null;
 }
 
 /** What the tacit target needs of the owner's ledger: whether there is one, and its capture. */
-export interface TacitCapture {
+interface TacitCapture {
   readonly enabled: boolean;
   capture(p: { session: string; proposal: string; pushback: string }): Promise<void>;
 }

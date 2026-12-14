@@ -15,7 +15,7 @@ import type { RunTimeouts, StepContext, StepId } from "./engine/index.js";
 import type { Worker } from "./runner.js";
 import type { ResumePlan } from "./support.js";
 
-export const RUN_KIND_FILE = /\.run\.(?:ts|js)$/;
+const RUN_KIND_FILE = /\.run\.(?:ts|js)$/;
 
 /** What the runner hands a kind's `execute`. */
 export interface RunCall {

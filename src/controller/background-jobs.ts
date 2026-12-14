@@ -5,7 +5,7 @@
 // (src/impl/store/sql/activity.ts STORE_ACTORS), which its type checks against this list.
 
 /** One background job: its name, its Activity kind, its actor ID (an ID, never a display name) and its writer. */
-export interface BackgroundJob {
+interface BackgroundJob {
   readonly job: string;
   readonly kind: string;
   readonly actor_id: string;
@@ -30,7 +30,7 @@ export type ActivityKind = (typeof BACKGROUND_JOBS)[number]["kind"];
 export type ActorOf<K extends ActivityKind> = Extract<(typeof BACKGROUND_JOBS)[number], { kind: K }>["actor_id"];
 
 /** An Activity row a unit writes (the store's NewActivity): `kind` with its job's actor ID. */
-export interface JobActivity { actor_id: string; kind: ActivityKind; subject: string; outcome: string; reason: string; ref: string | null }
+interface JobActivity { actor_id: string; kind: ActivityKind; subject: string; outcome: string; reason: string; ref: string | null }
 
 /** A row of `kind` with its job's actor ID. */
 export function activityOf(kind: ActivityKind, a: Omit<JobActivity, "kind" | "actor_id">): JobActivity {

@@ -1,8 +1,8 @@
 // `factory plugins import` storage (design 11-plugin-import), shared by the CLI and the Plugins page's Import. Every
 // item is stored as a pointer, never a copy:
 // - a skill or command: one `ext_skill_refs` row per (source, path) with its kind, name and SHA-256; a changed file
-//   updates that row (`updated skill <name>`), never adds a second one. A skill's SKILL.md text goes through the egress
-//   scan first (a failure is refused: no ref, no version); then, when its folder hash (capabilities skillVersion) is
+//   updates that row (`updated skill <name>`), never adds a second one. A skill's whole folder goes through scanSkillFolder
+//   first (a finding is refused: no ref, no version); then, when its folder hash (capabilities skillVersion) is
 //   not its latest version's, the next `ext_skill_versions` row keeps the text, with its gate row in pending (design
 //   07-self-improvement). A command gets no version;
 // - an MCP server, after the same three scans `factory pack add` runs (pack-scans.ts): one pending
@@ -18,13 +18,14 @@
 import { sha256Hex } from "../shared/hash.js";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 import { insertOrSkip } from "../bus/index.js";
 import type { Loaded } from "../load-config.js";
 import { cliUserConfig } from "../shared/cli-user-config.js";
 import { type CliEnvironment, cliIdentity } from "../shared/cli-identity.js";
 import { SqlSkillEvalStore } from "../impl/store/sql/skill-evals.js";
 import { storeSql } from "../impl/store/sql/store-sql.js";
+import { scanSkillFolder } from "./skill-folder.js";
 import { skillVersion } from "../runtime/capabilities/capabilities.js";
 import { gatedImport } from "../skill-evals.js";
 import type { Timestamp } from "../shared/types.js";
@@ -50,18 +51,18 @@ export class SkillRefsStore {
     private readonly now: () => string,
   ) {}
 
-  /** Stores the pointer, or updates the one stored for its source and path when its SHA-256 (or kind) changed. */
-  async insert(s: FoundFile, added_by: string): Promise<"stored" | "updated" | "already_added"> {
+  /** Stores the pointer, or updates the one stored for its source and path when its SHA-256, folder version or kind changed. */
+  async insert(s: FoundFile, added_by: string, folder_sha256: string | null = null): Promise<"stored" | "updated" | "already_added"> {
     const at = this.now();
     const id = skillRefId(s);
     if (await insertOrSkip(
       this.db,
-      "ext_skill_refs (id, source, kind, name, path, sha256, added_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      [id, s.source, s.kind, s.name, s.path, s.sha256, added_by, at, at],
+      "ext_skill_refs (id, source, kind, name, path, sha256, folder_sha256, added_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [id, s.source, s.kind, s.name, s.path, s.sha256, folder_sha256, added_by, at, at],
     )) return "stored";
     const changed = await this.db.run(
-      "UPDATE ext_skill_refs SET kind = ?, name = ?, sha256 = ?, updated_at = ? WHERE source = ? AND path = ? AND (sha256 <> ? OR kind <> ?)",
-      [s.kind, s.name, s.sha256, at, s.source, s.path, s.sha256, s.kind],
+      "UPDATE ext_skill_refs SET kind = ?, name = ?, sha256 = ?, folder_sha256 = ?, updated_at = ? WHERE source = ? AND path = ? AND (sha256 <> ? OR kind <> ? OR COALESCE(folder_sha256, '') <> COALESCE(?, ''))",
+      [s.kind, s.name, s.sha256, folder_sha256, at, s.source, s.path, s.sha256, s.kind, folder_sha256],
     );
     return changed === 1 ? "updated" : "already_added";
   }
@@ -70,6 +71,17 @@ export class SkillRefsStore {
   async pathOf(id: string): Promise<string | null> {
     const [row] = await this.db.all("SELECT path FROM ext_skill_refs WHERE id = ?", [id]);
     return row ? String(row.path) : null;
+  }
+
+  /** The stored row of (source, path): its kind, name, SHA-256 and folder version; null when none. */
+  async find(source: string, path: string): Promise<{ kind: string; name: string; sha256: string; folder_sha256: string | null } | null> {
+    const [row] = await this.db.all("SELECT kind, name, sha256, folder_sha256 FROM ext_skill_refs WHERE source = ? AND path = ?", [source, path]);
+    return row ? { kind: String(row.kind), name: String(row.name), sha256: String(row.sha256), folder_sha256: row.folder_sha256 === null ? null : String(row.folder_sha256) } : null;
+  }
+
+  /** Deletes the skill ref row of (source, path), and only it: the file and the stored versions stay. True when a row went. */
+  async removeSkill(source: string, path: string): Promise<boolean> {
+    return (await this.db.run("DELETE FROM ext_skill_refs WHERE source = ? AND path = ? AND kind = 'skill'", [source, path])) === 1;
   }
 
   /** True when this exact file (its source, path, kind and SHA-256) is stored. */
@@ -115,22 +127,63 @@ async function importServer(d: ImportDeps, item: FoundMcpServer, shared: boolean
 }
 
 /**
- * A skill: its SKILL.md text is egress-scanned (a failure is refused, nothing stored), its ref stored or updated, and
- * the next version recorded when the folder hash changed. An unreadable file or folder records no version and does
- * not fail the import. A command is only its ref. Skill files are read, never written.
+ * A skill: its whole folder is scanned (scanSkillFolder; any finding, a file that cannot be read included, is refused
+ * and nothing is stored), its ref stored or updated with the folder's version, and the next version recorded when that
+ * changed. A command is only its ref. Skill files are read, never written.
  */
-async function importFile(d: ImportDeps, item: FoundFile): Promise<ImportOutcome> {
+export async function importFile(d: ImportDeps, item: FoundFile): Promise<ImportOutcome> {
   const text = item.kind === "skill" ? await readFile(item.path, "utf8").catch(() => null) : null;
-  if (text !== null) {
-    const scan = await d.scanner.scan("tool_result", text);
-    if (!scan.clean) return { outcome: "refused", item, rules: [...new Set(scan.findings.map((f) => f.rule))] };
+  if (item.kind === "skill") {
+    const rules = await scanSkillFolder(dirname(item.path), d.scanner);
+    if (rules.length > 0) return { outcome: "refused", item, rules };
   }
-  const outcome = await new SkillRefsStore(d.db, d.now).insert(item, d.added_by);
   const folder_hash = text === null ? null : await skillVersion(dirname(item.path)).catch(() => null);
+  const outcome = await new SkillRefsStore(d.db, d.now).insert(item, d.added_by, folder_hash);
   if (text !== null && folder_hash !== null) {
     await new SqlSkillEvalStore(d.db, () => d.now() as Timestamp).recordSkillVersion({ ref_id: skillRefId(item), folder_hash, text, source: item.source });
   }
   return { outcome, item };
+}
+
+/** What refresh and remove answer for one skill ref: `line` is plain words, with no hash. */
+export interface SkillRefResult {
+  readonly outcome: "current" | "updated" | "refused" | "removed" | "absent";
+  readonly name: string;
+  readonly source: string;
+  readonly rules: readonly string[];
+  readonly line: string;
+}
+
+const skillLine = (outcome: string, name: string, source: string, tail = ""): string => `${outcome} skill ${name} from ${source}${tail}`;
+const nameOfPath = (path: string): string => basename(dirname(path));
+
+/**
+ * Refresh of the skill ref (source, path): the file's SHA-256 is the row's and so is the folder's version (a row with
+ * none is compared by SKILL.md only), `current`, nothing written; else the import path runs (the folder scan first, a
+ * finding refuses and changes nothing; then the row is updated and the next version recorded). A missing file is
+ * refused with the row unchanged. Null: no skill row (a command is not one).
+ */
+export async function refreshSkillRef(d: ImportDeps, source: string, path: string): Promise<SkillRefResult | null> {
+  const row = await new SkillRefsStore(d.db, d.now).find(source, path);
+  if (row === null || row.kind !== "skill") return null;
+  const bytes = await readFile(path).catch(() => null);
+  if (bytes === null) return { outcome: "refused", name: row.name, source, rules: [], line: skillLine("refused", row.name, source, ": SKILL.md is missing") };
+  const sha256 = sha256Hex(bytes);
+  const folderKept = async () => row.folder_sha256 === null || (await skillVersion(dirname(path)).catch(() => null)) === row.folder_sha256;
+  if (sha256 === row.sha256 && await folderKept()) return { outcome: "current", name: row.name, source, rules: [], line: skillLine("current", row.name, source) };
+  const r = await importFile(d, { kind: "skill", source, name: row.name, path, sha256 });
+  if (r.outcome === "refused") return { outcome: "refused", name: row.name, source, rules: r.rules, line: skillLine("refused", row.name, source, `: ${r.rules.join(", ")}`) };
+  return { outcome: "updated", name: row.name, source, rules: [], line: skillLine("updated", row.name, source) };
+}
+
+/** Remove of the skill ref (source, path): `removed`, or `absent` when no row. Null: the row is not a skill. */
+export async function removeSkillRef(d: ImportDeps, source: string, path: string): Promise<SkillRefResult | null> {
+  const refs = new SkillRefsStore(d.db, d.now);
+  const row = await refs.find(source, path);
+  if (row !== null && row.kind !== "skill") return null;
+  const removed = row !== null && await refs.removeSkill(source, path);
+  const name = row?.name ?? nameOfPath(path);
+  return { outcome: removed ? "removed" : "absent", name, source, rules: [], line: skillLine(removed ? "removed" : "absent", name, source) };
 }
 
 /** Stores one item; an MCP server or skill that fails a scan is refused and not stored. `shared`: sharedKeys of the scan. */
@@ -201,12 +254,42 @@ async function postInBatches<T extends ItemKey>(post: PostImport, items: readonl
  * capabilities (whose run imports the page's handler, which imports this module).
  */
 async function importThroughCapability(d: Pick<ServerDeps, "store" | "scanner"> & { clock: { now(): Date } }, added_by: string, items: readonly Found[]): Promise<StoreResult[]> {
-  const [{ REGISTRY }, { registryWrite }, { Withholder }] = await Promise.all([import("../api/index.js"), import("../api/registry.js"), import("../ui/withhold.js")]);
-  const cap = REGISTRY.capabilities.find((c) => c.id === "plugins.import")!;
-  // plugins.import's run reads only these: the store, clock, scanner and the acting factory user.
-  const deps = { ...d, pauses: { principal: async () => added_by } } as unknown as ServerDeps;
-  const { results } = await postInBatches((body) => registryWrite(REGISTRY, deps, cap.path, body, new Withholder(d.scanner)), items);
+  const { results } = await postInBatches((body) => postCapability("plugins.import", d, added_by, body), items);
   return results.map(([item, x]): StoreResult => (x.outcome === "not_found" ? { outcome: x.outcome, item, line: x.line } : x.outcome === "refused" ? { outcome: x.outcome, item, rules: x.rules } : { outcome: x.outcome, item }));
+}
+
+/** One POST of the declared capability `id` in process, as `added_by` (the registry's input check, run and output check). */
+async function postCapability(id: string, d: Pick<ServerDeps, "store" | "scanner"> & { clock: { now(): Date } }, added_by: string, body: unknown): Promise<{ status: number; value: unknown }> {
+  const [{ REGISTRY }, { registryWrite }, { Withholder }] = await Promise.all([import("../api/index.js"), import("../api/registry.js"), import("../ui/withhold.js")]);
+  const cap = REGISTRY.capabilities.find((c) => c.id === id)!;
+  // The capability's run reads only these: the store, clock, scanner and the acting factory user.
+  const deps = { ...d, pauses: { principal: async () => added_by } } as unknown as ServerDeps;
+  return registryWrite(REGISTRY, deps, cap.path, body, new Withholder(d.scanner));
+}
+
+/**
+ * `factory plugins skills refresh|remove|apply <path>`: the declared capability plugins.skills.<action> in process, as the CLI
+ * identity, for the skill ref the path names. Returns the line and the exit code. A path two sources hold is refused,
+ * naming both; an unknown path to refresh is refused; to remove, it is `absent` (exit 0), to apply, `absent` (exit 1).
+ * `choice` is apply's run kinds and file patterns.
+ */
+export async function skillRefCommand(loaded: Loaded, env: CliEnvironment, action: "refresh" | "remove" | "apply", rawPath: string, choice?: { run_kinds: readonly string[]; file_patterns: readonly string[] }): Promise<{ line: string; code: number }> {
+  const added_by = cliIdentity(cliUserConfig(loaded.file), env).user;
+  const path = resolve(rawPath);
+  return gatedImport(loaded, async ({ store, clock, scanner }) => {
+    const rows = await storeSql(store).all("SELECT source FROM ext_skill_refs WHERE path = ? AND kind = 'skill' ORDER BY source", [path]);
+    const sources = rows.map((r) => String(r.source));
+    let out: { line: string; code: number };
+    if (sources.length > 1) out = { line: `refused: ${path} is held by ${sources.join(" and ")}`, code: 1 };
+    else if (sources.length === 0 && action === "refresh") out = { line: `no imported skill at ${path}`, code: 1 };
+    else if (sources.length === 0) out = { line: `absent skill ${nameOfPath(path)}`, code: action === "apply" ? 1 : 0 };
+    else {
+      const r = await postCapability(`plugins.skills.${action}`, { store, scanner, clock }, added_by, { source: sources[0], path, ...(action === "apply" ? choice : {}) });
+      const v = r.value as { outcome?: string; line?: string; error?: string };
+      out = r.status === 200 && v.line !== undefined ? { line: v.line, code: v.outcome === "refused" ? 1 : 0 } : { line: v.error ?? `plugins.skills.${action} answered ${r.status}`, code: 1 };
+    }
+    return { result: out, refPath: (id) => new SkillRefsStore(storeSql(store), () => "").pathOf(id) };
+  });
 }
 
 /** What an item is named by in a selection: its kind, its source and its name. */

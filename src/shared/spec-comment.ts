@@ -19,13 +19,15 @@ export const closingNote = (c: { n: number; answer: string }): string =>
   `Closed at approval: decision ${c.n} answered "${c.answer}", an option that closes the item with no change, so no implement run was queued.`;
 
 /** What else fed the effective tier, so a raise above the agent's tier can be explained, and what triage's paths gained. */
-export interface TierSources {
+interface TierSources {
   /** Highest floor matched by the allowed paths, if any. */
   floor?: Tier | null;
   /** Tier the work item already had; a tier is never lowered. */
   previous?: Tier | null;
   /** Paths the companion step added to `allowed_paths` (design 04-triage.md), each with the path that caused it. */
   added?: readonly AddedPath[];
+  /** Paths granted before this spec that it does not cover, kept in `allowed_paths` (design 04-triage.md). */
+  kept?: readonly string[];
 }
 
 const FOOTER =
@@ -76,7 +78,7 @@ export function autoApprovedFooter(s: CommandState, tier: Tier, at: string): str
 }
 
 /** Done criteria shown before the rest fold into a `<details>` block (issue #229). */
-export const VISIBLE_DONE = 10;
+const VISIBLE_DONE = 10;
 
 /** List lines past the first `n` go in a collapsed block, so a long list stays short to scan. */
 function folded(lines: readonly string[], n: number, summary: (rest: number) => string): string[] {
@@ -215,6 +217,7 @@ export function renderSpec(
   if (why.added?.length) {
     out.push("", "Added by `path_companions`:", ...why.added.map((a) => `- \`${a.path}\`: added because the spec names \`${a.because}\``));
   }
+  if (why.kept?.length) out.push("", `Kept from the owner's grants: ${why.kept.map((p) => `\`${p}\``).join(", ")}`);
   if (spec.files_to_change.length > 0) out.push("", "Expected to change:", ...spec.files_to_change.map(code));
   out.push("");
   // Base tests holding a string the spec quotes (design 04-triage, 2026-11-25): allowed, so the change can update them.

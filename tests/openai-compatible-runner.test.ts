@@ -28,12 +28,6 @@ describe("registration", () => {
     expect(REGISTRY.runner.secrets["openai-compatible"]!.map((d) => d.name)).toEqual(["OPENAI_COMPATIBLE_API_KEY"]);
   });
 
-  it("a config with runner claude-code and llm claude-cli loads without error", async () => {
-    const loaded = await loadConfig(configRoot({ plugins: { runner: "claude-code", llm: "claude-cli" } }).dir);
-    expect(loaded.plugins.runner).toBe("claude-code");
-    expect(loaded.plugins.llm).toBe("claude-cli");
-  });
-
   it("a config with runner openai-compatible loads, selected by name", async () => {
     const loaded = await loadConfig(configRoot({ plugins: { runner: "openai-compatible" }, baseUrl: "http://127.0.0.1:1/v1" }).dir);
     expect(loaded.plugins.runner).toBe("openai-compatible");

@@ -35,7 +35,7 @@ export function restartRefusal(it: Pick<WorkItem, "stage" | "merge_sha">, comman
  * How the restart run's command ended, from its result (the run's data): `not_set` (the key was removed after the
  * request), `not_started` with `start_error`, else its exit (exitText: exited N, timed out).
  */
-export function restartHow(d: Record<string, unknown>): string {
+function restartHow(d: Record<string, unknown>): string {
   if (d.result === "not_set") return `did not run: ${NO_RESTART_COMMAND}`;
   if (d.result === "not_started") return `could not start: ${String(d.start_error)}`;
   return exitText({ exit_code: typeof d.exit_code === "number" ? d.exit_code : null, signal: typeof d.signal === "string" ? d.signal : null, timed_out: d.timed_out === true });
@@ -72,7 +72,7 @@ export function restartReply(run: Pick<Run, "outcome" | "work_item_id">): string
 }
 
 /** `argv` as inline code, or `fallback` when it is not a list of strings. */
-export function argvText(argv: unknown, fallback: string): string {
+function argvText(argv: unknown, fallback: string): string {
   return Array.isArray(argv) && argv.every((a) => typeof a === "string") ? `\`${commandText(argv as string[])}\`` : fallback;
 }
 

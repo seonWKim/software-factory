@@ -18,7 +18,7 @@ export type ItemCommand = (typeof ITEM_COMMANDS)[number] | typeof MERGE_COMMAND 
 export type CliAction =
   /** `project`: the `--project` slug, left out for the work item only; `depends_on`: the `--depends-on` id (design 05-dependencies). */
   | { action: "create"; title: string; bodyFile: string; project?: string; depends_on?: string }
-  | { action: "add"; task: TaskFields }
+  | { action: "add"; task: TaskFields; unread?: string[] }
   | { action: "done"; id: string }
   | { action: "reopen"; id: string }
   | { action: "edit"; id: string; edit: TaskEdit }
@@ -33,7 +33,7 @@ export type CliAction =
   | { action: "project"; verb: "list"; archived: boolean }
   | { action: "project"; verb: "rename"; slug: string; name: string }
   | { action: "project"; verb: "archive" | "restore" | "delete"; slug: string }
-  | { action: "show"; id: WorkItemId }
+  | { action: "show"; id: WorkItemId; json?: true }
   | { action: "command"; command: ItemCommand; id: WorkItemId; text: string }
   | { action: "help"; id: WorkItemId | null }
   | { action: "confirm"; proposal: string }
@@ -42,12 +42,12 @@ export type CliAction =
   | { action: "schedule"; command: ScheduleWords };
 
 /** A held write's ID as the store writes it (`hw_` and 32 hex characters). */
-export const isHeldWriteId = (id: string) => /^hw_[0-9a-f]{32}$/.test(id);
+const isHeldWriteId = (id: string) => /^hw_[0-9a-f]{32}$/.test(id);
 
 /** This module's commands, from the command table (src/shared/command-table.ts). */
 const LOCAL_COMMANDS = COMMAND_TABLE.filter((c) => (CLI_TOP_WORDS as readonly string[]).includes(c.name.split(" ")[0]!));
 
-export function cliUsage(): string {
+function cliUsage(): string {
   return ["usage: npm run factory -- <command>", ...LOCAL_COMMANDS.map((c) => `  ${cliUsageOf(c)}`)].join("\n");
 }
 
@@ -85,7 +85,7 @@ export function parseLocalCliArgs(word: string, args: readonly string[]): CliAct
     }
     if (sub === "add") {
       const parsed = parseQuickAdd(rest.join(" "));
-      return parsed.ok ? { action: "add", task: parsed.task } : bad(`task add: ${parsed.reason}`);
+      return parsed.ok ? { action: "add", task: parsed.task, unread: parsed.unread } : bad(`task add: ${parsed.reason}`);
     }
     if (sub === "edit") {
       const [id, ...words] = rest;
@@ -105,7 +105,10 @@ export function parseLocalCliArgs(word: string, args: readonly string[]): CliAct
     if (sub === "done") return rest.length === 1 && rest[0] ? { action: "done", id: rest[0] } : bad("task done needs one task ID");
     if (sub === "reopen") return rest.length === 1 && rest[0] ? { action: "reopen", id: rest[0] } : bad("task reopen needs one task ID");
     if (sub === "build") return rest.length === 1 && rest[0] ? { action: "build", id: rest[0] } : bad("task build needs one task ID");
-    if (sub === "show") return rest.length === 1 && rest[0] ? { action: "show", id: rest[0] as WorkItemId } : bad("task show needs one work item ID");
+    if (sub === "show") {
+      const json = rest.includes("--json"), ids = rest.filter((r) => r !== "--json");
+      return ids.length === 1 && ids[0] ? { action: "show", id: ids[0] as WorkItemId, ...(json ? { json: true as const } : {}) } : bad("task show needs one work item ID");
+    }
     if (sub === "create") {
       if (rest.includes("--help")) return bad(`task create: ${CREATE_HELP}`);
       const flags: Record<string, string> = {};

@@ -26,6 +26,11 @@ export interface ComputerApp {
 
 export type MouseButton = "left" | "right";
 
+/** What shows the owner that a run drives the desktop, while it is on screen; stop() takes it away and is safe to call twice. */
+export interface ComputerOverlay {
+  stop(): Promise<void>;
+}
+
 export interface Computer {
   /** The whole screen now. */
   screenshot(): Promise<Screenshot>;
@@ -43,4 +48,10 @@ export interface Computer {
   listApps(): Promise<ComputerApp[]>;
   /** Brings the running app of this name to the front; rejects for a name no running app has. */
   focusApp(name: string): Promise<void>;
+  /**
+   * Optional: shows that a run drives the desktop (the macos plugin: a ring around the pointer). The run loop calls it
+   * only after it holds the run slot, with the slot's lease; the overlay ends at stop() or when the lease ends, whichever
+   * is first. A plugin without it shows nothing.
+   */
+  startOverlay?(lease_ms: number): Promise<ComputerOverlay>;
 }

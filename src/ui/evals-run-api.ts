@@ -1,4 +1,4 @@
-// POST /api/v1/evals/<skill>/runs (design 06-measurement, 09-dashboard-evals): Run now, one skill-eval run started from
+// POST /api/v1/evals/<skill>/runs (design 06-skill-evals, 09-dashboard-evals): Run now, one skill-eval run started from
 // the evals page, as `factory eval run <skill> --model <class> --judge-model <class> --replays <n>`. It runs after the
 // request guards (write-routes.ts: Host, Origin, Content-Type, CSRF token, body size) and the owner check (rules-api.ts
 // ownerOf: approve_spec, then the store's owner; passed in by the route table), whose refusal is a 403 with its reason. The run itself is UiEvals.run
@@ -7,7 +7,7 @@
 // display name) and is logged with it; the answer is the run's ID and status only, each through the Withholder.
 // <skill> is the suite's skill_ref, URL-encoded; the GET of the same path (evals-api.ts) is the runs read.
 
-import type { Logger } from "../core/log.js";
+import type { Logger } from "../shared/log.js";
 import type { UserId } from "../shared/types.js";
 import { type ApiResult, apiError } from "./api.js";
 import type { EvalsWriteDeps, UiEvals } from "./evals-api.js";
@@ -37,7 +37,7 @@ function optionsOf(body: unknown): RunOptions | string {
 }
 
 /** What a run needs, passed in by the route table (write-routes.ts): UiEvals.run, the owner check (rules-api.ts ownerOf) and the log. */
-export interface EvalRunDeps {
+interface EvalRunDeps {
   run: NonNullable<UiEvals["run"]>;
   owner: (does: string) => Promise<{ user: UserId } | { error: string }>;
   log: Logger;

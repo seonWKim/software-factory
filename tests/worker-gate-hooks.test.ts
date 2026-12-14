@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { AGENT_STOP_CHECKS_DEFAULT } from "../src/shared/ui-check.js";
-import { MODE_KEY, SELECTION_ACTOR, cleanCursor } from "../src/core/test-selection.js";
 import { type AgentRunResult, type AgentRunSpec, type GateBlock, STOP_CHECK_TIMED_OUT } from "../src/shared/agent-runner.js";
 import type { Run, Timestamp, WorkerId } from "../src/shared/types.js";
 import { LiveSettings, SETTABLE_DEFAULTS, baseFromConfig } from "../src/core/settings.js";
@@ -11,8 +10,9 @@ import { SqlHookAudit } from "../src/runtime/index.js";
 import { HOOK_REFUSED, Worker } from "../src/worker/runner.js";
 import { MemoryStorage } from "./helpers/fakes/runner.js";
 import { PROJECT, cleanScanner, config, prompts } from "./helpers/fakes/config.js";
-import { markGenerated } from "./helpers/gate-hooks-fixture.js";
+import { markGenerated } from "./helpers/gate-hooks-sandbox.js";
 import { pipeline } from "./helpers/harness.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // The gate hooks (design §4 Pre-push gates, issue #302): the worker gives the implement run's main and fix steps
 // the values its own gates use, logs one line per block, and its gates still decide.
@@ -48,9 +48,20 @@ describe("worker: gate hooks in the run spec", () => {
       check_env: {},
       stop_checks: AGENT_STOP_CHECKS_DEFAULT,
       stop_blocks_used: 0,
+      results: expect.any(Object),
     });
     expect(AGENT_STOP_CHECKS_DEFAULT).toBe(3);
     expect(main!.gate_hooks!.allowed_paths).toEqual([".github/workflows/"]);
+  });
+
+  it("the Stop check results are bound to the run's item in the store: what the hooks store, the store keeps for that item", async () => {
+    const f = await pipeline();
+    const item = await f.submit();
+    await f.step();
+    const results = implementSpecs(f)[0]!.gate_hooks!.results!;
+    expect(await results.put("h1", "c1", { passed: true })).toBe(true);
+    expect(await f.store.getStopCheckResult({ work_item_id: item.id, head_sha: "h1", checks: "c1" })).toEqual({ passed: true });
+    expect(await results.get("h1", "c1")).toEqual({ passed: true });
   });
 
   it("agent_stop_checks sets the cap", async () => {
@@ -108,29 +119,19 @@ describe("worker: gate hooks in the run spec", () => {
   });
 });
 
-// The Stop check's test selection (design §4): the stored mode per step, with repo.test_command and repo.test_selection.
+// The Stop check's test selection (design 04-pre-push-gates, test tiers): repo.test_command and repo.test_selection.
 describe("worker: test selection in the gate hooks", () => {
-  const test_selection = { hubs: ["src/hub.ts"], always: ["tests/always.test.ts"] };
+  const test_selection = { hubs: ["src/hub.ts"], always: ["tests/always.test.ts"], full: ["package.json"] };
   const selecting = () => pipeline({ config: { repo: { ...config.repo, check_commands: CHECKS, test_selection } } });
 
-  it("with no stored mode the main and fix steps get the selection in shadow mode", async () => {
+  it("the main and fix steps get the selection", async () => {
     const f = await selecting();
-    f.sandbox.exits["npm test"] = 1;
+    f.sandbox.exits["npm run typecheck"] = 1;
     await f.submit();
     await f.step();
     const [main, fix] = implementSpecs(f);
     expect(fix!.prompt).toContain("## Checks failed before push");
-    for (const s of [main, fix]) expect(s!.gate_hooks!.selection).toEqual({ mode: "shadow", test_command: ["npm", "test"], test_selection });
-  });
-
-  it("the stored enforce mode reaches the gate hooks", async () => {
-    const f = await selecting();
-    await f.store.setLearnedSetting({
-      project: PROJECT.key, key: MODE_KEY, expected: null, value: '"enforce"', evidence_run_ids: [], window_end: f.clock.now().toISOString() as never, actor: SELECTION_ACTOR,
-    });
-    await f.submit();
-    await f.step();
-    expect(implementSpecs(f)[0]!.gate_hooks!.selection?.mode).toBe("enforce");
+    for (const s of [main, fix]) expect(s!.gate_hooks!.selection).toEqual({ test_command: ["npm", "test"], test_selection });
   });
 
   it("without repo.test_selection the gate hooks carry no selection", async () => {
@@ -140,8 +141,8 @@ describe("worker: test selection in the gate hooks", () => {
     expect("selection" in implementSpecs(f)[0]!.gate_hooks!).toBe(false);
   });
 
-  it("logs each Stop check's selection line with the run ID and step, and counts none toward the mode switch", async () => {
-    const lines = ["test selection (shadow): full: hub file src/hub.ts changed", "test selection (shadow): 2 files, 1 reaching the 1 changed source and test files, plus 1 always-run: tests/a.test.ts tests/always.test.ts"];
+  it("logs each Stop check's selection line with the run ID and step", async () => {
+    const lines = ["test selection: full: hub file src/hub.ts changed", "test selection: 2 files, 1 reaching the 1 changed files, plus 1 always-run: tests/a.test.ts tests/always.test.ts"];
     let calls = 0;
     const f = await selecting();
     f.runner.script.implement = () => (calls++ === 0 ? { ...DONE, stop_selections: lines } : DONE);
@@ -150,8 +151,6 @@ describe("worker: test selection in the gate hooks", () => {
     const [run] = await f.runs(item, "implement");
     const logged = f.log.lines.filter((l) => lines.includes(l.msg));
     expect(logged.map((l) => [l.msg, l.fields])).toEqual(lines.map((l) => [l, { run_id: run!.id, step: "" }]));
-    // Only the check before push counts: one clean run, not one per Stop check.
-    expect(await f.store.getCursor(cleanCursor(item.project))).toBe("1");
   });
 });
 
@@ -207,7 +206,7 @@ describe("worker: the Stop check's limit", () => {
       prRef: (pr) => f.forge.prRef(pr), settings,
     });
     return async () => {
-      while (await w.tick()) await f.controller.tickRuns();
+      while (await requestThenTick(f.store, f.clock, () => w.tick())) await f.controller.tickRuns();
       await f.controller.tickRuns();
     };
   }
@@ -254,7 +253,8 @@ describe("worker: the Stop check's limit", () => {
     const item = await f.submit();
     await f.step();
     const [run] = await f.runs(item, "implement");
-    expect(run!.outcome).toMatchObject({ status: "failed", error_code: "agent_failed" });
+    // An infra failure with its own code (design 04-pre-push-gates): retried with backoff, toward max_restart.
+    expect(run!.outcome).toMatchObject({ status: "failed", error_code: STOP_CHECK_TIMED_OUT, infra: true });
     const detail = (run!.outcome as { detail: string }).detail;
     expect(detail).toContain("`npm test`");
     expect(detail).toContain("2400000 ms limit");
@@ -312,7 +312,7 @@ async function packPipeline(checks: PackCheckSpec[], o: { toolEnv?: Record<strin
     prRef: (pr) => f.forge.prRef(pr),
   }, { pack_checks });
   const step = async () => {
-    while (await pw.tick()) await f.controller.tickRuns();
+    while (await requestThenTick(f.store, f.clock, () => pw.tick())) await f.controller.tickRuns();
     await f.controller.tickRuns();
   };
   return { ...f, order, checkRuns, refuse, audit, step };
@@ -337,7 +337,9 @@ describe("worker: pack checks in the implement run", () => {
     const gates = f.order.findIndex((l, i) => i > at("bf") && l.startsWith("git diff"));
     expect(gates).toBeGreaterThan(at("bf"));
     expect(f.order.lastIndexOf("npm test")).toBeGreaterThan(at("bf"));
-    expect(f.order.slice(0, at("bf")).filter((l) => l.startsWith("git diff --name-only") || l === "npm test")).toEqual([]);
+    // The one diff before it reads only the package files, for the install after an early base merge.
+    const installDiff = (l: string) => / -- package\.json package-lock\.json$/.test(l);
+    expect(f.order.slice(0, at("bf")).filter((l) => (l.startsWith("git diff --name-only") && !installDiff(l)) || l === "npm test")).toEqual([]);
     // Triage and review steps run no pack check: only the implement run's step is wrapped.
     expect(f.checkRuns.map((r) => r.argv[0])).toEqual(["ba", "aa", "bf"]);
   });

@@ -77,8 +77,8 @@ async function form(): Promise<HTMLElement> {
   history.replaceState(null, "", "/app/settings?tab=advanced");
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(createElement(QueryClientProvider, { client }, createElement(SettingsPage)));
-  await screen.findByRole("table", { name: "Settable keys" });
-  return screen.getByRole("region", { name: "Change on a local branch" });
+  await screen.findByRole("region", { name: "When something goes wrong" });
+  return document.querySelector<HTMLElement>("[data-file-keys]")!;
 }
 
 const keyOf = (section: HTMLElement, key: string) => section.querySelector<HTMLElement>(`tr[data-file-key="${key}"]`)!;
@@ -169,8 +169,8 @@ describe("the restart note and the read-only keys", () => {
 });
 
 describe("the project label control", () => {
-  const input = () => screen.getByLabelText("Project label for o/r") as HTMLInputElement;
-  const save = () => act(async () => fireEvent.click(screen.getByRole("button", { name: "Save Project label for o/r" })));
+  const input = () => screen.getByLabelText("Project for o/r") as HTMLInputElement;
+  const save = () => act(async () => fireEvent.click(screen.getByRole("button", { name: "Save Project for o/r" })));
 
   it("shows the stored label and saves a new one through the project-label write", async () => {
     answer = { status: 200, body: { ok: true, lines: ["project label of o/r = ghe.example.com/o/r"] } };
@@ -179,7 +179,7 @@ describe("the project label control", () => {
     fireEvent.change(input(), { target: { value: "ghe.example.com/o/r" } });
     await save();
     expect(posts).toEqual([{ action: "project-label", value: "ghe.example.com/o/r" }]);
-    expect(await screen.findByText("Project label saved.")).not.toBeNull();
+    expect(await screen.findByText("Project saved.")).not.toBeNull();
   });
 
   it("shows the server's refusal under the field, and the no-label line names no command", async () => {
@@ -187,8 +187,8 @@ describe("the project label control", () => {
     answer = { status: 422, body: { error: "refused: no project key is stored for o/r yet" } };
     await form();
     expect(input().value).toBe("");
-    const row = screen.getByRole("table", { name: "Settable keys" }).querySelector<HTMLElement>('tr[data-key="max_attempts"]')!;
-    expect(row.textContent).toContain("no project label stored yet");
+    const row = document.querySelector<HTMLElement>('[data-group] tr[data-key="max_attempts"]')!;
+    expect(row.textContent).toContain("no project set yet");
     expect(row.textContent).not.toContain("factory settings");
     fireEvent.change(input(), { target: { value: "github.com/o/r" } });
     await save();

@@ -3,9 +3,10 @@
 // interfaces (M11).
 
 import type { CoordinatorLimitAlert } from "./alarms.js";
-import type { FactoryConfig } from "../shared/config-types.js";
-import type { TickLease } from "./lease.js";
-import { type Logger, errorText } from "./log.js";
+import type { ContextEntry, FactoryConfig } from "../shared/config-types.js";
+import type { ContextReader, ContextsCheck } from "./contexts.js";
+import type { SyncFences, TickLease } from "./lease.js";
+import { type Logger, errorText } from "../shared/log.js";
 import { type CheckPageStore, type RoutineRunStore, queueRoutineRun, runDueCheckPages } from "./check-page.js";
 import { type CheckpointStore, checkpointAnswer, runDueSchedules } from "./schedule.js";
 import { type Schedule, type ScheduleRun } from "../shared/stores/schedule.js";
@@ -86,6 +87,11 @@ export interface ControllerDeps {
    */
   computer?: { computer: Computer | null; banks: readonly string[] };
   /**
+   * The file's checked context folders, their reader and the load's checks (design 08-contexts), built by compose.ts
+   * as buildUiParts builds them, for a confirmed held `call write` of contexts.set. Absent: that confirm refuses (404).
+   */
+  contexts?: { entries: readonly ContextEntry[]; reader: ContextReader; check: ContextsCheck };
+  /**
    * The network pause's probe (design §5 Restarts). Absent: nothing can be asked, so the pause ends at its first
    * probe time, as a stall pause does with no LLM provider.
    */
@@ -119,6 +125,8 @@ export interface ControllerDeps {
    * the synced type's outbox rows. Absent or null: nothing is leased.
    */
   sync?: TickLease | null;
+  /** The fence rules over `sync` (one copy, built with it by the controller role), read by the sync unit and outbound. */
+  fences?: SyncFences;
   /**
    * Reads the shared forge budget (`forge_budget`) into the forge client, at most once per tick (design 05-sources,
    * call budget), so every replica's optional reads see the last response any replica got. Called before each
@@ -170,7 +178,7 @@ export interface CoordinatorPorts {
 }
 
 /** A ScheduleAction bound to the store's claim pass: what the schedule unit calls with each tick's time. */
-export interface ScheduledAction {
+interface ScheduledAction {
   /**
    * Claims the occurrences due at `now` and runs the action once per fired one; returns the fired runs. `tick_ms`,
    * the controller's tick period, is how late a `skip` schedule's claim may be before it is skipped.

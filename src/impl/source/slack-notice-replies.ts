@@ -80,7 +80,7 @@ export interface NoticeDeps {
   notify_channel?: string | undefined;
   store: ChatStore & Pick<FactoryStore, "getNoticeMessage" | "recordNoticeQuestion" | "getNoticeQuestion">;
 }
-export interface NoticeHooks {
+interface NoticeHooks {
   /** Runs a chat command as the linked user on `item`, answering in `source` (SlackSource.chat). */
   chat(cmd: ChatCommand, source: SourceRef, user: string, id: string, item: WorkItem | null): Promise<null>;
   /** Posts `answer` in `source`, once per `id`. */

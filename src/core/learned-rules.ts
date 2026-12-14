@@ -3,7 +3,7 @@
 // their own heading: each rule's default, with its exceptions and scope as the ledger words them, for the agent to
 // apply.
 
-import { type Logger, errorText } from "./log.js";
+import { type Logger, errorText } from "../shared/log.js";
 import type { GuidanceSource } from "./worker-deps.js";
 import type { TacitLedger, TacitRule } from "../interfaces/tacit-ledger.js";
 
@@ -12,7 +12,7 @@ export const RULE_VERDICTS = ["promote", "reject", "hold", "retire"] as const;
 export type RuleVerdict = (typeof RULE_VERDICTS)[number];
 
 /** The cap on learned rules text per prompt (fixed): about 1000 tokens. Text past it is dropped with a warning. */
-export const LEARNED_RULES_MAX = 4000;
+const LEARNED_RULES_MAX = 4000;
 
 const HEADING = "## Learned rules";
 const INTRO = "Rules the owner promoted from their own pushbacks. Follow them unless the work item says otherwise.";

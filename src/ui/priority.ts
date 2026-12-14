@@ -30,7 +30,7 @@ export function closedLevel(i: Pick<PriorityInput, "stage" | "blocked_on" | "blo
   return phaseOf(i) === "done" ? "merged" : i.close_reason === "rejected" ? "rejected" : "closed";
 }
 
-/** What the ranking reads about one item. The caller fills it from the store (plus dependency data, later). */
+/** What the ranking reads about one item. The caller fills it from the store and its dependency edges. */
 export interface PriorityInput {
   stage: Stage;
   blocked_on: BlockedOn;
@@ -46,7 +46,7 @@ export interface PriorityInput {
   run: { kind: RunKind; status: "queued" | "running"; heartbeat_at: string; paused_at?: string | null } | null;
   /** ISO time the item's latest run finished, if any: tells the gap before the next run is queued from an idle item. */
   last_finished_at?: string | null;
-  /** Open items that wait on this one. 0 until dependency data exists (issue #49). */
+  /** Open items that wait on this one: open items with a stored dependency edge to its source id (list.ts dependentCounts). */
   dependents: number;
   /** Open items this one waits on: a split phase's previous phase, a split parent's open phases. */
   waiting_on: number;
@@ -75,7 +75,7 @@ export type Pending = { command: "approve"; kind: RunKind } | { command: "merge"
 export interface Ranked<T extends PriorityInput> {
   input: T;
   level: Level;
-  /** The level's reason badge first, then "unblocks N" when the item has dependents. */
+  /** The level's reason badge first, then "N items wait on this" when the item has dependents (dependentsBadge). */
   badges: string[];
 }
 
@@ -186,7 +186,12 @@ export function badgesOf(i: PriorityInput, level: Level, now: Date, lease_ms: nu
       main = i.close_reason ? `closed: ${i.close_reason.replace(/_/g, " ")}` : "closed";
       break;
   }
-  return i.dependents > 0 ? [main, `unblocks ${i.dependents}`] : [main];
+  return i.dependents > 0 ? [main, dependentsBadge(i.dependents)] : [main];
+}
+
+/** The badge of an item `n` open items wait on (design 09-status-page, 2026-12-05). */
+export function dependentsBadge(n: number): string {
+  return n === 1 ? "1 item waits on this" : `${n} items wait on this`;
 }
 
 /**

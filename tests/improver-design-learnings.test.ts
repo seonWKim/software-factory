@@ -17,6 +17,7 @@ import { alice, config, issueRef, silent } from "./helpers/fakes/config.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeAuth, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { PROJECT_KEY, newStore, system, w1 } from "./helpers/store.js";
 
 const WRITER = "github:1" as UserId;
@@ -59,8 +60,8 @@ async function harness() {
   /** A work item in `patch` with `paths` as its allowed paths, whose `kind` run finished. */
   const itemIn = async (ref: SourceRef, patch: WorkItemPatch, paths: string[], kind: "triage" | "review" = "triage"): Promise<WorkItem> => {
     const { item } = await store.createWorkItem({ source: ref, requester_id: WRITER, project: PROJECT_KEY, problem: "p", resources: [] }, system);
-    await store.enqueueRun({ work_item_id: item.id, kind, idempotency_key: `${kind}:${item.id}` });
-    const run = (await store.claimRun({ worker_id: w1, kinds: [kind], lease_ms: 60_000 }))!;
+    const { run: queued } = await store.enqueueRun({ work_item_id: item.id, kind, idempotency_key: `${kind}:${item.id}` });
+    const run = (await claimRequested(store, clock, queued, w1))!;
     await store.completeRun(run.id, run.lease!.token, { status: "succeeded", summary: "done", data: {} });
     await controller.tickRuns();
     const now = (await store.getWorkItem(item.id))!;
@@ -130,8 +131,8 @@ describe("capture through the controller", () => {
   it("a design-system finding of a finished review run adds one line with the same fields; other findings add none", async () => {
     const h = await harness();
     const it1 = await h.itemIn(issueRef(4), { stage: "REVIEW", blocked_on: "none", blocked_reason: null, change_ref: "42" }, WEB);
-    await h.store.enqueueRun({ work_item_id: it1.id, kind: "review", idempotency_key: `review2:${it1.id}` });
-    const run = (await h.store.claimRun({ worker_id: w1, kinds: ["review"], lease_ms: 60_000 }))!;
+    const { run: queued } = await h.store.enqueueRun({ work_item_id: it1.id, kind: "review", idempotency_key: `review2:${it1.id}` });
+    const run = (await claimRequested(h.store, h.clock, queued, w1))!;
     const review = {
       verdict: "bug", tier: 2, summary: "s",
       findings: [{ kind: "code", text: "breaks decision rule 2 of design-system/patterns.md: one value behind a disclosure" }, { kind: "code", text: "an off-by-one" }],
@@ -165,7 +166,7 @@ describe("the improve run: counting and the batched commit", () => {
     await h.send(revise(1, "the checkbox is too big"));
     const improve = async () => {
       const { run } = await enqueueImprove(h, PROJECT_KEY, "manual");
-      const claimed = (await h.store.claimRun({ worker_id: w1, kinds: ["improve"], lease_ms: 60_000 }))!;
+      const claimed = (await claimRequested(h.store, h.clock, run, w1))!;
       const report = await runImprove({ store: h.store, storage: new MemoryStorage(), scanner }, claimed, { project: PROJECT_KEY });
       await h.store.completeRun(claimed.id, claimed.lease!.token, { status: "succeeded", summary: "improve", data: { report_id: report.id } });
       await h.controller.tickRuns();

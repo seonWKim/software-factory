@@ -104,6 +104,8 @@ export interface ItemCommand {
   reason: string | null;
   /** The item stopped the same way three times or more: its main action is Revise or Reject, not Retry (primaryOf). */
   repeated_stop?: boolean;
+  /** The plan at the gate changes no file here: there is no Approve, and the main action is Reject (primaryOf). */
+  changes_nothing?: boolean;
   /**
    * Approve only, on an item over its size caps (design 04-split-specs): the size, the caps in force and the proposed
    * one-time cap, so the Needs you Approve asks for the note the controller would refuse it without. Absent otherwise.
@@ -137,9 +139,11 @@ export interface CommandReply {
 /**
  * A refusal as the page shows it (issue #528): plain text, the controller's backticks dropped, and each item ID as
  * its 8-character short ID (design-system/writing.md: no raw IDs). The stored text keeps them, as GitHub, Slack and
- * the CLI show it.
+ * the CLI show it. The refusal of a plan that changes no file here (NO_FILES_REFUSAL, src/shared/commands.ts) names
+ * commands and a field, so the page says it in its own words.
  */
 export function plainRefusal(text: string): string {
+  if (/\bthe plan changes no file in this repo\b/.test(text)) return t("commands.changesNothing");
   return text.replace(/`/g, "").replace(/\bwi_([0-9a-z]{8})[0-9a-z]*\b/g, "$1");
 }
 
@@ -160,7 +164,7 @@ export interface RequestState {
  * A sent command: its seq; for Approve and Merge also `outcome` (applied, already_done, refused, or queued for the
  * controller), the item's `state` after it and the `refusal` in the controller's words.
  */
-export type CommandResult =
+type CommandResult =
   | { ok: true; seq: number; outcome?: string; state?: RequestState; refusal?: string | null }
   | { ok: false; error: string };
 

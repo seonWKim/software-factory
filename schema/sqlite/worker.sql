@@ -17,6 +17,25 @@ CREATE TABLE worker_host_sleeps (
     PRIMARY KEY (worker_id, woke_at)
   );
 
+CREATE TABLE worker_inbox (
+  consumer TEXT NOT NULL,
+  idempotency_key TEXT NOT NULL,
+  message_id TEXT NOT NULL,
+  processed_at TEXT NOT NULL,
+  expires_at TEXT,
+  PRIMARY KEY (consumer, idempotency_key)
+);
+
+CREATE TABLE worker_outbox (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  topic TEXT NOT NULL,
+  message_id TEXT NOT NULL UNIQUE,
+  envelope TEXT NOT NULL,
+  commit_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  published_at TEXT
+);
+
 CREATE TABLE worker_pauses (
     worker_id   TEXT PRIMARY KEY,
     paused_by   TEXT NOT NULL,
@@ -45,7 +64,7 @@ CREATE TABLE worker_run_attempts (
     finished_at    TEXT,
     error_code     TEXT,
     failure_class  TEXT,
-    tokens         INTEGER NOT NULL DEFAULT 0,
+    tokens         INTEGER NOT NULL DEFAULT 0, slot_granted_at TEXT, slot_released_at TEXT,
     PRIMARY KEY (run_id, attempt)
   );
 
@@ -77,14 +96,38 @@ CREATE TABLE worker_runs (
     updated_at        TEXT NOT NULL
   , started_at TEXT, finished_at TEXT, not_before TEXT, input TEXT, paused_at TEXT, paused_by TEXT, session_id TEXT, pause_state TEXT, actor_id TEXT, transcript_url TEXT, session_tokens INTEGER, code_version TEXT, deadline_at TEXT, last_output_at TEXT, run_next_seq INTEGER);
 
+CREATE TABLE worker_stop_check_results (
+    work_item_id  TEXT NOT NULL,
+    head_sha      TEXT NOT NULL,
+    checks        TEXT NOT NULL,
+    passed        INTEGER NOT NULL,
+    failed_check  TEXT,
+    reason        TEXT,
+    run_id        TEXT NOT NULL,
+    recorded_at   TEXT NOT NULL,
+    PRIMARY KEY (work_item_id, head_sha, checks)
+  );
+
+CREATE TABLE worker_test_slot_waits (
+    seq        INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id     TEXT NOT NULL,
+    kind       TEXT NOT NULL,
+    waited_ms  INTEGER NOT NULL,
+    ended_at   TEXT NOT NULL
+  , what TEXT NOT NULL DEFAULT 'wait', attempt INTEGER, round TEXT, cap INTEGER, started_at TEXT);
+
 CREATE TABLE worker_test_slots (
     holder      TEXT NOT NULL PRIMARY KEY,
     expires_at  TEXT NOT NULL
-  );
+  , waiting_since TEXT, full_suite INTEGER NOT NULL DEFAULT 0);
 
 CREATE INDEX worker_host_sleeps_run ON worker_host_sleeps (run_id);
 
 CREATE INDEX worker_host_sleeps_woke ON worker_host_sleeps (woke_at);
+
+CREATE INDEX worker_inbox_expiry ON worker_inbox (expires_at);
+
+CREATE INDEX worker_outbox_pending ON worker_outbox (published_at, seq);
 
 CREATE INDEX worker_processes_reported ON worker_processes (reported_at);
 
@@ -97,3 +140,7 @@ CREATE INDEX worker_runs_finished ON worker_runs (finished_at);
 CREATE INDEX worker_runs_lease ON worker_runs (status, lease_expires_at);
 
 CREATE INDEX worker_runs_work_item ON worker_runs (work_item_id);
+
+CREATE INDEX worker_test_slot_waits_ended ON worker_test_slot_waits (ended_at);
+
+CREATE UNIQUE INDEX worker_test_slot_waits_once ON worker_test_slot_waits (run_id, attempt, what, round, started_at);

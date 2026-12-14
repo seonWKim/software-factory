@@ -12,9 +12,9 @@ import { join } from "node:path";
 import { type SkillEvalSource, type SkillEvalSourceCase, SkillEvalSourceUnavailable } from "../../interfaces/skill-eval-source.js";
 
 /** The CLI the source runs, relative to the home. */
-export const GOLDEN_CLI = "bin/golden";
+const GOLDEN_CLI = "bin/golden";
 /** How long one CLI call may take before it is stopped and counted as a failure. */
-export const GOLDEN_CLI_TIMEOUT_MS = 30_000;
+const GOLDEN_CLI_TIMEOUT_MS = 30_000;
 /** The status of a case the owner promoted; only those are imported. */
 const ACTIVE = "active";
 

@@ -11,24 +11,30 @@ export const TIER_RULE_SAMPLE = 50;
 export const TIER_RULE_MAX_BAD = 1;
 
 /** Tiers that never qualify, whatever their record. */
-export const NEVER_QUALIFY: readonly Tier[] = [4, 5];
+const NEVER_QUALIFY: readonly Tier[] = [4, 5];
 
 /** The merge figures the rule reads. */
-export type RuleMerge = Pick<MergeEvaluation, "reverted" | "fixed_forward" | "critical">;
+type RuleMerge = Pick<MergeEvaluation, "reverted" | "fixed_forward" | "critical" | "audited" | "explicit">;
 
 /** A merge with a revert or a fix-forward. */
 export const bad = (m: RuleMerge): boolean => m.reverted > 0 || m.fixed_forward > 0;
 
+/** An audited merge the owner explicitly rejected. */
+export const rejectedOnAudit = (m: Pick<RuleMerge, "audited" | "explicit">): boolean => m.audited && m.explicit.reject > 0;
+
+/** What the tier rule counts as a bad merge: a revert, a fix-forward or a reject on audit. */
+export const ruleBad = (m: RuleMerge): boolean => bad(m) || rejectedOnAudit(m);
+
 /**
  * Pure, the one auto-merge rule (design 06-measurement): a tier qualifies when its last 50 merges (`last`, oldest
- * first; only the last 50 are read) hold at most 1 reverted or fixed-forward merge and no critical verdict. Fewer than
+ * first; only the last 50 are read) hold at most 1 reverted, fixed-forward or audited-and-rejected merge and no critical verdict. Fewer than
  * 50 merges never qualify; tiers 4 and 5 never do. Auto mode's merge reads it at each merge (autoMergeRefusal).
  */
 export function tierRule(tier: Tier | null, last: readonly RuleMerge[]): TierRuleResult {
   if (tier !== null && NEVER_QUALIFY.includes(tier)) return "never";
   if (last.length < TIER_RULE_SAMPLE) return "too_few";
   const sample = last.slice(-TIER_RULE_SAMPLE);
-  const ok = sample.filter(bad).length <= TIER_RULE_MAX_BAD && sample.every((m) => m.critical === 0);
+  const ok = sample.filter(ruleBad).length <= TIER_RULE_MAX_BAD && sample.every((m) => m.critical === 0);
   return ok ? "met" : "not_met";
 }
 

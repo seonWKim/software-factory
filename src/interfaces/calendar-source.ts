@@ -31,7 +31,7 @@ export interface CalendarEvent {
 }
 
 /** A person on an event. `response`: their answer to the invitation, when the source says. */
-export interface CalendarEventPerson {
+interface CalendarEventPerson {
   name: string | null;
   email: string | null;
   response: "accepted" | "declined" | "tentative" | "waiting" | null;

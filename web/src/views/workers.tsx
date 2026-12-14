@@ -1,9 +1,9 @@
-import { type GraphEdge, type GraphNode, type ItemGraph, WINDOW_MS, WORKER_WINDOWS, type WindowRun, type WindowRuns, type WorkerWindow, useItemGraph, useWindowRuns } from "../api/workers.js";
+import { type GraphEdge, type GraphNode, type ItemGraph, WINDOW_MS, WORKER_WINDOWS, type SlotInterval, type WindowAttempt, type WindowRun, type WindowRuns, type WorkerWindow, useItemGraph, useWindowRuns } from "../api/workers.js";
 import { Card } from "../components/ui/card.js";
 import { FOCUS } from "../components/ui/control.js";
 import { Tooltip } from "../components/ui/menu.js";
 import { EmptyState } from "../components/ui/notice.js";
-import { ErrorNote, Loading } from "../components/ui/parts.js";
+import { ErrorNote, FILL_2, GRAPH_NODE, Loading, SWATCH, TIMELINE_BAR, TIMELINE_LINK } from "../components/ui/parts.js";
 import { SegmentedControl } from "../components/ui/segmented-control.js";
 import { en, type MessageKey } from "../i18n/en.js";
 import { locale, t } from "../i18n/index.js";
@@ -12,10 +12,10 @@ import { duration, errorLabel, localClock, localDateTime, runStatusLabel, termLa
 import { Link } from "../nav.js";
 import { itemPath } from "../pages.js";
 import { runKindLabel } from "./common.js";
-import { type KindCategory, KIND_CATEGORIES, connectedNodes, kindCategory, layerOrder, packLanes, timelineSpans } from "./workers-layout.js";
+import { type KindCategory, KIND_CATEGORIES, attemptSpans, connectedNodes, kindCategory, layerOrder, slotLanes, timelineSpans } from "./workers-layout.js";
 
-// The Workers cards of Health's Runs tab (design 09-dashboard-workers): a timeline of the runs in the window, packed into lanes so the
-// lanes in use at a moment are the runs that ran at once, and the items' dependency graph in layers left to right.
+// The Workers cards of Health's Runs tab (design 09-dashboard-workers): a timeline of the attempts in the window, one lane per
+// host and slot index (an overlap on one slot goes on an extra lane under it), and the items' dependency graph in layers left to right.
 // Read only: the window switch is the only control. Bars and nodes are links to the item, each in the shared Tooltip;
 // hovering or focusing a node highlights its edges and its runs. Plain elements and one SVG on token colours.
 
@@ -47,12 +47,16 @@ const STATUS_LOOK: Readonly<Record<string, string>> = {
 
 /** A node's fill by stage. */
 const STAGE_LOOK: Readonly<Record<string, string>> = {
-  NEW: "bg-surface-2",
+  NEW: FILL_2,
   READY: "bg-pill-warn-bg",
   RUNNING: "bg-pill-info-bg",
   REVIEW: "bg-pill-ok-bg",
   CLOSED: "border-dashed bg-surface text-text-2",
 };
+
+/** A test-slot wait: the bar's fill under diagonal stripes of the surface colour. A hold: a text-coloured strip along the bar's foot. */
+const HATCH = { backgroundImage: "repeating-linear-gradient(45deg, transparent 0 3px, var(--color-surface) 3px 5px)" } as const;
+const HOLD_MARK = "h-1 bg-text-1";
 
 const LANE_PX = 28;
 const NODE_W = 168;
@@ -70,7 +74,7 @@ function stageLabel(stage: string): string {
 }
 
 /** The bar tooltip's lines: what is known only; an unknown field is left out, never shown as 0. */
-export function runTipLines(run: WindowRun, now: number): string[] {
+export function runTipLines(run: WindowRun, now: number, attempt: WindowAttempt | null = null): string[] {
   const lines = [titleOf(run.item_title), run.work_item_id, t("workers.tip.run", { kind: runKindLabel(run.kind), status: runStatusLabel(run.status) })];
   const started = run.started_at === null ? NaN : Date.parse(run.started_at);
   if (!Number.isNaN(started)) lines.push(t("workers.tip.started", { time: localDateTime(run.started_at!) }));
@@ -83,6 +87,9 @@ export function runTipLines(run: WindowRun, now: number): string[] {
   if (run.status === "failed" && run.error_code) lines.push(t("workers.tip.error", { error: errorLabel(run.error_code) }));
   if (run.model) lines.push(t("workers.tip.model", { model: run.model }));
   if (run.cost_usd !== null) lines.push(t("workers.tip.cost", { cost: usd(run.cost_usd) }));
+  if (attempt?.host != null && attempt.slot !== null) lines.push(t("workers.tip.slot", { host: attempt.host, slot: attempt.slot }));
+  for (const w of attempt?.waits ?? []) lines.push(t("workers.tip.wait", { time: localDateTime(w.started_at), duration: duration(Date.parse(w.ended_at) - Date.parse(w.started_at)) }));
+  for (const h of attempt?.holds ?? []) lines.push(t("workers.tip.hold", { time: localDateTime(h.started_at), duration: duration(Date.parse(h.ended_at) - Date.parse(h.started_at)) }));
   return lines;
 }
 
@@ -109,33 +116,51 @@ function Legend() {
     <ul aria-label={t("workers.legend")} className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-2">
       {KIND_CATEGORIES.map((k) => (
         <li key={k} className="flex items-center gap-1">
-          <span aria-hidden className={cn("size-3 rounded-control", KIND_FILL[k])} />
+          <span aria-hidden className={cn(SWATCH, KIND_FILL[k])} />
           {t(KIND_LABEL[k])}
         </li>
       ))}
       <li className="flex items-center gap-1">
-        <span aria-hidden className="size-3 animate-pulse rounded-control bg-kind-other" />
+        <span aria-hidden className={cn(SWATCH, "bg-kind-other")} style={HATCH} />
+        {t("workers.legend.wait")}
+      </li>
+      <li className="flex items-center gap-1">
+        <span aria-hidden className={cn(SWATCH, "relative overflow-hidden bg-kind-other")}><span className={cn("absolute inset-x-0 bottom-0", HOLD_MARK)} /></span>
+        {t("workers.legend.hold")}
+      </li>
+      <li className="flex items-center gap-1">
+        <span aria-hidden className={cn(SWATCH, "animate-pulse bg-kind-other")} />
         {runStatusLabel("running")}
       </li>
       <li className="flex items-center gap-1">
-        <span aria-hidden className="size-3 rounded-control border-2 border-failed bg-kind-other" />
+        <span aria-hidden className={cn(SWATCH, "border-2 border-failed bg-kind-other")} />
         {runStatusLabel("failed")}
       </li>
     </ul>
   );
 }
 
-/** The timeline: one row per lane, a bar per run, the window's start, middle and now under it. */
+/** The parts of a bar a test-slot wait (hatched) or hold (marked) covers, by their share of the bar's time span. */
+function SlotMarks({ from, to, spans, mark, style }: { from: number; to: number; spans: readonly SlotInterval[]; mark: string; style?: object }) {
+  return spans.map((u, i) => {
+    const a = Math.max(Date.parse(u.started_at), from);
+    const b = Math.min(Date.parse(u.ended_at), to);
+    if (!(b > a)) return null;
+    return <span key={i} aria-hidden data-slot-mark={mark} className={cn("absolute inset-y-0", mark === "hold" && "top-auto", mark === "hold" && HOLD_MARK)} style={{ left: `${((a - from) / (to - from)) * 100}%`, width: `${((b - a) / (to - from)) * 100}%`, ...style }} />;
+  });
+}
+
+/** The timeline: one row per lane, a bar per attempt, the window's start, middle and now under it. */
 export function Timeline({ data, windowMs, highlight }: { data: WindowRuns; windowMs: number; highlight: string | null }) {
   const now = Date.parse(data.as_of);
   const from = now - windowMs;
   const { spans, leftOut } = timelineSpans(data.runs, now, windowMs);
-  const { placed, lanes } = packLanes(spans);
+  const { placed, lanes, slots } = slotLanes(attemptSpans<WindowRun, WindowAttempt>(spans, now, windowMs));
   const pct = (ms: number): string => `${((ms - from) / windowMs) * 100}%`;
   return (
     <div data-timeline>
       <p className="text-sm text-text-2">
-        {placed.length === 0 ? t("workers.timeline.empty") : t("workers.timeline.lanes", { count: lanes })}
+        {placed.length === 0 ? t("workers.timeline.empty") : t("workers.timeline.lanes", { count: slots })}
         {leftOut > 0 && <span data-left-out className="ml-3">{t("workers.timeline.leftOut", { count: leftOut })}</span>}
       </p>
       {/* Scrolls inside the card at phone width; the plot keeps a minimum width so short runs stay visible. */}
@@ -148,28 +173,37 @@ export function Timeline({ data, windowMs, highlight }: { data: WindowRuns; wind
             {placed.map(({ run: s, lane }) => {
               const run = s.run;
               const lit = highlight === run.work_item_id;
-              const lines = runTipLines(run, now);
+              const lines = runTipLines(run, now, s.attempt);
+              const marked = (s.attempt?.waits.length ?? 0) + (s.attempt?.holds.length ?? 0) > 0;
               return (
-                <li key={run.id} className="absolute" style={{ left: pct(s.start), width: `max(${((s.end - s.start) / windowMs) * 100}%, 4px)`, top: lane * LANE_PX + 4, height: LANE_PX - 8 }}>
+                <li key={`${run.id}-${s.attempt?.attempt ?? 0}`} className="absolute" style={{ left: pct(s.start), width: `max(${((s.end - s.start) / windowMs) * 100}%, 4px)`, top: lane * LANE_PX + 4, height: LANE_PX - 8 }}>
                   <Tooltip text={<TipText lines={lines} />} placement={lane < lanes / 2 ? "bottom" : "top"} align={s.start - from < windowMs / 2 ? "start" : "end"} className="h-full w-full">
                     <span
                       aria-hidden
                       data-bar
                       className={cn(
-                        "block h-full w-full rounded-control",
+                        TIMELINE_BAR, "block h-full w-full",
+                        marked && "relative overflow-hidden",
                         KIND_FILL[kindCategory(run.kind)],
-                        STATUS_LOOK[run.status],
+                        STATUS_LOOK[s.status],
                         lit && "ring-2 ring-text-1 ring-offset-1 ring-offset-surface",
                         highlight !== null && !lit && "opacity-40",
                       )}
-                    />
+                    >
+                      {s.attempt !== null && marked && (
+                        <>
+                          <SlotMarks from={s.start} to={s.end} spans={s.attempt.waits} mark="wait" style={HATCH} />
+                          <SlotMarks from={s.start} to={s.end} spans={s.attempt.holds} mark="hold" />
+                        </>
+                      )}
+                    </span>
                     {/* The link is the bar's hit area, centred on it and at least 24x24px (the small-target rule); the drawn bar keeps its time width. */}
                     <Link
                       href={itemPath(run.work_item_id)}
                       aria-label={`${lines[0]}: ${lines[2]}`}
                       data-run={run.id}
                       data-highlight={lit ? "true" : undefined}
-                      className={cn("absolute top-1/2 left-1/2 h-full min-h-6 w-full min-w-6 -translate-x-1/2 -translate-y-1/2 rounded-control", FOCUS)}
+                      className={cn(TIMELINE_LINK, "absolute top-1/2 left-1/2 h-full min-h-6 w-full min-w-6 -translate-x-1/2 -translate-y-1/2", FOCUS)}
                     />
                   </Tooltip>
                 </li>
@@ -190,7 +224,7 @@ export function Timeline({ data, windowMs, highlight }: { data: WindowRuns; wind
 }
 
 /** The graph: the items with an edge in layers left to right, edges as SVG curves, the count of items with none. */
-export function DependencyGraph({ data, highlight, onHighlight }: { data: ItemGraph; highlight: string | null; onHighlight(id: string | null): void }) {
+function DependencyGraph({ data, highlight, onHighlight }: { data: ItemGraph; highlight: string | null; onHighlight(id: string | null): void }) {
   const { nodes, alone } = connectedNodes(data.nodes, data.edges);
   const ids = new Set(nodes.map((n) => n.id));
   const edges = data.edges.filter((e) => ids.has(e.from) && ids.has(e.to));
@@ -239,7 +273,7 @@ export function DependencyGraph({ data, highlight, onHighlight }: { data: ItemGr
                         onFocus={() => onHighlight(n.id)}
                         onBlur={() => onHighlight(null)}
                         className={cn(
-                          "flex h-full w-full items-center truncate rounded-control border border-border-strong px-2 text-sm text-text-1",
+                          GRAPH_NODE, "flex h-full w-full items-center truncate px-2 text-sm text-text-1",
                           STAGE_LOOK[n.stage],
                           FOCUS,
                           highlight === n.id && "ring-2 ring-text-1",

@@ -3,12 +3,12 @@ import type { PrCheckResult, SourceRef } from "../../shared/types.js";
 import type { ExternalIdentity } from "../../shared/auth-provider.js";
 import { FORGE_AUTH, GITHUB_RATE_LIMITED, NETWORK_UNAVAILABLE, networkDetail, unreachableHost } from "../../shared/policy.js"; import { githubRateLimitMessage } from "../../core/forge-rate-limit.js";
 import { fixReferences, isRevertSubject, revertedShas, subjectOf, unique } from "../../core/links.js";
-import type { BaseChecks, BasePushInput, BranchPushInput, ChangeLinks, ClosePrInput, Forge, OpenPrInput, ForgeEvent, ForgePollResult, PrChecks, PrLineComment, PrMergeMethod, PrMergeResult } from "../../shared/forge.js";
+import type { BaseChecks, BasePushInput, BranchPushInput, ChangeLinks, ClosePrInput, Forge, OpenPrInput, ForgeEvent, ForgePollResult, MainRun, PrChecks, PrLineComment, PrMergeMethod, PrMergeResult } from "../../shared/forge.js";
 import type { GitHubApi, GitHubCredentials } from "../../interfaces/github-credentials.js";
 import { factoryGit, factoryRemoteUrl } from "../broker/trusted-git.js";
 import { pushBaseToOrigin } from "../git/base-push.js";
 import { GitHubError, GitHubRateLimitError, type RepoRef, issueNumberFromSourceId } from "../github/github-client.js";
-import { cancelledRun, summedUp } from "./check-summary.js";
+import { cancelledRun, failedRun, readCommitChecks, readMainRuns, summedUp } from "./check-summary.js";
 import { forgeAuthRefused, openOrUpdatePr } from "./pull-requests.js";
 import { resolveProject } from "./forge.plugin.js";
 import type { ProjectRef } from "../../shared/project.js";
@@ -58,25 +58,12 @@ interface GhTimelineEvent {
   label?: { name: string };
   actor?: GhUser | null;
 }
-interface GhCheckRun {
-  name: string;
-  /** queued, in_progress, completed, waiting, requested, pending. */
-  status: string;
-  /** Set once completed: success, failure, neutral, cancelled, skipped, timed_out, action_required, stale, ... */
-  conclusion: string | null;
-}
 /** A GitHub Actions workflow run (one per workflow per commit and event), or one of its jobs (what a check run reports). */
 interface GhActionsRun {
   id: number;
   status: string;
   conclusion: string | null;
 }
-interface GhStatus {
-  context: string;
-  /** error, failure, pending, success. */
-  state: string;
-}
-
 /**
  * The forge's cursor. Its fields kept the same names and meaning when they moved out of the GitHub source's cursor
  * (issue #273), so the source's old cursor (`handover_cursor`) is a valid first cursor; its other fields are ignored.
@@ -102,10 +89,6 @@ interface Cursor {
   history_since?: string | null;
 }
 
-/** Check-run pages read per commit checks read, 100 each. */
-const CHECK_PAGES = 3;
-/** Check-run conclusions that do not fail the gate. */
-const PASSING_CONCLUSIONS = new Set(["success", "neutral", "skipped"]);
 /** Failed jobs whose logs one failedJobLog reads. */
 const MAX_LOG_JOBS = 3;
 /** Base-branch commits, newest first, that baseChecks looks at for one whose checks have finished. */
@@ -515,6 +498,11 @@ export class GitHubForge implements Forge {
     return { state: "pending", head_sha: commits[0]?.sha ?? null };
   }
 
+  /** The commits last pushed to the base branch with their checks (readMainRuns). */
+  mainRuns(): Promise<MainRun[]> {
+    return readMainRuns(this.client, this.base, this.baseBranch);
+  }
+
   /**
    * Reruns the failed jobs (`rerun-failed-jobs`) of each failed workflow run on `head_sha`: one GET of the commit's
    * workflow runs, then one POST per failed run. Needs the token's Actions write permission. Not held back by the
@@ -565,35 +553,22 @@ export class GitHubForge implements Forge {
 
   /**
    * Each check on commit `sha`: its check runs (GitHub Actions and apps; the latest run per name, GitHub's default),
-   * then its commit statuses (older integrations). Two read-only GETs and at most CHECK_PAGES pages of check runs. A
+   * then its commit statuses (older integrations), read by readCommitChecks. A
    * check run with a conclusion other than success, neutral or skipped, and a status in `failure` or `error`, is
    * failed (a cancelled or timed-out check run marked `cancelled`); any unfinished one is pending.
    */
   private async commitCheckResults(commit: string): Promise<PrCheckResult[]> {
-    const sha = encodeURIComponent(commit);
-    const runs: GhCheckRun[] = [];
-    for (let page = 1; page <= CHECK_PAGES; page++) {
-      const r = await this.client.request<{ total_count: number; check_runs: GhCheckRun[] }>(
-        "GET", `${this.base}/commits/${sha}/check-runs?per_page=100&page=${page}`);
-      runs.push(...r.check_runs);
-      if (r.check_runs.length < 100 || runs.length >= r.total_count) break;
-    }
-    const status = await this.client.request<{ statuses: GhStatus[] }>("GET", `${this.base}/commits/${sha}/status?per_page=100`);
+    const { runs, statuses } = await readCommitChecks(this.client, this.base, commit);
     return [
       ...runs.map((r): PrCheckResult => ({
         name: r.name,
         result: r.status !== "completed" ? "pending" : failedRun(r) ? "failed" : "passed",
         ...(cancelledRun(r) ? { cancelled: true as const } : {}),
       })),
-      ...status.statuses.map((s): PrCheckResult => ({
+      ...statuses.map((s): PrCheckResult => ({
         name: s.context,
         result: s.state === "pending" ? "pending" : s.state === "success" ? "passed" : "failed",
       })),
     ];
   }
-}
-
-/** A finished workflow run or job whose conclusion fails the gate (the check-run rule). */
-function failedRun(r: { status: string; conclusion: string | null }): boolean {
-  return r.status === "completed" && !PASSING_CONCLUSIONS.has(r.conclusion ?? "");
 }

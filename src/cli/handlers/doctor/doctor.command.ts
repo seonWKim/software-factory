@@ -1,6 +1,5 @@
-import { type Loaded, buildStatsStore } from "../../../compose.js";
+import type { Loaded } from "../../command.js";
 import { configFailLines } from "../../../shared/config-errors.js";
-import { doctor } from "../../../setup.js";
 import { defineCommand } from "../../command.js";
 
 export default defineCommand({
@@ -16,6 +15,6 @@ export default defineCommand({
       for (const line of configFailLines(err)) console.log(line);
       return 1;
     }
-    return doctor(loaded, buildStatsStore, { llm: args.includes("--llm") });
+    return ctx.wiring.doctor(loaded, ctx.wiring.buildStatsStore, { llm: args.includes("--llm") });
   },
 });

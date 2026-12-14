@@ -13,6 +13,8 @@ import {
   type RunTimeouts,
 } from "../src/worker/engine/index.js";
 import { JournalEngine, type JournalEngineOptions } from "../src/worker/engine/plugins/journal/journal-engine.js";
+import type { RunId } from "../src/shared/types.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { issue, system } from "./helpers/store.js";
 
 // RFC 0015 §9 `execution-engine` contract: an engine never recomputes a stored step, resumes after a crash at
@@ -171,10 +173,10 @@ describe.each(BACKENDS)("execution-engine contract: journal on $name", (backend)
   });
 
   it("adopts a run another claim path leased under its token, refuses a stale token, and forgets it on release", async () => {
-    const { db, store } = await backend.open();
+    const { db, store, clock } = await backend.open();
     const a = worker(db[0], "worker-a");
     const id = await newRun(store);
-    const claimed = (await store.claimRun({ worker_id: "worker-a" as never, kinds: ["implement"], lease_ms: 5 * MIN }))!;
+    const claimed = (await claimRequested(store, clock, (await store.getRun(id as RunId))!, "worker-a", ["implement"], 5 * MIN))!;
     const ref = { id, kind: "implement", attempt: claimed.attempt, lease_token: claimed.lease!.token };
     const now = { schedule: "claim", now: new Date(T0 + S).toISOString(), slot: 0 };
     expect(await a.engine.adopt({ ...ref, lease_token: ref.lease_token + 1 }, now)).toBe("lost");
@@ -401,7 +403,7 @@ describe.each(BACKENDS)("execution-engine contract: journal on $name", (backend)
     await old.engine.step(run, "prepare-branch", async () => "old branch");
     expect(await reap(opened, T0 + 30 * S)).toEqual([id]);
 
-    // The store's claimRun leases it to the new worker, which adopts it under that token.
+    // A claim leases it to the new worker, which adopts it under that token.
     const leased = { ...run, attempt: run.attempt + 1, lease_token: run.lease_token + 1 };
     await db[0].run("UPDATE worker_runs SET status = 'running', attempt = ?, lease_token = ?, lease_owner = 'worker-new' WHERE id = ?", [
       leased.attempt, leased.lease_token, id,

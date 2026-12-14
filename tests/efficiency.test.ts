@@ -4,7 +4,7 @@
 // cover the range asked for and compare with the range of the same length before it; the trend steps through it.
 
 import { describe, expect, it } from "vitest";
-import { type FinishedItem, change, itemFigures, median, ownerFigures, p90, runHasUsage, summarizeEfficiency } from "../src/core/efficiency.js";
+import { type FinishedItem, type TrackedItem, change, flowFigures, hotspotFiles, itemFigures, median, ownerFigures, p90, runHasUsage, summarizeEfficiency } from "../src/core/efficiency.js";
 import type { TimeRange } from "../src/core/time-range.js";
 import type { CloseReason, Run, RunKind, RunOutcome, StateChange, Timestamp, WorkItem, WorkItemId } from "../src/shared/types.js";
 
@@ -148,5 +148,64 @@ describe("efficiency counting rules", () => {
     expect(weekly.step).toBe("week");
     expect(weekly.points).toHaveLength(13); // 12 whole weeks and the last 6 days
     expect(weekly.points.at(-1)).toMatchObject({ finished: 3 });
+  });
+
+  it("flow: lead time and time per stage p50/p90 and the waits by cause of the items finished in the range", () => {
+    const sc = (id: string, version: number, at: number, changes: StateChange["changes"]): StateChange =>
+      ({ id: `sc${id}${version}`, work_item_id: id as WorkItemId, version, at: iso(at), actor: { kind: "system", id: "t" }, reason: "x", changes, detail: null }) as StateChange;
+    const life = (id: string, created: number): FinishedItem => ({
+      ...finished(id, created, created + 10 * HOUR, []),
+      changes: [
+        sc(id, 1, created + 2 * HOUR, { stage: { from: "NEW", to: "READY" } }),
+        sc(id, 2, created + 3 * HOUR, { stage: { from: "READY", to: "RUNNING" } }),
+        sc(id, 3, created + 6 * HOUR, { stage: { from: "RUNNING", to: "REVIEW" }, blocked_on: { from: "none", to: "human" }, blocked_reason: { from: null, to: "merge_pending" } }),
+      ],
+    });
+    const old = { ...finished("z", NOW - 30 * DAY, NOW - 29 * DAY, []), changes: [] };
+    const f = flowFigures([life("a", NOW - 20 * HOUR), life("b", NOW - 15 * HOUR), old], [], last(DAY), NOW);
+    expect(f.lead).toEqual({ p50: 10 * HOUR, p90: 10 * HOUR });
+    expect(f.cycle).toEqual({ NEW: { p50: 2 * HOUR, p90: 2 * HOUR }, READY: { p50: HOUR, p90: HOUR }, RUNNING: { p50: 3 * HOUR, p90: 3 * HOUR }, REVIEW: { p50: 4 * HOUR, p90: 4 * HOUR } });
+    const w = f.waits.finished;
+    expect(w.hours).toBe(20);
+    expect(w.causes.owner).toEqual({ hours: 8, share: 0.4, counted: true });
+    expect(w.owner_reasons).toEqual({ merge_pending: 8 });
+    expect(w.causes.dependency).toBeNull();
+    expect(w.causes.main_red).toBeNull();
+  });
+
+  it("flow: the open items' waits are clipped to the range; with no item every figure is no data", () => {
+    const open: TrackedItem = { item: item("o", NOW - 5 * DAY, { stage: "READY", close_reason: null }), runs: [], changes: [] };
+    const f = flowFigures([], [open], last(DAY), NOW);
+    expect(f.waits.open.causes.queued).toEqual({ hours: 24, share: 1, counted: true });
+    expect(f.waits.finished.causes.queued).toBeNull();
+    expect(f.lead).toEqual({ p50: null, p90: null });
+    expect(f.cycle.REVIEW).toEqual({ p50: null, p90: null });
+    expect(summarizeEfficiency([], [], NOW, last(DAY), [open]).flow.waits.open.hours).toBe(24);
+  });
+
+  it("the range sets the left-out count too: a close before it is not counted", () => {
+    const closedAt = (id: string, ago: number) => item(id, NOW - ago - HOUR, { close_reason: "rejected", updated_at: iso(NOW - ago) });
+    const e = summarizeEfficiency([], [closedAt("a", HOUR), closedAt("b", 3 * DAY)], NOW, last(DAY));
+    expect(e.left_out).toEqual({ total: 1, cancelled: 0, rejected: 1, failed: 0 });
+  });
+});
+
+describe("hotspotFiles", () => {
+  const list = (...xs: [string, number][]) => xs.map(([path, count]) => ({ path, count }));
+  it("lists the files at or above the threshold, most runs first, with their merged items and holds", () => {
+    const rows = hotspotFiles({
+      by_runs: list(["a.ts", 5], ["b.ts", 3], ["c.ts", 2]),
+      by_merged: list(["b.ts", 4]),
+      in_holds: list(["a.ts", 1]),
+    }, 3);
+    expect(rows).toEqual([
+      { path: "a.ts", runs: 5, merged_items: 0, holds: 1 },
+      { path: "b.ts", runs: 3, merged_items: 4, holds: 0 },
+    ]);
+  });
+  it("leaves a count unknown (null, never 0) when the list it is read from is full and lacks the path", () => {
+    const full = Array.from({ length: 10 }, (_, i) => ({ path: `f${i}.ts`, count: 9 - i }));
+    const rows = hotspotFiles({ by_runs: list(["a.ts", 4]), by_merged: full, in_holds: [] }, 3);
+    expect(rows).toEqual([{ path: "a.ts", runs: 4, merged_items: null, holds: 0 }]);
   });
 });

@@ -62,13 +62,14 @@ describe("one queued count", () => {
 
 
 describe("app pages", () => {
-  it("/app/ opens the Tasks page with what needs you in its section; Work shows what runs", async () => {
+  it("/app/tasks opens the Tasks page with what needs you in its section; Work shows what runs", async () => {
+    history.replaceState(null, "", "/app/tasks");
     mount();
     // An update in progress is no page banner and there is no header status.
     expect(await screen.findByRole("heading", { level: 1, name: "Tasks" })).toBeTruthy();
     expect(screen.queryByTestId("factory-status")).toBeNull();
     expect(screen.queryByTestId("factory-banner")).toBeNull();
-    await vi.waitFor(() => expect(location.pathname).toBe("/app/tasks"));
+    expect(location.pathname).toBe("/app/tasks");
     const needs = await screen.findByRole("region", { name: "Needs you" });
     expect(within(needs).getByText("Spec waiting")).toBeTruthy();
     expect(within(needs).queryByText("Being built")).toBeNull();
@@ -87,7 +88,7 @@ describe("app pages", () => {
     const side = screen.getByRole("complementary", { name: "Sidebar" });
     const links = [...side.querySelectorAll("a")].filter((a) => a.getAttribute("href")?.startsWith("/app/") && a.getAttribute("href") !== "/app/");
     expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
-      ["Chat", "/app/chat"], ["Tasks", "/app/tasks"], ["Calendar", "/app/calendar"], ["Suggestions", "/app/suggestions"], ["Health", "/app/health"],
+      ["Chat", "/app/chat"], ["Tasks", "/app/tasks"], ["Calendar", "/app/calendar"], ["Health", "/app/health"],
       ["Rules", "/app/rules"], ["Plugins", "/app/plugins"], ["Settings", "/app/settings"],
     ]);
     for (const gone of ["Work", "Activity", "Failures", "Spend", "Runners", "Data"]) expect(within(side).queryByRole("link", { name: gone })).toBeNull();
@@ -104,9 +105,7 @@ describe("app pages", () => {
     expect(setup.querySelector("p")).toBeNull();
     expect(tasks.compareDocumentPosition(system) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(system.compareDocumentPosition(setup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    for (const nav of [system, setup]) {
-      expect(nav.closest("div")!.className.split(" ")).toEqual(expect.arrayContaining(["border-t", "pt-3"]));
-    }
+    expect(document.querySelectorAll("aside .bg-border")).toHaveLength(2);
     expect(setup.closest("aside > div")!.className.split(" ")).toContain("mt-auto");
     for (const name of ["Rules", "Plugins"]) {
       expect(within(setup).getByRole("link", { name })).toBeTruthy();
@@ -129,6 +128,11 @@ describe("app pages", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Calendar" })).toBeTruthy();
     expect(screen.getByRole("radio", { name: "Schedules" }).getAttribute("aria-checked")).toBe("true");
     expect(within(side).queryByRole("link", { name: "Schedules" })).toBeNull();
+  });
+
+  it("/app/suggestions redirects to the Suggestions tab of Plugins and keeps its query; Suggestions is not in the sidebar", () => {
+    expect(redirectFor("/app/suggestions")).toBe("/app/plugins?tab=suggestions");
+    expect(redirectFor("/app/suggestions", "?x=1")).toBe("/app/plugins?tab=suggestions&x=1");
   });
 
   it("/app/workers redirects to Health's Runs tab and keeps its query; Workers is not in the sidebar; /app/users is not an old path", async () => {
@@ -186,7 +190,7 @@ describe("app pages", () => {
   });
 
   it("every sidebar page has exactly one h1, its menu name, from its own PageHeader", async () => {
-    const names: Record<string, string> = { "": "Tasks", tasks: "Tasks", "tasks?tab=work": "Tasks", calendar: "Calendar", chat: "Chat", health: "Health", rules: "Rules", data: "Data", settings: "Settings" };
+    const names: Record<string, string> = { "": "Chat", tasks: "Tasks", "tasks?tab=work": "Tasks", calendar: "Calendar", chat: "Chat", health: "Health", rules: "Rules", data: "Data", settings: "Settings" };
     for (const [path, name] of Object.entries(names)) {
       history.replaceState(null, "", `/app/${path}`);
       mount();
@@ -209,7 +213,7 @@ describe("app pages", () => {
   it("every page's h1 is in the page title type, and every h2 is the title of a Card (Health's Spend and Failures too) or the Calendar's period in its toolbar", async () => {
     const names: Record<string, string> = { tasks: "Tasks", "tasks?tab=work": "Tasks", calendar: "Calendar", "health?tab=runners": "Health", "health?tab=failures": "Health", rules: "Rules", plugins: "Plugins", data: "Data", settings: "Settings" };
     // The one exception: the Calendar's period heading sits in its toolbar line (09-dashboard-tasks-calendar).
-    const outside = () => screen.queryAllByRole("heading", { level: 2 }).filter((h) => !h.closest("section.rounded-card.bg-surface.shadow-sm, [data-calendar-toolbar]")).map((h) => h.textContent);
+    const outside = () => screen.queryAllByRole("heading", { level: 2 }).filter((h) => !h.closest("section.rounded-card.bg-surface, [data-calendar-toolbar]")).map((h) => h.textContent);
     for (const [path, name] of Object.entries(names)) {
       history.replaceState(null, "", `/app/${path}`);
       mount();
@@ -222,6 +226,7 @@ describe("app pages", () => {
   });
 
   it("an item link opens its page: runs with their error, the timeline, and a way back", async () => {
+    history.replaceState(null, "", "/app/tasks");
     mount();
     fireEvent.click(await screen.findByText("Spec waiting"));
     expect(location.pathname).toBe("/app/items/wi_1");
@@ -233,7 +238,7 @@ describe("app pages", () => {
     // The breadcrumb back to the list, the Tasks page's Work tab (the sidebar's Tasks entry is the current page).
     fireEvent.click(screen.getByRole("link", { name: "Work", current: false }));
     expect(location.pathname + location.search).toBe("/app/tasks?tab=work");
-    expect(await screen.findByRole("radio", { name: "Work", checked: true })).toBeTruthy();
+    expect((await screen.findByRole("navigation", { name: "Tasks sections" })).querySelector("[aria-current]")!.textContent).toBe("Work");
   });
 
   it("the Work tab, in the List view, filters by state through the API's state parameter, with no Needs you filter (the Tasks tab lists those)", async () => {
@@ -311,7 +316,8 @@ describe("app pages", () => {
 describe("Work as a tab of Tasks", () => {
   const read = (url: string) => url.split("?")[0];
 
-  it("the Tasks page opens on its Tasks tab, with a Tasks | Work switch before the project tabs; Work is ?tab=work and switching back drops it", async () => {
+  it("the Tasks page opens on its Tasks tab, with a Tasks | Work switch before the project tabs where there is no second column; Work is ?tab=work and switching back drops it", async () => {
+    vi.stubGlobal("innerWidth", 819);
     history.replaceState(null, "", "/app/tasks");
     mount();
     const page = await screen.findByRole("radiogroup", { name: "Page" });
@@ -359,7 +365,7 @@ describe("Work as a tab of Tasks", () => {
     mount();
     await vi.waitFor(() => expect(location.pathname + location.search).toBe("/app/tasks?tab=work&ids=wi_1"));
     expect(await screen.findByText("Showing 1 items from Failures.")).toBeTruthy();
-    expect(screen.getByRole("radio", { name: "Work" }).getAttribute("aria-checked")).toBe("true");
+    expect(within(screen.getByRole("navigation", { name: "Tasks sections" })).getByRole("link", { name: "Work" }).getAttribute("aria-current")).toBe("page");
     cleanup();
     history.replaceState(null, "", "/app/items/wi_1");
     mount();

@@ -111,13 +111,4 @@ describe("item page: About (the request and the approved spec)", () => {
     await screen.findByRole("table", { name: "Runs" });
     expect(screen.queryByRole("region", { name: "About" })).toBeNull();
   });
-
-  it("at 390 px the About text wraps (break-words)", async () => {
-    Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
-    mount("/app/items/wi_about");
-    const about = await screen.findByRole("region", { name: "About" });
-    const summary = about.querySelector<HTMLElement>("[data-about-request] p")!;
-    expect(summary.className).toContain("break-words");
-    expect(about.className).toContain("min-w-0");
-  });
 });

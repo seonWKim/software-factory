@@ -11,7 +11,7 @@ export interface CleanupConfig {
   keep_hours: number;
 }
 
-export const CLEANUP_DEFAULTS: CleanupConfig = { enabled: true, keep_hours: 24 };
+const CLEANUP_DEFAULTS: CleanupConfig = { enabled: true, keep_hours: 24 };
 export const CLEANUP_KEYS = ["enabled", "keep_hours"] as const satisfies readonly (keyof CleanupConfig)[];
 
 /** Each problem of the file's `cleanup` block, naming its key; [] when it is absent or well formed. */

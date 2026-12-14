@@ -1,8 +1,16 @@
-import { build } from "../../../compose.js";
 import { ConsoleLogger } from "../../../impl/log/console-logger.js";
-import { processChannel, runDev, runDevChild } from "../../../supervisor.js"; import { SUPERVISED_ENV } from "../../../shared/updater.js";
-import { defineCommand } from "../../command.js";
-import { runLoops } from "../../support.js";
+import { type RoleStates, SUPERVISED_ENV } from "../../../shared/updater.js";
+import { type CliWiring, type Loaded, defineCommand } from "../../command.js";
+
+/**
+ * The in-place run (the `none` updater): the controller, worker and outbound loops in this process until `signal`
+ * aborts, outbound restarted on a crash (runRoles); `roles` hears outbound's state.
+ */
+async function runLoops(wiring: CliWiring, loaded: Loaded, signal: AbortSignal, roles: (roles: RoleStates) => void): Promise<void> {
+  const app = await wiring.build(loaded, { signal });
+  await wiring.dev.runRoles(app, signal, { log: new ConsoleLogger(app.clock, "outbound"), report: roles });
+  await app.close();
+}
 
 export default defineCommand({
   names: ["dev"],
@@ -12,16 +20,17 @@ export default defineCommand({
   async run(_args, ctx) {
     const loaded = await ctx.load();
     if (process.env[SUPERVISED_ENV] === "1" && process.send) {
-      // Child of the supervisor: a drain (IPC) stops the controller and claiming; SIGTERM stays the hard stop.
-      const channel = processChannel();
+      // Child of the supervisor: a drain (IPC) stops the controller and claiming, then outbound flushes; SIGTERM stays
+      // the hard stop. Outbound's state goes back over IPC for the status file.
+      const channel = ctx.wiring.dev.processChannel();
       const stop = new AbortController();
       for (const sig of ["SIGINT", "SIGTERM"] as const) process.once(sig, () => stop.abort());
       process.once("disconnect", () => stop.abort()); // the supervisor is gone: never run as an orphan
-      const app = await build(loaded, { signal: stop.signal });
-      await runDevChild(app, channel, stop.signal, new ConsoleLogger(app.clock, "controller"));
+      const app = await ctx.wiring.build(loaded, { signal: stop.signal });
+      await ctx.wiring.dev.runDevChild(app, channel, stop.signal, new ConsoleLogger(app.clock, "controller"));
       await app.close();
       return 0;
     }
-    return runDev(loaded, (signal) => runLoops(loaded, signal));
+    return ctx.wiring.dev.runDev(loaded, (signal, roles) => runLoops(ctx.wiring, loaded, signal, roles));
   },
 });

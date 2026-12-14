@@ -24,7 +24,7 @@ const REFUSED_WORDS = new Set([
  * `sql` with its comments and string literals blanked, and the quotes of quoted names turned to spaces (the names
  * stay, so a check sees `"lease_token"` as lease_token). Statement checks read this, never the raw text.
  */
-export function sqlCode(sql: string): string {
+function sqlCode(sql: string): string {
   return sql.replace(/--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|'(?:[^']|'')*'?|["`[\]]/g, (m) => (m.startsWith("'") ? "''" : " "));
 }
 

@@ -28,7 +28,7 @@ export interface ChatDeps {
   settings?: (args: readonly string[]) => Promise<{ ok: boolean; lines: string[] }>;
 }
 
-export interface ChatContext {
+interface ChatContext {
   /** The Slack user ID that typed it (provider `slack`). Never a display name. */
   user: string;
   /** The work item whose thread it was typed in, else null. */

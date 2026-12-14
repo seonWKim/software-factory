@@ -6,7 +6,7 @@
 import type { Issued, PassportService } from "../../identity/index.js";
 
 /** The audience of a run passport: only the ToolBroker accepts it. */
-export const BROKER_AUDIENCE = "tool-broker";
+const BROKER_AUDIENCE = "tool-broker";
 
 /** Forge tools the worker itself calls per run kind (src/worker/runs/). A kind not listed calls none. */
 const FORGE_TOOLS = ["git.store_branch", "forge.preflight"] as const;
@@ -30,7 +30,7 @@ export interface RunPassportRequest {
 }
 
 /** What the broker reads for a call: the run's token and the facts the passport was minted for. */
-export interface HeldPassport {
+interface HeldPassport {
   readonly token: string;
   readonly project: string;
   readonly branch: string;

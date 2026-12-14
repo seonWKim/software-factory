@@ -2,8 +2,7 @@
 // checkout, SF_HOME for the child, every file the shell touches (its own folder and the checkout's supervisor status
 // file, never a secrets file), and attaching to a supervisor that already runs for the checkout.
 import * as nodeFs from "node:fs";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -12,8 +11,9 @@ import { pidAlive, supervisorStatusFile } from "../../desktop/electron/common/at
 import { runShell } from "../../desktop/electron/common/run-shell.js";
 import { quickAddShortcut } from "../../desktop/electron/macos/shortcut.js";
 import { FakeAppShell, fakeSpawn, flush } from "./fakes.js";
+import { tempDir } from "../helpers/temp-dir.js";
 
-const fakeHome = (): string => mkdtempSync(join(tmpdir(), "sf-desktop-home-"));
+const fakeHome = (): string => tempDir("sf-desktop-home-");
 
 /** node:fs, recording the path of every call. */
 function recordingFs(): { fs: ShellFs; touched: string[] } {
@@ -106,7 +106,7 @@ describe("runShell", () => {
 
   /** A checkout whose supervisor status file names `pid` under `key`. */
   function checkoutWithStatus(pid: number, key = "supervisor_pid"): string {
-    const checkout = mkdtempSync(join(tmpdir(), "sf-desktop-checkout-"));
+    const checkout = tempDir("sf-desktop-checkout-");
     mkdirSync(join(checkout, ".factory"));
     writeFileSync(supervisorStatusFile(checkout), JSON.stringify({ state: "running", [key]: pid }));
     return checkout;

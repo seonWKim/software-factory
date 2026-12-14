@@ -14,7 +14,7 @@ import type { LLMProvider } from "./shared/llm-provider.js";
 import type { Sandbox } from "./shared/sandbox.js";
 import type { SecretStore } from "./shared/secret-store.js";
 import type { ToolBroker } from "./shared/tool-broker.js";
-import type { Logger } from "./core/log.js";
+import type { Logger } from "./shared/log.js";
 import type { ConnectContext } from "./plugin-api.js";
 import { type BaseContext, createPlugin, selectedLlms, selectedRunners } from "./plugins.js";
 import type { LocalRoute } from "./worker/index.js";

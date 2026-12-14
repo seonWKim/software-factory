@@ -1,4 +1,4 @@
-// The chrome_extension StepBrowser (design 08-schedules-actions, docs/plugins/step-browser.md): the steps run in the
+// The chrome_extension StepBrowser (design 08-automation, docs/plugins/step-browser.md): the steps run in the
 // owner's own Chrome, played back by the paired extension (the owner's answer, 2026-12-04), which claims the pending
 // run Confirm queued through the pending-run routes. This side launches nothing: it polls that run in the store on the
 // injected Clock for up to 30 seconds. A run a source claimed answers claimed true. A run still pending when the wait
@@ -14,7 +14,7 @@ import type { Contexts } from "../../plugin-api.js";
 const CLAIM_POLL_MS = 1_000;
 
 /** What the plugin reads from its context: the pending run, the injected clock it waits on, and the owner's chat. */
-export type ChromeExtensionDeps = Pick<Contexts["step_browser"], "clock" | "chat"> & { store: Pick<PendingRunStore, "getPendingRun" | "failPendingRun"> };
+type ChromeExtensionDeps = Pick<Contexts["step_browser"], "clock" | "chat"> & { store: Pick<PendingRunStore, "getPendingRun" | "failPendingRun"> };
 
 /** The result post of a run nothing claimed: keyed on its held write, with the reason and no buttons. */
 const resultPost = (run: Pick<PendingRun, "held_id">, reason: string) => ({

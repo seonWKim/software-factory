@@ -1,30 +1,30 @@
-// Composition root: the only place that picks implementations and wires the factory. Reading factory.config.json
-// lives in load-config.ts and config-values.ts, so code that only reads config does not load this file.
+// @companion-of component: wire a new component here, the only place that picks implementations.
+// Composition root: wires the factory. Reading factory.config.json lives in load-config.ts and config-values.ts, so code that only reads config does not load this file.
 // Environment (local / cloud) is chosen here; core code never branches on it.
 
 import { realpathSync } from "node:fs"; import { mkdir, readFile, readdir, realpath, stat, writeFile } from "node:fs/promises";
 import { availableParallelism, hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { toolGrantsConfig } from "./core/config.js"; import { type FactoryConfig } from "./shared/config-types.js"; import { cliUserConfig } from "./shared/cli-user-config.js";
+import { goldenConfig, toolGrantsConfig } from "./core/config.js"; import { type FactoryConfig } from "./shared/config-types.js"; import { cliUserConfig } from "./shared/cli-user-config.js";
 import type { ProjectRef } from "./shared/project.js";
-import { routineQueue, scheduledAction } from "./core/controller-deps.js";
+import { routineQueue, scheduledAction } from "./core/controller-deps.js"; import { goldenMergeGate } from "./controller/golden-gate/merge-gate.js";
 import { agentAction } from "./controller/units/schedule/plugins/agent/agent-action.js";
 import { buildAction } from "./controller/units/schedule/plugins/build/build-action.js";
 import { checkPageAction } from "./controller/units/schedule/plugins/check-page/check-page-action.js";
-import { summaryAction } from "./controller/units/schedule/plugins/summary/summary-action.js"; import { automationAction } from "./controller/units/schedule/plugins/automation/automation-action.js"; import { holdOccurrenceAutomation } from "./controller/units/routines/automation-hold.js"; import { NO_AUTOMATION_CHAT } from "./shared/step-browser.js"; import { NO_OWNER_CHAT, summaryDeps } from "./core/summary.js";
+import { summaryAction } from "./controller/units/schedule/plugins/summary/summary-action.js"; import { automationAction } from "./controller/units/schedule/plugins/automation/automation-action.js"; import { holdOccurrenceAutomation } from "./controller/units/routines/automation-hold.js"; import { landBranch } from "./controller/units/land/land-request.js"; import { NO_AUTOMATION_CHAT } from "./shared/step-browser.js"; import { NO_OWNER_CHAT, summaryDeps } from "./core/summary.js";
 import { feedbackActionWith } from "./controller/units/schedule/plugins/feedback/feedback-action.js"; import { SUGGEST_PROMPT, suggestAction } from "./controller/units/schedule/plugins/suggest/suggest-action.js"; import { suggestDeps } from "./controller/units/schedule/plugins/suggest/suggest-deps.js";
 import { nodeGrantDeps } from "./impl/schedule-action/routed-action.js";
 import { improveAction } from "./controller/units/schedule/plugins/improve/improve-action.js";
-import { dailyTriggerOn, enqueueImprove } from "./core/improver.js";
+import { dailyTriggerOn, enqueueImprove, isGatePath } from "./core/improver.js"; import { mergeGatePaths } from "./core/merge-gate.js";
 import { saveProject, saveProjectLabel } from "./core/project-labels.js";
-import { errorText, type Logger } from "./core/log.js";
+import { errorText, type Logger } from "./shared/log.js";
 import type { CliEnvironment, CliIdentity } from "./shared/cli-identity.js";
 import { forgeRoles } from "./core/local-merge.js"; import { canMergeLocal } from "./shared/local-merge-sandbox.js";
 import { StoredLearnedSettings } from "./core/learned-settings.js";
 import type { UserId } from "./shared/types.js";
 import { gitHost, hostId } from "./runtime/host-id.js";
 import { ControllerRole } from "./runtime/roles/controller-role.js";
-import { SqlHookAudit, loadHooks, validateCase } from "./runtime/index.js";
+import { ROLES_DIR, SqlHookAudit, loadHooks, validateCase } from "./runtime/index.js";
 import { skillFolderPath } from "./runtime/capabilities/capabilities.js";
 import { type SkillStarter, STARTER_PROMPT, skillStarter } from "./core/skill-eval-starter.js";
 import { PackCheckRunner } from "./runtime/hooks/pack-checks.js";
@@ -32,7 +32,7 @@ import { type HookDescriptor, UNCALLED_HOOK_POINTS } from "./shared/hook.js";
 import { feedbackGrants } from "./core/schedule-grants.js";
 import { LiveSettings, maxWorkers, workerCount } from "./core/settings.js"; import { type LearnedSettingsSource } from "./shared/settings-values.js";
 import { settingsBase } from "./core/settings-base.js";
-import { GRANT_TOOLS, type LocalRoute, READ_TOOLS, WorkerPool } from "./worker/index.js";
+import { GRANT_TOOLS, type LocalRoute, READ_TOOLS, WorkerPool } from "./worker/index.js"; import { WorkerBus } from "./worker/bus.js"; import { runEndMessage } from "./worker/run-results.js"; import { announce } from "./outbound/index.js";
 import { type BrokerDeps, Plugins } from "./plugin-set.js";
 import type { Clock } from "./interfaces/clock.js";
 import type { EgressScanner } from "./shared/egress-scanner.js";
@@ -47,11 +47,11 @@ import { CODE_VERSION_ENV, SUPERVISOR_STATUS_FILE, WORKER_INDEX_BASE_ENV } from 
 import { ProfileStore, startIdentity, type IdentityRuntime } from "./identity/index.js";
 import { controllerServiceAuth, outboundServiceAuth } from "./impl/auth/audited-auth.js";
 import { OwnerAuth } from "./core/authorize.js";
-import { storeSql } from "./impl/store/sql/store-sql.js";
+import { storeSql } from "./impl/store/sql/store-sql.js"; import { publishRunEndsOn } from "./impl/store/sql/run-ends.js";
 import type { RepoRef } from "./impl/github/github-client.js";
 // The GitHub forge's descriptor: the one GitHub module a config with no GitHub plugin loads (descriptors only).
 import { type RepoLookup, resolveProject } from "./impl/github/forge.plugin.js";
-import { ConsoleLogger } from "./impl/log/console-logger.js";
+import { ConsoleLogger, LOGS_DIR, logToFiles } from "./impl/log/console-logger.js";
 import type { UiCommands } from "./ui/commands.js";
 import { type UiSettings, configWriter, newCsrfToken, storeProjectResolver } from "./ui/settings-api.js";
 import type { UiPauses } from "./ui/pause-api.js";
@@ -67,13 +67,12 @@ import { PackGuidance } from "./impl/capability/project-guidance.js";
 import { LearnedRules, joinGuidance } from "./core/learned-rules.js";
 import { checkToolchainEnv, codeVersion, expandHome, readRestarts, uiCommandsActor, uiUserId, workerIndexBase } from "./config-values.js";
 import { type Loaded, extraDenyRunner, loadConfig, localProject, resolvedConfig, sandboxEnforcement } from "./load-config.js";
-import { reviewReplay } from "./golden-replay.js";
+import { reviewReplay } from "./golden-replay.js"; import { goldenReplay } from "./golden.js";
 import { brokerGuard, skillImproveWiring } from "./skill-evals.js";
 import { holdSkillDraft, promoteSkillDraft, rejectSkillDraft, withHandOff } from "./core/skill-improve.js";
 import { Cleaner, type CleanupStore, agentTempRoots, cleanupConfig, hostProcesses } from "./cleanup/index.js";
 import { RUN_FOLDER } from "./setup-paths.js";
 import { randomUUID } from "node:crypto"; import { CHAT_EVAL_QUESTIONS, chatEvalDaily, chatEvalSchedule } from "./core/chat-eval.js"; import { readFeatureMap } from "./api/feature-map.js"; import { REGISTRY } from "./api/index.js"; import { selectStepBrowser } from "./api/capabilities/automation.js";
-
 export { CODE_ROOT_ENV, CONFIG_ENV, WORKER_INDEX_BASE_ENV } from "./shared/updater.js";
 
 /** The GitHub project key's resolution, for the CLI commands that resolve the key outside startup. */
@@ -185,6 +184,7 @@ export interface Built {
   controller: ControllerRole;
   /** `config.max_workers` worker slots, `workers` of them claiming; `run(signal)` runs them all. */
   worker: WorkerPool;
+  migrate: import("./ui/migrate-api.js").UiMigrate;
   close(): Promise<void>;
 }
 
@@ -193,7 +193,7 @@ export async function build(
   opts: { clock?: Clock; extraScanValues?: string[]; workerIndexBase?: number; repoLookup?: RepoLookup; signal?: AbortSignal } = {},
 ): Promise<Built> {
   const { stateDir, registry, plugins: sel } = loaded;
-  await mkdir(join(stateDir, "db"), { recursive: true, mode: 0o700 });
+  await mkdir(join(stateDir, "db"), { recursive: true, mode: 0o700 }); logToFiles(join(stateDir, LOGS_DIR)); // and the controller, worker and loop log files logs.tail reads (design 04-chat-agent)
   const p = new Plugins(loaded, opts);
   const base = p.base;
   const clock = opts.clock ?? (await p.clock());
@@ -207,7 +207,7 @@ export async function build(
   // The one forge client of this build: every plugin that calls the forge gets it; only the broker and the forge (its
   // writes are outbound's, RFC 0015 M7) get credentials.
   const { credentials, api: github } = await p.githubAccess({ secrets, clock });
-  const sandbox = await p.sandbox();
+  const sandbox = await p.sandbox(), goldenOn = goldenConfig(loaded.file), golden = goldenOn === null ? undefined : goldenMergeGate({ golden: goldenOn, rolesDir: join(loaded.root, ROLES_DIR), store, isGatePath, gatePaths: mergeGatePaths, now: () => clock.now().getTime(), warn: (m, f) => new ConsoleLogger(clock, "golden").warn(m, f), replay: goldenReplay(p, loaded), read: async (ref, path) => (await sandbox.readLocalFile?.({ repo: loaded.config.repo.path, ref, path }))?.text ?? null }); // the golden gate the local merge waits on (design 06-measurement); off with no `golden` block
 
   // One adapter per listed source; the controller routes each item to the one of its source type.
   const sources = [];
@@ -291,8 +291,8 @@ export async function build(
     config,
     log: new ConsoleLogger(clock, "controller"),
     scanner,
-    llm, computer: { computer: sel.computer === undefined ? null : await createPlugin(registry, "computer", sel.computer, base), banks: (await import("./computer/computer-run.js")).computerBanks(loaded.file) }, // a confirmed `computer run`'s desktop and computer.banks, built once, as buildUiParts does (design 05-computer-use)
-    calendar: calendars.feeds, // synced every 5 minutes (design 02-tasks); [] unless the `calendar` setting lists some
+    llm, computer: { computer: sel.computer === undefined ? null : await createPlugin(registry, "computer", sel.computer, base), banks: (await import("./computer/computer-run.js")).computerBanks(loaded.file) }, contexts: await chatContexts(loaded), // a confirmed `computer run`'s desktop and computer.banks (design 05-computer-use), and a confirmed held contexts.set's checks (design 08-contexts), built once, as buildUiParts does
+    calendar: calendars.feeds, host_metrics: await createPlugin(registry, "host_metrics", sel.host_metrics, { ...base, run: runProcess }), // calendars synced every 5 minutes (design 02-tasks), [] unless the `calendar` setting lists some; the host read once per 10 minutes for the memory alarms (05-alarms)
     ...(schedule_action ? { schedule_action } : {}), // absent: the schedule unit claims nothing
     network_probe, bus, ticks, tacit, // tacit: the owner's ledger (#570), whose capture CLI outbound runs; no agent run gets it
     // Owner of a stream source's listener lease while this process holds it (docs/architecture.md, Intake).
@@ -309,7 +309,7 @@ export async function build(
     // The shared budget is read before each tick's optional reads, at most once per tick.
     ...(loaded.config.local_only === true ? {} : { github_budget: () => github.status(), refresh_forge_budget: () => github.refreshSharedBudget() }),
     // The red-main check after an automatic merge (design 03-risk) runs the checks with the worker's base env.
-    check_env: baseEnv(),
+    check_env: baseEnv(), golden,
     cleanup: await hostCleaner(loaded, store, clock), ...(chatEvalDaily(loaded.file) && { chat_eval: chatEvalSchedule(store, { llm, judge: llm, read: (p) => readFeatureMap(REGISTRY, p), scanner, clock, newId: randomUUID }, () => readFile(join(loaded.codeRoot, CHAT_EVAL_QUESTIONS), "utf8"), credentialPresence(credentialCheck).modelCredential) }), // closed items' leftovers (design 08-cleanup); the daily chat eval run with chat_eval.schedule "daily" (design 04-chat-agent), skipped while no model credential is saved
   });
 
@@ -330,16 +330,16 @@ export async function build(
     prompts: loaded.prompts,
     log: new ConsoleLogger(clock, "worker"),
     toolEnv: baseEnv(), host_exec: runProcess, // the restart run's command, on the host in the base checkout (design 04-gate-commands)
-    install_cache: join(stateDir, "run-deps"), // cloned node_modules per lock file; the updater's deps/ is its own (design 05-sandbox)
-    // Split over the runs running on this host at each claim as SF_TEST_WORKERS, so parallel test runs do not each take every CPU.
+    install_cache: runDepsDir(stateDir), // cloned node_modules per lock file; the updater's deps/ is its own (design 05-sandbox)
+    // Split over the test slot count (testSlotCap) at each claim as SF_TEST_WORKERS, so parallel test runs do not each take every CPU.
     cpus: availableParallelism(),
     models: { table: loaded.model_by, names: loaded.models },
     reviewReplay: reviewReplay({ sandbox, runner, scanner, clock, models: { table: loaded.model_by } }), // the improve run's golden replay (design 07)
     skillImprove: skillImproveWiring(store, loaded, { sandbox, runner, llm, scanner, tools: { broker: guarded, passports, project: project.key } }), tacit: tacitHandOff, // skill drafts, undefined without capabilities.skill_folders, and their hand-off to the owner's ledger (design 07)
     awake, capability, guidance: joinGuidance([new PackGuidance(loaded.packs), new LearnedRules(tacit)]), // packs' rules, then promoted rules (design 07)
     settings, learned,
-    engines,
-    ticks,
+    engines, ticks,
+    bus: await publishRunEndsOn(store, new WorkerBus({ db: storeSql(store), consumerId: id_prefix, plugin: bus, announce }), runEndMessage), // runs' intents announced on the worker's own bus with outbound's announce, so no worker file imports outbound (design 10-event-outbound); each run's end goes to its worker_outbox in the end's transaction (design 10-event-bus)
     pack_checks: new PackCheckRunner(checks, { sandbox, audit: new SqlHookAudit(storeSql(store)), now: () => clock.now().toISOString() }),
     // A run's PR comment is a thread entry on this ref; outbound posts it (RFC 0015 M7).
     ...(forge ? { prRef: (pr: number) => forge.prRef(pr) } : {}),
@@ -349,7 +349,7 @@ export async function build(
     list_mcp_tools: () => listRequestedMcpTools({ db: storeSql(store), now: () => clock.now().toISOString(), by: id_prefix, start: startPackMcpServer }),
   });
 
-  return { loaded, clock, store, secrets, project, controller, worker, close: () => refreshed.then(() => identity.stop()).then(() => store.close()) };
+  return { loaded, clock, store, secrets, project, controller, worker, migrate: (await import("./ui/migrate-api.js")).uiMigrate({ stateDir, clock, runTimeoutMs: loaded.config.run_timeout_ms, githubApi: () => p.githubApi(), resolveProject }), close: () => refreshed.then(() => identity.stop()).then(() => store.close()) };
 }
 
 /**
@@ -433,7 +433,7 @@ export async function checkEnabledHooks(enabled: readonly string[], discovered?:
   }
 }
 
-export interface UiParts {
+export interface UiParts extends Required<Pick<import("./ui/deps.js").UiDeps, "land">> { // `land`: land.branch's owner check, project and git reads (design 10-event-driven)
   clock: Clock;
   store: FactoryStore;
   scanner: EgressScanner;
@@ -501,7 +501,7 @@ export async function buildUiParts(loaded: Loaded, opts: { identity: CliIdentity
   if (modelCredential) settings.modelCredential = modelCredential; // the Add model credential dialog (Needs you, Failures)
   const llm = await p.llm(secrets).catch(() => null), wiring = llm ? await p.runner(sbx, secrets).then((runner) => skillImproveWiring(store, loaded, { sandbox: sbx, runner: extraDenyRunner(loaded, runner), llm, scanner }), () => undefined) : undefined;
   const starter = skillStarter({ llm, scanner, validate: validateCase, prompt: () => readFile(join(loaded.codeRoot, STARTER_PROMPT), "utf8").catch(() => null), readSkill: (ref) => readFile(join(skillFolderPath(ref, loaded.root), "SKILL.md"), "utf8").catch(() => null) });
-  settings.contexts = { entries: loaded.contexts ?? [], reader: CONTEXT_READER, check: contextsCheck(loaded, process.env.HOME ?? "") }; // the chat's context folders, their read-only reader and the load's checks (design 08-contexts)
+  settings.contexts = await chatContexts(loaded); settings.logs = { dir: join(loaded.stateDir, LOGS_DIR) }; // the chat's context folders and the built-in factory one (design 08-contexts), and the log files logs.tail reads (04-chat-agent)
   settings.ask = { llm, log: new ConsoleLogger(clock, "ask") }; settings.computer = loaded.plugins.computer === undefined ? null : await createPlugin(loaded.registry, "computer", loaded.plugins.computer, p.base); settings.computer_banks = (await import("./computer/computer-run.js")).computerBanks(loaded.file); settings.path_chooser = loaded.plugins.path_chooser === undefined ? null : await createPlugin(loaded.registry, "path_chooser", loaded.plugins.path_chooser, p.base); // the Data page's Ask: the Model plugin, null when it cannot be built; wiring: Promote's re-run, none without capabilities.skill_folders; computer.run's desktop, null with plugins.computer left out, and computer.banks (design 05-computer-use); system.choose-path's chooser, null with plugins.path_chooser left out
   const cliUser = cliUserConfig(loaded.file);
   const pauses: UiPauses = {
@@ -513,15 +513,15 @@ export async function buildUiParts(loaded: Loaded, opts: { identity: CliIdentity
     log: new ConsoleLogger(clock, "ui"),
   };
   const profiles = new ProfileStore(storeSql(store)), displayNames = (ids: readonly string[]) => profiles.displayNames(ids);
-  const tacit = await uiTacit(loaded.plugins.tacit, (n) => createPlugin(loaded.registry, "tacit", n, p.base), { config: loaded.config, base: settingsBase(loaded), source: store, log: new ConsoleLogger(clock, "tacit") });
+  const tacit = await uiTacit(loaded.plugins.tacit, (n) => createPlugin(loaded.registry, "tacit", n, p.base), { config: loaded.config, base: settingsBase(loaded), source: store, log: new ConsoleLogger(clock, "tacit") }); const land = (await import("./ui/land-api.js")).uiLand({ store, sandbox: sbx, repo: loaded.config.repo, user: opts.identity.user, request: landBranch, ownerRefusal: async () => refusalOf(await onProject(opts.identity.user, "approve_merge")), project: async () => (await settings.resolveProject())?.key ?? null }); // `factory land` (design 10-event-driven): the CLI identity as the owner, checked for approve_merge as the Merge button
   const migrate = (await import("./ui/migrate-api.js")).uiMigrate({ stateDir: loaded.stateDir, clock, runTimeoutMs: loaded.config.run_timeout_ms, githubApi: () => p.githubApi(), resolveProject }); // its GitHub client only for owner/name rows
-  return { clock, store, scanner, settings, commands, pauses, displayNames, tacit, migrate, changes, skillImprove: { hold: holdSkillDraft, reject: rejectSkillDraft, promote: promoteSkillDraft, wiring }, starter, close: () => identity.stop().then(() => store.close()) };
+  return { clock, store, scanner, settings, commands, pauses, displayNames, tacit, migrate, changes, land, skillImprove: { hold: holdSkillDraft, reject: rejectSkillDraft, promote: promoteSkillDraft, wiring }, starter, close: () => identity.stop().then(() => store.close()) };
 }
 
 const contextsCheck = (l: Loaded, home: string): import("./core/contexts.js").ContextsCheck => ({ home, expand: expandHome(home), real: (p) => { try { return realpathSync(p); } catch { return null; } }, repo: l.config.repo.path, state: l.stateDir, deny_paths: l.config.deny_paths }); // a runtime list is checked as load-config.ts checks the file's
-const CONTEXT_READER: import("./core/contexts.js").ContextReader = { // the context tools' file reads (design 08-contexts) on node fs: list, read, realpath; never a write
-  list: async (dir) => (await readdir(dir, { withFileTypes: true })).map((e) => ({ name: e.name, type: e.isFile() ? "file" : e.isDirectory() ? "dir" : "other" })),
-  read: (file) => readFile(file, "utf8"), realpath: (p) => realpath(p).catch(() => null) };
+const CONTEXT_READER: import("./core/contexts.js").ContextReader = { // the owner's context folders' file reads (design 08-contexts) on node fs: list, read, realpath; never a write
+  list: async (dir) => (await readdir(dir, { withFileTypes: true })).map((e) => ({ name: e.name, type: e.isFile() ? "file" : e.isDirectory() ? "dir" : "other" })), read: (file) => readFile(file, "utf8"), realpath: (p) => realpath(p).catch(() => null) };
+const chatContexts = async (l: Loaded): Promise<NonNullable<UiSettings["contexts"]>> => ({ entries: l.contexts ?? [], check: contextsCheck(l, process.env.HOME ?? ""), ...(await import("./impl/broker/factory-repo-context.js")).factoryContextParts({ repo: resolve(l.config.repo.path), deny_paths: l.config.deny_paths, base: l.config.repo.base_branch, other: CONTEXT_READER }) }); // the file's list, the load's checks, and the built-in factory context with the reader that sends its paths to git at origin/<base> (design 08-contexts)
 
 const refusalOf = (d: AuthDecision): string | null => (d.allow ? null : d.reason);
 
@@ -546,11 +546,11 @@ export function ownerRefusal(loaded: Loaded, store: FactoryStore, user: UserId, 
 export type { CliEnvironment, CliIdentity, FactoryStore }; // for the CLI component (src/cli/command.ts)
 export { writeRoutine, type RoutineWrite } from "./core/check-page.js"; export type { Routine, RoutineFields } from "./shared/stores/routines.js"; // `factory routine`
 
+const runDepsDir = (stateDir: string): string => join(stateDir, "run-deps"); // run-side install cache: node_modules per lock file (design 05-sandbox)
 /** What `factory session` needs (design §5, 2026-11-01): no controller, worker, source or agent runner. `local` and `learned` as the worker pool's (Plugins.localRoute; 08-settings). */
 export interface SessionParts {
   clock: Clock; store: FactoryStore; scanner: EgressScanner; sandbox: Sandbox; broker: ToolBroker; auth: AuthProvider; github: GitHubApi; config: FactoryConfig;
-  local: LocalRoute; learned: LearnedSettingsSource;
-  close(): Promise<void>;
+  local: LocalRoute; learned: LearnedSettingsSource; live: LiveSettings; install_cache: string; close(): Promise<void>;
 }
 
 /** build()'s parts a session uses, through the same registry; the broker is its only push and PR path. Live settings. */
@@ -573,7 +573,7 @@ export async function buildSessionParts(loaded: Loaded): Promise<SessionParts> {
   const log = new ConsoleLogger(clock, "settings"), learned = new StoredLearnedSettings(store, log);
   const settings = new LiveSettings({ config, base: { ...settingsBase(loaded), layers: config.settings }, source: store, learned, log });
   await settings.refresh();
-  return { clock, store, scanner, sandbox, broker, local, auth, github, learned, config: settings.config(), close: () => refreshed.then(() => store.close()) };
+  return { clock, store, scanner, sandbox, broker, local, auth, github, learned, live: settings, install_cache: runDepsDir(stateDir), config: settings.config(), close: () => refreshed.then(() => store.close()) };
 }
 
 /**

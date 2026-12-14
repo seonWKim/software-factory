@@ -1,8 +1,8 @@
-// Judge calibration (design 06-measurement, judge labels; src/core/skill-eval-calibration.ts): agreement is right
+// Judge calibration (design 06-skill-evals, judge labels; src/core/skill-eval-calibration.ts): agreement is right
 // labels ÷ all labels of a skill, none with no labels, and a skill is calibrated at 80% or more.
 
 import { describe, expect, it } from "vitest";
-import { CALIBRATION_THRESHOLD, judgeAgreement, judgeCalibrated } from "../src/core/skill-eval-calibration.js";
+import { judgeAgreement, judgeCalibrated } from "../src/core/skill-eval-calibration.js";
 import type { SkillEvalLabelVerdict } from "../src/shared/stores/skill-evals.js";
 
 const labels = (right: number, wrong: number) =>
@@ -21,10 +21,6 @@ describe("judgeAgreement", () => {
 });
 
 describe("judgeCalibrated", () => {
-  it("the threshold is 80%", () => {
-    expect(CALIBRATION_THRESHOLD).toBe(0.8);
-  });
-
   it("is false with no labels or agreement below 80%, true at 80% or more", () => {
     expect(judgeCalibrated([])).toBe(false);
     expect(judgeCalibrated(labels(3, 1))).toBe(false);

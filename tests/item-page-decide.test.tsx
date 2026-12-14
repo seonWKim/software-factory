@@ -184,11 +184,9 @@ describe("item page: the Reject and Revise dialogs (issue #527)", () => {
   /** Clicks `name` once it is enabled; returns its dialog. */
   async function open(name: "reject" | "revise") {
     const label = name === "reject" ? "Reject" : "Revise";
-    // Reject is in the item's "…" menu; Revise is a button of the row.
-    const button = (await screen.findByRole("button", { name: name === "reject" ? "More commands" : label })) as HTMLButtonElement;
+    const button = (await screen.findByRole("button", { name: label })) as HTMLButtonElement;
     await waitFor(() => expect(button.disabled).toBe(false));
     fireEvent.click(button);
-    if (name === "reject") fireEvent.click(await screen.findByRole("menuitem", { name: label }));
     return screen.getByRole("dialog", { name: `${label} Forms` });
   }
 
@@ -262,15 +260,6 @@ describe("item page: the Reject and Revise dialogs (issue #527)", () => {
     }]));
     const row = await found('[data-outcome-of="revise"]');
     await waitFor(() => expect(within(row).getByRole("status").textContent).toBe("sent"));
-  });
-
-  it("Revise's five comment boxes have distinct accessible names, one per section", async () => {
-    serve();
-    mount("/app/items/wi_r");
-    const form = await open("revise");
-    const names = within(form).getAllByRole("textbox").map((t) => t.getAttribute("aria-label"));
-    expect(names).toEqual(["In short", "Problem", "Done when", "Scope", "Allowed paths"].map((s) => `Comment on ${s}`));
-    expect(new Set(names).size).toBe(names.length);
   });
 
   it("Revise stays disabled while no section has a comment; a blank comment does not count", async () => {

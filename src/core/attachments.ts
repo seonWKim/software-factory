@@ -7,7 +7,6 @@
 
 import type { AuthProvider } from "../shared/auth-provider.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
-import { commandPhase, phaseLabel } from "../shared/commands.js";
 import { cliName, resolveItem } from "./local-cli.js";
 import type { UserId } from "../shared/types.js";
 import type { ChatImage } from "../shared/stores/attachments.js"; import { attachmentLine } from "../shared/stores/attachments.js"; import { type AttachDeps, MAX_IMAGE_BYTES, attach, baseName, imageType } from "../shared/attachments.js";

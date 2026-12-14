@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { FactoryConfig } from "../src/shared/config-types.js";
@@ -20,6 +19,7 @@ import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, prompts, runComments, silent, triageSpec } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // Review routing by finding kind (issue #222): code findings loop back to implement, spec findings and an
 // implementer's spec_conflict go back through triage as a spec revision.
@@ -313,7 +313,7 @@ describe("the PR review comment", () => {
 
 describe("golden replay on the new shape", () => {
   it("scores kind findings by verdict; unverified items never flag a case", async () => {
-    const tmp = await mkdtemp(join(tmpdir(), "sf-review-routing-"));
+    const tmp = tempDir("sf-review-routing-");
     const rolesDir = join(tmp, "roles");
     for (const [id, expectValue] of [["1", "should_flag"], ["2", "should_pass"]] as const) {
       const dir = join(rolesDir, "review", "golden", id);

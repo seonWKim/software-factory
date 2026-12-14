@@ -11,7 +11,7 @@ export function kindCategory(kind: string): KindCategory {
 }
 
 /** A time span in ms since the epoch; `end` is not part of it, so a run that ends when another starts does not overlap it. */
-export interface Span {
+interface Span {
   start: number;
   end: number;
 }
@@ -34,10 +34,73 @@ export function packLanes<T extends Span>(runs: readonly T[]): { placed: { run: 
 }
 
 /** A run as the timeline reads it: its start, its finish (null while it runs) and its status. */
-export interface TimedRun {
+interface TimedRun {
   status: string;
   started_at: string | null;
   finished_at: string | null;
+}
+
+/** An attempt as the lanes read it: where it ran (host and slot index; null when unknown) and when. */
+interface TimedAttempt {
+  attempt: number;
+  status: string;
+  host: string | null;
+  slot: number | null;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+/** A span of one run, or of one attempt of it (`attempt`; null when the run has no attempt with a host, slot and start). */
+export type RunSpan<T, A> = Span & { run: T; attempt: A | null; host: string | null; slot: number | null; status: string };
+
+/**
+ * The spans the timeline draws (design 09-dashboard-workers): one per attempt that has a host, a slot and a start, cut
+ * to the window; a run with none is one span of the run (no slot). The last attempt of a run ends where the run does.
+ */
+export function attemptSpans<T extends TimedRun & { attempts?: readonly A[] | undefined }, A extends TimedAttempt>(spans: readonly (Span & { run: T })[], now: number, windowMs: number): RunSpan<T, A>[] {
+  const from = now - windowMs;
+  const out: RunSpan<T, A>[] = [];
+  for (const s of spans) {
+    const attempts = (s.run.attempts ?? []).filter((a) => a.host !== null && a.slot !== null && a.started_at !== null && !Number.isNaN(Date.parse(a.started_at)));
+    if (attempts.length === 0) {
+      out.push({ ...s, attempt: null, host: null, slot: null, status: s.run.status });
+      continue;
+    }
+    attempts.forEach((a, i) => {
+      const last = i === attempts.length - 1;
+      const start = Math.max(Date.parse(a.started_at!), from);
+      const finished = a.finished_at === null ? (last ? s.end : start) : Date.parse(a.finished_at);
+      const end = Math.max(Math.min(Number.isNaN(finished) ? now : finished, now), start);
+      out.push({ run: s.run, attempt: a, host: a.host, slot: a.slot, status: last ? s.run.status : a.status, start, end });
+    });
+  }
+  return out;
+}
+
+/**
+ * One lane per host and slot index, in host then slot order; the spans of one slot are packed (packLanes) so two never
+ * overlap on a lane, and an overlap goes on an extra lane under that slot. Spans with no slot follow, packed by time.
+ * An idle gap on a lane is empty lane.
+ */
+export function slotLanes<T extends Span & { host: string | null; slot: number | null }>(spans: readonly T[]): { placed: { run: T; lane: number }[]; lanes: number; slots: number } {
+  const groups = new Map<string, T[]>();
+  const loose: T[] = [];
+  for (const s of spans) {
+    if (s.host === null || s.slot === null) loose.push(s);
+    else {
+      const key = `${s.host}\n${s.slot}`;
+      groups.set(key, [...(groups.get(key) ?? []), s]);
+    }
+  }
+  const ordered = [...groups.values()].sort((a, b) => a[0]!.host!.localeCompare(b[0]!.host!) || a[0]!.slot! - b[0]!.slot!);
+  const placed: { run: T; lane: number }[] = [];
+  let lanes = 0;
+  for (const group of [...ordered, ...(loose.length > 0 ? [loose] : [])]) {
+    const packed = packLanes(group);
+    for (const p of packed.placed) placed.push({ run: p.run, lane: lanes + p.lane });
+    lanes += packed.lanes;
+  }
+  return { placed, lanes, slots: ordered.length + (loose.length > 0 ? 1 : 0) };
 }
 
 /**

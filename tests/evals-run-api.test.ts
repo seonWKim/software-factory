@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { OwnerAuth } from "../src/core/authorize.js";
-import type { LogFields } from "../src/core/log.js";
+import type { LogFields } from "../src/shared/log.js";
 import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { EgressScanner } from "../src/shared/egress-scanner.js";

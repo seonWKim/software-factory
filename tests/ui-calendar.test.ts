@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GoogleClient } from "../src/calendar/plugins/google-calendar/default-client.js";
@@ -9,7 +8,7 @@ import { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN } from "..
 import { type Loaded, loadConfig } from "../src/load-config.js";
 import { buildStatsStore } from "../src/compose.js";
 import { settingsBase } from "../src/core/settings-base.js";
-import type { LogFields, Logger } from "../src/core/log.js";
+import type { LogFields, Logger } from "../src/shared/log.js";
 import { resolveSettings } from "../src/core/settings.js";
 import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -24,6 +23,7 @@ import type { UiPauses } from "../src/ui/pause-api.js";
 import { type ApiDeps, type UiRequest, respond } from "../src/ui/server.js";
 import { type UiSettings, newCsrfToken } from "../src/ui/settings-api.js";
 import { FakeCalendarSource, calendarEvent } from "./calendar/fakes.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // The Settings page's Calendar section (design 08-settings, 2026-11-13; docs/plugins/calendar-source.md): GET
 // /api/v1/calendar lists the calendar plugins from the registry's connect hooks; POST /api/v1/calendar/connect and
@@ -120,7 +120,7 @@ interface Page {
  * and a build that carries `defaultClient` (DEFAULT when left out; null: none).
  */
 async function page(o: { secrets?: string; calendar?: string[]; as?: UserId; defaultClient?: GoogleClient | null } = {}): Promise<Page> {
-  const dir = mkdtempSync(join(tmpdir(), "sf-ui-calendar-"));
+  const dir = tempDir("sf-ui-calendar-");
   mkdirSync(join(dir, "prompts"));
   for (const p of ["triage", "implement", "review", "resolve"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
   const config: Record<string, unknown> = { ...REAL, store: { type: "sqlite" }, state_dir: "state", worktrees_dir: "wt" };
@@ -206,7 +206,7 @@ describe("GET /api/v1/calendar", () => {
     try {
       const r = await p.get("/api/v1/calendar");
       expect(r.status).toBe(200);
-      expect(r.value.plugins).toEqual([{ name: PLUGIN, connected: false, default_client: true, synced_at: null, error: null, attempt: null }]);
+      expect(r.value.plugins).toEqual([{ name: PLUGIN, label: "Google Calendar", connected: false, default_client: true, synced_at: null, error: null, attempt: null }]);
     } finally {
       await p.close();
     }
@@ -221,13 +221,13 @@ describe("GET /api/v1/calendar", () => {
     }
   });
 
-  it("reports default_client true for a flow plugin that does not say (no hasDefault), as for a hook without one", async () => {
+  it("reports default_client true and the name as the label for a flow plugin that does not say (no hasDefault, no label), as for a hook without them", async () => {
     const p = await page();
     try {
       p.settings.calendar = new UiCalendar({ ...p.settings.calendar!.flow, plugins: [{ name: PLUGIN, secrets: [] }] });
       const r = await p.get("/api/v1/calendar");
       expect(r.status).toBe(200);
-      expect(r.value.plugins).toMatchObject([{ name: PLUGIN, default_client: true }]);
+      expect(r.value.plugins).toMatchObject([{ name: PLUGIN, label: PLUGIN, default_client: true }]);
     } finally {
       await p.close();
     }

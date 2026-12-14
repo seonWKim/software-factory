@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { UNKNOWN_FAILURE, type WhyInput, deadlocked, refsOf, whyWaiting } from "../../src/ui/why.js";
 import { localDateTime, whyText } from "../../web/src/lib/format.js";
+import { REASON_WORDS } from "../../src/shared/reason-words.js";
 
 // The server sends a reason code with its values; the web app words it (en.ts, one text per reason code). `said`
 // is the text a person reads for an input.
@@ -48,6 +49,7 @@ describe("whyWaiting: every case", () => {
     ["repeated failure, building", input({ item: { stage: "RUNNING", blocked_on: "human", blocked_reason: "repeated_failure" } }), "Building failed twice the same way. Decide what happens next", "human", []],
     ["repeated failure in review", input({ item: { stage: "REVIEW", blocked_on: "human", blocked_reason: "repeated_failure" } }), "A step failed twice the same way. Decide what happens next", "human", []],
     ["agent asked", input({ item: { blocked_on: "human", blocked_reason: "agent_needs_human" } }), "The agent asked a question: a person answers it", "human", []],
+    ["a departure", input({ item: { stage: "REVIEW", blocked_on: "human", blocked_reason: "departure_unanswered" } }), "Built differently from the plan: a person accepts the difference or sends it back", "human", []],
     ["rule of two", input({ item: { blocked_on: "human", blocked_reason: "rule_of_two" } }), "Held by the Rule of Two: a person approves the run before it starts", "human", []],
     ["unknown hold code", input({ item: { blocked_on: "human", blocked_reason: "something_new" } }), "Waiting for a person to decide what happens next", "human", []],
     ["other human", input({ item: { blocked_on: "human", blocked_reason: "needs a decision on #7" } }), "Waiting for a person: needs a decision on #7", "human", [7]],
@@ -153,7 +155,7 @@ describe("whyWaiting: a recurring-failure hold names its last failed run", () =>
   it("a task failure: named in plain words, and something must change before a retry", () => {
     const w = whyWaiting(input({ item: hold, failure: failure("tests_failed", "2 tests failed") }));
     expect(whyText(w)).toContain("The checks or tests failed");
-    expect(whyText(w)).toMatch(/a plain retry will likely fail again/);
+    expect(whyText(w)).toMatch(/will likely fail the same way: change the plan, the code or the setup first$/);
     expect(whyText(w)).toMatch(/change .* first/);
     expect(whyText(w)).not.toMatch(/likely enough/);
   });
@@ -208,6 +210,16 @@ describe("a held item names its holder", () => {
     const w = whyWaiting(input({ run: queued(), decision: local }));
     expect(whyText(w)).toBe("Held behind another item, which has an open PR");
     expect(w.holder_id).toBeNull();
+  });
+});
+
+describe("a run an open interactive session holds", () => {
+  it("is held_session, names the session's item and waits for a person", () => {
+    const d = { run_id: "run_q", decision: "held" as const, holder_ref: "#7", holder_kind: "session" as const, approved_by: null, holder_title: "Fix the claim", holder_work_item_id: "wi_session" };
+    const w = whyWaiting(input({ run: queued(), decision: d }));
+    expect(w).toMatchObject({ code: "held", reason_code: "held_session", next_actor: "human", holder_id: "wi_session" });
+    expect(whyText(w)).toBe("Held by the interactive session on Fix the claim");
+    expect(REASON_WORDS.held_session).toBe("Held by the interactive session on {holder}");
   });
 });
 

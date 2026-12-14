@@ -32,10 +32,19 @@ describe("committed triage golden cases", () => {
     const used = new Set([...loadTriageCases(ROLES).values()].flatMap((c) => c.checks.map((k) => k.kind)));
     for (const kind of TRIAGE_CHECK_KINDS) expect(used.has(kind)).toBe(true);
   });
+});
 
-  it("no longer lists triage as short of cases, and keeps resolve", () => {
-    const list = JSON.parse(readFileSync(join(REPO, "tests/architecture/known-violations/rule-of-two.json"), "utf8")) as string[];
-    expect(list).not.toContain("golden-cases-missing|worker/roles/triage.role.ts|triage");
-    expect(list).toContain("golden-cases-missing|worker/roles/resolve.role.ts|resolve");
+describe("rule-of-two ratchet", () => {
+  it("lists no role without golden cases, and resolve has a case with its diff, spec and base commit", () => {
+    const listed = JSON.parse(readFileSync(join(REPO, "tests", "architecture", "known-violations", "rule-of-two.json"), "utf8")) as string[];
+    expect(listed.filter((l) => l.includes("|resolve"))).toEqual([]);
+    const resolve = [...(goldenCasesByRole(ROLES).get("resolve") ?? [])];
+    expect(resolve.length).toBeGreaterThanOrEqual(1);
+    for (const id of resolve) {
+      const dir = join(ROLES, "resolve", "golden", id);
+      expect(readFileSync(join(dir, "instruction.md"), "utf8").trim()).not.toBe("");
+      expect(readFileSync(join(dir, "environment", "diff.patch"), "utf8").trim()).not.toBe("");
+      expect(typeof (JSON.parse(readFileSync(join(dir, "case.json"), "utf8")) as { base_sha?: unknown }).base_sha).toBe("string");
+    }
   });
 });

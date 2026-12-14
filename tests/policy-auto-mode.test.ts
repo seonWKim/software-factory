@@ -65,6 +65,22 @@ describe("auto mode rules (design 03-risk)", () => {
     }
   });
 
+  it("all of outbound and identity touch the gate list and are protected (owner decision 2026-12-05)", () => {
+    expect(PROTECTED_PATHS.gates).toContain("src/outbound/");
+    expect(PROTECTED_PATHS.permissions).toContain("src/identity/");
+    for (const file of [
+      "src/outbound/handlers/aggregate/aggregate.handler.ts",
+      "src/outbound/targets/local-git.ts",
+      "src/outbound/settings/outbound-batching.setting.ts",
+      "src/identity/passport/restrictions.ts",
+    ]) {
+      expect(gatePathTouched([file]), file).toBe(file);
+      expect(protectedCategory([file], []), file).not.toBeNull();
+    }
+    expect(protectedCategory(["src/outbound/handlers/aggregate/aggregate.handler.ts"], [])).toBe("gates");
+    expect(protectedCategory(["src/identity/passport/restrictions.ts"], [])).toBe("permissions");
+  });
+
   it("an allowed path or changed file touches the gate list when it is on it, under it, or a folder holding it", () => {
     expect(gatePathTouched(["docs/x.md", "src/shared/policy.ts"])).toBe("src/shared/policy.ts");
     expect(gatePathTouched(["src/impl/auth/link-code.ts"])).toBe("src/impl/auth/link-code.ts");

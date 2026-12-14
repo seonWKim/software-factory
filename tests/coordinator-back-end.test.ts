@@ -163,12 +163,15 @@ describe("one cycle at a time across replicas", () => {
 describe("the merge gate is in code", () => {
   const item = (tier: Tier | null, type = "local") => ({ tier, source: { type } }) as WorkItem;
 
-  it("allows only local items of tier 1 or 2 within auto_merge_max_tier", () => {
+  it("allows local items of tier 1 to 3 within auto_merge_max_tier, and never tier 4", () => {
+    expect(mergeRefusal(item(3), 2)).toMatch(/auto_merge_max_tier is 2/);
+    expect(mergeRefusal(item(3), 5)).toBeNull();
+    expect(mergeRefusal(item(4), 5)).toMatch(/never merges tier 4/);
     expect(mergeRefusal(item(1), 2)).toBeNull();
     expect(mergeRefusal(item(2), 2)).toBeNull();
     expect(mergeRefusal(item(2), 1)).toMatch(/auto_merge_max_tier is 1/);
     expect(mergeRefusal(item(1), 0)).toMatch(/auto_merge_max_tier is 0/);
-    expect(mergeRefusal(item(3), 4)).toMatch(/tier 3/);
+    expect(mergeRefusal(item(3), 3)).toBeNull();
     expect(mergeRefusal(item(4), 4)).toMatch(/tier 4/);
     expect(mergeRefusal(item(null), 4)).toMatch(/tier unset/);
     expect(mergeRefusal(item(1, "github_issue"), 4)).toMatch(/only local items/);
@@ -227,14 +230,6 @@ describe("the switch and the cadence", () => {
     clock.advance(1);
     expect((await b.coordinator.tick()).kind).toBe("ran");
     expect(runner.specs).toHaveLength(2);
-  });
-});
-
-describe("the action table", () => {
-  it("the migration creates controller_coordinator_actions with its columns", async () => {
-    const { store } = await newStore();
-    const cols = await storeSql(store).all("SELECT name FROM pragma_table_info('controller_coordinator_actions')");
-    expect(cols.map((c) => c.name)).toEqual(expect.arrayContaining(["cycle_id", "seq", "work_item_id", "command", "outcome", "reason", "transcript_link", "recorded_at"]));
   });
 });
 

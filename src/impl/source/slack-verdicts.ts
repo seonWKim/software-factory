@@ -4,7 +4,7 @@ import { type VerdictButton, VERDICT_BUTTON_LABELS, buttonVerdict, buttonVerdict
 import type { AuthProvider } from "../../shared/auth-provider.js";
 import type { EgressScanner } from "../../shared/egress-scanner.js";
 import type { FactoryStore } from "../../interfaces/factory-store.js";
-import type { Logger } from "../../core/log.js";
+import type { Logger } from "../../shared/log.js";
 import { SlackApiError, type SlackApi } from "./slack-api.js";
 import {
   FEEDBACK_CALLBACK, FEEDBACK_INPUT, buttonApplies, escapeSlack, feedbackModal, footerCommands, obj, renderFactoryComment, resultMarker, str, type SlackRendered, type VerdictShown,
@@ -29,7 +29,7 @@ interface ResultMessage {
   key: string;
 }
 
-export interface SlackVerdictDeps {
+interface SlackVerdictDeps {
   api: Pick<SlackApi, "openView">;
   channels: readonly string[];
   scanner: EgressScanner;
@@ -42,7 +42,7 @@ export interface SlackVerdictDeps {
 }
 
 /** What the Slack source does for these: its posting, message edits, Done line, bot ID and thread sources. */
-export interface SlackVerdictHost {
+interface SlackVerdictHost {
   /** Posts one plain notice in the thread under `marker`, once. */
   post(source: SourceRef, text: string, marker: string): Promise<unknown>;
   /** One scanned chat.update of message `ts`, recorded under `marker` (`of`: the message's own marker, for the log). */

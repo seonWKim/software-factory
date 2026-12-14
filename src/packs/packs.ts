@@ -12,7 +12,7 @@ import { skillCapability } from "../impl/capability/bm25-capability-search.js";
 import { findDescriptorFiles } from "../state/index.js";
 import { HOOK_NAME, PACK_CHECK_POINTS, type PackCheckPoint } from "../shared/hook.js";
 
-export const PACK_LAYERS = ["base", "org", "project", "learned"] as const;
+const PACK_LAYERS = ["base", "org", "project", "learned"] as const;
 export type PackLayer = (typeof PACK_LAYERS)[number];
 
 /** The project pack's folder in the configured repo's main checkout. */
@@ -62,7 +62,7 @@ export function packsProblems(raw: unknown): string[] {
 }
 
 /** The checked layer order (packsProblems ran at load); absent: base, org, project, learned. */
-export function packOrder(packs: unknown): readonly PackLayer[] {
+function packOrder(packs: unknown): readonly PackLayer[] {
   const order = isRecord(packs) ? packs.order : undefined;
   return Array.isArray(order) ? (order as PackLayer[]) : PACK_LAYERS;
 }
@@ -169,7 +169,7 @@ async function readOptional(path: string): Promise<string | undefined> {
  * The prompt `name` through every layer, in order: the first layer that has `prompts/<name>.md` gives the
  * text, each later one merges its sections in (mergeSections). No layer has it: undefined.
  */
-export async function packPrompt(packs: readonly Pack[], name: string): Promise<string | undefined> {
+async function packPrompt(packs: readonly Pack[], name: string): Promise<string | undefined> {
   let text: string | undefined;
   for (const p of packs) {
     const own = await readOptional(join(p.dir, "prompts", `${name}.md`));
@@ -234,7 +234,7 @@ export function packPluginFiles(packs: readonly Pack[]): string[] {
 }
 
 /** A pack check (design 04-pre-push-gates.md, issue #494): `checks/<name>.json` in a layer, on when `hooks` names it. */
-export interface PackCheck {
+interface PackCheck {
   name: string;
   layer: PackLayer;
   file: string;
@@ -248,11 +248,11 @@ export interface PackCheck {
   retries: number;
 }
 
-export const PACK_CHECK_DEFAULTS = { order: 100, timeout_ms: 20_000, retries: 3 } as const;
+const PACK_CHECK_DEFAULTS = { order: 100, timeout_ms: 20_000, retries: 3 } as const;
 /** An `on_tool_call` check runs inside Claude Code's 30 s PreToolUse hook: it may take at most this long. */
 export const MAX_TOOL_CALL_CHECK_MS = 20_000;
 /** Any other point's longest timeout. */
-export const MAX_PACK_CHECK_MS = 600_000;
+const MAX_PACK_CHECK_MS = 600_000;
 
 const intIn = (v: unknown, min: number, max: number): v is number => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 

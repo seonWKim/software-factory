@@ -6,9 +6,9 @@ import { branchFor, isCovered, parseAutoResolveKey } from "../../../shared/polic
 import { mergeAppendedConflicts } from "../../mechanical.js";
 import { type ConflictFile, RESOLVE_TESTS_FAILED, lastResolveFailure, renderResolvePrompt, resolveScopeViolations } from "../../../shared/resolve.js";
 import type { Run, WorkItem } from "../../../shared/types.js";
-import { type Sandbox, type SandboxHandle, reconcileOf } from "../../../shared/sandbox.js";
+import { BaseBehindOrigin, type Sandbox, type SandboxHandle, reconcileOf } from "../../../shared/sandbox.js";
 import type { ToolCallContext } from "../../../shared/tool-broker.js";
-import { NO_HOOKS, RunFailure, failingTestNames, gitIdentity, resolveScopeDetail, specQuery, tail } from "../../support.js";
+import { MAX_PR_FILES, NO_HOOKS, RunFailure, failingTestNames, gitIdentity, resolveScopeDetail, specQuery, tail } from "../../support.js";
 import { conflictAsk } from "../implement/conflict-ask.js";
 import type { Worker } from "../../runner.js";
 import { cachedInstall } from "../../install-cache.js";
@@ -45,7 +45,7 @@ async function resolve(w: Worker, run: Run, item: WorkItem, ctx: ToolCallContext
   // A base reconcile (design 05-sources): origin's base as fetched is merged into the item's branch, made from local main.
   const origin = reconcileOf(item) === null ? null : await startReconcile(w, sandbox, branch);
   const handle = await sandbox.create({ repo: repo.path, branch, base_ref: repo.base_branch }).catch((err: unknown) => {
-    throw new RunFailure("git_failed", `worktree: ${err instanceof Error ? err.message : "unknown"}`, true);
+    throw err instanceof BaseBehindOrigin ? new RunFailure("base_behind_origin", err.message, true) : new RunFailure("git_failed", `worktree: ${err instanceof Error ? err.message : "unknown"}`, true);
   });
   try {
     // The sandbox starts a missing branch from base; a resolve must only ever touch the item's own branch.
@@ -57,7 +57,7 @@ async function resolve(w: Worker, run: Run, item: WorkItem, ctx: ToolCallContext
       ran = true;
       return mergeAndResolve(w, run, item, handle, signal, model, { branch, baseRef, identity, origin });
     });
-    if ("needs_human" in done) return { needs_human: done.needs_human };
+    if ("needs_human" in done) return { needs_human: done.needs_human, files: [], base_sha: null };
     const { conflicts, head, base_sha: baseSha } = done;
     if (!ran) await restoreResolution(w, run, handle, branch, done);
 
@@ -66,7 +66,12 @@ async function resolve(w: Worker, run: Run, item: WorkItem, ctx: ToolCallContext
     const passed = checkCommands(repo).map((e) => ({ ...ranFields(e), ok: true, how: "passed", tail: "" }));
     const push_intent = await w.pushBranch({ run, item, ctx, step }, handle.workdir, branch, head, () =>
       w.prRefresh(item, checkedLines(passed, { fixed: false })));
-    return { result: "pushed", conflicts, head_sha: head, base_sha: baseSha, ...(push_intent ? { push_intent } : {}) };
+    // The branch's changed paths against its base (design 05-dependencies, pr_files); a failed read stores none.
+    const files = (await w.git(handle, ["diff", "--name-only", "-z", "--no-renames", baseSha, head]).catch((err: unknown) => {
+      w.d.log.warn("reading the run's changed files failed", { run_id: run.id, error: String(err) });
+      return "";
+    })).split("\0").filter(Boolean).slice(0, MAX_PR_FILES);
+    return { result: "pushed", conflicts, head_sha: head, files, base_sha: baseSha, ...(push_intent ? { push_intent } : {}) };
   } finally {
     await sandbox.destroy(handle);
   }

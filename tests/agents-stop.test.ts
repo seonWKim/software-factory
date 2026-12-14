@@ -4,14 +4,11 @@
 // runs alone. How a worker puts its implement or review run back in the queue within one tick, attempt and folder kept,
 // is the worker pause's own test (tests/worker-pause.test.ts, "workers pause --all").
 
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadCommands } from "../src/cli/index.js";
 import type { Loaded } from "../src/load-config.js";
 import type { FactoryConfig } from "../src/shared/config-types.js";
-import type { LogFields, Logger } from "../src/core/log.js";
+import type { LogFields, Logger } from "../src/shared/log.js";
 import type { CliEnvironment } from "../src/shared/cli-identity.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { LiveSettings, baseFromConfig, parseSettable } from "../src/core/settings.js";
@@ -27,10 +24,14 @@ import type { UiPauses } from "../src/ui/pause-api.js";
 import { type PauseDeps, type UiRequest, respond } from "../src/ui/server.js";
 import { newCsrfToken } from "../src/ui/settings-api.js";
 import { WorkerPool } from "../src/worker/index.js";
+import { BusClaim } from "../src/worker/claim.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { PROJECT_KEY, issue, newStore, system } from "./helpers/store.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, silent, triageSpec, waitFor } from "./helpers/fakes/config.js";
+import { buildCliWiring } from "../src/cli-wiring.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const FIXED: CliEnvironment = { gitEmail: "Me@Example.com", osUser: "os-login" };
 const ME = "local:me@example.com";
@@ -38,7 +39,7 @@ const W0 = "host:1:0" as WorkerId;
 
 /** Runs a real CLI command (`stop` or `resume`) with a fixed environment over `store`, kept open after it. */
 async function command(store: FactoryStore, name: "stop" | "resume", ...args: string[]) {
-  const dir = mkdtempSync(join(tmpdir(), "sf-stop-"));
+  const dir = tempDir("sf-stop-");
   const loaded = {
     root: dir, stateDir: dir, file: {}, config: { repo: { owner: "o", name: "r" }, local_only: true }, registry: REGISTRY, plugins: { clock: "system" },
   } as unknown as Loaded;
@@ -48,7 +49,7 @@ async function command(store: FactoryStore, name: "stop" | "resume", ...args: st
   vi.spyOn(console, "error").mockImplementation((l: string) => void out.push(l));
   vi.spyOn(process.stderr, "write").mockImplementation((l: string | Uint8Array) => (logs.push(JSON.parse(String(l)) as Record<string, unknown>), true));
   const cmd = (await loadCommands()).get(name)!;
-  const code = await cmd.run(args, { name, usage: "", load: async () => loaded, environment: async () => FIXED, openStore: async () => kept });
+  const code = await cmd.run(args, { name, usage: "", wiring: buildCliWiring(), load: async () => loaded, environment: async () => FIXED, openStore: async () => kept });
   vi.restoreAllMocks();
   return { code, out, logs };
 }
@@ -57,7 +58,7 @@ async function command(store: FactoryStore, name: "stop" | "resume", ...args: st
 async function queued() {
   const { store, clock } = await newStore();
   await store.createWorkItem(issue(1), system, { enqueue: { kind: "triage", idempotency_key: "t1" } });
-  const claim = () => store.claimRun({ worker_id: W0, kinds: ["triage"], lease_ms: 60_000 });
+  const claim = () => claimNext(store, clock, W0, ["triage"]);
   return { store, clock, claim };
 }
 
@@ -224,7 +225,7 @@ describe("workers 0", () => {
       id_prefix: "host:42", store, sandbox: new FakeSandbox(), runner, broker: new FakeBroker(), storage: new MemoryStorage(),
       clock, config: cfg, prompts, log: silent, scanner: cleanScanner, toolEnv: {}, awake: new NoKeepAwake(), settings,
     });
-    const claims = vi.spyOn(store, "claimRun");
+    const claims = vi.spyOn(BusClaim.prototype, "claim"); // every loop tick that claims asks its bus claim first
     const tick = async () => {
       clock.advance(cfg.tick_ms);
       for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));

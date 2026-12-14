@@ -76,9 +76,9 @@ describe("shared link style", () => {
   // The Tasks page has no accent content link left: an open task's title opens its description dialog, a built task
   // shows no raw item ID, and the Needs you titles are quiet (filtered out above) (owner feedback 2026-11-20).
   it("is applied to every link on Work items, an item page and Data", async () => {
-    for (const [path, ready] of [["items", "Title 1"], ["items/wi_1", "Title 1"], ["data", "work_items"]] as const) {
+    for (const [path, ready] of [["items", "Title 1"], ["items/wi_1", "Title 1"], ["data", "Browse tables"]] as const) {
       const { container } = await mountAt(path, ready);
-      if (path === "data") { fireEvent.click((await screen.findAllByText("work_items"))[0]!); await screen.findAllByText("wi_1"); }
+      if (path === "data") { fireEvent.click(screen.getByText("Browse tables")); fireEvent.click((await screen.findAllByText("work_items"))[0]!); await screen.findAllByText("wi_1"); }
       // Work's own content is the item rows (no Activity section below): a seeded row's title link is the one checked.
       if (path === "items") expectShared(screen.getAllByText("Title 1").map((e) => e.closest("a")).filter((l): l is HTMLAnchorElement => l !== null));
       else expectShared(contentLinks(container));
@@ -114,11 +114,14 @@ describe("shared link style", () => {
 
 });
 
-describe("accent is not a text colour", () => {
+describe("accent is a text colour only on the selected fill", () => {
   const walk = (dir: string): string[] =>
     readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : /\.tsx?$/.test(e.name) ? [join(dir, e.name)] : []));
-  it("has no text-accent class anywhere under web/src", () => {
-    for (const f of walk("web/src")) expect(readFileSync(f, "utf8"), f).not.toMatch(/text-accent/);
+  it("text-accent is only in the current row (parts.tsx) and the pressed Button (button.tsx, aria-pressed)", () => {
+    const plain = walk("web/src").filter((f) => /(?<!aria-pressed:)text-accent/.test(readFileSync(f, "utf8")));
+    expect(plain).toEqual([join("web/src", "components", "ui", "parts.tsx")]);
+    const pressed = walk("web/src").filter((f) => /aria-pressed:text-accent/.test(readFileSync(f, "utf8")));
+    expect(pressed).toEqual([join("web/src", "components", "ui", "button.tsx")]);
   });
   it("has link and ID styles in link-style.ts as token classes", () => {
     expect(LINK_CLASS.split(" ")).toEqual(expect.arrayContaining(["text-text-1", "underline"]));

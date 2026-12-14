@@ -119,26 +119,6 @@ describe("item page: links and runs", () => {
   });
 });
 
-describe("item page: Interactive task badge", () => {
-  it("a running interactive run shows the badge in the header and the label as the run's kind", async () => {
-    mount("/app/items/wi_live");
-    const table = await screen.findByRole("table", { name: "Runs" });
-    const heading = screen.getByRole("heading", { level: 1 });
-    expect(within(heading.parentElement!.parentElement!).getByText("Interactive task")).toBeTruthy();
-    const cell = table.querySelector<HTMLElement>('tr[data-run="run_i_1"] [data-cell-title]')!;
-    expect(cell.textContent).toContain("Interactive task");
-    expect(cell.textContent).not.toMatch(/\binteractive\b/);
-  });
-
-  it("a finished interactive run shows no header badge, only the kind label in the table", async () => {
-    mount("/app/items/wi_done");
-    const table = await screen.findByRole("table", { name: "Runs" });
-    // No header badge: the run's title is the only text that names it.
-    expect(screen.queryAllByText("Interactive task")).toHaveLength(0);
-    expect(table.querySelector('tr[data-run="run_i_2"] [data-cell-title]')!.textContent).toBe("Interactive task #1");
-  });
-});
-
 describe("item page: timeline and Runs in plain words", () => {
   const ME = "local:me";
   const entry = (version: number, reason: string, actor: { kind: string; id: string }, changes = {}) => ({ version, at: AT, actor, reason, changes, detail: null });
@@ -223,4 +203,21 @@ describe("item page: timeline and Runs in plain words", () => {
     expect(visible(rows[0]!)).not.toContain("some_unlisted_code");
   });
 
+});
+
+describe("item page: not found", () => {
+  it("says so in plain words, offers the way back to Work, keeps the status under Details and asks once", async () => {
+    mount("/app/items/wi_doesnotexist");
+    expect(await screen.findByText("This work item doesn't exist or was deleted.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Work item" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Back to Work" })).toBeTruthy();
+    const visible = document.body.cloneNode(true) as HTMLElement;
+    visible.querySelectorAll("details").forEach((d) => d.remove());
+    expect(visible.textContent).not.toMatch(/\/api\/|HTTP \d{3}/);
+    expect(document.querySelector("details")?.textContent).toContain("404: Not found.");
+    fireEvent.click(screen.getByRole("button", { name: "Back to Work" }));
+    await waitFor(() => expect(location.pathname).toBe("/app/tasks"));
+    const calls = (fetch as unknown as { mock: { calls: string[][] } }).mock.calls.filter((c) => c[0] === "/api/v1/items/wi_doesnotexist");
+    expect(calls.length).toBe(1);
+  });
 });

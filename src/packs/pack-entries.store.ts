@@ -188,14 +188,14 @@ export interface StoredRef extends PackEntryRef {
 }
 
 /** Where an imported MCP server lives: its source label, the file that holds it and its key there. */
-export interface McpPointer {
+interface McpPointer {
   readonly source: string;
   readonly file: string;
   readonly key: string;
 }
 
 /** A pointer read now: `ok` (its descriptor hashes to the stored hash), `changed` (another hash) or `missing` (gone). */
-export type PointerState = "ok" | "changed" | "missing";
+type PointerState = "ok" | "changed" | "missing";
 
 /** A stored entry as the grant check reads it: `read_only` is the descriptor's own `read_only: true`. */
 export interface StoredEntry extends StoredRef {

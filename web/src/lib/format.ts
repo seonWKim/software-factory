@@ -71,6 +71,18 @@ export function dueText(date: string | null, time: string | null, heading: strin
   return new Intl.DateTimeFormat(locale(), time === null ? day : { ...day, ...clock }).format(at);
 }
 
+/** A preview's raw date and time as short local forms ("Mon, Dec 14", "3:00 PM"); the raw text when it is not a date or time. */
+export function previewDay(date: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  if (!y || !m || !d) return date;
+  return new Intl.DateTimeFormat(locale(), { weekday: "short", month: "short", day: "numeric" }).format(new Date(y, m - 1, d));
+}
+export function previewClock(time: string): string {
+  const [h, min] = time.split(":").map(Number);
+  if (h === undefined || min === undefined || Number.isNaN(h) || Number.isNaN(min)) return time;
+  return new Intl.DateTimeFormat(locale(), { hour: "numeric", minute: "2-digit" }).format(new Date(2000, 0, 1, h, min));
+}
+
 /** An ISO time as the viewer's short local date ("Nov 18"); the text itself when it is not one. */
 export function localShortDate(at: string): string {
   const d = new Date(at);
@@ -197,29 +209,8 @@ export function workerName(id: string | null | undefined): string {
 /** True for a worker id `<host>:<pid>:<slot>`, as lease owners and attempt records name a worker loop. */
 export const isWorkerId = (id: string): boolean => /^[^:\s]+:\d+:\d+$/.test(id);
 
-/** The stage in words, for a row with no stored reason. */
-const STAGE_WORDS: Record<string, string> = {
-  NEW: "New, not triaged yet",
-  READY: "Specced, not started",
-  RUNNING: "Being built",
-  REVIEW: "In review",
-  CLOSED: "Closed",
-};
 
-/** "approve", "retry or reject", "approve, revise or reject". */
-function orList(words: readonly string[]): string {
-  return words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
-}
 
-/**
- * A waiting row with no stored reason: the item's state and what moves it next (the commands the viewer may send
- * now), never an empty or "no reason" text.
- */
-export function stateAndNext(stage: string, commands: readonly { name: string; allowed: boolean }[] | undefined): string {
-  const names = (commands ?? []).filter((c) => c.allowed && c.name !== "verdict").map((c) => c.name);
-  const next = names.length > 0 ? `${orList(names)} it` : "open the item and send the next command";
-  return `${STAGE_WORDS[stage] ?? stage}; next: ${next}`;
-}
 
 /**
  * Why an item waits, in the active locale: its reason code's text (`why.reason.<code>`, one per code) with the values

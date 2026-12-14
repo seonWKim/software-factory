@@ -161,9 +161,35 @@ export async function recordAgentWrite(db: SqlDriver, time: StoreTime, w: NewHel
   });
 }
 
+/** The `approve` command rows appended at or after `since` by write origin; a run agent's gate write (origin `agent`) is not one. */
+export async function countApprovalsByOrigin(db: SqlDriver, since: Timestamp): Promise<{ owner: number; agent: number }> {
+  const rows = await db.all(
+    "SELECT write_origin, COUNT(*) AS n FROM inbound_commands WHERE command = 'approve' AND origin <> 'agent' AND created_at >= ? AND write_origin IN ('human_command', 'agent') GROUP BY write_origin",
+    [since],
+  );
+  const n = (origin: string) => Number(rows.find((r) => r.write_origin === origin)?.n ?? 0);
+  return { owner: n("human_command"), agent: n("agent") };
+}
+
+/** The owner's newest command rows (`human_command`, origin not `agent`), newest first, at most `limit`: the command, its item and its note from the args. */
+export async function recentDecisions(db: SqlDriver, limit: number) {
+  const rows = await db.all("SELECT command, args, created_at FROM inbound_commands WHERE write_origin = 'human_command' AND origin <> 'agent' ORDER BY seq DESC LIMIT ?", [Math.max(0, Math.floor(limit))]);
+  const text = (v: unknown) => (typeof v === "string" && v.trim() !== "" ? v.trim() : null);
+  return rows.map((r) => {
+    const args = JSON.parse(r.args as string) as Record<string, unknown>;
+    return { command: r.command as string, item: text(args.item ?? args.work_item_id), note: text(args.note ?? args.text), created_at: r.created_at as Timestamp };
+  });
+}
+
 /** A pending command row the inbox's guards refused: handled now, with its refusal; false when it was handled already. */
 export async function refuseCommand(db: SqlDriver, time: StoreTime, id: string, refusal: string): Promise<boolean> {
   return (await db.run("UPDATE inbound_commands SET handled_at = ?, refusal = ? WHERE id = ? AND handled_at IS NULL", [time.now(), refusal, id])) > 0;
+}
+
+/** The refusal of the command stored under `key`; null when it has none or is not stored. */
+export async function commandRefusal(db: SqlDriver, key: string): Promise<string | null> {
+  const [row] = await db.all("SELECT refusal FROM inbound_commands WHERE command_key = ?", [key]);
+  return row?.refusal == null ? null : String(row.refusal);
 }
 
 export async function listCliCommandsAfter(db: SqlDriver, after_seq: number, limit: number): Promise<CliCommand[]> {

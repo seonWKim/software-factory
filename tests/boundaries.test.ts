@@ -55,8 +55,8 @@ interface Allowed {
 const ALLOWED: readonly Allowed[] = [
   { token: /\bgithub_issue\b/g, files: ["shared/forge.ts"], reason: "stored source type of GitHub items and its `intake:github_issue` cursor name" },
   { token: /\bgithub_rate_limit(?:ed)?\b/g, files: ["shared/types/runs.ts", "shared/policy.ts", "interfaces/factory-store.ts"], reason: "stored run error code `github_rate_limited` and claim pause name `github_rate_limit`" },
-  { token: /\bGITHUB_RATE_LIMIT(?:ED)?\b/g, files: ["shared/policy.ts"], reason: "exported constant names of that error code and claim pause" },
-  { token: /\bgithubRateLimit(?:Message|Reset)\b/g, files: ["core/forge-rate-limit.ts", "core/policy.ts"], reason: "exported function names the GitHub broker calls" },
+  { token: /\bGITHUB_RATE_LIMIT(?:ED)?\b/g, files: ["shared/policy.ts", "shared/claim-rules.ts"], reason: "exported constant names of that error code and claim pause; claim-rules reads the pause" },
+  { token: /\bgithubRateLimit(?:Message|Reset)\b/g, files: ["core/forge-rate-limit.ts"], reason: "exported function names the GitHub broker calls" },
   { token: /["`]github["`]/g, files: ["core/command-inbox.ts"], reason: "stored provider name of identities and project keys" },
   { token: /\bgithub:/g, files: ["core/command-inbox.ts"], reason: "prefix of stored values: project keys, comment inbox keys and actors, the `github:budget` cursor" },
   { token: /\b(?:githubCommentKey|githubCommand|GITHUB_KEY|GITHUB_ACTOR)\b/g, files: ["core/command-inbox.ts"], reason: "exported function names and the code names of their key patterns" },

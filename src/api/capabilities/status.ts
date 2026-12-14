@@ -19,7 +19,7 @@ export const STATUS: readonly Declared[] = [
   }),
   declare({
     id: "runs.list", area: "runs", permission: "read", method: "GET", path: "/api/v1/runs",
-    description: "The runs of a window (24h or 7d; the default is the handler's), each with who holds it and until when, never its fencing token; 400 for a window it does not take.",
+    description: "The runs of a window (1h, 6h, 24h or 7d; the default is the handler's), each with who holds it and until when, never its fencing token, and its attempts (host, slot, start, end, test-slot waits and holds); 400 for a window it does not take.",
     input: object({ window: optional(string()) }), output: OUT,
     run: (c, i) => viaApi(c, "/api/v1/runs", i),
   }),

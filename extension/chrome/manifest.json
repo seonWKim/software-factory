@@ -4,7 +4,7 @@
   "short_name": "Gongbang",
   "version": "0.1.0",
   "description": "Gongbang: sends the pages you visit, and the controls you use on sites you opt in (never what you type), to your factory on localhost.",
-  "permissions": ["tabs", "storage", "alarms", "scripting"],
+  "permissions": ["tabs", "storage", "alarms", "scripting", "tabGroups"],
   "host_permissions": ["http://localhost/*"],
   "optional_host_permissions": ["http://*/*", "https://*/*"],
   "incognito": "not_allowed",

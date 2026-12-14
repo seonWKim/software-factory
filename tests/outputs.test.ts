@@ -94,23 +94,27 @@ describe("checkTestFiles", () => {
     expect(checkTestFiles(marked, FILES)).toEqual({ answer: marked, refusal: null });
   });
 
-  it("replaces a missing allowed_paths test file that no done check names everywhere it is named, and names the swap in a decision", () => {
+  it("keeps a missing allowed_paths test file that no done check names and offers the swap in a decision, default no", () => {
     const line = "tests/table-docs.test.ts is updated";
     const p = parseTriage(checkTestFiles(spec({ done_criteria: [line, "the docs say so"], done_checks: undefined }), FILES).answer);
     expect(p.ok).toBe(true);
     if (!p.ok) return;
-    expect(p.value.done_criteria[0]).toBe("tests/data-table-docs.test.ts is updated");
-    expect(p.value.allowed_paths).toEqual(["src/", "tests/data-table-docs.test.ts", "tests/outputs.test.ts", "tests/new/"]);
-    expect(p.value.files_to_change).toEqual(["src/", "tests/data-table-docs.test.ts"]);
-    expect(p.value.decision_items).toEqual([expect.objectContaining({ owner_only: false, default: "keep the swap" })]);
-    expect(p.value.decision_items?.[0]?.text).toContain("`tests/table-docs.test.ts`, which does not exist; it now names `tests/data-table-docs.test.ts`");
+    expect(p.value.done_criteria[0]).toBe(line);
+    expect(p.value.allowed_paths).toContain("tests/table-docs.test.ts");
+    expect(p.value.decision_items).toEqual([expect.objectContaining({ owner_only: false, default: "no, create the file" })]);
+    expect(p.value.decision_items?.[0]?.text).toContain("`tests/table-docs.test.ts`, which does not exist yet; `tests/data-table-docs.test.ts` is the closest");
+  });
+
+  it("does not offer a swap for a path in new_files", () => {
+    const p = parseTriage(checkTestFiles(spec({ done_checks: undefined, new_files: ["tests/table-docs.test.ts"] }), FILES).answer);
+    expect(p.ok && p.value.decision_items).toEqual([]);
   });
 
   it("checks an exact tests/ file in allowed_paths or files_to_change too, keeping the decisions triage wrote first", () => {
     const own = { question: "Which colour?", reason: "it shows", options: [], default: "red", owner_only: false };
     const p = parseTriage(checkTestFiles(spec({ done_checks: undefined, decisions: [own], allowed_paths: ["src/", "tests/outputs-triage.test.ts"], files_to_change: ["tests/outputs-triage.test.ts"] }), FILES).answer);
-    expect(p.ok && p.value.allowed_paths).toEqual(["src/", "tests/outputs.test.ts"]);
-    expect(p.ok && p.value.decision_items?.map((d) => d.text)).toEqual(["Which colour?", expect.stringContaining("it now names `tests/outputs.test.ts`")]);
+    expect(p.ok && p.value.allowed_paths).toEqual(["src/", "tests/outputs-triage.test.ts"]);
+    expect(p.ok && p.value.decision_items?.map((d) => d.text)).toEqual(["Which colour?", expect.stringContaining("`tests/outputs.test.ts` is the closest")]);
   });
 
   it("keeps a missing name no file is close to, with no decision: a file the run creates", () => {

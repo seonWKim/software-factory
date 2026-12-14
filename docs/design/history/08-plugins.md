@@ -1,5 +1,6 @@
 ## History
 
+- **Guard wiring on the gate list** (changed 2026-12-05, owner decision, isolation goal). Before: of outbound only `src/outbound/outbound.ts` (G5 and the passport before each delivery) was named in the guard wiring on the gate list.
 - **`factory issue` posts as the bot** (removed 2026-11-16, phase 1 of 2 of local-task-tk_f99d69ea). Before: `factory issue` (create / comment / title / sub-issue, each egress-scanned) let the owner's terminal post as the bot too; it was unused and is deleted.
 - **Current text names SQLite only** (decision changed 2026-11-11, issue #567). Before: Declared secret names gave `MYSQL_HOST` as the example of a plain setting in the secret file.
 - **Discovered registry** (D6 changed 2026-11-01). Before: `src/plugins.ts` imported every implementation and listed every plugin name, and `tests/plugins.test.ts` repeated the list with a fixed count, so every plugin PR conflicted on the same lines.

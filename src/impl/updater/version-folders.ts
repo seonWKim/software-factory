@@ -14,7 +14,7 @@ const TAIL = 2000;
 
 export const tail = (s: string, n = TAIL) => (s.length > n ? s.slice(-n) : s);
 
-export function defaultPidAlive(pid: number): boolean {
+function defaultPidAlive(pid: number): boolean {
   if (!Number.isInteger(pid) || pid <= 0) return false;
   try {
     process.kill(pid, 0);
@@ -35,7 +35,7 @@ export function foldersToRemove(all: readonly string[], kept: ReadonlySet<string
   return all.filter((dir) => !kept.has(dir) && !links.some((t) => t !== null && within(t, dir)));
 }
 
-export interface VersionFoldersOptions {
+interface VersionFoldersOptions {
   repoPath: string;
   /** `<state_dir>/versions`: one detached worktree per version. */
   versionsDir: string;

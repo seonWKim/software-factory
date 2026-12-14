@@ -1,4 +1,4 @@
-// The new-version gate of an imported skill (design 07-self-improvement). Each version recorded from now on has a
+// The new-version gate of an imported skill (design 07-skill-drafts). Each version recorded from now on has a
 // gate row, pending, written with its version row (SkillEvalStore.recordSkillVersion). A gate pass takes each due gate
 // (pending, or running with its lease ended) by a conditional update under a new lease token and a lease end
 // GATE_LEASE_MS after the take, runs the skill's suite on the version with GATE_REPLAYS replays per case, and compares
@@ -25,7 +25,7 @@ export const GATE_REPLAYS = 3;
 /** How long a take holds a gate: a gate still running after it is taken again by the next pass. */
 export const GATE_LEASE_MS = 30 * 60_000;
 /** Who starts the gate runs. */
-export const SKILL_GATE = "system:skill-gate" as UserId;
+const SKILL_GATE = "system:skill-gate" as UserId;
 /** The class a gate runs on when the current version has no run to name one. */
 const DEFAULT_CLASS: ModelClass = "standard";
 const DAY_MS = 86_400_000;
@@ -44,7 +44,7 @@ export interface SkillGateWiring {
 type Store = Pick<FactoryStore,
   "listDueSkillVersionGates" | "takeSkillVersionGate" | "finishSkillVersionGate" | "currentSkillVersion" | "listSkillVersions" | "listSkillEvalRuns" | "listSkillEvalReplays" | "recordAlert">;
 
-export interface SkillGateDeps {
+interface SkillGateDeps {
   store: Store;
   /** The owner question's text is scanned as UI text first. */
   scanner: EgressScanner;
@@ -55,10 +55,10 @@ export interface SkillGateDeps {
 }
 
 /** Why a gate ended as it did. */
-export type GateReason = "no_suite" | "no_version" | "no_pass_rate" | "no_baseline" | "not_comparable" | "within_noise" | "better" | "dropped";
+type GateReason = "no_suite" | "no_version" | "no_pass_rate" | "no_baseline" | "not_comparable" | "within_noise" | "better" | "dropped";
 
 /** One gate a pass took: the state it wrote, or `lost` when its lease token was no longer the gate's (nothing written). */
-export interface SkillGateResult {
+interface SkillGateResult {
   ref_id: string;
   version: number;
   state: SkillVersionGateFinish["state"] | "lost";
@@ -133,7 +133,7 @@ async function heldQuestion(
 export const heldAlertKey = (ref_id: string, version: number): string => `skill_version_gate:${ref_id}:${version}`;
 
 /** What a bare `/approve` or `/reject` (no item) did to the newest held skill version (design 07-self-improvement); a shared command, re-exported by commands.ts. */
-export type SkillVersionSettle = { gate: SkillVersionGate; settled: boolean };
+type SkillVersionSettle = { gate: SkillVersionGate; settled: boolean };
 
 /**
  * A bare `/approve` or `/reject`, with no work item: the newest held skill version of any skill (created, then

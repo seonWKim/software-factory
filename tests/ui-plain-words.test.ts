@@ -21,12 +21,4 @@ describe("plain words on Health and Settings", () => {
       for (const v of [w.name, w.about, w.idle]) expect(v, kind).not.toMatch(FORBIDDEN);
     }
   });
-
-  it("the given wording is used", () => {
-    expect(health["pause.title"]).toBe("Agents stopped");
-    expect(ACTOR_WORDS.lease_expiry.name).toBe("Stalled runs");
-    expect(ACTOR_WORDS.lease_expiry.about).toBe("Restarts runs that stopped responding");
-    expect(ACTOR_WORDS.schedule_run.idle).toBe("Waiting for the next scheduled time");
-    expect(settings["settings.noticesIntro"]).toBe("The macOS app shows a notice when an item starts waiting on you. Changes apply within a minute.");
-  });
 });

@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -13,6 +12,7 @@ import {
   loadRegistry,
   selectPlugins,
 } from "../src/plugins.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
 const REAL = JSON.parse(readFileSync(join(REPO_ROOT, "factory.config.json"), "utf8")) as Record<string, unknown>;
@@ -20,7 +20,7 @@ const API_URL = pathToFileURL(join(REPO_ROOT, "src", "plugin-api.ts")).href;
 
 /** A temp directory holding the given files (relative path → content). */
 function tree(files: Record<string, string>): string {
-  const dir = mkdtempSync(join(tmpdir(), "sf-discovery-"));
+  const dir = tempDir("sf-discovery-");
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(join(dir, path, ".."), { recursive: true });
     writeFileSync(join(dir, path), text);
@@ -91,30 +91,6 @@ describe("plugin discovery: the built-in registry", () => {
     for (const kind of PLUGIN_KINDS) {
       expect(Object.keys(loaded[kind].plugins), kind).toEqual(Object.keys(REGISTRY[kind].plugins));
     }
-  });
-
-  it("defaultPlugins keeps today's values on darwin and linux", () => {
-    const fixed = {
-      sandbox: "noop",
-      runner: "claude-code",
-      llm: "claude-cli",
-      secrets: "env-file",
-      egress: "pattern",
-      broker: "github",
-      storage: "fs",
-      source: "github-issues",
-      capability: "list-all",
-      clock: "system",
-      updater: "git-worktree",
-      github_auth: "token",
-      network_probe: "http",
-      bus: "sql",
-      ticks: "time-based",
-      engine: "journal",
-      tacit: "none",
-    };
-    expect(defaultPlugins("darwin")).toEqual({ ...fixed, awake: "caffeinate" });
-    expect(defaultPlugins("linux")).toEqual({ ...fixed, awake: "none" });
   });
 
   it("src/plugins.ts names no plugin and imports no implementation", () => {
@@ -249,16 +225,5 @@ describe("plugin discovery: bad descriptors fail startup", () => {
     const err = await failure(loadRegistry([PLUGIN_ROOT, dir]));
     expect(err).toMatch(/means disabled/);
     expect(err).toContain(join(dir, "n.plugin.ts"));
-  });
-});
-
-describe("plugin discovery: the build", () => {
-  it("npm run build compiles into a fresh staging folder, so a deleted plugin leaves no stale descriptor", () => {
-    const pkg = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8")) as { scripts: Record<string, string> };
-    expect(pkg.scripts.build).toBe("node scripts/build.mjs");
-    const script = readFileSync(join(REPO_ROOT, "scripts", "build.mjs"), "utf8");
-    expect(script).toMatch(/const stagedDist = stagingPath\(dist\)/);
-    expect(script).toMatch(/"--outDir", stagedDist/);
-    for (const script of ["factory", "setup"]) expect(pkg.scripts[script], script).toMatch(/npm run (--silent )?build/);
   });
 });

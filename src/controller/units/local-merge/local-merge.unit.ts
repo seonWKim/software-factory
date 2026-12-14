@@ -3,21 +3,18 @@
 // Moved out of the legacy controller (RFC 0015 M5); the merge and the base push are outbound deliveries (M8), the
 // conflict probe and the red-main check are still inline (unit-purity ratchet).
 
-import { ALERT_DEDUPE_MS } from "../../../shared/alerts.js";
-import { modeOf } from "../../../shared/settings-keys.js";
+import { ALERT_DEDUPE_MS } from "../../../shared/alerts.js"; import { modeOf } from "../../../shared/settings-keys.js";
 import { AUTO_ACTOR, autoMergeRefusal, branchFor } from "../../../shared/policy.js";
 import { RESTART_DONE, RESTART_REQUESTED, RUN_HINT_ENTRIES, restartRefusal, restartReply, restartRunKey, runHint } from "../../../shared/restart.js"; import { droppedBack, tierRule } from "../../../shared/merge-stats.js"; import { reconcileOf, reconcileSourceId } from "../../../shared/sandbox.js"; import { canAppendLocal, canMergeLocal, canPullBase, canReadLocal, canSyncBase } from "../../../shared/local-merge-sandbox.js"; import { LOCAL_SOURCE, MERGE_COMMAND } from "../../../shared/local-commands.js";
 import { mergeGatePaths } from "../../../core/merge-gate.js";
-import { lastPrNotes } from "../../../shared/pr-body.js";
-import { sha256Hex } from "../../../shared/hash.js";
+import { lastPrNotes } from "../../../shared/pr-body.js"; import { sha256Hex } from "../../../shared/hash.js";
 import { type Actor, RECURRING_FAILURE, type Run, type SourceRef, type StateChangeDetail, type UserId, type WorkItem, type WorkItemId } from "../../../shared/types.js";
 import type { ExternalIdentity } from "../../../shared/auth-provider.js";
 import { LOCAL_GIT_HOST, basePushOutcome, basePushTarget, gitTarget, type ActionRow } from "../../../outbound/index.js";
 import { AUTO, CONFLICT_PENDING, SYSTEM, awaitingMerge } from "../support.js";
 import { type ControllerReader, type ControllerWrite, newestModeChange } from "../kernel.js";
-import type { Ctx } from "../context.js";
-import { controllerUnit } from "../context.js";
-import { type RedMainOutput, redMainCheck, redMainFixedStep, redMainPassed } from "./red-main.js";
+import { type Ctx, controllerUnit } from "../context.js"; import { goldenRefusal } from "../../golden-gate/merge-gate.js";
+import { type RedMainOutput, redMainFixedStep } from "./red-main.js"; import { fullSuiteChecked, fullSuiteStep, noteMerge } from "./full-suite.js";
 
 /** The reason of the state change that sends a branch fixed by hand to its fresh review. */
 const HAND_FIXED = "conflict_fixed_by_hand";
@@ -116,9 +113,12 @@ export class LocalMergeUnit {
         if (r === null) return null;
         refusal = r;
       } else {
-        // Ready and approved: the change enters the merge queue, which checks its merged result before it lands.
-        if (again) await this.c.unit("transitions").decide(item.id, async (it) => this.c.unit("commands").merge.again(it, await this.c.k.reader.listStateChanges(it.id), { kind: "user", id: principal.user_id as UserId }));
-        const r = await this.c.unit("merge-queue").enter(item, auto ? AUTO_ACTOR : principal.user_id, key, detail);
+        // Ready and approved: the golden gate first (design 06-measurement, eval on change). The merge only reads the
+        // stored verdicts and refuses while one is missing; the golden-gate unit's replay step runs the replay.
+        const golden = this.c.k.d.golden ? await goldenRefusal(this.c.k.d.golden, item, branch) : null;
+        // Then the change enters the merge queue, which checks its merged result before it lands.
+        if (golden === null && again) await this.c.unit("transitions").decide(item.id, async (it) => this.c.unit("commands").merge.again(it, await this.c.k.reader.listStateChanges(it.id), { kind: "user", id: principal.user_id as UserId }));
+        const r = golden === null ? await this.c.unit("merge-queue").enter(item, auto ? AUTO_ACTOR : principal.user_id, key, detail) : { refusal: golden };
         if (r === null || "already" in r) return null;
         refusal = r.refusal;
       }
@@ -226,8 +226,8 @@ export class LocalMergeUnit {
       throw new Error(`the close of ${item.id} after its local merge did not apply; applied again`);
     }
     await this.c.unit("pr-events").closeLinkedTasks(item.id);
-    // Its merge check passed on the tree now at `r.sha`: a red main on a tip it descends from is green again (design 03-risk).
-    await this.c.k.guard("red main", () => redMainPassed(this.c, r.sha, `the merge check of ${item.id}`));
+    // The merge check ran only the tests the change reaches: the full suite runs on main in batches (design 03-risk).
+    await this.c.k.guard("full suite", () => this.noteMerge(item, r.sha));
     this.c.k.d.log.info("local merge", { work_item_id: item.id, merge_sha: r.sha, user_id: by, base_push: push });
     const how = auto ? " in auto mode" : "";
     const body = [
@@ -501,10 +501,14 @@ export class LocalMergeUnit {
     return (await newestModeChange(this.c.k.reader, level))?.seq ?? null;
   }
 
-  /** Red main after an automatic merge (design 03-risk): the checks on the new base tip, and the revert (red-main.ts). */
-  redMainCheck(it: WorkItem): Promise<void> {
-    return redMainCheck(this.c, it);
-  }
+  /** The batched full suite on the base tip when due (design 03-risk, full-suite.ts): a poll step that queues its run. */
+  fullSuiteStep(): Promise<void> { return fullSuiteStep(this.c); }
+
+  /** A finished full-suite run (full-suite.ts): its result applied once, then acknowledged. */
+  fullSuiteChecked(run: Run): Promise<void> { return fullSuiteChecked(this.c, run); }
+
+  /** A merge landed at `sha` (full-suite.ts): it joins the untested merges. */
+  noteMerge(it: Pick<WorkItem, "id" | "project">, sha: string): Promise<void> { return noteMerge(this.c, it, sha); }
 
   /** A red main whose fix item closed as already done resolves (design 03-risk, red-main.ts): a poll step. */
   redMainFixedStep(): Promise<void> {
@@ -518,9 +522,9 @@ export class LocalMergeUnit {
    * conditional insert and the action's key store each once. With no sha known, only the stop. With `output` (the
    * red-main check's), the alert's detail is JSON `{ text, failing_tests, output_tail }` (`redMainDetail` in
    * src/ui/alarms.ts reads it back); else the text alone. With `reverted` (the revert that made the base green again,
-   * red-main.ts), the alert alone: no fix item and no stop.
+   * red-main.ts), the alert alone: no fix item and no stop. With `stop: false` (a red result on a moved tip, full-suite.ts): no stop.
    */
-  async redMain(project: string, base_sha: string | null, detail: string, output?: RedMainOutput, reverted?: string): Promise<void> {
+  async redMain(project: string, base_sha: string | null, detail: string, output?: RedMainOutput, reverted?: string, opts: { stop?: boolean } = {}): Promise<void> {
     if (base_sha !== null) {
       // G5: the alert reaches the status page, so its detail is scanned as UI text first, and the output tail as run
       // outcome text, as the merge check scans it: a flagged tail is stored as null, the test names are kept. The fix
@@ -548,7 +552,7 @@ export class LocalMergeUnit {
       } else this.c.k.d.log.warn("red main: no source can file its fix item", { base_sha });
       await this.c.k.commit({ writes });
     }
-    if (reverted === undefined) await this.stopAuto(project, "red_main", detail);
+    if (reverted === undefined && opts.stop !== false) await this.stopAuto(project, "red_main", detail);
   }
 
   /** The local base branch's tip, as the merge queue lands on it; null when this controller's sandbox cannot read it. */
@@ -591,5 +595,5 @@ declare module "../../router/unit.js" {
 export default controllerUnit({
   name: "local-merge",
   create: (c: Ctx) => new LocalMergeUnit(c),
-  steps: [{ name: "red main fixed", every: "poll", order: 72, run: (u) => u.redMainFixedStep() }],
+  steps: [{ name: "red main fixed", every: "poll", order: 72, run: (u) => u.redMainFixedStep() }, { name: "full suite", every: "poll", order: 73, run: (u) => u.fullSuiteStep() }],
 });

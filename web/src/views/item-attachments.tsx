@@ -17,7 +17,7 @@ import { base64Of } from "../lib/bytes.js";
 // checks nothing itself, so its refusals are the CLI's; a file over 5 MB sends only its first bytes and its size.
 
 /** The attach route (src/ui/attachments-api.ts ATTACH_PATH). */
-export const ATTACH_URL = "/api/v1/attachments";
+const ATTACH_URL = "/api/v1/attachments";
 /** The largest image sent whole; a larger one sends its first bytes, which the server refuses for the size. */
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 /** The image types the file picker offers; the server checks the bytes. */
@@ -30,7 +30,7 @@ const FILE = { type: "file" } as unknown as { type: "text" };
 
 
 /** The attach body for the dialog's choice: an image's name, bytes and size (over the limit, its first 16 bytes only), or a link's URL and label. */
-export async function attachBody(id: string, choice: { kind: "image"; file: File } | { kind: "link"; url: string; label: string }): Promise<Record<string, unknown>> {
+async function attachBody(id: string, choice: { kind: "image"; file: File } | { kind: "link"; url: string; label: string }): Promise<Record<string, unknown>> {
   if (choice.kind === "link") return { id, kind: "link", url: choice.url.trim(), label: choice.label.trim() || null };
   return { id, kind: "image", name: choice.file.name, size: choice.file.size, data: await base64Of(choice.file.size > MAX_IMAGE_BYTES ? choice.file.slice(0, 16) : choice.file) };
 }
@@ -41,14 +41,16 @@ type Open = "context" | "attach" | null;
  * The item's Add context and Attach buttons (a New or in-triage item, where `/revise` applies) in one ButtonRow with
  * `children` (the item's "…" menu), and the modal each opens. `send` is the item's command sender (`revise` with the text); `token` the page's CSRF token for Attach.
  */
-export function AddContextActions({ id, title, token, off, error, send, children }: {
+export function AddContextActions({ id, title, token, off, error, send, children, className }: {
   id: string; title: string; token: string | undefined; off: boolean; error: string | null; send: (text: string) => Promise<boolean>; children?: ReactNode;
+  /** Classes for the root wrapper (a caller that renders it on its own sets its margin here; none by default). */
+  className?: string;
 }) {
   const [open, setOpen] = useState<Open>(null);
   const back = useRef<HTMLDivElement>(null);
   const focus = { get current() { return back.current?.querySelector<HTMLElement>(`[data-action=${open === "attach" ? "attach" : "add-context"}]`) ?? null; } } as RefObject<HTMLElement | null>;
   return (
-    <div ref={back} data-add-context className="mt-2">
+    <div ref={back} data-add-context className={className}>
       <ButtonRow>
         <Button data-action="add-context" data-item={id} disabled={off} onClick={() => setOpen("context")}>
           {t("attach.addContext")}

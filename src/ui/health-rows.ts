@@ -8,7 +8,7 @@ import { mergeLinks } from "./list.js";
 import { displayName } from "./names.js";
 
 /** What these rows need of the API's per-request context. */
-export interface RowCtx {
+interface RowCtx {
   d: Pick<ApiDeps, "store" | "displayNames">;
   text(value: string | null | undefined): Promise<string | null>;
   projectLabel(key: string): Promise<string>;

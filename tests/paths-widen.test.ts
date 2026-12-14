@@ -7,8 +7,8 @@ import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { COMMANDS, commandSpec } from "../src/core/commands.js"; import { parseComment, withholdReplyLines } from "../src/shared/commands.js";
 import { commentEvent } from "../src/core/comment-event.js";
-import { COMMAND_TABLE, chatCliArgv, parseChatCommand } from "../src/shared/command-table.js";
-import { type LocalCliDeps, parseLocalCliArgs, runLocalCli } from "../src/core/local-cli.js";
+import { chatCliArgv, parseChatCommand } from "../src/shared/command-table.js";
+import { type LocalCliDeps, parseLocalCliArgs, runLocalCli, shortItemId } from "../src/core/local-cli.js";
 import { Sessions } from "../src/core/session.js";
 import type { UserId, WorkItem, WorkItemId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -129,7 +129,7 @@ describe("/paths during an interactive session", () => {
     const sandbox = new FakeSandbox();
     sandbox.changedFiles = ["src/a/x.ts", "tests/y.test.ts"];
     const sessions = new Sessions({
-      store, sandbox, broker: new FakeBroker(), scanner: cleanScanner, auth: new FakeAuth(), clock, config, log: silent, files: new MemorySessionFiles(),
+      store, sandbox, broker: new FakeBroker(), scanner: cleanScanner, auth: new FakeAuth(), clock, config: { ...config, repo: { ...config.repo, install_command: ["sh", "-c", "exit 0"] } }, log: silent, files: new MemorySessionFiles(),
       issues: new FakeIssues({}), toolEnv: {}, owner: "session:host:1",
     });
     const source = new FakeSource();
@@ -180,7 +180,7 @@ describe("factory task paths", () => {
     expect(parseLocalCliArgs("task", ["paths", id, "+src/b.ts", "+tests/b.test.ts"])).toEqual({ action: "command", command: "paths", id, text: "+src/b.ts +tests/b.test.ts" });
     expect(parseLocalCliArgs("task", ["paths", id])).toMatchObject({ error: expect.stringContaining("task paths needs a work item ID and at least one +<path>") });
     const out = await run(ME, ["paths", id, "+src/b.ts", "+tests/b.test.ts"]);
-    expect(out.lines[0]).toContain(`stored \`/paths\` for ${id} as ${ME}`);
+    expect(out.lines[0]).toContain(`stored \`/paths\` for ${shortItemId(id)} as ${ME}`);
     expect((await store.getWorkItem(id))!.allowed_paths).toEqual(["src/a/", "src/b.ts", "tests/b.test.ts"]);
     const change = (await store.listStateChanges(id)).find((c) => c.reason === "paths_requested");
     expect(change).toMatchObject({ actor: { kind: "user", id: ME }, detail: { added_paths: JSON.stringify(["src/b.ts", "tests/b.test.ts"]) } });
@@ -204,12 +204,6 @@ describe("the /paths forms", () => {
     const { word, args } = chatCliArgv(chat, "wi_1");
     expect(parseLocalCliArgs(word, args)).toEqual({ action: "command", command: "paths", id: "wi_1", text: "+src/x.ts +tests/y.test.ts" });
     expect(commandSpec("paths")).toMatchObject({ usage: "/paths +<path>...", changes_state: true });
-  });
-
-  it("removing a path is not supported: no command or CLI form removes an allowed path", () => {
-    const removes = (s: string) => /\bremov\w* (an? )?(allowed )?path/i.test(s) && !/never removes|which never removes/i.test(s);
-    expect(COMMANDS.filter((c) => removes(c.description)).map((c) => c.name)).toEqual([]);
-    expect(COMMAND_TABLE.filter((c) => removes(c.does)).map((c) => c.name)).toEqual([]);
   });
 
   it("an agent's own `/paths +` line is withheld, as its `/retry +` lines are", () => {

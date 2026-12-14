@@ -18,6 +18,7 @@ import { localProjectKey } from "../src/shared/project.js";
 import { PROJECT, silent } from "./helpers/fakes/config.js";
 import type { ConfigEditRequest, ConfigEditResult } from "../src/core/config-writer.js";
 import { type PauseDeps, resumePause } from "../src/ui/pause-api.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { OTHER_PROJECT_KEY, issue, newStore, system, w1 } from "./helpers/store.js";
 import { LEASE, SECRET, ROUTES, get, json, make, patch, enqueue, seeded } from "./ui-api-fixtures.js";
 
@@ -80,6 +81,16 @@ describe("ui api: contract", () => {
 });
 
 describe("ui api: items", () => {
+  it("the item read resolves a unique short ID, and keeps the 404 for an unknown one", async () => {
+    const { d, store } = await seeded();
+    const [first] = await store.listWorkItemsWhere({ limit: 1 });
+    const short = first!.id.slice(3, 11);
+    const read = await json<{ item: { id: string } }>(d, `/api/v1/items/${short}`);
+    expect(read.item.id).toBe(first!.id);
+    const none = await get(d, "/api/v1/items/00000000");
+    expect([none.status, JSON.parse(none.body).error]).toEqual([404, "No such work item."]);
+  });
+
   it("Work and Activity give one running count (runs with status running) and one open count (stage not CLOSED)", async () => {
     const { d, store } = await seeded();
     const o = await json<{ open: number; running: number; stages: Record<string, number> }>(d, "/api/v1/overview");
@@ -248,9 +259,9 @@ describe("ui api: items", () => {
       { status: "succeeded" as const, summary: "ok", data: { tokens: 400 } },
     ];
     for (const [i, outcome] of outcomes.entries()) {
-      await enqueue(store, it0, "implement", `retried:i:${i}`);
+      const queued = await enqueue(store, it0, "implement", `retried:i:${i}`);
       clock.advance(1_000);
-      const r = (await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: LEASE }))!;
+      const r = (await claimRequested(store, clock, queued, w1))!;
       clock.advance(10_000 * (i + 1));
       await store.completeRun(r.id, r.lease!.token, outcome);
     }
@@ -708,7 +719,7 @@ describe("ui api: Changes tab, Re-check and the overlap note (design 09-dashboar
 describe("ui api: rank reason, held asks and review_time (design 09-status-page)", () => {
   const ORIGIN = "http://127.0.0.1:4310";
   const WORDS = /^(Merge|Blocks another item|Held until \d\d:\d\d|Waiting for you)$/;
-  type Row = { id: string; item_phase: string; rank_reason?: string; held?: boolean };
+  type Row = { id: string; item_phase: string; rank_reason?: string; held?: boolean; cause: string | null };
   type Overview = { needs_you: number; system_actions: unknown[] };
 
   /** The seeded store (a spec to approve, a merge, a custom ask) with settings, its clock at 08:00 local time. */
@@ -759,6 +770,18 @@ describe("ui api: rank reason, held asks and review_time (design 09-status-page)
     list = await rows(d);
     expect(of(items.approve.id)).toMatchObject({ rank_reason: "Waiting for you", held: false });
     expect(of(items.merge.id)).toMatchObject({ rank_reason: "Merge", held: false });
+  });
+
+  it("a row held by a recurring failure carries cause, its last failed run's error code; any other row null; rank_reason and held stay", async () => {
+    const { d, store, items, clock } = await setup();
+    await setReviewTime(d, "");
+    const it9 = await patch(store, await make(store, 60, "Held by a failure"), { blocked_on: "human", blocked_reason: "recurring_failure" });
+    const run = (await claimRequested(store, clock, await enqueue(store, it9, "implement", "held:i:0"), w1))!;
+    await store.completeRun(run.id, run.lease!.token, { status: "failed", error_code: "stop_check_timed_out", detail: "ran past its limit", infra: false });
+    const list = await rows(d);
+    expect(list.find((r) => r.id === it9.id)).toMatchObject({ cause: "stop_check_timed_out", rank_reason: "Waiting for you", held: false });
+    for (const r of list) if (r.id !== it9.id) expect(r.cause, r.id).toBeNull();
+    expect(list.map((r) => r.id)).toContain(items.merge.id);
   });
 
   it("10 open asks: each row has one of the fixed words", async () => {

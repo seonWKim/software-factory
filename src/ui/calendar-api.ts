@@ -13,7 +13,8 @@
 // range waits, it is answered again and no row is written.
 //
 // GET also says, per plugin, whether this build carries the default sign-in a plain connect takes (`default_client`,
-// from the hook's `hasDefault`), so the page offers no Connect that can only fail.
+// from the hook's `hasDefault`), so the page offers no Connect that can only fail, and the name the page shows for it
+// (`label`, the hook's own, else the plugin name), so core code names no vendor.
 //
 // Connect never asks the terminal. A plain connect (the plugin only) takes the hook's default sign-in: a hook that asks
 // for a value then fails before any write, naming the "own client" option. A connect that ends before its consent
@@ -37,7 +38,7 @@
 import { type LocalEvents, type SyncOutcome, localEvents, rangeError, readSyncStates, requestCalendarSync } from "../calendar/index.js";
 import type { Loaded } from "../load-config.js";
 import type { connectCalendar } from "../setup.js";
-import { errorText } from "../core/log.js";
+import { errorText } from "../shared/log.js";
 import { type SettingsBase, resolveSettings } from "../core/settings.js";
 import { storeSql } from "../impl/store/sql/store-sql.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
@@ -57,7 +58,7 @@ const MAX_VALUE = 4096;
 const NOT_GIVEN = "not-given";
 
 /** How the flow asks and opens the consent page for the dashboard; it never prints. */
-export interface CalendarIo {
+interface CalendarIo {
   hidden(prompt: string): Promise<string>;
   openBrowser(url: string): Promise<void>;
   /** Called before the flow writes a secret: throws to stop the write. */
@@ -69,12 +70,13 @@ export interface CalendarIo {
 }
 
 /** The connect flow as the UI composition gives it (compose.ts buildUiParts over src/setup.ts connectCalendar). */
-export interface CalendarFlow {
+interface CalendarFlow {
   /**
    * Each calendar plugin with a connect hook, in registry order, with the secret names it declares and whether this
-   * build carries the default sign-in its plain connect takes (absent, as on the ConnectHook: it does).
+   * build carries the default sign-in its plain connect takes (absent, as on the ConnectHook: it does), and the hook's
+   * `label` (absent: the name is shown).
    */
-  plugins: readonly { name: string; secrets: readonly string[]; hasDefault?(): Promise<boolean> }[];
+  plugins: readonly { name: string; label?: string; secrets: readonly string[]; hasDefault?(): Promise<boolean> }[];
   /** The effective `calendar` list: the live setting, else the config file's. */
   listed(): Promise<readonly string[]>;
   /** One connect or disconnect; a refusal throws before any write. */
@@ -210,6 +212,7 @@ export function uiCalendar(
       .filter((h) => h.kind === "calendar")
       .map((h) => ({
         name: h.name,
+        ...(h.hook.label === undefined ? {} : { label: h.hook.label }),
         secrets: (loaded.registry.calendar.secrets[h.name] ?? []).map((d) => d.name),
         ...(h.hook.hasDefault ? { hasDefault: h.hook.hasDefault.bind(h.hook) } : {}),
       })),
@@ -262,11 +265,12 @@ export async function readCalendarStatus(d: PauseDeps): Promise<ApiResult> {
   const listed = await c.flow.listed();
   const states = new Map((await readSyncStates(storeSql(d.store))).map((s) => [s.source, s]));
   const plugins = [];
-  for (const { name, hasDefault } of c.flow.plugins) {
+  for (const { name, label, hasDefault } of c.flow.plugins) {
     const s = states.get(name);
     const a = c.attempt(name);
     plugins.push({
       name,
+      label: label ?? name,
       connected: listed.includes(name),
       default_client: hasDefault ? await hasDefault() : true,
       synced_at: s?.synced_at ?? null,

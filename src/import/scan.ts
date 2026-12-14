@@ -54,7 +54,7 @@ export interface FoundMcpServer {
 export type Found = FoundFile | FoundMcpServer;
 
 /** A source that stopped: its config file did not parse. Names the file; never quotes it. */
-export interface SourceError {
+interface SourceError {
   readonly source: string;
   readonly file: string;
   readonly message: string;

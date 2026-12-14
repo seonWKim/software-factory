@@ -21,6 +21,7 @@ import { GitForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, config, silent, cleanScanner, fakePrRef, runComments } from "./helpers/fakes/config.js";
 import { git, gitTemplate } from "./helpers/git-fixture.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { PROJECT_KEY, issue, newStore, system } from "./helpers/store.js";
 
 function commitFile(repo: string, path: string, content: string, msg: string): void {
@@ -150,7 +151,7 @@ async function setup(scenario: Scenario, opts: { testCommand?: string[]; localIt
   });
   const step = async () => {
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   const event = (head_sha = "h1", base_sha = "b1"): ForgeEvent => ({
@@ -289,7 +290,7 @@ describe("update run: worker", () => {
       enqueue: { kind: "implement", idempotency_key: "impl-notes" },
     });
     if (!queued.ok) throw new Error("transition failed");
-    const impl = (await f.store.claimRun({ worker_id: "w0" as WorkerId, kinds: ["implement"], lease_ms: 60_000 }))!;
+    const impl = (await requestThenTick(f.store, f.clock, "w0", ["implement"]))!;
     await f.store.completeRun(impl.id, impl.lease!.token, {
       status: "succeeded", summary: "", data: { pr_summary: "## In short\n\nthe change", missing: ["the MySQL step"], deviations: [] },
     });
@@ -311,7 +312,7 @@ describe("update run: worker", () => {
     const f = await setup("conflict");
     f.forge.queue.push(f.event());
     await f.controller.tickIntake();
-    await f.worker.tick(); // the update run only
+    await requestThenTick(f.store, f.clock, () => f.worker.tick()); // the update run only
     await f.controller.tickRuns();
 
     expect(f.remoteSha()).toBe(f.branchSha);
@@ -392,7 +393,7 @@ describe("update run: worker", () => {
     const f = await setup("conflict");
     f.forge.queue.push(f.event());
     await f.controller.tickIntake();
-    await f.worker.tick();
+    await requestThenTick(f.store, f.clock, () => f.worker.tick());
     const [run] = await f.updateRuns();
     await f.controller.applyRun(run!);
     await f.controller.applyRun(run!);
@@ -405,9 +406,9 @@ describe("update run: worker", () => {
     const f = await setup("conflict");
     f.forge.queue.push(f.event());
     await f.controller.tickIntake();
-    await f.worker.tick();
+    await requestThenTick(f.store, f.clock, () => f.worker.tick());
     await f.controller.tickRuns();
-    await f.worker.tick(); // resolve attempt 1 fails
+    await requestThenTick(f.store, f.clock, () => f.worker.tick()); // resolve attempt 1 fails
     const failed = (await f.resolveRuns())[0]!;
     expect(failed.status).toBe("failed");
     await f.controller.applyRun(failed);

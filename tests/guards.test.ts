@@ -20,6 +20,7 @@ import { buildAgentEnv, buildClaudeArgs, buildHarnessSettings } from "../src/imp
 import { EnvFileSecretStore, parseEnvFile } from "../src/impl/secrets/env-file-secret-store.js";
 import type { AgentRunSpec } from "../src/shared/agent-runner.js";
 import { secretName } from "../src/shared/secret-store.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
@@ -333,7 +334,7 @@ describe("Tool broker", () => {
     const clock = new FakeClock();
     const { store } = await newStore(clock);
     const { item } = await store.createWorkItem(issue(1), system, { enqueue: { kind: "implement", idempotency_key: "k" } });
-    const run = (await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: 60_000 }))!;
+    const run = (await claimNext(store, clock, w1, ["implement"]))!;
     const requests: string[] = [];
     const client = {
       request: async (method: string, path: string) => {
@@ -369,7 +370,7 @@ describe("Tool broker", () => {
     expect(await store.expireLeases(3)).toEqual([ctx.run_id]);
     expect(await broker.call(ctx, "forge.preflight", preflight)).toMatchObject({ ok: false, error_code: "lease_lost" });
 
-    const again = (await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: 60_000 }))!;
+    const again = (await claimNext(store, clock, w1, ["implement"]))!;
     expect(again.lease!.token).toBe(ctx.lease_token + 1);
     expect(await broker.call(ctx, "forge.preflight", preflight)).toMatchObject({ ok: false, error_code: "lease_lost" });
     expect(await broker.call({ ...ctx, lease_token: again.lease!.token }, "forge.preflight", preflight)).toMatchObject({ ok: true });
@@ -412,7 +413,7 @@ describe("Tool broker store: .env.example at HEAD must hold no values", () => {
     const clock = new FakeClock();
     const { store } = await newStore(clock);
     const { item } = await store.createWorkItem(issue(1), system, { enqueue: { kind: "implement", idempotency_key: "k" } });
-    const run = (await store.claimRun({ worker_id: w1, kinds: ["implement"], lease_ms: 60_000 }))!;
+    const run = (await claimNext(store, clock, w1, ["implement"]))!;
     const ctx = { run_id: run.id, work_item_id: item.id, lease_token: run.lease!.token };
     const broker = new GitHubToolBroker({
       client: {} as GitHubClient, store, clock, repo: { owner: "o", name: "r" }, branchPrefix: "factory/", repoPath: repo,

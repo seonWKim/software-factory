@@ -7,7 +7,7 @@
  * 4xx/5xx responses a page's seeded state expects, by URL substring, each with a one-line reason. List a URL here
  * rather than loosening the rule.
  */
-export const EXPECTED_HTTP_ERRORS = [];
+const EXPECTED_HTTP_ERRORS = [];
 
 /** The DevTools events record() reads; Page subscribes to each. */
 export const CONSOLE_EVENTS = [

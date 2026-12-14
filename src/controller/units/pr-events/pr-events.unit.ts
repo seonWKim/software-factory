@@ -2,7 +2,7 @@
 // a person's PR merge from the Merge button (an outbound `merge_pr` action). Moved out of the legacy controller (RFC 0015 M5); its I/O is still inline (unit-purity ratchet).
 
 import { prNumber } from "../../../shared/change-ref.js";
-import { errorText } from "../../../core/log.js";
+import { errorText } from "../../../shared/log.js";
 import { SKIP_LABEL, floorTier, workItemIdFromBranch } from "../../../shared/policy.js";
 import { type Actor, type SourceRef, type StateChangeDetail, type UnreviewedMergeId, type UserId, type WorkItem, type WorkItemId } from "../../../shared/types.js";
 import type { ForgeEvent } from "../../../shared/forge.js";

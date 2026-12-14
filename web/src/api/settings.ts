@@ -73,7 +73,7 @@ export interface CapabilitiesView {
 }
 
 /** One integration interface on the Settings page. `configured`: the plugin factory.config.json selects. */
-export interface IntegrationRow {
+interface IntegrationRow {
   kind: string;
   interface: string;
   plugin: string;
@@ -104,7 +104,7 @@ export type SettingsWrite =
   | { action: "project-label"; value: string };
 
 /** The answer to a write: the CLI's lines (an edit-file also with its filed item and branch), or its refusal. */
-export type WriteResult = { ok: true; lines: string[]; filed?: { item: string; branch: string } } | { ok: false; error: string };
+type WriteResult = { ok: true; lines: string[]; filed?: { item: string; branch: string } } | { ok: false; error: string };
 
 /** POST /api/v1/settings: a set, reset, edit-file or project-label, with the CSRF token. A refusal comes back as `{ ok: false, error }`. */
 export async function postSettings(token: string, body: SettingsWrite): Promise<WriteResult> {

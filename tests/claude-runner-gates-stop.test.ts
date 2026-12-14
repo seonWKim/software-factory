@@ -5,11 +5,11 @@ import agentStopCheck from "../src/worker/settings/agent-stop-check-ms.setting.j
 import { TEST_SLOT_WAIT_CEILING_MS } from "../src/worker/test-slot.js";
 import { GATES, MODES, after, answerer, canListen, drive, hookSettings, setup, stopper } from "./helpers/gate-hooks-fixture.js";
 
-// The Stop check's test selection (design §4): the check before push's own rule (selectedChecks) narrows the test
-// command in enforce mode; shadow runs it whole; without a selection the check list runs as it is.
+// The Stop check's test selection (design 04-pre-push-gates, test tiers): the check before push's own rule
+// (selectedChecks) narrows the test command; without a selection the check list runs as it is.
 for (const mode of MODES) describe(`gate hooks: Stop test selection (${mode})`, () => {
-  const selection = (m: StopSelection["mode"]): StopSelection => ({
-    mode: m, test_command: ["npm", "test"], test_selection: { hubs: ["src/hub.ts"], always: ["tests/always.test.ts"] },
+  const selection = (): StopSelection => ({
+    test_command: ["npm", "test"], test_selection: { hubs: ["src/hub.ts"], always: ["tests/always.test.ts"], full: ["package.json"] },
   });
   /** A one-file change to src/a.ts, which tests/a.test.ts imports. */
   const oneFile = (f: ReturnType<typeof setup>) => {
@@ -19,8 +19,8 @@ for (const mode of MODES) describe(`gate hooks: Stop test selection (${mode})`, 
   };
   const npm = (f: ReturnType<typeof setup>) => f.sandbox.commands.filter((c) => c.startsWith("npm"));
 
-  it("in enforce mode a one-file change runs only the selected test files, and the result names the selection", async () => {
-    const f = setup("implement", { ...GATES, selection: selection("enforce") });
+  it("a one-file change runs only the selected test files, and the result names the selection", async () => {
+    const f = setup("implement", { ...GATES, selection: selection() });
     oneFile(f);
     const reasons: string[] = [];
     f.sandbox.agent = stopper(reasons);
@@ -28,12 +28,12 @@ for (const mode of MODES) describe(`gate hooks: Stop test selection (${mode})`, 
     expect(reasons).toEqual([]);
     expect(npm(f)).toEqual(["npm run typecheck", "npm test -- tests/a.test.ts tests/always.test.ts"]);
     expect(result.stop_selections).toEqual([
-      "test selection (enforce): 2 files, 1 reaching the 1 changed source and test files, plus 1 always-run: tests/a.test.ts tests/always.test.ts",
+      "test selection: 2 files, 1 reaching the 1 changed files, plus 1 always-run: tests/a.test.ts tests/always.test.ts",
     ]);
   });
 
   it("a failing selected test command is the block's check, named as it ran", async () => {
-    const f = setup("implement", { ...GATES, selection: selection("enforce") });
+    const f = setup("implement", { ...GATES, selection: selection() });
     oneFile(f);
     f.sandbox.checks["npm test -- tests/a.test.ts tests/always.test.ts"] = { exit: 1, out: "FAIL tests/a.test.ts" };
     const reasons: string[] = [];
@@ -43,28 +43,20 @@ for (const mode of MODES) describe(`gate hooks: Stop test selection (${mode})`, 
     expect(result.gate_blocks).toEqual([{ hook: "stop", check: "npm test -- tests/a.test.ts tests/always.test.ts", attempt: 1 }]);
   });
 
-  for (const [file, why] of [["src/hub.ts", "full: hub file src/hub.ts changed"], ["package.json", "full: package file package.json changed"]] as const) {
-    it(`a change to ${file} runs the full test command, with the reason`, async () => {
-      const f = setup("implement", { ...GATES, selection: selection("enforce") });
+  // The Stop check never goes full (decision 2026-12-07): a hub or full-list file is walked like any changed file.
+  for (const [file, run] of [
+    ["src/hub.ts", "npm test -- tests/a.test.ts tests/b.test.ts tests/always.test.ts"],
+    ["package.json", "npm test -- tests/a.test.ts tests/always.test.ts"],
+  ] as const) {
+    it(`a change to ${file} runs the tests reaching it plus the always-run list, not the full test command`, async () => {
+      const f = setup("implement", { ...GATES, selection: selection() });
       oneFile(f);
       f.sandbox.changed = ["src/a.ts", file];
       f.sandbox.agent = stopper([]);
-      const result = await drive(f, mode);
-      expect(npm(f)).toEqual(["npm run typecheck", "npm test"]);
-      expect(result.stop_selections).toEqual([`test selection (enforce): ${why}`]);
+      await drive(f, mode);
+      expect(npm(f)).toEqual(["npm run typecheck", run]);
     });
   }
-
-  it("in shadow mode the test command runs whole, and the selection is named as shadow", async () => {
-    const f = setup("implement", { ...GATES, selection: selection("shadow") });
-    oneFile(f);
-    f.sandbox.agent = stopper([]);
-    const result = await drive(f, mode);
-    expect(npm(f)).toEqual(["npm run typecheck", "npm test"]);
-    expect(result.stop_selections).toEqual([
-      "test selection (shadow): 2 files, 1 reaching the 1 changed source and test files, plus 1 always-run: tests/a.test.ts tests/always.test.ts",
-    ]);
-  });
 
   it("with no selection the check list runs as it is and nothing is named; selection reads no git", async () => {
     const f = setup();

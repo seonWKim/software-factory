@@ -20,12 +20,12 @@ const OWNER_COMMANDS: readonly string[] = ["approve", "revise", "retry", "reject
 const COMMANDS_LIMIT = 200;
 
 /** The page anchor of a thread entry: `msg-<seq>`, the id the item page gives the entry. */
-export const threadAnchor = (seq: number): string => `msg-${seq}`;
+const threadAnchor = (seq: number): string => `msg-${seq}`;
 /** The page anchor of a verdict in the thread: `verdict-<id>`. */
 const verdictAnchor = (v: Verdict): string => `verdict-${v.id}`;
 
 /** One thread entry as the item API returns it. */
-export interface ThreadRow {
+interface ThreadRow {
   /** The store's thread entry's seq; 0 for a verdict, which is no thread entry (its `anchor` is its key). */
   seq: number;
   at: string;

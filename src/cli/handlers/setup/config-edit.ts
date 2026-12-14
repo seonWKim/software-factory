@@ -5,7 +5,7 @@
 import { type Json, type JsonObject as Obj, formatValue, isJsonObject as isObj, removeConfigKey, setConfigKey } from "../../../shared/config-text.js";
 
 /** What setup asks for the whole team. Per-person choices (the display name) never go to the file. */
-export interface SharedChoices {
+interface SharedChoices {
   github: boolean;
   slack: boolean;
   /** Slack channel IDs (`C…`, `G…`); read only when `slack` is on. */

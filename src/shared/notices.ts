@@ -13,7 +13,7 @@ export const NOTIFY_REF = "notify";
 export const FINISHED_CUTOVER = "2026-11-12T00:00:00.000Z";
 
 /** How far back each pass reads closes (owner decision 2026-11-12): an older close raises no notice. */
-export const FINISHED_LOOKBACK_MS = 7 * 86_400_000;
+const FINISHED_LOOKBACK_MS = 7 * 86_400_000;
 
 /** A summary covers several items, so it names none: its work item ID is empty, its wait key `quiet:<window end>`. */
 export const SUMMARY_ITEM = "";
@@ -72,9 +72,9 @@ export function waitReason(kind: WaitKind): string {
   return { spec: "spec to approve", merge: "ready to merge", failure: "a run failed", other: "waiting on you" }[kind];
 }
 
-export const HHMM = "([01]\\d|2[0-3]):([0-5]\\d)";
+const HHMM = "([01]\\d|2[0-3]):([0-5]\\d)";
 
-export const WINDOW = new RegExp(`^${HHMM}-${HHMM}$`);
+const WINDOW = new RegExp(`^${HHMM}-${HHMM}$`);
 
 /** Minutes after local midnight of the window's start and end, or null when quiet hours are off. Throws on a bad value. */
 export function parseQuietHours(value: unknown): { start: number; end: number } | null {

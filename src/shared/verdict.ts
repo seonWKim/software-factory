@@ -15,7 +15,7 @@ export function verdictRefusal(it: Pick<WorkItem, "stage" | "merge_sha" | "chang
 export const VERDICT_KINDS: readonly ExplicitVerdictKind[] = ["accept", "changes", "reject"];
 
 /** Words that mean a kind. */
-export const VERDICT_ALIASES: Readonly<Record<string, ExplicitVerdictKind>> = { yes: "accept", ok: "accept" };
+const VERDICT_ALIASES: Readonly<Record<string, ExplicitVerdictKind>> = { yes: "accept", ok: "accept" };
 
 export const VERDICT_SEVERITIES: readonly VerdictSeverity[] = ["none", "minor", "major", "critical"];
 
@@ -23,7 +23,7 @@ export const VERDICT_USAGE =
   "`/verdict accept|changes|reject <none|minor|major|critical> <reason>` (`yes` and `ok` mean `accept`; " +
   "`accept` may leave out the severity, which is then `none`, and the reason)";
 
-export type VerdictParse = { ok: true; value: ParsedVerdict } | { ok: false; refuse: string };
+type VerdictParse = { ok: true; value: ParsedVerdict } | { ok: false; refuse: string };
 
 /** `args` is the comment text after `/verdict`, following lines included. */
 export function parseVerdict(args: string): VerdictParse {

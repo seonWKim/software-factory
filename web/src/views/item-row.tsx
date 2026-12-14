@@ -1,25 +1,26 @@
 import { Copy } from "lucide-react";
 import type { KeyboardEventHandler, ReactNode, Ref } from "react";
+import { Clamp, CutText } from "../components/ui/clamp.js";
 import { copyToClipboard } from "../components/ui/copy.js";
 import { announceStatus } from "../components/ui/dialog.js";
 import { LINK_CLASS, ROW_LINK_CLASS } from "../components/ui/link-style.js";
 import { ROW_TITLE } from "../components/ui/list-row.js";
 import { type MenuItem, OverflowMenu } from "../components/ui/menu.js";
 import { EmptyState } from "../components/ui/notice.js";
-import { Table, Td, Tr } from "../components/ui/parts.js";
+import { ROW_HOVER, Table, Td, Tr } from "../components/ui/parts.js";
 import { t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
 import { Link } from "../nav.js";
 
 // The one row of every list of work items (design 09-dashboard-tasks, 09-dashboard-system, 09-dashboard-item): Tasks,
-// the Needs you rows, Work (its table and its tree), Runners' running runs and the item page's Runs. The slots come in
+// the Needs you rows (items, causes and Check rows), Work (its table and its tree), Runners' running runs and the item page's Runs. The slots come in
 // one order: title (the link to the item) · StatusBadge · why it is in this state · project · worker · age · one
 // primary action · "⋯" menu. The title comes first (design-system/patterns.md "List rows"), so the titles of a list
-// start on one left edge whatever badge a row has (2026-11-24, the owner's alignment review). A second line shows only for "held behind X" or an error. A raw ID is never row text:
+// start on one left edge whatever badge a row has (2026-11-24, the owner's alignment review). A Needs you row (`ask`) has no badge, puts its reason under the title and ends with its button, after the "⋯". A second line shows only for "held behind X" or an error. A raw ID is never row text:
 // Copy ID in the "⋯" menu is the way to it.
 
 /** compact (Work, Runners) or comfortable (Tasks): they differ in spacing only. */
-export type RowVariant = "compact" | "comfortable";
+type RowVariant = "compact" | "comfortable";
 
 /** Each variant's spacing classes, per layout; nothing else differs between the variants. */
 export const ROW_SPACE: Readonly<Record<"list" | "tree", Readonly<Record<RowVariant, string>>>> = {
@@ -36,7 +37,7 @@ export const copyIdItem = (id: string): MenuItem => ({
   },
 });
 
-export interface ItemRowSlots {
+interface ItemRowSlots {
   /** The StatusBadge (or what stands for it, such as a task's overdue badge). */
   badge?: ReactNode;
   /** The title's text; it links to `href`, or is plain text with none (an unbuilt task). */
@@ -133,15 +134,31 @@ interface TableProps extends ItemRowSlots {
   columns: readonly Slot[];
 }
 
-export type ItemRowProps = (ListProps | TreeProps | TableProps) & DataAttrs;
+interface AskProps extends ItemRowSlots {
+  layout: "ask";
+  variant: RowVariant;
+  /** The work item's ID, as `data-item-id`; none for a cause or an alarm. */
+  itemId?: string | undefined;
+  /** The row's anchor (the auto-mode stop's, which a Settings link names). */
+  id?: string | undefined;
+  /** Data attributes of the title itself. */
+  titleData?: DataAttrs;
+  className?: string | undefined;
+  /** What the row opens or lists, under its lines at the row's full width. */
+  children?: ReactNode;
+}
+
+type ItemRowProps = (ListProps | TreeProps | TableProps | AskProps) & DataAttrs;
 
 /**
  * One row of a list of work items. `list` (default) is an `li` of a bordered list; `tree` the content of a Work tree
- * row (its chevron and indentation stay outside); `table` a Table row, one cell per slot (ItemTable).
+ * row (its chevron and indentation stay outside); `table` a Table row, one cell per slot (ItemTable); `ask` a Needs you
+ * row, whose title wraps onto two lines (AskRow).
  */
 export function ItemRow(props: ItemRowProps) {
   if (props.layout === "table") return <TableRow {...props} />;
   if (props.layout === "tree") return <TreeRow {...props} />;
+  if (props.layout === "ask") return <AskRow {...props} />;
   return <ListRowOf {...props} />;
 }
 
@@ -154,7 +171,7 @@ function ListRowOf(props: ListProps & DataAttrs) {
   const { variant, itemId, lead, className, children, ref, tabIndex, onKeyDown } = props;
   const menu = rowMenu(props);
   return (
-    <li ref={ref} tabIndex={tabIndex} onKeyDown={onKeyDown} {...dataOf(props)} data-item-row={variant} data-item-id={itemId} className={cn("flex items-start", ROW_SPACE.list[variant], className)}>
+    <li ref={ref} tabIndex={tabIndex} onKeyDown={onKeyDown} {...dataOf(props)} data-item-row={variant} data-item-id={itemId} className={cn("flex items-start", ROW_HOVER, ROW_SPACE.list[variant], className)}>
       {lead}
       <div className="min-w-0 flex-1 space-y-1">
         {/* One line: the slots are its children, so a slot's parts sit beside the badge (small muted text but the title).
@@ -177,6 +194,50 @@ function ListRowOf(props: ListProps & DataAttrs) {
         {children}
       </div>
       {menu && <div data-row-menu className="flex shrink-0 items-start">{menu}</div>}
+    </li>
+  );
+}
+
+/** The one title style of a Needs you row: the row title weight on 20px lines, linked or not. */
+const ASK_TITLE = "text-sm leading-5 font-medium text-text-1";
+
+/**
+ * One Needs you row (a waiting item, a cause, a Check row; design 09-dashboard-tasks-needs): the text (the title on up
+ * to two lines and why it waits under it), then the row's end: the time, the "⋯" menu, the one button. Every slot of the
+ * end keeps its width when it is empty, so down the card the texts share one measure, the times one right edge and the
+ * buttons another, which is the row's own padding; a row with no button has its menu in the button's place. From `md` up
+ * the end is on the title's first line; below it, on a line of its own under the text. A title that links to its item is
+ * a CutText; one that opens nothing is a Clamp, whose Show more is the only way to its rest.
+ */
+function AskRow(props: AskProps & DataAttrs) {
+  const { variant, itemId, id, title, href, titleRaw, titleData, why, details, age, action, second, className, children } = props;
+  const menu = rowMenu(props);
+  const time = Boolean(details) || Boolean(age);
+  const mark = { "data-row-title": "", "data-raw": titleRaw ? "" : undefined, ...titleData };
+  return (
+    <li id={id} {...dataOf(props)} data-item-row={variant} data-item-id={itemId} className={cn("grid grid-cols-[minmax(0,1fr)] items-start gap-y-1 md:grid-cols-[minmax(0,1fr)_auto]", ROW_HOVER, ROW_SPACE.list[variant], className)}>
+      {/* 6px above and under the text: its first 20px line is centred on the end's 32px line, and a row is as deep under its text as over it. */}
+      <div className="min-w-0 space-y-0.5 py-1.5">
+        <div>
+          {href ? (
+            // A 24px target on a 20px line.
+            <Link href={href} aria-label={title} {...mark} className={cn(ROW_LINK_CLASS, "-my-0.5 py-0.5")}><CutText text={title} className={ASK_TITLE} /></Link>
+          ) : (
+            <Clamp title={title} {...mark} className={ASK_TITLE}>{title}</Clamp>
+          )}
+        </div>
+        {why && <div data-row-why className="text-xs leading-5 text-text-2">{why}</div>}
+      </div>
+      <div data-row-end className={cn("flex min-h-8 items-center justify-end gap-x-2 md:gap-x-3", !time && !action && !menu && "max-md:hidden")}>
+        <div data-details={time ? "" : undefined} className="flex items-center justify-end gap-x-2 text-xs whitespace-nowrap text-text-2 md:min-w-28">
+          {details}
+          {age && <span data-row-age className={AGE}>{age}</span>}
+        </div>
+        <div data-row-menu={action && menu ? "" : undefined} className="min-w-8">{action && menu}</div>
+        <div {...(action ? { "data-row-action": "" } : menu ? { "data-row-menu": "" } : {})} className="flex min-w-22 items-center justify-end">{action || menu}</div>
+      </div>
+      {second && <div data-row-second className="col-span-full text-xs text-pretty break-words">{second}</div>}
+      {children && <div className="col-span-full min-w-0 space-y-1 empty:hidden">{children}</div>}
     </li>
   );
 }

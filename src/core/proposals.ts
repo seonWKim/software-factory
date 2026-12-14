@@ -69,7 +69,7 @@ export const PROPOSAL_CAP = "proposal_cap";
 const DRAFT_TIMEOUT_MS = 120_000, DRAFT_MAX_TOKENS = 4_000;
 
 /** The draft's output schema: a reason and up to five exact find-and-replace edits. */
-export const PROPOSAL_SCHEMA: Record<string, unknown> = {
+const PROPOSAL_SCHEMA: Record<string, unknown> = {
   type: "object",
   additionalProperties: false,
   required: ["why", "edits"],
@@ -91,7 +91,7 @@ const SYSTEM = [
 type Edit = { find: string; replace: string };
 
 /** The model's answer, checked against PROPOSAL_SCHEMA; null when it does not fit. */
-export function parseProposal(v: unknown): { why: string; edits: Edit[] } | null {
+function parseProposal(v: unknown): { why: string; edits: Edit[] } | null {
   if (!isRecord(v) || Object.keys(v).some((k) => k !== "why" && k !== "edits")) return null;
   if (typeof v.why !== "string" || v.why.trim() === "" || v.why.length > 2000) return null;
   const edit = (e: unknown): e is Edit => isRecord(e) && Object.keys(e).length === 2 && typeof e.find === "string" && e.find !== "" && e.find.length <= 4000 && typeof e.replace === "string" && e.replace.length <= 4000;
@@ -202,7 +202,7 @@ function draftMessage(g: FailureGroup, text: string): string {
 const pct = (v: number | null) => (v === null ? "n/a" : `${Math.round(v * 100)}%`);
 
 /** The filed item's text: what the proposal is, the diff as an unverified draft, and the golden evidence. Scanned (G5 `comment`) before the proposal is stored. */
-export function proposalBody(p: Pick<NewProposal, "file" | "error_code" | "run_count" | "why" | "diff" | "before" | "after">): string {
+function proposalBody(p: Pick<NewProposal, "file" | "error_code" | "run_count" | "why" | "diff" | "before" | "after">): string {
   const rate = (name: string, k: "catch_rate" | "false_alarm_rate") => `- ${name}: ${pct(p.before?.[k] ?? null)} before, ${pct(p.after?.[k] ?? null)} after`;
   return [
     `The factory's improve run proposed a change to \`${p.file}\` for a recurring failure (\`${p.error_code}\`, ${p.run_count} runs), and the owner promoted it.`,
@@ -228,7 +228,7 @@ const FILING_WAIT_MS = 10 * 60_000;
 /** The marker of a promoted proposal's item: filing again finds it instead of filing another. */
 export const proposalMarker = (id: string) => `<!-- factory:proposal:${id} -->`;
 
-export interface ProposalFilingDeps {
+interface ProposalFilingDeps {
   store: Pick<FactoryStore, "listProposals" | "claimProposalFiling" | "setProposalFiledRef">;
   /** The first source that can file (`plugins.source` order), null when none can. */
   file: ((input: IssueInput) => Promise<SourceRef>) | null;

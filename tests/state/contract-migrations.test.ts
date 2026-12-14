@@ -1,13 +1,13 @@
-import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { applyMigrations, discoverMigrations, dropTables, pendingMigrations, tableExists, type Migration, type MigrationDb } from "../../src/state/index.js";
 import { LEGACY_TABLES } from "../../src/state/migrations/20261109T0900-state-drop-legacy-tables.migration.js";
 import { issue, newStore, system } from "../helpers/store.js";
+import { tempDir } from "../helpers/temp-dir.js";
 
 // RFC 0015 §12 D2: a contract migration drops `legacy_*` only when the owner runs `migrate --contract`, and only
-// CONTRACT_MIN_DAYS after the breaking migrations it follows; until then the down path (D9) stays open. Opening a
+// the owner approves it (migrate.contract), at any age once the breaking migrations it follows are applied. Opening a
 // database (which applies every other pending migration) never runs one. The one legacy contract copies every
 // legacy row missing from its current table before it drops them all.
 
@@ -41,7 +41,7 @@ async function legacyDecision(d: MigrationDb, runId: string, workItem: string, d
 
 async function contract(d: MigrationDb, extra: { dryRun?: boolean; backupDir?: string | null } = {}) {
   const lines: string[] = [];
-  const backupDir = extra.backupDir === undefined ? mkdtempSync(join(tmpdir(), "sf-contract-")) : extra.backupDir;
+  const backupDir = extra.backupDir === undefined ? tempDir("sf-contract-") : extra.backupDir;
   const done = await applyMigrations(d, { backupDir, now: later, contract: true, print: (l) => lines.push(l), ...(extra.dryRun ? { dryRun: true } : {}) });
   return { done, lines, backupDir };
 }
@@ -65,15 +65,12 @@ describe("contract migrations", () => {
     expect(m.tables).not.toContain("outbound_base_pushes");
   });
 
-  it("with --contract, wait 14 days after the migrations they follow and print why, then drop every legacy table", async () => {
+  it("with --contract, run at any age once the migrations they follow are applied, then drop every legacy table", async () => {
     const { d } = await fresh();
-    const soon = new Date(Date.now() + 13 * DAY).toISOString();
     const lines: string[] = [];
-    expect(await applyMigrations(d, { backupDir: null, now: () => soon, contract: true, print: (l) => lines.push(l) })).toEqual([]);
-    expect(lines).toEqual(expect.arrayContaining([
-      expect.stringMatching(new RegExp(`^skipping ${LEGACY_DROP}: 20261108T1300-state-prefix-tables was applied 1[23] days ago; contract waits 14`)),
-      expect.stringMatching(new RegExp(`^skipping ${BASE_PUSHES_DROP}: 20261109T1200-outbound-carry-base-pushes was applied`)),
-    ]));
+    const now = () => new Date().toISOString();
+    expect(await applyMigrations(d, { backupDir: null, now, contract: true, dryRun: true, print: (l) => lines.push(l) })).toEqual(expect.arrayContaining([LEGACY_DROP, BASE_PUSHES_DROP]));
+    expect(lines.filter((l) => l.startsWith("skipping"))).toEqual([]);
     expect(await tableExists(d, "legacy_work_items")).toBe(true);
 
     // A fresh database has a seeded row in legacy_claim_locks, so the drop needs somewhere to archive it (D4).
@@ -90,6 +87,7 @@ describe("contract migrations", () => {
     expect(await tableExists(d, "worker_claim_locks")).toBe(true);
     expect(await tableExists(d, "controller_held_writes")).toBe(true);
     expect(await tableExists(d, "worker_test_slots")).toBe(true);
+    expect(await tableExists(d, "worker_test_slot_waits")).toBe(true);
     expect(await tableExists(d, "controller_flow_steps")).toBe(true);
     expect(await tableExists(d, "controller_automation_pending_runs")).toBe(true);
     expect(await tableExists(d, "controller_computer_runs")).toBe(true);
@@ -97,25 +95,7 @@ describe("contract migrations", () => {
     expect(await tableExists(d, "controller_computer_goal_steps")).toBe(true);
   });
 
-  it("--waive-wait runs a contract 10 days after the migrations it follows and prints each waived wait; without it the same run refuses", async () => {
-    const { d } = await fresh();
-    const tenDays = () => new Date(Date.now() + 10 * DAY).toISOString();
-    const refused: string[] = [];
-    expect(await applyMigrations(d, { backupDir: null, now: tenDays, contract: true, print: (l) => refused.push(l) })).toEqual([]);
-    expect(refused).toContainEqual(expect.stringMatching(new RegExp(`^skipping ${LEGACY_DROP}: .* was applied 10 days ago; contract waits 14`)));
-    expect((await legacyLeft(d)).length).toBeGreaterThan(0);
-
-    const lines: string[] = [];
-    const backupDir = mkdtempSync(join(tmpdir(), "sf-contract-"));
-    const done = await applyMigrations(d, { backupDir, now: tenDays, contract: true, waiveWait: true, print: (l) => lines.push(l) });
-    expect(done).toEqual(expect.arrayContaining([LEGACY_DROP, BASE_PUSHES_DROP]));
-    expect(lines).toContain(`waived the 14-day wait for 20261108T1300-state-prefix-tables (applied 10 days ago)`);
-    expect(lines.filter((l) => l.startsWith("skipping"))).toEqual([]);
-    expect(await legacyLeft(d)).toEqual([]);
-    expect(readdirSync(backupDir).find((f) => f.endsWith(LEGACY_DROP))).toBeDefined();
-  });
-
-  it("--waive-wait never runs a contract whose `after` migration is not applied", async () => {
+  it("a contract whose `after` migration is not applied never runs", async () => {
     const { d } = await fresh();
     let ran = false;
     const m: Migration = {
@@ -124,7 +104,7 @@ describe("contract migrations", () => {
       up: async () => { ran = true; },
     };
     const lines: string[] = [];
-    expect(await applyMigrations(d, { backupDir: null, now: later, contract: true, waiveWait: true, migrations: [m], print: (l) => lines.push(l) })).toEqual([]);
+    expect(await applyMigrations(d, { backupDir: null, now: later, contract: true, approver: "someone", migrations: [m], print: (l) => lines.push(l) })).toEqual([]);
     expect(lines).toEqual([`skipping ${m.id}: 20991230T0000-state-never-applied is not applied`]);
     expect(ran).toBe(false);
   });

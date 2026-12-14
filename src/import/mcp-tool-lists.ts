@@ -1,4 +1,4 @@
-// The tools of an approved imported MCP server (design 11-plugin-import, phase 3). The Plugins read (the UI) writes
+// The tools of an approved imported MCP server (design 11-import-page, phase 3). The Plugins read (the UI) writes
 // one `requested` `ext_mcp_tool_lists` row per approved imported server whose current description has none; a worker
 // claims it (requested to running, a conditional update, so one worker starts the server), reads the approval again,
 // starts the server through the injected `start` (startPackMcpServer: an empty env, no credential, `initialize` and
@@ -17,10 +17,10 @@ import { PackEntriesStore, type PackEntryRef, type StoredEntry } from "../packs/
 import { type PackRefusal, approvedEntry, packMcpServer } from "../packs/pack-grants.js";
 import type { SqlDriver } from "../state/index.js";
 
-export type McpToolListStatus = "requested" | "running" | "listed" | "not_stdio" | "did_not_start" | "not_approved";
+type McpToolListStatus = "requested" | "running" | "listed" | "not_stdio" | "did_not_start" | "not_approved";
 
 /** One stored listing: the description it lists and its result (tool names only when `listed`). */
-export interface McpToolList extends PackEntryRef {
+interface McpToolList extends PackEntryRef {
   readonly status: McpToolListStatus;
   readonly tools: readonly string[];
 }

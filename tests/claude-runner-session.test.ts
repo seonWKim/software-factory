@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { RunKind } from "../src/shared/types.js";
@@ -8,6 +7,7 @@ import type { AgentRunSpec } from "../src/shared/agent-runner.js";
 import { ClaudeCodeRunner, buildClaudeArgs } from "../src/impl/runner/claude-code-runner.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import { FakeSandbox } from "./helpers/fakes/runner.js";
+import { tempDir } from "./helpers/temp-dir.js";
 
 // Design §5 Pause: session persistence for implement, review and resolve runs, off for triage and update;
 // `--resume <id>` continues a stored session on the same host. Sessions and run folders go when the run ends.
@@ -58,7 +58,7 @@ describe("claude-code runner: session arguments", () => {
 
 describe("claude-code runner: stored sessions", () => {
   function runner() {
-    const config = mkdtempSync(join(tmpdir(), "sf-cc-"));
+    const config = tempDir("sf-cc-");
     const r = new ClaudeCodeRunner({
       sandbox: new FakeSandbox(), secrets: { get: async () => null } as never, claudeConfigDir: config,
       homesDir: join(config, "homes"), models: { cheap: "c", standard: "s", strong: "x" },
@@ -103,7 +103,7 @@ describe("NoOpSandbox.reattach", () => {
   }
 
   it("returns the same folder while it exists, with the work in it; null once destroyed, or for any other id", async () => {
-    const root = mkdtempSync(join(tmpdir(), "sf-reattach-"));
+    const root = tempDir("sf-reattach-");
     const origin = join(root, "origin.git");
     const repo = join(root, "repo");
     git(root, "init", "--quiet", "--bare", "-b", "main", origin);

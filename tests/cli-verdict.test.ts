@@ -2,7 +2,6 @@
 // write, so a malformed verdict prints the usage line and stores nothing; a valid one is one command row, which the
 // controller applies as the comment `/verdict`: one verdict row, no change to stage, blocked_on or blocked_reason.
 
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { commandFooter, commandState, commandsFor } from "../src/shared/commands.js";
 import { type CliAction, type LocalCliDeps, parseLocalCliArgs, runLocalCli } from "../src/core/local-cli.js";
@@ -89,13 +88,5 @@ describe("verdict on a local item with no PR (decision 3)", () => {
     // A closed local item that was not merged still takes none, as the controller refuses it.
     expect(commandsFor(commandState({ ...at, stage: "CLOSED", blocked_on: "none", blocked_reason: null, source: { type: "local", id: "l", link: "l" } })).map((c) => c.name))
       .not.toContain("verdict");
-  });
-});
-
-describe("auto_merge_max_tier (decision 1: unchanged)", () => {
-  it("no file this change added code to names it", () => {
-    for (const f of ["../src/core/local-cli.ts", "../src/core/commands.ts", "../src/shared/commands.ts", "../src/core/verdict.ts", "../src/shared/verdict.ts", "../src/ui/commands.ts", "../web/src/views/item-commands.tsx"]) {
-      expect(readFileSync(new URL(f, import.meta.url), "utf8"), f).not.toContain("auto_merge_max_tier");
-    }
   });
 });

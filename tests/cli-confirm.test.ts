@@ -42,6 +42,8 @@ describe("factory confirm <proposal-id>", () => {
     expect(r.code).toBe(0);
     expect(r.lines).toEqual([expect.stringContaining(`stored \`factory confirm ${PROP}\` as ${ME}`)]);
     expect(r.lines[0]).toContain("its 2 pending commands");
+    expect(r.lines[0]).toContain("the factory applies its 2 pending commands shortly");
+    expect(r.lines.join("\n")).not.toMatch(/controller|next poll/i);
     expect((await store.listCliCommandsAfter(0, 10)).map((c) => [c.key, c.actor, c.command, c.args])).toEqual([
       ["cli:k1", ME, CONFIRM_COMMAND, { item: item.id, proposal: PROP }],
     ]);
