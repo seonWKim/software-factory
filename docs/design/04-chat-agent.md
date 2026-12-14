@@ -1,6 +1,6 @@
 # 4. Agents: the chat turn
 
-**`chat.keep-going.start` is held** ([08](08-permissions.md)).
+**`chat.keep-going.start` is held in every mode, `full` too** (added 2026-12-14; current; [08-permissions.md](08-permissions.md)). The `items.command` held-in-every-mode decision (2026-12-12, wi_c9c1c688) moved there unedited, for the byte cap.
 
 **A plan answer names the problem and each decision, and carries the item's card when it waits for the owner** (decision changed 2026-12-14; current; replaces "a plan answer is the done-when lines and paths", see History). `items.plan` answers `problem` (newest spec's), `decisions` (each `{ question, default }` from the spec's `decision_items`; `default` null when it has none) and `waiting` (true when the item's `why.next_actor` is `human`), beside its existing fields. `rowsRead` notes an `items.plan` read with `needs` set to `waiting`, so `itemCards` builds the card (Approve, Change) only for an item that waits; one that does not gets none. `CHAT_SYSTEM` tells the model to say the problem in a sentence or two, then each decision as a numbered line with its default (or that it has none), and to name no button: the card carries them. Test: `tests/chat-plan-reply.test.ts`.
 
@@ -69,8 +69,6 @@
 - **The same Needs you as the dashboard.** It takes the rows and the count of the Tasks page (`items.list` with no filter, the overview's system actions), held asks apart.
 - **Cut to fit.** `trimResult` (`src/core/trim-result.ts`) keeps `CALL_FEATURE_ROWS` (20) rows of each top-level list and only the keys in `fields`; over `CALL_FEATURE_MAX_CHARS` (16,000) the largest lists lose their last rows until it fits, each named in `trimmed`. Only an answer with no list to cut is `too_large`.
 - **The eval** answers it from `CHAT_EVAL_FIXTURE_LARGE` (72 items, 25 blocked on the owner).
-
-**A chat `call_write` of `items.command` is held for the owner's confirm in every permission mode, `full` too; only the owner's click on the held card applies it** (decision changed 2026-12-12, wi_c9c1c688; current; resolves RFC 0028 open question 2; replaces, for `items.command` only, "run in `full`" in the `call_write` decision below, see History). A model-started approve or merge must not count as the owner's ([10-event-outbound.md](10-event-outbound.md)). `permissionGate` (`src/core/authorize.ts`) holds a `call write` in `full` unless its capability declares `without_asking`, and `items.command` declares none ([08-permissions.md](08-permissions.md), 2026-12-13; `chats.remove` too). Tests: `tests/chat-agent-tools.test.ts`, `tests/held-writes.test.ts`.
 
 **`system.load` names what the heavy processes are, by kind and, for each checkout, its item or its folder** (decision changed 2026-12-14; current; in full: History). `psReader` (`src/shared/host-load.ts`) gives each process one kind: `test run`, `run`, `factory` or `other`. A row holds the name, CPU, kind and checkout folder name, never arguments or environment, and `places`: "for <item title>" for a checkout on an item's branch, else "in <folder>". `loadWords` writes `places` in the brackets ("3 node (test runs for Fix the load answer, in slot-0) 300%"), so a detached checkout is not worded as the item's run; `items` and `folders` stay as the API returns them. Tests: `tests/host-load.test.ts`.
 
