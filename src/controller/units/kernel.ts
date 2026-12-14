@@ -151,6 +151,8 @@ export type ControllerWrite =
   | { kind: "alert_detail"; alert_id: string; detail: string | null }
   /** An alert (e.g. `red_main`, design 03-risk), stored unless its pattern key alerted within `dedupe_ms`. */
   | { kind: "alert"; alert: Parameters<Store["recordAlert"]>[0]; dedupe_ms: number }
+  /** Design 05-alarms: an audit sample of an automatic merge and its `audit_sample` alert, committed together. */
+  | { kind: "audit_sample"; sample: Parameters<Store["recordAuditSample"]>[0]; alert: Parameters<Store["recordAlert"]>[0]; dedupe_ms: number }
   /**
    * Runs whose lease expired, requeued after the retry backoff or failed at max_attempts (design §5 Restarts);
    * `then` decides the writes that follow from what expired (the reaper's log lines).
@@ -366,6 +368,7 @@ export class Kernel {
       else if (w.kind === "stop_auto") await this.stopAuto(w);
       else if (w.kind === "resolve_red_main") await this.resolveRedMain(w);
       else if (w.kind === "alert") await store.recordAlert(w.alert, w.dedupe_ms);
+      else if (w.kind === "audit_sample") await store.recordAuditSampleAndAlert(w.sample, w.alert, w.dedupe_ms);
       else if (w.kind === "host_sample") { if (await store.writeHostSample(w.sample)) await store.pruneHostSamples(w.retention_ms); }
       else if (w.kind === "host_alert_clear") await store.dismissAlert(w.alert_id, w.actor);
       else if (w.kind === "alert_detail") await store.setAlertDetail(w.alert_id, w.detail);
