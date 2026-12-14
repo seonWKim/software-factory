@@ -20,7 +20,7 @@ import { main } from "../scripts/chat-eval.js";
 const ROOT = join(import.meta.dirname, "..");
 const QUESTIONS_TEXT = readFileSync(join(ROOT, CHAT_EVAL_QUESTIONS), "utf8");
 const USAGE = { input_tokens: 1, output_tokens: 1, cost_usd: 0 };
-const CHAT_TOOLS = ["list_areas", "list_features", "get_feature", "get_feature_schema", "call_feature"];
+const CHAT_TOOLS = ["list_areas", "list_features", "get_feature", "get_feature_schema", "call_feature", "show_cards"];
 const ARGS: Record<string, string> = {
   list_areas: "{}", list_features: '{"area":"chat"}', get_feature: '{"id":"chat.send"}', get_feature_schema: '{"id":"chat.send"}',
   call_feature: '{"id":"items.list","input":{"blocked_on":"human"}}',

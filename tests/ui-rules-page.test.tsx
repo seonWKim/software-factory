@@ -23,6 +23,32 @@ afterEach(teardown);
 // found, writes the `integrations` entry through POST /api/v1/settings and loads the rules with no reload.
 // The Rules page tests that cover the page itself: header and intro, the two sections, the waiting rows and groups, judged entries, empty states and search. The other topics are in tests/ui-rules-*.test.tsx; the shared stub is in tests/ui-rules-fixtures.ts.
 
+describe("Rules page: standing proposal and limit", () => {
+  it("with only an auto-approve suggestion waiting the card points to it, not the empty state", async () => {
+    s.standing = { ...(s.standing as object), proposals: [{ id: "sp_1", rule: "spec-t1", run_length: 10, threshold: 10, created_at: AT }] };
+    s.current = view({ entries: [], applied: APPLIED });
+    await show();
+    const card = await screen.findByRole("region", { name: "Waiting for you" }, SLOW);
+    await waitFor(() => expect(card.querySelector("[data-standing-pointer]")).not.toBeNull());
+    expect(card.textContent).not.toContain("Nothing to review");
+  });
+
+  it("marks each rule left out and states the limit; with none left out shows neither", async () => {
+    s.current = view({ entries: [], applied: { ...APPLIED!, left_out: ["C-002"], cap: 4000 } });
+    await show();
+    await screen.findByRole("region", { name: "Waiting for you" }, SLOW);
+    expect(applied("C-002").querySelector("[data-left-out]")).not.toBeNull();
+    expect(applied("C-001").querySelector("[data-left-out]")).toBeNull();
+    expect(document.querySelector("[data-how] [data-limit]")!.textContent).toContain("4000");
+    cleanup();
+    s.current = view({ entries: [], applied: { ...APPLIED!, left_out: [], cap: 4000 } });
+    await show();
+    await screen.findByRole("region", { name: "Waiting for you" }, SLOW);
+    expect(document.querySelector("[data-left-out]")).toBeNull();
+    expect(document.querySelector("[data-limit]")).toBeNull();
+  });
+});
+
 describe("Rules page", () => {
   it("Waiting for you groups candidates then proposals, their lines behind How promoting works; each row shows its whole title (ID in ⋯ Copy ID), a pill only when held, and its gist", async () => {
     await show();

@@ -1,5 +1,6 @@
 ## History
 
+- **A Work row with no why showed the raw `blocked_reason` code** (decision changed 2026-12-15, the decision at the top of 09-dashboard-system.md). Before: the why cell fell back to the stored code, such as `merge_pending`.
 - **The Data page's first line was "Autonomy" as a bare ratio** (decision changed 2026-12-13, wi_762746d1, the decision at the top of 09-dashboard-spend-data.md). Before: "Autonomy: 0.67 (2 of 3 merged factory items with no person's push)", with no percentage and no word on whether higher is good; with no merge yet, "Autonomy: not enough data".
 - **The Data page's table list was always shown, with bare row counts** (decision changed 2026-12-13, wi_0ac0727f, the decision at the top of 09-dashboard-spend-data.md). Before: the header had only its title; every table name stood open beside the rows, its count a number with no unit; a table with no line said "No description yet."; nothing said the tables are read-only.
 - **The off Coordinator card showed a cadence and an empty box** (decision changed 2026-12-07, the off-card decision at the top of 09-dashboard-system.md). Before: the card showed "Off: it starts no check." and "Checks every 15 minutes." whatever the switch state, and "No actions yet" whenever there was no action, also when off.

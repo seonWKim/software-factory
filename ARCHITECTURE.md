@@ -202,13 +202,19 @@ graph TB
 
 The controller units, the plugins and the topics below are generated from the discovered descriptors (`npm run gen:architecture`; `tests/architecture/architecture-doc.test.ts` fails while a block is stale). Edit the text around them, not inside the markers.
 
+<!-- @companion-of src/plugin-api.ts: a new plugin kind adds a row to the generated plugins table; run `npm run gen:architecture` -->
+<!-- @companion-of src/interfaces/**: a new or changed interface adds a row to the components and interfaces tables; run `npm run gen:architecture` -->
+<!-- @companion-of src/controller/units/**/*.unit.ts: a unit that declares steps or generated rows changes the generated units block; run `npm run gen:architecture` -->
+<!-- @companion-of src/compose.ts: component wiring changes the generated blocks; run `npm run gen:architecture` -->
+
 <!-- generated:units -->
-40 controller units, one `src/controller/units/<unit>/<unit>.unit.ts` each.
+41 controller units, one `src/controller/units/<unit>/<unit>.unit.ts` each.
 
 | Unit | Event kinds | Bus messages | Steps (tick) |
 |---|---|---|---|
 | `alarms` | none | none | `alarms` (poll) |
 | `app-requests` | none | none | none |
+| `audit-sample` | none | none | `audit sample` (poll) |
 | `auth` | none | none | none |
 | `auto-window` | none | none | `auto window` (poll) |
 | `calendar` | none | none | `calendar` (poll) |
@@ -216,7 +222,7 @@ The controller units, the plugins and the topics below are generated from the di
 | `checks-gate` | none | none | `checks` (poll) |
 | `cleanup` | none | none | none |
 | `closes` | `source_closed` | none | `after poll` (poll) |
-| `commands` | `budget_continue`, `help_requested`, `paths_requested`, `plain_comment`, `pr_changes_requested`, `resolve_requested`, `retry_requested`, `revise_requested`, `spec_approved`, `spec_rejected`, `unknown_command` | none | none |
+| `commands` | `budget_continue`, `help_requested`, `paths_requested`, `plain_comment`, `pr_changes_requested`, `resolve_requested`, `retry_requested`, `revise_requested`, `spec_approved`, `spec_rejected`, `unknown_command` | none | `computer queue` (poll) |
 | `coordination` | none | none | `coordination` (poll) |
 | `coordinator` | none | none | `coordinator` (tick) |
 | `golden-gate` | none | none | `golden replay` (poll) |
@@ -274,7 +280,7 @@ The controller units, the plugins and the topics below are generated from the di
 | `TacitLedger` | The owner's tacit-knowledge ledger: a `/revise`, `/reject` or `changes` verdict is captured as a `tacit_capture` intent (destination `tacit:ledger`, keyed by the comment ID) that outbound's `tacit` target delivers, scanned (G5). Built in the controller only; default `none` | exec: `<agents home>/bin/tacit capture` with the record as JSON on stdin, 30 s timeout (`agents-home`) |
 
 <!-- generated:plugins -->
-43 built-in plugins for 27 interfaces, one `*.plugin.ts` each (packs add more at load).
+45 built-in plugins for 28 interfaces, one `*.plugin.ts` each (packs add more at load).
 
 | Interface | Config key | Count | Plugins |
 |---|---|---|---|
@@ -294,6 +300,7 @@ The controller units, the plugins and the topics below are generated from the di
 | `KeepAwake` | `plugins.awake` | 2 | `caffeinate`, `none` |
 | `LLMProvider` | `plugins.llm` | 2 | `claude-cli`, `openai-compatible` |
 | `NetworkProbe` | `plugins.network_probe` | 1 | `http` |
+| `PathChooser` | `plugins.path_chooser` | 2 | `macos`, `unsupported` |
 | `Sandbox` | `plugins.sandbox` | 3 | `container`, `noop`, `pool` |
 | `ScheduleAction` | `plugins.schedule_action` | 1 | `routed` |
 | `SecretStore` | `plugins.secrets` | 1 | `env-file` |
