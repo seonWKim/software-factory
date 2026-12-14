@@ -59,7 +59,7 @@ import { type AppearanceSetter, appearanceSetTool } from "./chat-appearance.js";
 import { computerGoalTool } from "./chat-computer-goal.js";
 import { digestMessages, namingMergedTotal } from "./chat-digest.js";
 import { windowHistory } from "./chat-history.js";
-import { CHAT_INVENTED_ID_NOTE, addedIn, contextFile, idGate, inventedIdFeedback, inventedIds, namingAdded, namingRefused, namingSources, resultsOf } from "./chat-reply.js";
+import { CHAT_INVENTED_ID_NOTE, addedIn, contextFile, idGate, inventedIdFeedback, inventedIds, namingAdded, namingOpen, namingRefused, namingSources, resultsOf } from "./chat-reply.js";
 import { CHAT_SYSTEM } from "./chat-system.js";
 import { type HeldInTurn, runTool, toolPhase } from "./chat-tool-call.js";
 import { redactDeep, redactMessage, redactText } from "./secret-guard.js";
@@ -330,7 +330,7 @@ async function runSteps(
       const text = invented.length > 0 ? CHAT_INVENTED_ID_NOTE : r.text;
       if (invented.length > 0) onText?.(text);
       const started = change?.built() ?? (resumedAdd?.built ? resumedAdd : null);
-      const reply = namingRefused(namingSources(namingAdded(namingMergedTotal(text, digest.length > 0 ? opts.digest : undefined), revise?.revised() ?? (started && { ...started, built: true as const }) ?? add?.added() ?? resumedAdd), read), call?.refused() ?? []);
+      const reply = namingRefused(namingSources(namingOpen(namingAdded(namingMergedTotal(text, digest.length > 0 ? opts.digest : undefined), revise?.revised() ?? (started && { ...started, built: true as const }) ?? add?.added() ?? resumedAdd), add?.open() ?? []), read), call?.refused() ?? []);
       if (onText && reply.length > text.length && reply.startsWith(text)) onText(reply.slice(text.length));
       turn.push({ seq: seq + turn.length, role: "assistant", content: reply });
       result = { ok: true, reply, cost_usd: usage.cost_usd, ...(held.length > 0 && { held }), ...(started && { built: started.id }) };

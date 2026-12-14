@@ -202,6 +202,11 @@ graph TB
 
 The controller units, the plugins and the topics below are generated from the discovered descriptors (`npm run gen:architecture`; `tests/architecture/architecture-doc.test.ts` fails while a block is stale). Edit the text around them, not inside the markers.
 
+<!-- @companion-of src/plugin-api.ts: a new plugin kind adds a row to the generated plugins table; run `npm run gen:architecture` -->
+<!-- @companion-of src/interfaces/**: a new or changed interface adds a row to the components and interfaces tables; run `npm run gen:architecture` -->
+<!-- @companion-of src/controller/units/**/*.unit.ts: a unit that declares steps or generated rows changes the generated units block; run `npm run gen:architecture` -->
+<!-- @companion-of src/compose.ts: component wiring changes the generated blocks; run `npm run gen:architecture` -->
+
 <!-- generated:units -->
 40 controller units, one `src/controller/units/<unit>/<unit>.unit.ts` each.
 
