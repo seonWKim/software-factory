@@ -51,22 +51,17 @@ import type { LLMMessage, LLMProvider, LLMResponse } from "../shared/llm-provide
 import type { ToolBroker, ToolDescriptor } from "../shared/tool-broker.js";
 import { imageText } from "./attachments.js";
 import { type ChatImage } from "../shared/stores/attachments.js";
-import {
-  CHAT_ACTOR, type ChatGateStore, type ChatWriteTool, type PluginImport, type SuggestionAnswerer, type WriteCaller, addTaskTool, callWriteTool, canAddTask, canGate, chatCallContext, pluginsImportTool,
-  suggestionAnswerTool,
-} from "./chat-agent-tools.js";
-import { type AppearanceSetter, appearanceSetTool } from "./chat-appearance.js";
-import { computerGoalTool } from "./chat-computer-goal.js";
+import { type PluginImport, type SuggestionAnswerer, type WriteCaller, chatCallContext } from "./chat-agent-tools.js";
+import type { AppearanceSetter } from "./chat-appearance.js";
 import { digestMessages, namingMergedTotal } from "./chat-digest.js";
 import { windowHistory } from "./chat-history.js";
 import { CHAT_INVENTED_ID_NOTE, addedIn, contextFile, idGate, inventedIdFeedback, inventedIds, namingAdded, namingRefused, namingSources, resultsOf } from "./chat-reply.js";
 import { CHAT_SYSTEM } from "./chat-system.js";
 import { type HeldInTurn, runTool, toolPhase } from "./chat-tool-call.js";
+import { addedLine, builtIn, makeWriteTools, refusedLines } from "./chat-write-tools.js";
 import { redactDeep, redactMessage, redactText } from "./secret-guard.js";
 import { utcDay } from "./spend.js";
-import { CHAT_PLUGINS_IMPORT, CHAT_REMEMBER, CHAT_SUGGESTION_ANSWER } from "./authorize.js";
-import { type RuleRememberer, rememberRuleTool } from "./chat-memory.js";
-import { buildChangeTool, buildNowTool, openBuild, reviseBuildTool } from "./chat-build.js";
+import type { RuleRememberer } from "./chat-memory.js";
 
 /** The most model calls one turn makes; a turn still asking for tools after them stores nothing. */
 export const CHAT_MAX_STEPS = 6;
@@ -238,23 +233,15 @@ async function runSteps(
   const allowed = new Set(offered.map((t) => t.name));
   // The gate's deps: the store, the leak scanner and the injected clock, which the permission window is read at.
   const gate = <S extends object>(store: S) => ({ store, scanner: d.scanner, now: () => d.clock.now() });
-  const add = canAddTask(d.store) ? addTaskTool(gate(d.store), turn_id, (turn[0]?.images ?? []).map((i) => i.id), d.writes && ((id, input) => d.writes!.call(id, input))) : null;
   // A resumed turn's counted keys start after the calls its trajectory already made, so no write key is reused.
   const made = (name: string) => turn.flatMap((m) => m.tool_calls ?? []).filter((c) => c.name === name).length;
-  const plugins = d.plugins && canGate(d.store) ? pluginsImportTool(gate(d.store), d.plugins, turn_id, made(CHAT_PLUGINS_IMPORT.tool)) : null;
-  const answer = d.suggestions && canGate(d.store) ? suggestionAnswerTool(gate(d.store), d.suggestions, turn_id, made(CHAT_SUGGESTION_ANSWER.tool)) : null;
-  const goal = canGate(d.store) ? computerGoalTool(gate(d.store), turn_id) : null;
-  const look = d.appearance && canGate(d.store) ? appearanceSetTool(gate(d.store), d.appearance, turn_id) : null;
-  const call = d.writes && canGate(d.store) ? callWriteTool(gate(d.store), d.writes, turn_id) : null;
-  const build = d.writes && canGate(d.store) ? buildNowTool(gate(d.store), d.writes, turn_id) : null;
-  const remembered = d.remember && canGate(d.store) ? rememberRuleTool(gate(d.store), d.remember, turn_id, made(CHAT_REMEMBER.tool)) : null;
-  const change = d.project && canGate(d.store) && "createWorkItem" in d.store ? buildChangeTool(gate(d.store as ChatGateStore & Pick<FactoryStore, "createWorkItem">), turn_id, d.project, d.writes?.owner ?? CHAT_ACTOR) : null;
-  const open = canGate(d.store) && d.writes ? await openBuild(d.store, session_id, before) : null, revise = open !== null && d.writes && canGate(d.store) ? reviseBuildTool(gate(d.store), d.writes, turn_id, open) : null;
-  let writes = [add, plugins, answer, goal, look, call, build, remembered, change, revise].filter((w): w is ChatWriteTool => w !== null);
+  const resumedAdd = addedIn(turn);
+  const offeredWrites = await makeWriteTools({ d, turn_id, session_id, before, turn, made, resumed: resumedAdd });
+  let writes = offeredWrites.flatMap(({ entry, tool }) => (tool ? [{ tool, phase: entry.phase }] : []));
   // The memory block, read once per turn; a block the scanner flags is left out.
   const block = d.memory ? await d.memory() : "";
   const system = block !== "" && (await clean(d.scanner, "tool_result", block)) ? `${CHAT_SYSTEM}\n\n${block}` : CHAT_SYSTEM;
-  const toolsNow = () => [...offered, ...writes.map((w) => w.descriptor)].map((t) => ({ name: t.name, description: t.description, parameters: t.input_schema }));
+  const toolsNow = () => [...offered, ...writes.map((w) => w.tool.descriptor)].map((t) => ({ name: t.name, description: t.description, parameters: t.input_schema }));
   const ctx = chatCallContext(session_id);
   // The phase on the turn's row (chat.turns): a fixed word, written only while the row runs; chat.send clears it at the end.
   const phase = async (p: ChatTurnPhase | null): Promise<void> => {
@@ -267,7 +254,6 @@ async function runSteps(
     const file = contextFile(call, content);
     if (file) read.set(`${file.context}: ${file.path}`, file.path);
   }
-  const resumedAdd = addedIn(turn);
   const held: HeldInTurn[] = [];
   let result: ChatTurnResult = { ok: false, reason: "too_many_steps" };
   const stopped: ChatTurnResult = { ok: false, reason: "stopped" };
@@ -324,16 +310,16 @@ async function runSteps(
       if (invented.length > 0 && feedback === undefined && step < CHAT_MAX_STEPS - 1) {
         feedback = [{ role: "assistant", content: r.text }, { role: "user", content: inventedIdFeedback(invented) }];
         // A turn that made a write makes no more in its retry, so none is made twice.
-        if (turn.some((m) => m.tool_calls?.some((c) => writes.some((w) => w.descriptor.name === c.name)))) writes = [];
+        if (turn.some((m) => m.tool_calls?.some((c) => writes.some((w) => w.tool.descriptor.name === c.name)))) writes = [];
         continue;
       }
       const text = invented.length > 0 ? CHAT_INVENTED_ID_NOTE : r.text;
       if (invented.length > 0) onText?.(text);
-      const started = change?.built() ?? (resumedAdd?.built ? resumedAdd : null);
-      const reply = namingRefused(namingSources(namingAdded(namingMergedTotal(text, digest.length > 0 ? opts.digest : undefined), revise?.revised() ?? (started && { ...started, built: true as const }) ?? add?.added() ?? resumedAdd), read), call?.refused() ?? []);
+      const started = builtIn(offeredWrites, resumedAdd);
+      const reply = namingRefused(namingSources(namingAdded(namingMergedTotal(text, digest.length > 0 ? opts.digest : undefined), addedLine(offeredWrites, resumedAdd)), read), refusedLines(offeredWrites));
       if (onText && reply.length > text.length && reply.startsWith(text)) onText(reply.slice(text.length));
       turn.push({ seq: seq + turn.length, role: "assistant", content: reply });
-      result = { ok: true, reply, cost_usd: usage.cost_usd, ...(held.length > 0 && { held }), ...(started && { built: started.id }) };
+      result = { ok: true, reply, cost_usd: usage.cost_usd, ...(held.length > 0 && { held }), ...(started !== null && { built: started.id }) };
       break;
     }
     stream?.flush();
@@ -341,7 +327,7 @@ async function runSteps(
     let withheld = false;
     for (const call of calls) {
       await phase(toolPhase(call, allowed, writes));
-      const raw = await runTool(d.broker, allowed, ctx, call, writes, held);
+      const raw = await runTool(d.broker, allowed, ctx, call, writes.map((w) => w.tool), held);
       if (!(await clean(d.scanner, "tool_result", raw))) {
         withheld = true;
         break;
