@@ -249,6 +249,37 @@ describe("a queued goal whose held write is no longer confirmed", () => {
   });
 });
 
+describe("a queued run the owner no longer expects", () => {
+  it("a run that waited over 30 minutes is dropped, never started, and its goal's held write is refused", async () => {
+    const { d, store, clock, api, computer } = await setup(new KeyModel(0));
+    const { write } = await store.holdWrite({ key: "cg_t2", command: GOAL_COMMAND, args: ["open Notes"], actor: "service:chat" as UserId, mode: "full" });
+    await store.answerHeldWrite({ id: write.id, from: "pending", to: "confirmed" });
+    await store.claimComputerRun({ run_id: "cr_busy", lease_ms: 60_000 });
+    await callWrite(REGISTRY, api, "computer.goal", { held_id: write.id }, OWNER);
+    await runComputer(d, keys("late"), true);
+    clock.advance(30 * 60_000 + 1);
+    const pass = await drainComputerQueue(d);
+    expect(pass.started).toBeNull();
+    expect(pass.dropped.map((x) => x.why)).toEqual(["it waited over 30 minutes; ask for it again", "it waited over 30 minutes; ask for it again"]);
+    expect((await store.getHeldWrite(write.id))!.status).toBe("refused");
+    expect(computer.pressed).toEqual([]);
+  });
+
+  it("starts nothing while Stop all agents holds, and starts again after it ends", async () => {
+    const { d, store, computer } = await setup();
+    await store.claimComputerRun({ run_id: "cr_busy", lease_ms: 60_000 });
+    await runComputer(d, keys("waits"), true);
+    await store.releaseComputerRun("cr_busy");
+    await store.pauseWorkers({ all: true }, OWNER);
+    expect((await drainComputerQueue(d)).started).toBeNull();
+    expect(computer.pressed).toEqual([]);
+    expect(await store.listComputerQueue()).toHaveLength(1);
+    await store.resumeWorkers();
+    await drained(d);
+    expect(computer.pressed.map((p) => p.keys)).toEqual(["waits"]);
+  });
+});
+
 describe("computer.cancel", () => {
   const cap = (id: string) => REGISTRY.capabilities.find((c) => c.id === id)!;
 
