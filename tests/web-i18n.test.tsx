@@ -40,7 +40,7 @@ describe("web i18n", () => {
   });
 
   it("fills values into a message", () => {
-    expect(t("update.noteOne", { rev: "73c8082" })).toBe("Updated to 73c8082: 1 change");
+    expect(t("update.more", { count: 3 })).toBe("and 3 more");
   });
 
   it("formats numbers for the active locale", () => {

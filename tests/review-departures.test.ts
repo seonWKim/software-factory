@@ -7,6 +7,7 @@ import { runLocalCli } from "../src/core/local-cli.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { Worker } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
+import { departureLines } from "../src/shared/commands.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 import { BUILT_DIFFERENTLY_FINDING } from "../src/shared/outputs.js";
 import { parseSessionArgs } from "../src/session-cmd.js";
@@ -101,6 +102,7 @@ describe("the finish", () => {
     const lines = (await h.reviewed()).join("\n");
     expect(lines).toContain("2 departures wait for your yes");
     expect(lines).toContain(DEPARTURE);
+    expect(departureLines(["one"])[0]).toBe("1 departure waits for your yes:");
     await h.step();
     const run = (await h.runs(h.id, "interactive"))[0]!;
     const posted = (await h.store.listItemMessages(h.id)).filter((m) => m.marker === `<!-- factory:departures:${run.id} -->`);
@@ -207,6 +209,9 @@ describe("the owner's answer", () => {
         const cli = { answers: { split: splitAnswers, detail: answersDetail }, store: h.store, identity: { user: "local:1" as UserId, from: "cli_user" as const }, project: async () => PROJECT_KEY, read: async () => "", newId: () => "dep-1" };
         const typed = await runLocalCli(cli, { action: "command", command: "approve", id: h.id, text: "" });
         expect(typed.code, typed.lines.join("\n")).toBe(0);
+        // The reply names the departures this yes answers, each as written, and no plan decision.
+        expect(typed.lines.slice(1)).toEqual(["Departures this approves:", `- ${DEPARTURE}`, "- second departure"]);
+        expect(typed.lines.join("\n")).not.toContain("default taken");
       } else await h.store.recordAppCommandRequest({ key: "dep-1", actor: "github:1" as UserId, command: "approve", args: { work_item_id: h.id } });
       await h.controller.tickCommands();
       await h.controller.tickCommands();
