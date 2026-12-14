@@ -37,6 +37,8 @@ export interface ProposalRow {
   decided_at: string | null;
   /** A work item was filed for it (promoted). */
   filed: boolean;
+  /** The id of the work item filed for it, else null. */
+  filed_item: string | null;
   created_at: string;
 }
 
@@ -63,6 +65,8 @@ export interface SkillDraftRow {
 export interface ProposalsView {
   csrf_token: string | null;
   proposals: ProposalRow[];
+  /** The configured number of cases that makes a failure worth a suggestion (improver min_cases). */
+  min_cases: number;
   /** Absent from a server older than the skill drafts. */
   skills?: SkillDraftRow[];
 }

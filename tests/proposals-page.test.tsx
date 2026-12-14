@@ -26,7 +26,7 @@ const cases = (verdict: "bug" | "pass") => [{ id: "1", expect: "should_flag" as 
 const row = (over: Partial<ProposalRow> = {}): ProposalRow => ({
   id: "prop_1", state: "pending", reason: null, error_code: "checks_failed", run_count: 3, file: "prompts/review.md", why: "The reviewer missed failing tests.",
   diff: "--- a/prompts/review.md\n+++ b/prompts/review.md\n@@ -1,1 +1,2 @@\n-REVIEW\n+REVIEW\n+Check the tests.", before: { cases: cases("pass"), catch_rate: 0, false_alarm_rate: 0 },
-  after: { cases: cases("bug"), catch_rate: 1, false_alarm_rate: 0 }, rules: null, needs_human_merge: true, decided_at: null, filed: false, created_at: "2026-11-20T00:00:00.000Z",
+  after: { cases: cases("bug"), catch_rate: 1, false_alarm_rate: 0 }, rules: null, needs_human_merge: true, decided_at: null, filed: false, filed_item: null, created_at: "2026-11-20T00:00:00.000Z",
   ...over,
 });
 
@@ -34,7 +34,7 @@ let current: ProposalsView;
 let posts: unknown[];
 
 beforeEach(() => {
-  current = { csrf_token: TOKEN, proposals: [row(), row({ id: "prop_2", state: "watching", run_count: 2, why: null, diff: null, before: null, after: null })] };
+  current = { csrf_token: TOKEN, min_cases: 2, proposals: [row(), row({ id: "prop_2", state: "watching", run_count: 2, why: null, diff: null, before: null, after: null })] };
   posts = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     if (init?.method === "POST") {
@@ -94,7 +94,35 @@ describe("Proposals page", () => {
     expect(posts).toEqual([]);
     // A watching proposal is listed without a verdict.
     expect(within(item("prop_2")).queryAllByRole("button")).toEqual([]);
-    expect(item("prop_2").textContent).toContain("too few to suggest a change yet");
+    expect(item("prop_2").textContent).toContain("Seen 2 of 2 times. At 2 the factory suggests a change.");
+  });
+
+  it("a withheld row keeps its rule ids inside Details, and an unknown skip code too", async () => {
+    current = { csrf_token: TOKEN, min_cases: 2, proposals: [
+      row({ id: "w", state: "withheld", rules: ["aws_key", "pem"], before: null, after: null }),
+      row({ id: "s", state: "skipped", reason: "foo_bar", before: null, after: null }),
+    ] };
+    show();
+    await screen.findByRole("list", { name: "Earlier suggestions" }, SLOW);
+    const outside = (id: string) => { const c = item(id).cloneNode(true) as HTMLElement; c.querySelectorAll("details").forEach((d) => d.remove()); return c.textContent!; };
+    expect(item("w").textContent).toContain("Held back because the draft may contain a secret. Nothing was applied and nothing needs you.");
+    expect(outside("w")).not.toContain("aws_key");
+    expect(item("w").querySelector("details")!.textContent).toContain("aws_key, pem");
+    expect(outside("s")).toContain("Skipped. The factory could not say why. Details shows the code.");
+    expect(outside("s")).not.toMatch(/foo.bar/);
+    expect(item("s").querySelector("details")!.textContent).toContain("foo_bar");
+  });
+
+  it("a promoted row links to its work item, a rejected one says no change was made", async () => {
+    current = { csrf_token: TOKEN, min_cases: 2, proposals: [
+      row({ id: "p", state: "promoted", filed: true, filed_item: "wi_9" }),
+      row({ id: "r", state: "rejected" }),
+    ] };
+    show();
+    await screen.findByRole("list", { name: "Earlier suggestions" }, SLOW);
+    expect(item("p").textContent).toContain("Applied: a task to change the reviewer was started. Open it");
+    expect(within(item("p")).getByRole("link", { name: "Open it" }).getAttribute("href")).toContain("/items/wi_9");
+    expect(item("r").textContent).toContain("Rejected. No change was made.");
   });
 
   it("the texts name no file and no replay", () => {
@@ -142,7 +170,7 @@ describe("Proposals page", () => {
     const waiting = await screen.findByRole("list", { name: "Waiting for you" }, SLOW);
     expect(within(waiting).getByRole("button", { name: "Apply to the reviewer" })).toBeTruthy();
     expect(item("prop_1").textContent).toContain("This starts a task to change the reviewer. You still approve it before it goes live.");
-    expect(badge("prop_1")).toBe("New");
+    expect(badge("prop_1")).toBe("Needs your decision");
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.firstChild!.textContent)).toEqual(["Waiting for you", "Earlier suggestions"]);
     expect(Object.values(proposals).filter((text) => text.includes("approve plans"))).toEqual([]);
   });
@@ -163,8 +191,8 @@ describe("Proposals page", () => {
   });
 
   it.each([
-    ["Apply to the reviewer", "promote", "Promoted", (): void => { fireEvent.click(within(item("prop_1")).getByRole("button", { name: "Apply to the reviewer" })); }],
-    ["Apply to the reviewer", "promote", "Promoted", (): void => choose("prop_1", "Apply to the reviewer")],
+    ["Apply to the reviewer", "promote", "Applied", (): void => { fireEvent.click(within(item("prop_1")).getByRole("button", { name: "Apply to the reviewer" })); }],
+    ["Apply to the reviewer", "promote", "Applied", (): void => choose("prop_1", "Apply to the reviewer")],
     ["Reject", "reject", "Rejected", (): void => choose("prop_1", "Reject")],
   ])("%s asks first in a dialog, and sends only on confirm", async (label, verdict, badge, open) => {
     show();
@@ -186,7 +214,7 @@ describe("Proposals page", () => {
     fireEvent.click(within(dialog()).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(document.querySelector("dialog[data-dialog]")).toBeNull());
     expect(posts).toEqual([]);
-    expect(badge("prop_1")).toBe("New");
+    expect(badge("prop_1")).toBe("Needs your decision");
   });
 
   it("without the token (no right to decide) shows no verdict buttons", async () => {
@@ -198,7 +226,7 @@ describe("Proposals page", () => {
   });
 
   it("an empty list says when one comes, links to the failures it comes from, and gives a question for the chat", async () => {
-    current = { csrf_token: TOKEN, proposals: [] };
+    current = { csrf_token: TOKEN, min_cases: 2, proposals: [] };
     show();
     const empty = (await screen.findByText("No proposals yet", undefined, SLOW)).closest<HTMLElement>("[data-empty]")!;
     expect(empty.querySelector("svg")).not.toBeNull();
