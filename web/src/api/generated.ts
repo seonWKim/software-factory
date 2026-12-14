@@ -626,6 +626,11 @@ export type SchedulesEditOutput = { "schedule": { [key: string]: unknown } };
 /** Change only the fields given; null clears a USD cap. (POST /api/v1/schedules/edit, permission owner) */
 export const schedulesEdit = (token: string, input: SchedulesEditInput, signal?: AbortSignal) => postJson<SchedulesEditOutput & { error?: string }>("/api/v1/schedules/edit", token, input, signal);
 
+export type SchedulesEnableInput = { "id": string; "enabled": boolean };
+export type SchedulesEnableOutput = { "schedule": { [key: string]: unknown } };
+/** Turn a schedule on (enabled true: resume it at its first slot after now) or off (enabled false: pause it). (POST /api/v1/schedules/enable, permission owner) */
+export const schedulesEnable = (token: string, input: SchedulesEnableInput, signal?: AbortSignal) => postJson<SchedulesEnableOutput & { error?: string }>("/api/v1/schedules/enable", token, input, signal);
+
 export type SchedulesImproveInput = { "id": string };
 export type SchedulesImproveOutput = { "proposal": { [key: string]: unknown } };
 /** Propose a better text for a schedule with the Ask model; stores nothing. (POST /api/v1/schedules/improve, permission owner) */
