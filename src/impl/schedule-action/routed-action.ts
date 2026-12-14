@@ -19,7 +19,6 @@ import type { FactoryReadTool, FactoryReads, GrantBrokerDeps } from "../../core/
 import type { ToolSpec } from "../../shared/tools/types.js";
 import { type RunId, type Timestamp, type WorkItemId, usageTokens } from "../../shared/types.js";
 import type { ScheduleAction } from "../../interfaces/schedule-action.js";
-import type { Clock } from "../../interfaces/clock.js";
 import type { EgressScanner } from "../../shared/egress-scanner.js";
 import type { FactoryStore } from "../../interfaces/factory-store.js";
 import type { Loaded } from "../../load-config.js";
@@ -41,7 +40,7 @@ export const nodeGrantDeps: Omit<GrantBrokerDeps, "tools" | "read"> = {
  * stuck, and the Settings give overview.brief its project and review_time. Each answer is withheld. The api, ui and
  * config modules load on the first call, so this adapter adds no import cycle to compose.
  */
-export function statusRead(loaded: Pick<Loaded, "file" | "config">, d: { store: FactoryStore; clock: Clock; scanner: EgressScanner }): GrantBrokerDeps["read"] {
+export function statusRead(loaded: Pick<Loaded, "file" | "config">, d: { store: FactoryStore; clock: ServerDeps["clock"]; scanner: EgressScanner }): GrantBrokerDeps["read"] {
   return async (id, input) => {
     const [{ callCapability }, { REGISTRY }, { Withholder }, ui, { settingsBase }, { uiUserId }] = await Promise.all([
       import("../../api/registry.js"), import("../../api/index.js"), import("../../ui/withhold.js"), import("../../ui/settings-api.js"),
