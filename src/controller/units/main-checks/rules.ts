@@ -1,7 +1,8 @@
 // What main's newest runs on the forge say (design 05-alarms, main_checks): pure, over the pushed commits newest first.
-// The alarm's detail is not scanned yet (the unit scans it).
+// The alarm's detail is not scanned yet (the unit scans it). Each red check keeps its own first failing commit and last
+// passing commit in the open alarm's detail, so they survive past the 5 pushes read (`keptStarts` parses them back).
 
-import type { MainRun } from "../../../shared/forge.js";
+import type { MainFailure, MainRun } from "../../../shared/forge.js";
 
 /** How long commits may wait on main with no run finishing before the alarm says so. */
 export const STALE_MS = 3 * 3_600_000;
@@ -18,14 +19,34 @@ export type MainState =
   /** `at`: when what it tells happened; a dismissal after that covers it. `count`: the failing commits in a row. */
   | { kind: "alarm"; detail: string; count: number; at: number };
 
-export function mainState(runs: readonly MainRun[], branch: string, now: number): MainState {
+/** A red check's start as the open alarm's detail kept it: `first` as written (its " or earlier" included), `last` a sha or null. */
+export interface KeptStart {
+  first: string;
+  last: string | null;
+}
+
+const SHA = "[0-9a-f]{12}";
+const PART = new RegExp(`^(.+) failed; first failing commit: (${SHA}(?: or earlier)?); last passing commit: (?:(${SHA})|none in the last \\d+ pushes)(?:; run: .*)?$`);
+
+/** The starts an open alarm's detail names, by check label; parts that do not match (the 3-hour text) are ignored. */
+export function keptStarts(detail: string | null | undefined): Map<string, KeptStart> {
+  const kept = new Map<string, KeptStart>();
+  for (const part of (detail ?? "").split("; also ")) {
+    const m = PART.exec(part);
+    if (!m) continue;
+    for (const name of m[1]!.split(", ")) kept.set(name, { first: m[2]!, last: m[3] ?? null });
+  }
+  return kept;
+}
+
+export function mainState(runs: readonly MainRun[], branch: string, now: number, kept: ReadonlyMap<string, KeptStart> = new Map()): MainState {
   const finished = runs.filter((r) => r.finished_at !== null);
   const newest = finished[0];
   const red = newest?.state === "failed" ? redRuns(finished) : [];
   const parts: string[] = [];
   let at = 0;
   if (newest && red.length > 0) {
-    parts.push(redText(red, runs));
+    parts.push(redText(red, runs, kept));
     at = Date.parse(newest.finished_at!);
   }
   // The commits pushed after the newest finished one that have checks; the wait starts at the oldest of them, so the
@@ -48,16 +69,23 @@ function redRuns(finished: readonly MainRun[]): MainRun[] {
   return finished.slice(0, passed === -1 ? finished.length : passed);
 }
 
-function redText(red: readonly MainRun[], runs: readonly MainRun[]): string {
+const label = (f: MainFailure) => (f.timed_out ? `${f.name} (stopped by its time limit)` : f.name);
+
+/** Checks failing now, grouped by their start: each check names its own first failing commit and last passing commit. */
+function redText(red: readonly MainRun[], runs: readonly MainRun[], kept: ReadonlyMap<string, KeptStart>): string {
   const { failed } = red[0]!;
-  const names = failed.slice(0, NAMES).map((f) => (f.timed_out ? `${f.name} (stopped by its time limit)` : f.name));
-  if (failed.length > NAMES) names.push(`${failed.length - NAMES} more`);
   const green = runs.find((r) => r.state === "passed");
+  const labels = failed.slice(0, NAMES).map(label);
+  if (failed.length > NAMES) labels.push(`${failed.length - NAMES} more`);
+  const groups = new Map<string, string[]>();
+  for (const name of labels) {
+    const old = kept.get(name);
+    const oldest = red.findLast((r) => r.failed.some((f) => label(f) === name)) ?? red.at(-1)!;
+    const first = old?.first ?? `${short(oldest.sha)}${green ? "" : " or earlier"}`;
+    const last = green ? short(green.sha) : old?.last ?? `none in the last ${runs.length} pushes`;
+    const key = `first failing commit: ${first}; last passing commit: ${last}`;
+    groups.set(key, [...(groups.get(key) ?? []), name]);
+  }
   const url = failed.find((f) => f.url !== null)?.url;
-  return [
-    `${names.join(", ")} failed`,
-    `first failing commit: ${short(red.at(-1)!.sha)}${green ? "" : " or earlier"}`,
-    `last passing commit: ${green ? short(green.sha) : `none in the last ${runs.length} pushes`}`,
-    ...(url ? [`run: ${url}`] : []),
-  ].join("; ");
+  return [[...groups].map(([key, names]) => `${names.join(", ")} failed; ${key}`).join("; also "), ...(url ? [`run: ${url}`] : [])].join("; ");
 }
