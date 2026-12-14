@@ -468,4 +468,4 @@ export function unansweredDepartures(runs: readonly Run[], changes: readonly Sta
 
 /** The list the finish prints and the item's comment shows; none when there are no departures. */
 export const departureLines = (texts: readonly string[]): string[] =>
-  texts.length === 0 ? [] : [`${texts.length} departures wait for your yes:`, ...texts.map((t) => `- ${t}`)];
+  texts.length === 0 ? [] : [`${texts.length} ${texts.length === 1 ? "departure waits" : "departures wait"} for your yes:`, ...texts.map((t) => `- ${t}`)];

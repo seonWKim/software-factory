@@ -52,7 +52,7 @@ describe("the local handler's hints", () => {
     const item = await itemAtSpec(store);
     const r = await command(store, "approve", [item.id]);
     expect(r.code).toBe(0);
-    expect(r.out).toEqual([expect.stringContaining(`see \`gb task show ${item.id}\``), `If the factory refuses it, \`gb task show ${item.id.slice(3, 11)}\` says why.`]);
+    expect(r.out).toEqual([expect.stringContaining(`for ${item.id.slice(3, 11)} as `), `If the factory refuses it, \`gb task show ${item.id.slice(3, 11)}\` says why.`]);
     expect(r.out.join("\n")).not.toContain("factory task show");
   });
 
@@ -61,7 +61,7 @@ describe("the local handler's hints", () => {
     const { store } = await newStore();
     const item = await itemAtSpec(store);
     const r = await command(store, "approve", [item.id]);
-    expect(r.out).toEqual([expect.stringContaining(`see \`factory task show ${item.id}\``), `If the factory refuses it, \`factory task show ${item.id.slice(3, 11)}\` says why.`]);
+    expect(r.out).toEqual([expect.stringContaining(`for ${item.id.slice(3, 11)} as `), `If the factory refuses it, \`factory task show ${item.id.slice(3, 11)}\` says why.`]);
   });
 
   it("a short ID names the item: show ends with its refusal section, approve's hint names the short ID", async () => {
@@ -73,7 +73,7 @@ describe("the local handler's hints", () => {
     expect(shown.out[0]).toContain(short);
     expect(shown.out.slice(-2)).toEqual(["Last refused command", "  (none)"]);
     const r = await command(store, "approve", [`wi_${short}`]);
-    expect(r.out).toEqual([expect.stringContaining(`see \`factory task show ${item.id}\``), `If the factory refuses it, \`factory task show ${item.id.slice(3, 11)}\` says why.`]);
+    expect(r.out).toEqual([expect.stringContaining(`for ${item.id.slice(3, 11)} as `), `If the factory refuses it, \`factory task show ${item.id.slice(3, 11)}\` says why.`]);
     expect((await store.listCliCommandsAfter(0, 10)).map((c) => c.args.item)).toEqual([item.id]);
   });
 
@@ -85,6 +85,17 @@ describe("the local handler's hints", () => {
     const text = r.out.join("\n");
     expect(text).not.toMatch(/controller|poll|wi_[0-9a-f]{8}/i);
     expect(r.out.at(-1)).toBe(`If the factory refuses it, \`factory task show ${item.id.slice(3, 11)}\` says why.`);
+  });
+
+  it.each(["approve", "revise", "reject", "resolve", "merge"])("%s <short id>, as the handler prints it, has no controller, poll or full ID and names task show once", async (word) => {
+    const { store } = await newStore();
+    const item = await itemAtSpec(store);
+    const short = item.id.slice(3, 11);
+    const r = await command(store, word, [short]);
+    const text = r.out.join("\n");
+    expect(text).not.toMatch(/controller|poll|wi_[0-9a-f]{8}/i);
+    expect(text.match(/task show/g)?.length ?? 0).toBeLessThanOrEqual(1);
+    if (word !== "merge") expect(r.out[0]).toMatch(new RegExp(`^stored \`/${word}\` for ${short} as .* \\(command \\d+\\); the factory applies it shortly\\.$`));
   });
 
   it("task show prints a stored refusal's time as a short local time, not an ISO timestamp", async () => {

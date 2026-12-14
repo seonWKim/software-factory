@@ -377,8 +377,8 @@ export type ItemsMergedOutput = { "says": string; "hours": number; "since": stri
 export const itemsMerged = (input: ItemsMergedInput): Promise<ItemsMergedOutput> => getJson<ItemsMergedOutput>("/api/v1/items/merged" + query(input));
 
 export type ItemsPlanInput = { "id": string };
-export type ItemsPlanOutput = { "id": string; "title": string | null; "done_criteria": Array<string>; "allowed_paths": Array<string>; "updated_at": string };
-/** One item's plan alone: id, title, the stored done-when lines (done_criteria), allowed_paths and updated_at; 404 for an unknown item. (GET /api/v1/items/:id/plan, permission read) */
+export type ItemsPlanOutput = { "id": string; "title": string | null; "problem": string | null; "done_criteria": Array<string>; "decisions": Array<{ "question": string; "default": string | null }>; "waiting": boolean; "allowed_paths": Array<string>; "updated_at": string };
+/** One item's plan alone: id, title, the newest stored spec's problem (null: none), the stored done-when lines (done_criteria), the spec's decisions for the owner (each question with its default, null when it has none), waiting (true when the item waits for the owner, as items.get's why.next_actor says), allowed_paths and updated_at; 404 for an unknown item. (GET /api/v1/items/:id/plan, permission read) */
 export const itemsPlan = (input: ItemsPlanInput): Promise<ItemsPlanOutput> => { const { id: _id, ...rest } = input; return getJson<ItemsPlanOutput>(`/api/v1/items/${encodeURIComponent(input.id)}/plan` + query(rest)); };
 
 export type ItemsPlansInput = { [key: string]: never };
@@ -630,6 +630,11 @@ export type SchedulesEditInput = { "id": string; "title"?: string; "cadence"?: s
 export type SchedulesEditOutput = { "schedule": { [key: string]: unknown } };
 /** Change only the fields given; null clears a USD cap. (POST /api/v1/schedules/edit, permission owner) */
 export const schedulesEdit = (token: string, input: SchedulesEditInput, signal?: AbortSignal) => postJson<SchedulesEditOutput & { error?: string }>("/api/v1/schedules/edit", token, input, signal);
+
+export type SchedulesEnableInput = { "id": string; "enabled": boolean };
+export type SchedulesEnableOutput = { "schedule": { [key: string]: unknown } };
+/** Turn a schedule on (enabled true: resume it at its first slot after now) or off (enabled false: pause it). (POST /api/v1/schedules/enable, permission owner) */
+export const schedulesEnable = (token: string, input: SchedulesEnableInput, signal?: AbortSignal) => postJson<SchedulesEnableOutput & { error?: string }>("/api/v1/schedules/enable", token, input, signal);
 
 export type SchedulesImproveInput = { "id": string };
 export type SchedulesImproveOutput = { "proposal": { [key: string]: unknown } };

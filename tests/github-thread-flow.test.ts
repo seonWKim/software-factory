@@ -6,7 +6,7 @@ import { OwnerAuth } from "../src/core/authorize.js";
 
 import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import { type CliAction, type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
+import { type CliAction, type LocalCliDeps, runLocalCli, shortItemId } from "../src/core/local-cli.js";
 import type { UserId, WorkerId, WorkItem, WorkItemId } from "../src/shared/types.js";
 import { Worker } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
@@ -420,7 +420,7 @@ describe("CLI commands on a GitHub item (design 05-sources, CLI intake)", () => 
     const calls = f.hub.calls.length;
     const r = await f.cli(ME, approve(item.id, "ship it"));
     expect(r.code).toBe(0);
-    expect(r.lines[0]).toContain(`stored \`/approve\` for ${item.id} as ${ME}`);
+    expect(r.lines[0]).toContain(`stored \`/approve\` for ${shortItemId(item.id)} as ${ME}`);
     expect(f.hub.calls).toHaveLength(calls);
     expect(await f.store.listUnmirroredCliCommands(10)).toEqual([
       expect.objectContaining({ actor: ME, command: "approve", args: { item: item.id, text: "ship it" }, mirror: true }),

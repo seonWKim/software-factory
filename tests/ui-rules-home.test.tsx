@@ -36,16 +36,15 @@ describe("Rules page", () => {
     expect(document.querySelector('[class*="max-w-5xl"]')).toBeNull();
   });
 
-  it("the picker shows the home in use only: no radio, the path and the missing file only inside Details", async () => {
+  it("tools missing: the Rules page shows the empty state only, with no picker and no second warn notice", async () => {
     s.current = off({ home: { path: "/Users/me/agents", missing: "bin/evolve", homes: HOMES }, turn_on: null });
     await show();
-    await waitFor(() => expect(check()).not.toBeNull(), SLOW);
+    await screen.findByText("Rules are off", {}, SLOW);
+    expect(document.querySelector("[data-home]")).toBeNull();
     expect(screen.queryByRole("radio")).toBeNull();
-    expect(check().textContent).toContain("They are missing: how to set them up.");
-    expect(check().textContent).not.toMatch(/\/Users\/me|bin\/evolve|not this one/);
-    fireEvent.click(within(check()).getByText("Details"));
-    expect(check().textContent).toContain("The rules tools are missing or cannot run in /Users/me/agents.");
-    expect(check().textContent).toContain("Missing: bin/evolve");
+    expect(document.body.textContent).not.toContain("They are missing");
+    expect(document.body.textContent).not.toContain("The rules tools are missing on this computer.");
+    expect(document.body.textContent).not.toMatch(/\/Users\/me|bin\/evolve/);
     expect(s.posts).toEqual([]);
     expect(screen.queryAllByRole("button", { name: "Turn on" })).toEqual([]);
   });
@@ -76,12 +75,11 @@ describe("Rules page", () => {
     expect(screen.queryByRole("region", { name: "Waiting for you" })).toBeNull();
   });
 
-  it("ledger off, home not found: names the missing file, with no path field and no Turn on, and tells nobody where to put the CLIs", async () => {
+  it("ledger off, home not found: no path field and no Turn on, and tells nobody where to put the CLIs", async () => {
     s.current = off({ home: { path: "/Users/me/.agents", missing: "bin/evolve", homes: [{ path: "/Users/me/.agents", missing: "bin/evolve" }] }, turn_on: null });
     await show();
-    await waitFor(() => expect(document.querySelector("[data-home]")).not.toBeNull(), SLOW);
-    const text = document.querySelector("[data-home]")!.textContent!;
-    expect(text).toContain("They are missing: how to set them up.");
+    await screen.findByText("Rules are off", {}, SLOW);
+    const text = document.body.textContent!;
     expect(text).not.toMatch(/\bput\b/i);
     expect(screen.queryAllByRole("button")).toEqual([]);
     expect(screen.queryByRole("textbox")).toBeNull();
@@ -105,10 +103,9 @@ describe("Rules page", () => {
     expect(visible).not.toContain("AGENTS_HOME");
     expect(visible).not.toMatch(/[A-Z][A-Z0-9_]{3,}/);
     expect(visible).not.toMatch(/bin\/(tacit|evolve)/);
-    expect(visible).toContain("They are missing: how to set them up.");
-    expect(document.body.textContent).not.toContain("Missing: bin/tacit"); // lazy: not in the page until opened
-    fireEvent.click(within(check()).getByText("Details"));
-    expect(check().textContent).toContain("Missing: bin/tacit");
+    expect(visible).not.toContain("They are missing");
+    expect(document.querySelector("[data-home]")).toBeNull(); // the empty state already says it
+    expect(document.body.textContent).not.toContain("Missing: bin/tacit");
   });
 
   it("with the rules home off, the Turn on empty state comes before Auto-approve", async () => {

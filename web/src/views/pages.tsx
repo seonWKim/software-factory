@@ -807,8 +807,8 @@ export function HealthPage() {
   // The timeline's window and the item a graph node lights up in it (design 09-dashboard-workers).
   const [workersWindow, setWorkersWindow] = useState<WorkerWindow>("6h");
   const [highlight, setHighlight] = useState<string | null>(null);
-  if (health.isError) return <><PageHeader title={t("page.health")} /><ErrorNote error={health.error} /></>;
-  if (!health.data) return <><PageHeader title={t("page.health")} /><Loading rows={6} label="loading.health" onRetry={() => void health.refetch()} /></>;
+  if (health.isError) return <><PageHeader title={t("page.health")} description={t("health.pageDescription")} /><ErrorNote error={health.error} /></>;
+  if (!health.data) return <><PageHeader title={t("page.health")} description={t("health.pageDescription")} /><Loading rows={6} label="loading.health" onRetry={() => void health.refetch()} /></>;
   const order = ["fail", "warn", "ok"];
   const checks = [...health.data.checks].sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
   const open = checks.filter((c) => c.status !== "ok");
@@ -871,7 +871,7 @@ export function HealthPage() {
   };
   return (
     <>
-      <PageHeader title={t("page.health")} />
+      <PageHeader title={t("page.health")} description={t("health.pageDescription")} />
       <PageToolbar tabs={<Tabs label={t("health.tabs")} options={options} value={tab} onChange={pick} />}>
         {tab === "runs" && <FailuresWindowSwitch value={failuresWindow} onChange={setFailuresWindow} />}
       </PageToolbar>
