@@ -35,8 +35,19 @@ async function implement(
     if (!(held instanceof RunFailure) || held.code === "lease_lost") throw held;
     // The paths are read after the commits were kept; a failed read keeps the failure and stores no files.
     const found = point ? await outcomeFiles(w, run, item, handle, point.base, point.dirs) : { files: [], base_sha: null };
-    throw new RunFailure(held.code, held.message, held.infra, { ...held.extra, ...found });
+    throw new RunFailure(held.code, held.message, held.infra, { ...held.extra, ...found, ...(await askedPaths(w, run, item)) });
   }
+}
+
+/**
+ * The paths the item's last implement run asked for (its needs_human `paths`), as `{ asked_paths }`, or nothing. A run that then
+ * fails for another reason (a timeout) still shows them and the `/retry +paths` reply in its failure comment.
+ */
+async function askedPaths(w: Worker, run: Run, item: WorkItem): Promise<{ asked_paths?: string[] }> {
+  const last = (await w.d.store.listRuns(item.id)).filter((r) => r.kind === "implement" && r.id !== run.id).at(-1);
+  const ask = last?.outcome?.status === "succeeded" ? last.outcome.data.needs_human as { paths?: unknown } | null | undefined : undefined;
+  const paths = Array.isArray(ask?.paths) ? ask.paths.filter((p): p is string => typeof p === "string") : [];
+  return paths.length > 0 ? { asked_paths: paths } : {};
 }
 
 /** The prompt section after the factory merged the base before the builder started: merged, do not merge again, and what is left. */

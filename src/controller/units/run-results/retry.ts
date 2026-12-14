@@ -9,7 +9,7 @@ import {
   type FailureClass, type StateChangeDetail, SYSTEM, footerAfter, fenced, CHECKS_ENV, CHECKS_ENV_LIMIT, PROVIDER_SETUP, RECURRING_FAILURE,
   REPEATED_FAILURE, SESSION_RELEASED, STALL_STREAK_HOLD, doneChecksDetail, failingTests, failureClass, failureLine, firstErrorLine,
   repeatsFastInfraFailure, repeatsLastFailure, retryDelayMs, retryKey, retryNotBefore, runKindLabel, sameStep, itemSizeCaps, stallStreak, stripAnsi,
-  suggestedSplit, takenOver, keptWip,
+  suggestedSplit, takenOver, keptWip, retryPathsReply,
 } from "./run-results.unit.js";
 
 /** error_code of an implement run whose diff is over max_diff_lines or max_diff_files (design §4). */
@@ -64,11 +64,19 @@ export const describeFailure = (code: string): string => FAILURES[code] ?? "the 
 /** A run-failed comment's error code, in a Details fold after its plain sentence (issue #758), never in the sentence. */
 export const codeDetails = (code: string): string[] => ["", "<details><summary>Details</summary>", "", `Error code \`${code}\`: ${describeFailure(code)}.`, "", "</details>", ""];
 
+/** For a failed implement run that asked for paths: the paths and the `/retry +paths` reply, as comment lines; else "". */
+function askedLines(run: Run): string {
+  const paths = run.kind === "implement" && run.outcome?.status === "failed" ? run.outcome.asked_paths ?? [] : [];
+  const reply = retryPathsReply(paths);
+  if (!reply) return "";
+  return `\n\nBefore it failed, the agent asked for paths outside the allowed paths: ${[...new Set(paths)].map((p) => `\`${p}\``).join(", ")}. To allow them and run it again, reply:\n\n\`\`\`\n${reply}\n\`\`\``;
+}
+
 /** The plain failed-run block: blocked on a human with `run_failed:<kind>:<code>`, one comment offering `/retry`. */
 export async function failedBlock(c: Ctx, it: WorkItem, run: Run, code: string): Promise<Decision> {
   const patch = { blocked_on: "human" as const, blocked_reason: `run_failed:${run.kind}:${code}` };
   const url = await c.unit("outbox").comment(it, `run-failed:${run.id}`,
-    `The ${runKindLabel(run.kind)} run failed (\`${code}\`). Comment \`/retry\` to run it again.\n\n${footerAfter(it, patch)}`, "failure_comment_url");
+    `The ${runKindLabel(run.kind)} run failed (\`${code}\`). Comment \`/retry\` to run it again.${askedLines(run)}\n\n${footerAfter(it, patch)}`, "failure_comment_url");
   return {
     patch: { ...patch, failure_comment_url: url },
     actor: SYSTEM,
@@ -352,7 +360,7 @@ async function lastAttemptComment(c: Ctx, it: WorkItem, run: Run, code: string, 
     ...(tail
       ? ["<details><summary>Output tail of the last run</summary>", "", fenced(tail), "", "</details>", ""]
       : ["The last run left no output.", ""]),
-    "Comment `/retry` to run it again.",
+    `Comment \`/retry\` to run it again.${askedLines(run)}`,
     "",
     footer,
   ].join("\n");
