@@ -66,7 +66,7 @@ export function SettingsPage() {
   return (
     <>
       {column && <SecondColumn column={column} page={t("page.settings")} tabs={tabs} value={tab} onChange={setTab} hrefOf={(id) => `${BASE}settings?tab=${id}`} />}
-      <PageHeader title={t("page.settings")} width="read" />
+      <PageHeader title={t("page.settings")} width="read" description={t("settings.pageDescription")} />
       {settings.isError ? <ErrorNote error={settings.error} /> : !v ? <Loading rows={8} label="loading.settings" onRetry={() => void settings.refetch()} /> : (
         <>
           {(tabBar || tab === "advanced") && (

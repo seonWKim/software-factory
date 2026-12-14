@@ -62,6 +62,7 @@ beforeEach(() => {
       "/api/v1/items": { as_of: AT, total: list.length, items: list, facets: { allStates: list.length, state: {} }, counts: { open: 0, running: 0 } },
       "/api/v1/tasks": TASKS,
       "/api/v1/pauses": { pauses: [], csrf_token: null },
+      "/api/v1/commands": { capabilities: [{ id: "items.command" }] },
       "/api/v1/session": { as_of: AT, csrf_token: "tok", commands_enabled: true, actor: "local:me", actor_source: "environment" },
     };
     for (const [id, d] of Object.entries(DETAILS)) bodies[`/api/v1/items/${id}`] = d;
@@ -258,9 +259,10 @@ describe("Copy as CLI command and shortcut hints", () => {
     expect(cliCommand("done", "tk_1")).toBe("factory task done tk_1");
   });
 
-  it("the top bar's Search button's tooltip shows ⌘K in a Kbd", async () => {
+  it("below 820px the top bar's Search or run is an icon whose tooltip shows ⌘K in a Kbd", async () => {
+    vi.stubGlobal("innerWidth", 819);
     mount("/app/items");
-    const search = await screen.findByRole("button", { name: "Search" });
+    const search = await screen.findByRole("button", { name: "Search or run" });
     fireEvent.focus(search);
     const tip = await screen.findByRole("tooltip");
     expect(tip.querySelector("kbd")?.textContent).toBe("⌘K");

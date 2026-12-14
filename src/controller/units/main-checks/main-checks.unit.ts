@@ -11,7 +11,7 @@ import type { ControllerReader, ControllerWrite } from "../kernel.js";
 import type { ControllerDecision, Ctx } from "../context.js";
 import { controllerUnit } from "../context.js";
 import { SYSTEM } from "../support.js";
-import { mainState } from "./rules.js";
+import { keptStarts, mainState } from "./rules.js";
 
 const SLOT_MS = 5 * 60_000;
 /** Most alerts read to find the open one, as the status views read (src/ui/alarms.ts). */
@@ -36,12 +36,12 @@ export class MainChecksUnit {
       this.c.k.d.log.warn("reading main's checks failed", { error: errorText(err) });
       return [];
     }
-    const state = mainState(runs, branch, now);
-    if (state.kind === "unknown") return [];
     const pattern_key = `main_checks:${branch}`;
     const last = (await r.listAlerts({ limit: ALERTS_READ })).find((a) => a.pattern_key === pattern_key);
     const dismissed = last?.dismissed_at !== undefined && last.dismissed_at >= last.created_at ? Date.parse(last.dismissed_at) : null;
     const open = last && dismissed === null ? last : null;
+    const state = mainState(runs, branch, now, keptStarts(open?.detail));
+    if (state.kind === "unknown") return [];
     if (state.kind === "green") return open ? [{ kind: "host_alert_clear", alert_id: open.id, actor: SYSTEM.id as UserId }] : [];
     const detail = (await r.scan("ui", state.detail)).clean ? state.detail : null;
     if (open) return open.detail === detail ? [] : [{ kind: "alert_detail", alert_id: open.id, detail }];

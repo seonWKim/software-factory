@@ -26,6 +26,7 @@ describe.each([{ name: "sqlite", make: newStore }])("FactoryStore contract: $nam
     const dropped = ["identity_local_users", "identity_local_user_changes"];
     const DOMAIN_TABLES = [
       ...BASELINE_TABLES.map((t) => renamed.get(t) ?? t).filter((t) => !(ARCHIVE_ONLY as readonly string[]).includes(t) && !merged.includes(t) && !dropped.includes(t)),
+      "controller_audit_samples",
       "legacy_inbound_app_requests",
       "legacy_inbound_commands",
       // Rebuilt without pr_number (src/controller/migrations/20261112T1200-controller-change-ref-only); kept until its contract step.

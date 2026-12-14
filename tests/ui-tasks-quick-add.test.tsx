@@ -175,9 +175,11 @@ describe("quick add", () => {
       type(words);
       await waitFor(() => expect(preview()?.textContent).toContain("+backend"), SLOW);
       const text = preview()!.textContent!;
-      for (const part of ["Date: 2026-11-13", "Time: 09:00", "Repeat: none", "Project: +backend", "Priority: none", "Not understood, kept in the title: every week"]) {
+      for (const part of ["Date: Fri, Nov 13", "Time: 9:00 AM", "Repeat: none", "Project: +backend", "Priority: none", "Not understood, kept in the title: every week"]) {
         expect(text).toContain(part);
       }
+      expect(text).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+      expect(text).not.toMatch(/\b\d{2}:\d{2}\b/);
       expect(asked).toEqual([words]);
       expect(s.posts).toHaveLength(0);
     });

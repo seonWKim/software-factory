@@ -26,6 +26,11 @@ export type QuickAddResult = { ok: true; task: TaskFields; unread: string[] } | 
 type QuickEditResult = { ok: true; edit: TaskEdit } | { ok: false; reason: string };
 
 const RECURRENCES: readonly Recurrence[] = ["day", "week", "month"];
+const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+/** A weekday name or its 3-letter short form, or a month name or short form (not read as a date). */
+const isWeekday = (w: string) => WEEKDAYS.some((d) => d === w || d.slice(0, 3) === w);
+const isMonth = (w: string) => MONTHS.some((m) => m === w || m.slice(0, 3) === w);
 
 /** A real calendar date, `YYYY-MM-DD`. */
 function validDate(s: string): boolean {
@@ -63,7 +68,7 @@ function readDuration(w: string): number | { refused: string } | null {
 }
 
 /** The fields the words give (the title: the words left, "" when none), or the reason they are refused. */
-function scan(words: string): { ok: true; edit: TaskEdit; title: string; unread: string[] } | { ok: false; reason: string } {
+function scan(words: string): { ok: true; edit: TaskEdit; title: string; unread: string[]; timeWords: string[] } | { ok: false; reason: string } {
   const tokens = words.trim().split(/\s+/).filter((w) => w !== "");
   // The recurrence: only `every day|week|month` as the last two words.
   const [every, unit] = tokens.slice(-2).map((w) => w.toLowerCase());
@@ -73,6 +78,7 @@ function scan(words: string): { ok: true; edit: TaskEdit; title: string; unread:
   const unread: string[] = [];
   let due: DueDay | null = null;
   let due_time: string | null = null;
+  const timeWords: string[] = [];
   let duration_minutes: number | null = null;
   let priority: TaskPriority | null = null;
   let list: string | null = null;
@@ -96,7 +102,9 @@ function scan(words: string): { ok: true; edit: TaskEdit; title: string; unread:
       due = { date: w };
     } else if (readTime(w) !== null || (lower === "at" && readTime(tokens[i + 1] ?? "") !== null)) {
       // `at` is read only with the time after it.
-      const time = readTime(lower === "at" && readTime(w) === null ? tokens[++i]! : w)!;
+      const at = lower === "at" && readTime(w) === null;
+      const time = readTime(at ? tokens[++i]! : w)!;
+      timeWords.push(...(at ? [w, tokens[i]!] : [w]));
       if (typeof time !== "string") return { ok: false, reason: time.refused };
       refused = once("due time");
       due_time = time;
@@ -124,6 +132,16 @@ function scan(words: string): { ok: true; edit: TaskEdit; title: string; unread:
       if (pair) i++;
       title.push(...(pair ? [w, next] : [w]));
       unread.push(pair ? `${w} ${next}` : w);
+    } else if (lower === "next" && isWeekday((tokens[i + 1] ?? "").toLowerCase())) {
+      // A day word the grammar does not read: kept in the title and reported, never turned into a date.
+      title.push(w, tokens[++i]!);
+      unread.push(`${w} ${tokens[i]}`);
+    } else if (isWeekday(lower)) {
+      title.push(w);
+      unread.push(w);
+    } else if (isMonth(lower) && /^\d{1,2}$/.test(tokens[i + 1] ?? "")) {
+      title.push(w, tokens[++i]!);
+      unread.push(`${w} ${tokens[i]}`);
     } else title.push(w);
     if (refused !== null) return { ok: false, reason: refused };
   }
@@ -136,7 +154,7 @@ function scan(words: string): { ok: true; edit: TaskEdit; title: string; unread:
   if (list !== null) edit.list = list;
   if (recurrence !== null) edit.recurrence = recurrence;
   if (projects.length > 0) edit.projects = projects;
-  return { ok: true, edit, title: title.join(" "), unread };
+  return { ok: true, edit, title: title.join(" "), unread, timeWords };
 }
 
 /** Why a recurrence with no due date is refused, by quick-add and by an edit. */
@@ -147,9 +165,12 @@ export function parseQuickAdd(words: string): QuickAddResult {
   if (!s.ok) return s;
   if (s.title === "") return { ok: false, reason: "the title is empty: give some words besides the quick-add tokens" };
   const { due = null, due_time = null, duration_minutes = null, priority = null, list = null, recurrence = null, projects } = s.edit;
-  const day: DueDay | null = due === null && due_time !== null ? { days_from_today: 0 } : due;
+  // A time with a day word that was not read is stored with no date and no time: its words stay in the title.
+  const lost = due === null && due_time !== null && s.unread.some((u) => !u.startsWith("every"));
+  const day: DueDay | null = due === null && due_time !== null && !lost ? { days_from_today: 0 } : due;
   if (recurrence !== null && day === null) return { ok: false, reason: needsDueDate(recurrence) };
-  return { ok: true, task: { title: s.title, list, priority, due: day, due_time, duration_minutes, recurrence, ...(projects ? { projects } : {}) }, unread: s.unread };
+  const title = lost ? `${s.title} ${s.timeWords.join(" ")}` : s.title;
+  return { ok: true, task: { title, list, priority, due: day, due_time: lost ? null : due_time, duration_minutes, recurrence, ...(projects ? { projects } : {}) }, unread: s.unread };
 }
 
 /** The fields an edit's words name, and only those: words with no title leave the title out. No words: refused. */

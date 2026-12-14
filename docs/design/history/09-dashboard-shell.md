@@ -1,5 +1,7 @@
 ## History
 
+- **The top bar held only the mode, Stop all agents, Search and a More menu** (2026-11-24 until 2026-12-14, wi_e60e4785, the first decision of 09-dashboard-top-bar.md). Before: the mode chip ("Auto · merges ≤ risk level N" or "Manual") at the left, then at the right "update failed", Stop all agents, a Search icon and More; no project, working count, cost or Needs you.
+
 - **Shortcuts was a labelled sidebar row and the running revision the line under it** (2026-11-24 until 2026-12-14, wi_465bde46, the first decision of 09-dashboard-top-bar.md). Before: `ShortcutsLink` in the sidebar footer, and `FactoryRevision` at the labels' left edge, hidden when the sidebar showed icons only.
 - **The sidebar had labels and could be collapsed to its icons from 1024px up** (2026-12-13 until 2026-12-14, wi_465bde46, the icon rail at the top of 09-dashboard-shell.md). Before: 176px (`w-44`) with the mark, the wordmark, labelled links and the Tasks count, 56px when collapsed or below 1024px, by a toggle beside the wordmark or ⌘B outside a field, kept under `sf.shell.sidebar`; Tasks and Settings always showed their own tab bar.
 - **The sidebar was always 176px from 1024px up** (2026-11-22 until 2026-12-13; replaced by the collapsible sidebar decision at the top of 09-dashboard-shell.md). Before: only the window's width made it icons.

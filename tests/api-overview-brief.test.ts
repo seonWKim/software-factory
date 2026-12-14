@@ -12,6 +12,7 @@ import { GreenBaseStore } from "../src/controller/units/local-merge/green-base.j
 import { storeSql } from "../src/impl/store/sql/store-sql.js";
 import { ALERT_DEDUPE_MS, REVERTED_TO_GREEN } from "../src/shared/alerts.js";
 import { whenText } from "../src/shared/plain-words.js";
+import { alarmFullText } from "../src/ui/alarms.js";
 import { claimRequested } from "./helpers/bus-claim.js";
 import { w1 } from "./helpers/store.js";
 import type { ServerDeps } from "../src/ui/server.js";
@@ -166,6 +167,14 @@ describe("the digest's numbers explain themselves", () => {
     expect(b.needs_you).toMatchObject({ tasks_page_count: 2, now: { total: 1 }, later: { from: "09:00", total: 2 }, alarms: { total: 1 } });
   });
 
+  it("an alarm is never cut: the size a program holds stays beside how fast it grew, and the command stays whole", () => {
+    const detail = "fseventsd grew 39.6 GB a day over the last hour, over the 2 GB a day limit (it holds 2.2 GB). Restart it: `sudo killall fseventsd`";
+    const text = alarmFullText({ id: "al_1", pattern: "host_process_memory", pattern_key: "host_process_memory:fseventsd", error_code: "memory_growing", count: 2, detail, created_at: "2026-12-12T00:00:00.000Z" as never });
+    const command = `Open the Health page (/app/health), ${"or run the command it names, ".repeat(6)}then dismiss it`;
+    expect(of([], { system_actions: [{ text, command }] }).needs_you.alarms.items).toEqual([{ text, do: command }]);
+    expect(text).toContain(detail);
+  });
+
   it("a run that clashes with another item's counts as running, not as waiting, though its state is blocked", () => {
     const b = of([row(2, { item_phase: "blocked_by_task", run: { kind: "review", status: "running", started_at: "2026-12-12T00:30:00.000Z" } })]);
     expect(b.running).toMatchObject({ total: 1, items: [{ id: "00000002", title: "Item 2", doing: "review" }] });
@@ -203,7 +212,7 @@ describe("the digest's numbers explain themselves", () => {
 
 describe("at a real store's size (CHAT_EVAL_FIXTURE_LARGE)", () => {
   const call = async (args: unknown) => {
-    const r = await callFeatureTool(chatEvalCaller).call(args);
+    const r = await callFeatureTool(chatEvalCaller, () => new Date("2026-11-27T00:05:00.000Z")).call(args);
     expect(r.ok).toBe(true);
     return (r.ok ? r.content : null) as { result: Record<string, unknown>; trimmed?: { field: string; shown: number; total: number }[] };
   };

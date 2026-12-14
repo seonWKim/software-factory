@@ -14,8 +14,8 @@ const PAGE_MODULE = "../web/src/views/schedules.js";
 const { SchedulesTab } = (await import(/* @vite-ignore */ PAGE_MODULE)) as { SchedulesTab: FunctionComponent<{ switcher: unknown }> };
 const BADGE_MODULE = "../web/src/components/ui/badge.js";
 
-// The Schedules page over a faked server (design 09-dashboard-schedules): a table of schedules with a Switch and a
-// "⋯" menu per row, the selected schedule's runs, and New schedule and Edit in one Dialog. The routes themselves are
+// The Schedules page over a faked server (design 09-dashboard-schedules): a fact Card per schedule with a Switch and a
+// "⋯" menu, the selected schedule's runs, and New schedule and Edit in one Dialog. The routes themselves are
 // tested over the real store in the phase 1 tests.
 
 const SLOW = { timeout: 5_000 };
@@ -46,6 +46,12 @@ let refusal: string | null;
 /** The draft and improve requests, apart from the writes; a model failure the next one answers with. */
 let proposals: { path: string; body: Record<string, unknown> }[];
 let modelFailure: string | null;
+/** The ready-made schedules, as the server lists them (tests/schedules-api.test.ts checks the list itself). */
+const TEMPLATES = [
+  { title: "Nightly check", cadence: "daily", spec: "21:00", action: "agent", body: "Read the project's code and tests." },
+  { title: "Weekly brief", cadence: "weekly", spec: "mon 08:00", action: "agent", body: "Write one page." },
+  { title: "Feedback review", cadence: "weekly", spec: "fri 16:00", action: "feedback", body: "Find problems that come up more than once." },
+];
 
 beforeEach(() => {
   schedules = [schedule("sch_aaaa1111", "Nightly docs check"), schedule("sch_bbbb2222", "Weekly review", { next_due_at: null, cadence: { kind: "weekly", spec: "mon 09:00" } })];
@@ -66,6 +72,7 @@ beforeEach(() => {
     const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
     if (u.pathname === "/api/v1/session") return json(200, { csrf_token: TOKEN, actor: "local:owner", commands_enabled: true });
     if (u.pathname === "/api/v1/schedules" && !init?.method) return json(200, { schedules });
+    if (u.pathname === "/api/v1/schedules/templates") return json(200, { templates: TEMPLATES });
     if (u.pathname === "/api/v1/schedules/suggestions") return json(200, { suggestions: suggestions[u.searchParams.get("schedule")!] ?? [] });
     if (u.pathname === "/api/v1/schedules/runs") return json(200, { runs: runs[u.searchParams.get("schedule")!] ?? [] });
     if (init?.method === "POST" && (u.pathname === "/api/v1/schedules/draft" || u.pathname === "/api/v1/schedules/improve")) {
@@ -93,18 +100,33 @@ afterEach(() => {
 });
 
 const show = () => render(createElement(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }, createElement(SchedulesTab, { switcher: createElement("span", { "data-switcher": "" }, "tabs") })));
-/** The row of a schedule by its title (the selected one's detail Card shows the title too). */
-const row = async (title: string) => (await screen.findAllByText(title, undefined, SLOW)).map((e) => e.closest("tr")).find((r) => r !== null)!;
+/** The Card of a schedule by its title (the selected one's detail Card is "About <title>"). */
+const row = (title: string) => screen.findByRole("region", { name: title }, SLOW);
+/** A Card's facts, by their label. */
+const facts = (card: HTMLElement) => Object.fromEntries([...card.querySelectorAll("dl > div")].map((d) => [d.querySelector("dt")!.textContent, d.querySelector("dd")!.textContent]));
+/** New schedule in the toolbar; the grid's New tile has the same name. */
+const newButton = () => within(document.querySelector("[data-toolbar]") as HTMLElement).getByRole("button", { name: "New schedule" }) as HTMLButtonElement;
+const usable = () => waitFor(() => expect(newButton().disabled).toBe(false), SLOW);
 const ready = async () => {
   await row("Nightly docs check");
-  await waitFor(() => expect((screen.getByRole("button", { name: "New schedule" }) as HTMLButtonElement).disabled).toBe(false), SLOW);
+  await usable();
 };
 
 describe("Schedules page", () => {
-  it("lists the schedules in a table inside a Card, a Switch on for a scheduled one and off for a paused one", async () => {
+  it("shows each schedule as one fact Card and no table: its title, a state Badge, then Repeats, Next run, Does and Token limit; a Switch on for a scheduled one and off for a paused one", async () => {
+    schedules[1] = { ...schedules[1]!, token_cap: 50_000 };
     show();
-    const table = await screen.findByRole("table", { name: "Schedules" }, SLOW);
-    expect(table.closest("section")).toBeTruthy();
+    await row("Nightly docs check");
+    expect(screen.queryByRole("table")).toBeNull();
+    const list = screen.getByRole("region", { name: "Schedules" });
+    expect(within(list).getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Nightly docs check", "Weekly review"]);
+    expect(Object.keys(facts(await row("Nightly docs check")))).toEqual(["Repeats", "Next run", "Does", "Token limit"]);
+    expect(facts(await row("Nightly docs check"))).toMatchObject({ Repeats: "Every day at 09:00", Does: "Builds a task", "Token limit": "Default (200,000)" });
+    // Short enough for a phone's column: the day and the time in the browser's zone, no year.
+    const due = new Date(schedules[0]!.next_due_at!).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    expect(facts(await row("Nightly docs check"))["Next run"]).toBe(due);
+    expect(facts(await row("Weekly review"))).toEqual({ Repeats: "Weekly on Mon at 09:00", "Next run": "Paused", Does: "Builds a task", "Token limit": "50,000" });
+    expect((await row("Nightly docs check")).querySelector("[data-level]")!.textContent).toBe("Waiting");
     expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
     const on = within(await row("Nightly docs check")).getByRole("switch");
     const off = within(await row("Weekly review")).getByRole("switch");
@@ -134,7 +156,7 @@ describe("Schedules page", () => {
     fireEvent.click(within(await row("Nightly docs check")).getByRole("switch"));
     await waitFor(() => expect(posts).toHaveLength(1), SLOW);
     expect(posts[0]).toEqual({ path: "pause", body: { id: "sch_aaaa1111" }, token: TOKEN });
-    await waitFor(() => expect((within(screen.getByRole("table", { name: "Schedules" })).getAllByRole("switch")[0] as HTMLButtonElement).disabled).toBe(false), SLOW);
+    await waitFor(() => expect((within(screen.getByRole("region", { name: "Schedules" })).getAllByRole("switch")[0] as HTMLButtonElement).disabled).toBe(false), SLOW);
     fireEvent.click(within(await row("Weekly review")).getByRole("switch"));
     await waitFor(() => expect(posts).toHaveLength(2), SLOW);
     expect(posts[1]).toEqual({ path: "resume", body: { id: "sch_bbbb2222" }, token: TOKEN });
@@ -158,7 +180,7 @@ describe("Schedules page", () => {
     await waitFor(() => expect(posts).toEqual([{ path: "run", body: { id: "sch_aaaa1111" }, token: TOKEN }]), SLOW);
   });
 
-  it("Delete asks in a danger Dialog; confirming posts once, the row goes, the detail Card closes and the focus goes to the table", async () => {
+  it("Delete asks in a danger Dialog; confirming posts once, the row goes, the detail Card closes and the focus goes to the list", async () => {
     show();
     await ready();
     fireEvent.click(within(await row("Nightly docs check")).getByRole("button", { name: "Show what Nightly docs check does and its runs" }));
@@ -178,7 +200,7 @@ describe("Schedules page", () => {
     expect(posts).toEqual([{ path: "delete", body: { id: "sch_aaaa1111" }, token: TOKEN }]);
     await waitFor(() => expect(screen.queryAllByText("Nightly docs check")).toHaveLength(0), SLOW);
     expect(screen.queryByRole("region", { name: "About Nightly docs check" })).toBeNull();
-    await waitFor(() => expect(document.activeElement).toBe(document.querySelector("[data-schedules-table]")), SLOW);
+    await waitFor(() => expect(document.activeElement).toBe(document.querySelector("[data-schedules-list]")), SLOW);
   });
 
   it("Cancel in the delete Dialog posts nothing; the detail Card's Delete opens the same Dialog", async () => {
@@ -202,13 +224,94 @@ describe("Schedules page", () => {
     expect((await screen.findByRole("alert", undefined, SLOW)).textContent).toContain("changed by another worker, try again");
   });
 
-  it("selecting a row shows its runs in a second Card: started, result, cost and output, newest first", async () => {
+  it("pressing a Card's title selects it: the Card and its title say so, also to a screen reader, and only one is selected", async () => {
+    show();
+    await ready();
+    const marks = async (title: string) => [(await row(title)).getAttribute("aria-current"), within(await row(title)).getByRole("button", { name: `Show what ${title} does and its runs` }).getAttribute("aria-pressed")];
+    expect([await marks("Nightly docs check"), await marks("Weekly review")]).toEqual([[null, "false"], [null, "false"]]);
+    fireEvent.click(within(await row("Weekly review")).getByRole("button", { name: "Show what Weekly review does and its runs" }));
+    expect([await marks("Nightly docs check"), await marks("Weekly review")]).toEqual([[null, "false"], ["true", "true"]]);
+    expect(await screen.findByRole("region", { name: "About Weekly review" }, SLOW)).toBeTruthy();
+  });
+
+  it("the grid ends with a dashed New schedule tile that opens the same empty New schedule dialog and gets the focus back", async () => {
+    show();
+    await ready();
+    const list = screen.getByRole("region", { name: "Schedules" });
+    const tile = within(list).getByRole("button", { name: "New schedule" });
+    expect(tile.hasAttribute("data-new-card")).toBe(true);
+    expect(tile.parentElement!.lastElementChild).toBe(tile);
+    expect(screen.queryByRole("button", { name: "Use Nightly check" })).toBeNull();
+    tile.focus();
+    fireEvent.click(tile);
+    const dialog = await screen.findByRole("dialog", { name: "New schedule" }, SLOW);
+    expect((within(dialog).getByLabelText("Title") as HTMLInputElement).value).toBe("");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(document.activeElement).toBe(tile), SLOW);
+  });
+
+  describe("with no schedules", () => {
+    beforeEach(() => (schedules = []));
+
+    it("the empty text stays and the three ready-made schedules follow it, each with its whole text and when it repeats; no New tile", async () => {
+      show();
+      const text = await screen.findByText("No schedules yet. Add one to have the factory start work on a repeating time.", undefined, SLOW);
+      await screen.findByRole("region", { name: "Nightly check" }, SLOW);
+      const cards = screen.getAllByRole("heading", { level: 2 }).filter((h) => h.textContent !== "Runs").map((h) => h.closest("section") as HTMLElement);
+      expect(cards.map((c) => c.getAttribute("aria-label"))).toEqual(["Nightly check", "Weekly brief", "Feedback review"]);
+      expect(text.compareDocumentPosition(cards[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(cards.map(facts)).toEqual([
+        { Repeats: "Every day at 21:00", Does: "Asks an agent" },
+        { Repeats: "Weekly on Mon at 08:00", Does: "Asks an agent" },
+        { Repeats: "Weekly on Fri at 16:00", Does: "Files up to 3 tasks" },
+      ]);
+      for (const [i, c] of cards.entries()) expect(c.textContent).toContain(TEMPLATES[i]!.body);
+      expect(document.querySelector("[data-new-card]")).toBeNull();
+      expect(document.querySelectorAll("button.bg-accent")).toHaveLength(1);
+    });
+
+    it("choosing one opens New schedule filled in and sends nothing until it is added, then sends its fields with the browser's time zone", async () => {
+      show();
+      const card = await screen.findByRole("region", { name: "Feedback review" }, SLOW);
+      await usable();
+      const use = within(card).getByRole("button", { name: "Use Feedback review" });
+      use.focus();
+      fireEvent.click(use);
+      const dialog = await screen.findByRole("dialog", { name: "New schedule" }, SLOW);
+      const value = (label: string) => (within(dialog).getByLabelText(label) as HTMLInputElement).value;
+      expect([value("Title"), value("When"), value("Text"), value("Token limit")]).toEqual(["Feedback review", "fri 16:00", "Find problems that come up more than once.", ""]);
+      expect([within(dialog).getByLabelText("Repeats").textContent, within(dialog).getByLabelText("Does").textContent]).toEqual(["Weekly", "Gives feedback as tasks"]);
+      const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      expect(value("Time zone")).toBe(zone);
+      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(document.activeElement).toBe(use), SLOW);
+      expect([posts, proposals]).toEqual([[], []]);
+      fireEvent.click(use);
+      fireEvent.click(within(await screen.findByRole("dialog", undefined, SLOW)).getByRole("button", { name: "Add schedule" }));
+      await waitFor(() => expect(posts).toHaveLength(1), SLOW);
+      expect(posts[0]).toMatchObject({ path: "add", body: { id: "feedback-review", title: "Feedback review", cadence: "weekly", spec: "fri 16:00", zone, action: "feedback", body: "Find problems that come up more than once." } });
+      expect("token_cap" in posts[0]!.body).toBe(false);
+    });
+
+    it("New schedule still opens empty after a ready-made one was opened", async () => {
+      show();
+      const card = await screen.findByRole("region", { name: "Nightly check" }, SLOW);
+      await usable();
+      fireEvent.click(within(card).getByRole("button", { name: "Use Nightly check" }));
+      fireEvent.click(within(await screen.findByRole("dialog", undefined, SLOW)).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), SLOW);
+      fireEvent.click(newButton());
+      expect((within(await screen.findByRole("dialog", undefined, SLOW)).getByLabelText("Title") as HTMLInputElement).value).toBe("");
+    });
+  });
+
+  it("selecting a schedule shows its runs in a second Card: started, result, cost and output, newest first", async () => {
     show();
     await ready();
     expect(screen.getByText("Select a schedule to see what it does and its runs.")).toBeTruthy();
     fireEvent.click(within(await row("Nightly docs check")).getByRole("button", { name: "Show what Nightly docs check does and its runs" }));
     const table = await screen.findByRole("table", { name: "Runs" }, SLOW);
-    expect(table.closest("section")).not.toBe(screen.getByRole("table", { name: "Schedules" }).closest("section"));
+    expect(screen.getByRole("region", { name: "Schedules" }).contains(table)).toBe(false);
     expect([...table.querySelectorAll("th")].map((h) => h.textContent)).toEqual(["Started", "Result", "Cost", "Output"]);
     const body = [...table.querySelectorAll("tbody tr")].map((r) => [...r.querySelectorAll("td")].map((c) => c.textContent));
     expect(body[0]?.[1]).toBe("Skipped: factory busy");
@@ -293,30 +396,35 @@ describe("Schedules page", () => {
     show();
     const summary = async (title: string) => (await row(title)).querySelector<HTMLElement>("[data-summary]")!;
     expect((await summary("Daily design check")).textContent).toBe("Once a day, an agent playing a designer files tasks.");
-    // Cut to one line with the whole sentence in its tooltip, so every row keeps one height.
+    // Cut to one line with the whole sentence in its tooltip, so every Card keeps one height.
     expect((await summary("Daily design check")).title).toBe("Once a day, an agent playing a designer files tasks.");
     expect((await summary("Daily design check")).className.split(/\s+/)).toEqual(expect.arrayContaining(["truncate", "text-text-2"]));
     expect((await summary("Empty build")).textContent).toBe("Files a task with this text, and the factory builds it like any other task");
-    // The line sits inside the title cell; the row's other cells are unchanged.
-    expect((await row("Daily design check")).querySelectorAll("td")[0]!.contains(await summary("Daily design check"))).toBe(true);
+    // The line sits between the title and the facts.
+    const card = await row("Daily design check");
+    const line = await summary("Daily design check");
+    expect(card.querySelector("h2")!.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(line.compareDocumentPosition(card.querySelector("dl")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // Does says what a persona schedule does, not "Reviews feedback".
     expect((await row("Daily design check")).textContent).toContain("Gives feedback as tasks");
   });
 
-  it("a long title is cut to the column's width, whole in its tooltip, so it never widens the table past a tablet's edge", async () => {
+  it("a long title is cut to its Card's width, whole in its tooltip, so the Badge, Switch and menu keep their place", async () => {
     const long = "Weekly check of the public pricing page for broken links, stale prices and out-of-date plan names";
     schedules.push(schedule("sch_long", long));
     show();
-    const title = [...(await row(long)).querySelectorAll<HTMLElement>("td span")].find((el) => el.textContent === long && !el.hasAttribute("data-summary"))!;
+    const title = within(await row(long)).getByRole("button", { name: `Show what ${long} does and its runs` });
     expect(title.title).toBe(long);
-    expect(title.className.split(/\s+/)).toEqual(expect.arrayContaining(["w-0", "min-w-full", "truncate"]));
+    expect(title.querySelector("span")!.className.split(/\s+/)).toContain("truncate");
+    expect(title.className.split(/\s+/)).toContain("max-w-full");
   });
 
-  it("a long Repeats wraps between words on a narrow table instead of pushing the Switch and the menu past a tablet's edge", async () => {
+  it("a long Repeats is cut on its line, whole in its tooltip, so the facts of Cards side by side stay level, and wraps on a phone", async () => {
     schedules.push(schedule("sch_two_days", "Pricing check", { cadence: { kind: "weekly", spec: "mon,thu 09:00" } }));
     show();
-    const cell = [...(await row("Pricing check")).querySelectorAll("td")].find((td) => td.textContent === "Weekly on Mon and Thu at 09:00")!;
-    expect(cell.className.split(/\s+/)).not.toContain("whitespace-nowrap");
+    const cell = [...(await row("Pricing check")).querySelectorAll("dd")].find((dd) => dd.textContent === "Weekly on Mon and Thu at 09:00")!;
+    expect([cell.title, cell.className.split(/\s+/).includes("truncate")]).toEqual(["Weekly on Mon and Thu at 09:00", true]);
+    expect(cell.closest("dl")!.className.split(/\s+/)).toEqual(expect.arrayContaining(["max-sm:[&_dd]:h-auto", "max-sm:[&_dd]:whitespace-normal"]));
   });
 
   it("selecting a schedule shows what it does above its runs: its whole text behind Show more, the action, repeats, zone, busy rule, token limit, last and next run", async () => {
@@ -380,12 +488,12 @@ describe("Schedules page", () => {
     expect(detail.textContent).toContain("If the factory was off or busy at the timeRun once when it's back");
   });
 
-  it("the selected schedule's row is marked current, not its title drawn as a pressed pill", async () => {
+  it("the selected schedule's Card is marked current, not its title drawn as a pressed pill", async () => {
     show();
     await ready();
     const title = within(await row("Nightly docs check")).getByRole("button", { name: "Show what Nightly docs check does and its runs" });
     fireEvent.click(title);
-    await waitFor(() => expect((title.closest("tr") as HTMLElement).getAttribute("aria-current")).toBe("true"), SLOW);
+    await waitFor(() => expect((title.closest("section") as HTMLElement).getAttribute("aria-current")).toBe("true"), SLOW);
     expect(title.getAttribute("aria-pressed")).toBe("true");
     expect((await row("Weekly review")).getAttribute("aria-current")).toBeNull();
     expect(title.className).not.toMatch(/aria-pressed:bg-surface-2/);
@@ -393,26 +501,26 @@ describe("Schedules page", () => {
 
   it("Repeats reads in the Routines page's plain words: capitalised day names and the time after at", async () => {
     show();
-    const repeats = async (title: string) => (await row(title)).querySelectorAll("td")[1]!.textContent;
+    const repeats = async (title: string) => facts(await row(title))["Repeats"];
     expect(await repeats("Nightly docs check")).toBe("Every day at 09:00");
     expect(await repeats("Weekly review")).toBe("Weekly on Mon at 09:00");
   });
 
-  it("a paused schedule's Next run says Paused, not an empty cell", async () => {
+  it("a paused schedule's Next run says Paused, not an empty value", async () => {
     show();
-    expect((await row("Weekly review")).querySelectorAll("td")[2]!.textContent).toBe("Paused");
+    expect(facts(await row("Weekly review"))["Next run"]).toBe("Paused");
   });
 
-  it("every State is the shared Badge pill, and a neutral one in the selected row keeps a fill of its own", async () => {
+  it("every State is the shared Badge pill, and a neutral one in the selected Card keeps a fill of its own", async () => {
     const { NEUTRAL_IN_CURRENT } = (await import(/* @vite-ignore */ BADGE_MODULE)) as { NEUTRAL_IN_CURRENT: string };
     schedules.push(schedule("sch_cccc3333", "Running one", { running_since: "2026-11-24T08:00:00.000Z" }));
     show();
     await ready();
-    const pill = async (title: string) => (await row(title)).querySelectorAll("td")[3]!.querySelector("[data-level]") as HTMLElement;
+    const pill = async (title: string) => (await row(title)).querySelector("[data-level]") as HTMLElement;
     expect((await pill("Nightly docs check")).dataset["level"]).toBe("waiting");
     expect((await pill("Weekly review")).dataset["level"]).toBe("paused");
     expect((await pill("Running one")).dataset["level"]).toBe("running");
-    // The neutral pill's fill is surface-2, the current row's fill too: without its own fill there it reads as a bare dot.
+    // The neutral pill's fill is surface-2, a current row's fill too: without its own fill there it reads as a bare dot.
     fireEvent.click(within(await row("Nightly docs check")).getByRole("button", { name: "Show what Nightly docs check does and its runs" }));
     await waitFor(async () => expect((await row("Nightly docs check")).getAttribute("aria-current")).toBe("true"), SLOW);
     expect((await pill("Nightly docs check")).className).toContain(NEUTRAL_IN_CURRENT);
@@ -424,7 +532,7 @@ describe("Schedules page", () => {
     schedules[0] = { ...schedules[0]!, id: "nightly-docs-check" };
     show();
     await ready();
-    fireEvent.click(screen.getByRole("button", { name: "New schedule" }));
+    fireEvent.click(newButton());
     const dialog = await screen.findByRole("dialog", undefined, SLOW);
     for (const label of ["Title", "Repeats", "When", "Time zone", "Does", "Text", MISSED, "Token limit"]) expect(within(dialog).getByLabelText(label)).toBeTruthy();
     expect(within(dialog).queryByLabelText("Skip while the factory is busy")).toBeNull();
@@ -442,7 +550,7 @@ describe("Schedules page", () => {
   it("a blank token limit is left out of an add", async () => {
     show();
     await ready();
-    fireEvent.click(screen.getByRole("button", { name: "New schedule" }));
+    fireEvent.click(newButton());
     const dialog = await screen.findByRole("dialog", undefined, SLOW);
     fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Plain" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Add schedule" }));
@@ -468,7 +576,7 @@ describe("Schedules page", () => {
     refusal = "a daily cadence is HH:MM, not \"late\"";
     show();
     await ready();
-    fireEvent.click(screen.getByRole("button", { name: "New schedule" }));
+    fireEvent.click(newButton());
     const dialog = await screen.findByRole("dialog", undefined, SLOW);
     fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Late" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Add schedule" }));
@@ -479,7 +587,7 @@ describe("Schedules page", () => {
   const openNew = async () => {
     show();
     await ready();
-    fireEvent.click(screen.getByRole("button", { name: "New schedule" }));
+    fireEvent.click(newButton());
     return screen.findByRole("dialog", undefined, SLOW);
   };
   const openEdit = async () => {
@@ -660,8 +768,7 @@ describe("Schedules page", () => {
   it("stacks its Cards as the other pages do, on the Card's own margin, with no flex gap added on top of it", async () => {
     show();
     await ready();
-    const sections = [...document.querySelectorAll("section")];
-    expect(sections).toHaveLength(2);
+    const sections = ["Schedules", "Runs"].map((name) => screen.getByRole("region", { name }));
     // Card carries mt-6; a flex column with gap-6 around it doubled the space between the list and the runs Card.
     for (const s of sections) expect(s.parentElement!.className).not.toMatch(/\bgap-/);
     expect(sections[0]!.parentElement).toBe(sections[1]!.parentElement);
@@ -685,17 +792,18 @@ describe("Schedules page, Check a page", () => {
   it("an On each merge schedule's Repeats and Next run read On each merge, its Switch is on and its State Waiting", async () => {
     show();
     await ready();
-    const cells = (await row("Docs on merge")).querySelectorAll("td");
-    expect([cells[1]!.textContent, cells[2]!.textContent, cells[3]!.textContent]).toEqual(["On each merge", "On each merge", "Waiting"]);
+    const card = await row("Docs on merge");
+    expect(facts(card)).toEqual({ Repeats: "On each merge", "Next run": "On each merge", Does: "Checks a page", "Run cap": "No cap" });
+    expect(card.querySelector("[data-level]")!.textContent).toBe("Waiting");
     expect(within(await row("Docs on merge")).getByRole("switch").getAttribute("aria-checked")).toBe("true");
-    expect(cells[4]!.textContent).toBe("Checks a page");
   });
 
   it("a paused page schedule reads its paused flag: Switch off, State and Next run Paused, Resume in the menu, Run now off", async () => {
     show();
     await ready();
     const r = await row("Paused page");
-    expect(r.querySelectorAll("td")[2]!.textContent).toBe("Paused");
+    expect(facts(r)).toMatchObject({ "Next run": "Paused", "Run cap": "$0.50" });
+    expect(r.querySelector("[data-level]")!.textContent).toBe("Paused");
     expect(within(r).getByRole("switch").getAttribute("aria-checked")).toBe("false");
     fireEvent.click(within(r).getByRole("button", { name: "More for Paused page" }));
     expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Run now", "Edit", "Resume", "Delete"]);
@@ -717,14 +825,14 @@ describe("Schedules page, Check a page", () => {
     schedules.push(onMerge("cp_pm", "Paused merge", { paused: true }));
     show();
     await ready();
-    const cells = (await row("Paused merge")).querySelectorAll("td");
-    expect([cells[2]!.textContent, cells[3]!.textContent]).toEqual(["On each merge", "Paused"]);
+    const card = await row("Paused merge");
+    expect([facts(card)["Next run"], card.querySelector("[data-level]")!.textContent]).toEqual(["On each merge", "Paused"]);
   });
 
   it("New schedule offers Build, Agent, Feedback and Check a page; Check a page shows its own fields and hides the others", async () => {
     show();
     await ready();
-    fireEvent.click(screen.getByRole("button", { name: "New schedule" }));
+    fireEvent.click(newButton());
     const dialog = await screen.findByRole("dialog", undefined, SLOW);
     fireEvent.click(within(dialog).getByLabelText("Does"));
     expect(within(dialog).getAllByRole("option").map((o) => o.textContent)).toEqual(["Builds a task", "Asks an agent", "Gives feedback as tasks", "Checks a page"]);
@@ -746,7 +854,7 @@ describe("Schedules page, Check a page", () => {
   it("adding a Check a page schedule on each merge sends its instruction, page and caps, blank caps as null, and no spec, zone or missed rule", async () => {
     show();
     await ready();
-    fireEvent.click(screen.getByRole("button", { name: "New schedule" }));
+    fireEvent.click(newButton());
     const dialog = await screen.findByRole("dialog", undefined, SLOW);
     fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Docs on merge 2" } });
     pick(dialog, "Does", "Checks a page");
