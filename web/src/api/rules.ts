@@ -161,7 +161,7 @@ export interface RulesView {
   /** Each waiting proposal's first changed lines, by ID; a side the ledger did not give is absent (absent from an older server). */
   excerpts?: Record<string, { before?: string; after?: string }>;
   /** The rules file's blocks and encoded-elsewhere lines; null with the ledger off. */
-  applied: { rules: AppliedRule[]; elsewhere: string[] } | null;
+  applied: { rules: AppliedRule[]; elsewhere: string[]; /** IDs of approved rules past the prompt cap (absent from an older server). */ left_out?: string[]; /** The cap in characters (absent from an older server). */ cap?: number } | null;
   /** The retired classes, newest first; null with the ledger off (absent from an older server). */
   retired?: RetiredRule[] | null;
   /** The active unclustered pushbacks and a failed read's error; null (or absent) with the ledger off or a plugin without them. */
