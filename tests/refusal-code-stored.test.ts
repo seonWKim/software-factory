@@ -4,14 +4,14 @@
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import REFUSAL_CODE from "../src/inbound/migrations/20261214T1000-inbound-refusal-code.migration.js";
+import REFUSAL_CODE from "../src/inbound/migrations/20261214T1001-inbound-refusal-code.migration.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
 import { type MigrationDb, applyMigrations, discoverMigrations } from "../src/state/index.js";
 import type { UserId, WorkItemId } from "../src/shared/types.js";
 import { newStore } from "./helpers/store.js";
 import { tempDir } from "./helpers/temp-dir.js";
 
-const ID = "20261214T1000-inbound-refusal-code";
+const ID = "20261214T1001-inbound-refusal-code";
 const at = "2026-12-14T00:00:00.000Z";
 const cols = (db: DatabaseSync) => (db.prepare("PRAGMA table_info(inbound_commands)").all() as { name: string; type: string; notnull: number }[]);
 
