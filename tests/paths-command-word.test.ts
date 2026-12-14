@@ -92,9 +92,9 @@ describe("the CLI reply names the new paths", () => {
   it("retry and resolve add `with +paths ...` after the user, the covered paths left out", async () => {
     const r = await waiting("retry");
     expect(await r.send("/retry +paths src/a/old.ts tests/x.test.ts docs/y.md"))
-      .toBe(`Retry for ${shortItemId(r.id)} is stored as ${ME} with +paths tests/x.test.ts docs/y.md; the factory applies it shortly. See \`factory task show ${shortItemId(r.id)}\`.`);
+      .toBe(`Retry for ${shortItemId(r.id)} is stored as ${ME} with +paths tests/x.test.ts docs/y.md; the factory applies it shortly.`);
     const s = await waiting("resolve");
-    expect(await s.send("/resolve +paths tests/x.test.ts")).toContain(`stored \`/resolve\` for ${s.id} as ${ME} with +paths tests/x.test.ts (command `);
+    expect(await s.send("/resolve +paths tests/x.test.ts")).toContain(`stored \`/resolve\` for ${shortItemId(s.id)} as ${ME} with +paths tests/x.test.ts (command `);
   });
 
   it("no clause when the note names no new path, or a path the controller refuses", async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
-import { CLI_NAME_ENV, type LocalCliDeps, cliName, parseLocalCliArgs, parseSentence, runLocalCli, runSentence } from "../src/core/local-cli.js";
+import { CLI_NAME_ENV, type LocalCliDeps, cliName, parseLocalCliArgs, parseSentence, runLocalCli, runSentence, shortItemId } from "../src/core/local-cli.js";
 import type { UserId, WorkItemId } from "../src/shared/types.js";
 import { SENTENCE_FORM } from "../src/shared/command-table.js";
 import { helpReply, itemCommandState, refusalText, specNotWaiting } from "../src/shared/commands.js";
@@ -61,7 +61,7 @@ describe("approve, retry, revise, reject, resolve", () => {
     const gh = (await store.createWorkItem(issue(3), system)).item;
     await at(store, gh.id);
     const r = await run({ action: "command", command: "approve", id: gh.id, text: "ship it" });
-    expect(r).toEqual({ code: 0, lines: [expect.stringContaining(`stored \`/approve\` for ${gh.id} as ${USER}`)] });
+    expect(r).toEqual({ code: 0, lines: [expect.stringContaining(`stored \`/approve\` for ${shortItemId(gh.id)} as ${USER}`)] });
     expect(await store.listCliCommandsAfter(0, 100)).toEqual([
       expect.objectContaining({ actor: USER, command: "approve", args: { item: gh.id, text: "ship it" }, mirror: true }),
     ]);
@@ -86,12 +86,9 @@ describe("the command name in hints", () => {
     await at(store, id);
     for (const command of ["approve", "revise", "reject", "retry", "resolve"] as const) {
       const r = await runLocalCli(gb, { action: "command", command, id, text: "" });
-      if (command === "retry") {
-        expect(r.lines[0]).toMatch(new RegExp(`See \`gb task show ${id.slice(3, 11)}\`\\.$`));
-        continue;
-      }
-      expect(r.lines).toEqual([expect.stringContaining(`stored \`/${command}\` for ${id}`)]);
-      expect(r.lines[0]).toMatch(new RegExp(`see \`gb task show ${id}\`$`));
+      expect(r.lines[0]).toContain(command === "retry" ? `Retry for ${shortItemId(id)}` : `stored \`/${command}\` for ${shortItemId(id)}`);
+      expect(r.lines[0]).toMatch(/the factory applies it shortly\.$/);
+      expect(r.lines.join("\n")).not.toMatch(/controller|poll|task show|wi_[0-9a-f]{8}/);
     }
     const merge = await runLocalCli(gb, { action: "command", command: "merge", id, text: "" });
     expect(merge.lines.join("\n")).toContain("`gb merge`");
@@ -103,7 +100,7 @@ describe("the command name in hints", () => {
     const id = (await run({ action: "create", title: "t", bodyFile: "b" })).lines[0] as WorkItemId;
     await at(store, id);
     const r = await run({ action: "command", command: "approve", id, text: "" });
-    expect(r.lines[0]).toMatch(new RegExp(`see \`factory task show ${id}\`$`));
+    expect(r.lines[0]).toMatch(/the factory applies it shortly\.$/);
     expect((await run({ action: "command", command: "merge", id, text: "" })).lines.join("\n")).toContain("`factory merge`");
   });
 
@@ -275,7 +272,10 @@ describe("a bare approve <usd> or reject answers the coordinator limit question 
 
   it("approve 10 and reject each store one command naming today's question, for the controller to apply", async () => {
     const { store, run } = await open();
-    expect(await run({ action: "settle", command: "approve", value: "10" })).toMatchObject({ code: 0, lines: [expect.stringContaining("sets spend.coordinator_daily_usd to $10.00")] });
+    const answer = await run({ action: "settle", command: "approve", value: "10" });
+    expect(answer).toMatchObject({ code: 0, lines: [expect.stringContaining("sets spend.coordinator_daily_usd to $10.00")] });
+    expect(answer.lines[0]).toContain("the factory applies it shortly and sets ");
+    expect(answer.lines.join("\n")).not.toMatch(/controller|next poll/i);
     expect((await limitRows(store)).map((c) => [c.command, c.args])).toEqual([["approve", { coordinator_limit: "coordinator_limit:2026-01-01", text: "10" }]]);
     // The CLI writes no setting itself: the controller does.
     expect((await store.listSettingOverrides()).find((o) => o.key === "spend.coordinator_daily_usd")).toBeUndefined();
