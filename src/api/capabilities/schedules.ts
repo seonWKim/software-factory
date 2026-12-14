@@ -177,7 +177,7 @@ function bodyOf(w: ScheduleWrite, body: unknown): { id: string; fields: Schedule
   if (typeof body !== "object" || body === null || Array.isArray(body)) return "The body must be a JSON object.";
   const b = body as Record<string, unknown>;
   const takes = w === "add" || w === "edit";
-  const known: readonly string[] = takes ? ["id", ...TEXT_FIELDS, ...CAP_FIELDS, "skip_when_busy", "token_cap", ...(w === "add" ? ["run_now"] : [])] : ["id"];
+  const known: readonly string[] = takes ? ["id", ...TEXT_FIELDS, ...CAP_FIELDS, "skip_when_busy", "token_cap", "grants", ...(w === "add" ? ["run_now"] : [])] : ["id"];
   const unknown = Object.keys(b).find((k) => !known.includes(k));
   if (unknown !== undefined) return `Unknown field "${unknown}".`;
   if (typeof b.id !== "string" || b.id.trim() === "") return "id must be the schedule's ID.";
@@ -194,6 +194,10 @@ function bodyOf(w: ScheduleWrite, body: unknown): { id: string; fields: Schedule
   if (b.run_now !== undefined) {
     if (typeof b.run_now !== "boolean") return "run_now must be true or false.";
     fields.run_now = b.run_now;
+  }
+  if (b.grants !== undefined) {
+    if (!Array.isArray(b.grants) || b.grants.some((g) => typeof g !== "string")) return "grants must be a list of strings.";
+    fields.grants = b.grants as string[];
   }
   if (b.token_cap !== undefined) {
     if (typeof b.token_cap !== "number") return "token_cap must be a number.";
@@ -258,14 +262,14 @@ export async function postScheduleDraft(d: Pick<UiDeps, "store" | "scanner">, v:
 }
 const answer = async <T>(r: Promise<ApiResult>): Promise<T | Refusal> => (await import("../../ui/api.js")).answerOf<T>(await r);
 
-/** A schedule's ID only: pause, resume, run and delete. */
+/** A schedule's ID only: run and delete. */
 const ID_ONLY = object({ id: string() });
 const text = () => optional(string());
 const cap = () => optional(nullable(number()));
 /** The fields edit takes; add takes run_now too. */
 const EDIT_FIELDS = {
   id: string(), title: text(), cadence: text(), spec: text(), zone: text(), action: text(), body: text(), instruction: text(), url: text(),
-  skip_when_busy: optional(boolean()), token_cap: optional(number()), run_cap_usd: cap(), daily_cap_usd: cap(),
+  skip_when_busy: optional(boolean()), token_cap: optional(number()), grants: optional(array(string())), run_cap_usd: cap(), daily_cap_usd: cap(),
 };
 const ADD_INPUT = object({ ...EDIT_FIELDS, run_now: optional(boolean()) });
 const EDIT_INPUT = object(EDIT_FIELDS);
@@ -338,8 +342,6 @@ export const SCHEDULES: readonly Declared[] = [
   }),
   write("add", ADD_INPUT, "Store a new schedule; run_now true stores it due now."),
   write("edit", EDIT_INPUT, "Change only the fields given; null clears a USD cap."),
-  write("pause", ID_ONLY, "Pause a schedule: none of its slots fire."),
-  write("resume", ID_ONLY, "Resume a paused schedule at its first slot after now."),
   declare({
     id: "schedules.enable", area: "schedules", description: "Turn a schedule on (enabled true: resume it at its first slot after now) or off (enabled false: pause it).",
     permission: "owner", method: "POST", path: "/api/v1/schedules/enable", input: object({ id: string(), enabled: boolean() }), output: SCHEDULE_OUTPUT,
