@@ -761,6 +761,11 @@ export type SupervisorWriteOutput = { [key: string]: unknown };
 /** File a request for the supervisor's next poll: action start or restart, with confirm: true. 202 with the action; 400 for another action or no confirm, 403 for anyone but the owner, 409 when it is not offered. (POST /api/v1/supervisor, permission owner) */
 export const supervisorWrite = (token: string, input: SupervisorWriteInput, signal?: AbortSignal) => postJson<SupervisorWriteOutput & { error?: string }>("/api/v1/supervisor", token, input, signal);
 
+export type SystemChoosePathInput = { "kind": "folder" | "file"; "start"?: string };
+export type SystemChoosePathOutput = { [key: string]: unknown };
+/** Open the owner's OS chooser for a folder or a file (kind), starting in the absolute folder start if given, and answer { path } with the picked absolute path, { cancelled: true } when the owner cancels, or { unsupported: true } when this host has no chooser (off macOS, or plugins.path_chooser left out). 400 for another kind or a start that is not an absolute path, 403 for anyone but the owner, 409 busy while a chooser dialog is already open. (POST /api/v1/system/choose-path, permission owner) */
+export const systemChoosePath = (token: string, input: SystemChoosePathInput, signal?: AbortSignal) => postJson<SystemChoosePathOutput & { error?: string }>("/api/v1/system/choose-path", token, input, signal);
+
 export type SystemLoadInput = { [key: string]: never };
 export type SystemLoadOutput = { "says": string; "load_1m": number; "load_5m": number; "load_15m": number; "cores": number; "top": Array<{ "name": string; "kind": string; "processes": number; "cpu_percent": number; "folders": Array<string>; "items": Array<string> }> };
 /** This computer's load: says (what the load means for its cores, and its memory, in words), the 1, 5 and 15 minute load averages, its cores and the programs that use the most CPU (name, kind: test run, run, factory or other; how many processes, CPU percent together, where 100 is one core; the checkout folders and the items running there; never arguments or environment). (GET /api/v1/system/load, permission read) */
