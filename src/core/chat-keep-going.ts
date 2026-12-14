@@ -6,9 +6,9 @@
 // auto-window unit posts the one report and clears the setting on its next tick. The chat only ever holds a start for
 // the owner's click (it declares nothing, so the gate holds it in every mode); this file is the one chat-side reader.
 
-import { randomUUID } from "node:crypto";
 import { windowOfJson } from "../controller/settings/permission-window.setting.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
+import { newMessageId } from "../shared/envelope.js";
 import type { PermissionWindow } from "../shared/settings-keys.js";
 import { CHAT_CALL_WRITE } from "./authorize.js";
 
@@ -75,7 +75,7 @@ export async function readKeepGoing(store: Reads, now: Date, capabilities: reado
 /** chat.keep-going.start's answer as acting user `actor` (none: 503): startKeepGoing under a new `win_` id. */
 export async function startAnswer(store: Writes, a: { hours: unknown; actor: string | null | undefined; now: Date }): Promise<Refusal | { window: Shown; extended: boolean }> {
   if (a.actor === undefined || a.actor === null) return NO_ACTOR;
-  const r = await startKeepGoing(store, { hours: a.hours, actor: a.actor, now: a.now, newId: () => `win_${randomUUID()}` });
+  const r = await startKeepGoing(store, { hours: a.hours, actor: a.actor, now: a.now, newId: () => `win_${newMessageId()}` });
   return "status" in r ? r : { window: shownOf(r.window), extended: r.extended };
 }
 
