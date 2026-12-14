@@ -47,6 +47,17 @@ describe("call_write and without_asking", () => {
     expect(gate("ask_irreversible", "notes.any", { without_asking: true, reversible: true })).toEqual({ outcome: "run" });
   });
 
+  it("pins the capabilities that run in full without asking; building and deleting stay held", () => {
+    const declared = DECLARATIONS.filter((c) => c.without_asking === true).map((c) => c.id).sort();
+    expect(declared).toEqual([
+      "appearance.write", "calendar.local-event-add", "calendar.local-event-edit", "items.attach",
+      "tasks.body", "tasks.done", "tasks.edit", "tasks.project", "tasks.reopen", "tasks.sub",
+    ]);
+    for (const id of ["tasks.build", "tasks.chat-build", "tasks.create-in-project", "tasks.create", "tasks.delete"]) {
+      expect(DECLARATIONS.find((c) => c.id === id)?.without_asking).toBeUndefined();
+    }
+  });
+
   it("holds contexts.set in ask_irreversible now that it declares nothing reversible", () => {
     expect(gate("ask_irreversible", "contexts.set")).toEqual({ outcome: "hold" });
   });
