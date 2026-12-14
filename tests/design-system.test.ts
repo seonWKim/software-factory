@@ -66,6 +66,14 @@ describe("design tokens", () => {
     expect(ui("menu.tsx")).toMatch(/MENU_ITEM = "[^"]*\brounded-row\b/);
   });
 
+  it("the current recent chat is filled with FILL_2 (bg-surface-2), the fill the sidebar link had before 2026-11-22", () => {
+    const ui = readFileSync(join(WEB_SRC, "components", "ui", "parts.tsx"), "utf8");
+    expect(ui).toMatch(/export const FILL_2 = "bg-surface-2"/);
+    const src = readFileSync(join(WEB_SRC, "views", "chat-recent.tsx"), "utf8");
+    expect(src).toMatch(/current \? FILL_2 : HOVER_FILL/);
+    expect(src).not.toMatch(/\bCURRENT\b/);
+  });
+
   it("the moved page lists take LIST_BOX and the row radius, and their rows hover with ROW_HOVER", () => {
     const views = ["tasks/row", "tasks/dialogs", "rules-shared", "rules-improve", "rules-pushbacks", "standing", "suggestions",
       "proposals", "task-work", "host-sleeps", "plugins", "evals", "failures", "pages", "item-row"];
@@ -105,7 +113,7 @@ describe("design tokens", () => {
       expect(read("chat-picker")).toMatch(/className=\{cn\("absolute inset-x-0 bottom-full [^"]*", FLOAT_BOX\)\}/);
       expect(read("chat-picker")).toMatch(/className=\{cn\("mb-2 flex flex-wrap [^"]*", FLOAT_BOX\)\}/);
       expect(read("chat-picker")).toMatch(/className=\{cn\("flex h-8 [^"]*", INSET_ROW, on && "bg-selected"/);
-      expect(read("chat-recent")).toMatch(/"group\/chat relative [^"]*",\s+FOCUS_SHAPE,\s+current \? CURRENT : HOVER_FILL,/);
+      expect(read("chat-recent")).toMatch(/"group\/chat relative [^"]*",\s+FOCUS_SHAPE,\s+current \? FILL_2 : HOVER_FILL,/);
       expect(read("pages")).toMatch(/data-spec className=\{cn\("[^"]*", BOX_FRAME\)\}/);
       expect(read("rules-shared")).toMatch(/export const fileLines = cn\(FILE_BOX, "p-2 font-mono text-xs break-words whitespace-pre-wrap"\);/);
       expect(read("task-work")).toContain("className: cn(NEED_BUTTON, HOVER_FILL)");
