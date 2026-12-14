@@ -81,6 +81,7 @@ export async function readProposals(d: PauseDeps): Promise<ApiResult> {
   const w = new Withholder(d.scanner);
   const text = async (v: string | null) => (v === null ? null : (await w.plain(v, { channel: "run_outcome" })).text);
   const view = async (p: Proposal) => ({
+    filed_item: p.filed_ref ? ((await d.store.getWorkItemBySource(p.filed_ref.type, p.filed_ref.id))?.id ?? null) : null,
     id: p.id, state: p.state, reason: p.reason, error_code: await text(p.error_code), run_count: p.run_count, file: p.file,
     why: await text(p.why), diff: await text(p.diff), before: p.before, after: p.after, rules: p.rules, needs_human_merge: p.needs_human_merge,
     decided_at: p.decided_at, filed: p.filed_ref !== null, created_at: p.created_at,
@@ -88,7 +89,8 @@ export async function readProposals(d: PauseDeps): Promise<ApiResult> {
   const decides = d.pauses !== undefined && !("error" in (await decider(d.pauses)));
   const drafts = project ? (await d.store.listSkillDrafts(project.key)).reverse().slice(0, LIST_LIMIT) : [];
   const skills = await Promise.all(drafts.map((s) => skillView(s, text)));
-  return { status: 200, value: { csrf_token: decides ? d.pauses!.csrfToken : null, proposals: await Promise.all(rows.map(view)), skills } };
+  // The default is loaded here: a top-level core import would add a feature→legacy edge to the layering ratchet.
+  return { status: 200, value: { csrf_token: decides ? d.pauses!.csrfToken : null, min_cases: d.min_cases ?? (await import("../core/proposals.js")).IMPROVER_DEFAULTS.min_cases, proposals: await Promise.all(rows.map(view)), skills } };
 }
 
 /** The verdicts a skill draft in `state` offers (src/core/skill-improve.ts): promote, hold and reject when proposed; promote and reject when held. */

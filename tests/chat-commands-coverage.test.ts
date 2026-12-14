@@ -1,5 +1,7 @@
 // Every owner or read capability is in the chat's `/` list (COMMANDS) or on NOT_IN_CHAT with a reason, so a new gap is a
 // visible decision. Adding one of these to COMMANDS is a follow-up; then its entry leaves this list.
+// @companion-of web/src/views/chat-commands.ts: remove the NOT_IN_CHAT entry of each capability COMMANDS now holds.
+// @companion-of src/api/capabilities/*.ts: a new owner or read capability goes in COMMANDS or on NOT_IN_CHAT with a reason.
 
 import { describe, expect, it } from "vitest";
 import { REGISTRY } from "../src/api/index.js";
@@ -76,6 +78,7 @@ const NOT_IN_CHAT: readonly { id: string; reason: string }[] = [
   E("plugins.import", GAP),
   E("plugins.import-list", "the import page's list"),
   E("plugins.list", "the plugins page's list"),
+  E("plugins.skills.apply", GAP),
   E("plugins.skills.refresh", PAGE),
   E("plugins.skills.remove", PAGE),
   E("plugins.skills.text", "the skill page's text"),
@@ -98,6 +101,7 @@ const NOT_IN_CHAT: readonly { id: string; reason: string }[] = [
   E("schedules.edit", GAP),
   E("schedules.improve", GAP),
   E("schedules.pause", GAP),
+  E("schedules.enable", GAP),
   E("schedules.resume", GAP),
   E("schedules.run", GAP),
   E("schedules.runs", "the schedule page's run list"),

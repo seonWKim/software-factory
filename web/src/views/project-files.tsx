@@ -290,7 +290,7 @@ export function ProjectFiles({ project, name, token, canWrite }: { project: stri
     token === null ? <p className={muted}>{t("tasks.filesOff")}</p>
     : error !== null ? <p role="alert" className={ALERT}>{error}</p>
     : root === null ? <Loading rows={3} label="loading.projectFiles" onRetry={() => setReads((n) => n + 1)} />
-    : root.folder === null ? <EmptyState icon={FolderOpen} title={t("tasks.noFolder")} description={t("tasks.noFolderHint")} action={setFolder} />
+    : root.folder === null ? <EmptyState icon={FolderOpen} title={t("tasks.noFolder")} description={t("tasks.noFolderHint")} action={setFolder} chatExample={t("tasks.noFolderExample")} />
     : (
       <div className="flex min-w-0 flex-col gap-4 md:flex-row">
         <nav aria-label={t("tasks.filesTree")} className="max-h-96 min-w-0 overflow-y-auto md:max-h-[40rem] md:w-64 md:shrink-0">

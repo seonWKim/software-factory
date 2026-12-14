@@ -548,13 +548,14 @@ describe("status and message pieces", () => {
     expect(parts.map((el) => el.outerHTML.replace(/ class="[^"]*"/, ""))).toEqual(["<p>Nothing</p>"]);
   });
 
-  it("Toast is a fixed status box that closes itself after TOAST_MS, waits while hovered or focused, and closes on Dismiss", () => {
+  it("Toast is an in-flow status box that closes itself after TOAST_MS, waits while hovered or focused, and closes on Dismiss", () => {
     vi.useFakeTimers();
     try {
       const onClose = vi.fn();
       render(<Toast dismissLabel="Dismiss" onClose={onClose}><p>Updated</p></Toast>);
       const box = screen.getByRole("status");
-      for (const c of ["fixed", "bg-surface", "border-border", "rounded-box", "shadow-lg"]) expect(box.className.split(" ")).toContain(c);
+      for (const c of ["mx-4", "mt-3", "bg-surface", "border-border", "rounded-box", "shadow-lg"]) expect(box.className.split(" ")).toContain(c);
+      expect(box.className.split(" ")).not.toContain("fixed");
       // Hovered: the timer waits, however long.
       fireEvent.mouseEnter(box);
       act(() => void vi.advanceTimersByTime(TOAST_MS * 3));
