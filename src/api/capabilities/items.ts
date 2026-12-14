@@ -38,7 +38,7 @@ export const ITEMS: readonly Declared[] = [
     input: object({ id: string(), command: string(), note: optional(string()), proposal: optional(string()) }),
     output: object({
       request_id: string(), seq: integer(), command: string(), work_item_id: string(),
-      outcome: optional(oneOf(["applied", "already_done", "refused", "queued"] as const)), state: optional(jsonObject()), refusal: optional(nullable(string())),
+      outcome: optional(oneOf(["applied", "already_done", "refused", "queued"] as const)), state: optional(jsonObject()), refusal: optional(nullable(string())), refusal_code: optional(nullable(string())),
     }),
     run: async (c, i) => {
       const { itemCommandSend, parseCommand } = await import("../../ui/commands.js");
@@ -53,7 +53,7 @@ export const ITEMS: readonly Declared[] = [
         return refuse("error" in parsed ? 400 : 404, "error" in parsed ? parsed.error : "No such work item.");
       }
       const r = await itemCommandSend(c.d, id, body);
-      const v = r.value as { error?: string; request_id: string; seq: number; command: string; work_item_id: string; outcome?: "applied" | "already_done" | "refused" | "queued"; state?: Record<string, unknown>; refusal?: string | null };
+      const v = r.value as { error?: string; request_id: string; seq: number; command: string; work_item_id: string; outcome?: "applied" | "already_done" | "refused" | "queued"; state?: Record<string, unknown>; refusal?: string | null; refusal_code?: string | null };
       return r.status === 202 ? v : refuse(r.status, v.error ?? "The command was not sent.");
     },
   }),
