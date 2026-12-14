@@ -61,6 +61,7 @@ import { digestMessages, namingMergedTotal } from "./chat-digest.js";
 import { windowHistory } from "./chat-history.js";
 import { CHAT_INVENTED_ID_NOTE, addedIn, contextFile, idGate, inventedIdFeedback, inventedIds, namingAdded, namingOpen, namingRefused, namingSources, resultsOf } from "./chat-reply.js";
 import { CHAT_SYSTEM } from "./chat-system.js";
+import { type AgentStep, errorOf, failedLabel, stepLabel } from "./chat-steps.js";
 import { type HeldInTurn, runTool, toolPhase } from "./chat-tool-call.js";
 import { redactDeep, redactMessage, redactText } from "./secret-guard.js";
 import { utcDay } from "./spend.js";
@@ -172,7 +173,7 @@ export const laterOwnerMessage = (history: readonly ChatMessageRecord[], from: n
  */
 export async function chatTurn(
   d: ChatDeps, session_id: string, text: string, images: readonly ChatImage[] = [],
-  opts: { replace_last_turn?: boolean; digest?: string; onText?: (piece: string) => void; signal?: AbortSignal } = {},
+  opts: { replace_last_turn?: boolean; digest?: string; onText?: (piece: string) => void; onStep?: (step: AgentStep) => void; signal?: AbortSignal } = {},
 ): Promise<ChatTurnResult> {
   if (!(await clean(d.scanner, "ui", text))) return { ok: false, reason: "withheld" };
   const sent: ChatImage[] = [];
@@ -209,7 +210,7 @@ export async function chatTurn(
  * A session with a later owner message is a seq_taken failure, calling no model; one stored while it runs stays, before the turn.
  */
 export async function continueChatTurn(
-  d: ChatDeps, session_id: string, turn_id: string, trajectory: ChatTrajectory, opts: { onText?: (piece: string) => void; signal?: AbortSignal } = {},
+  d: ChatDeps, session_id: string, turn_id: string, trajectory: ChatTrajectory, opts: { onText?: (piece: string) => void; onStep?: (step: AgentStep) => void; signal?: AbortSignal } = {},
 ): Promise<ChatTurnResult> {
   const history = await d.store.listChatMessages(session_id);
   if (trajectory.messages.length === 0 || laterOwnerMessage(history, trajectory.messages[0]!.seq)) return { ok: false, reason: "seq_taken" };
@@ -227,9 +228,9 @@ export async function continueChatTurn(
  */
 async function runSteps(
   d: ChatDeps, session_id: string, turn_id: string, before: LLMMessage[], turn: NewChatMessage[],
-  opts: { digest?: string; onText?: (piece: string) => void; signal?: AbortSignal }, continues: number | null, spend_key: string,
+  opts: { digest?: string; onText?: (piece: string) => void; onStep?: (step: AgentStep) => void; signal?: AbortSignal }, continues: number | null, spend_key: string,
 ): Promise<ChatTurnResult> {
-  const { onText, signal } = opts;
+  const { onText, onStep, signal } = opts;
   const digest = opts.digest !== undefined && (await clean(d.scanner, "tool_result", opts.digest)) ? await Promise.all(digestMessages(opts.digest).map((m) => redactMessage(d.scanner, m))) : [];
   const seq = turn[0]!.seq;
   const earlier = await Promise.all(before.map((m) => redactMessage(d.scanner, m)));
@@ -341,11 +342,17 @@ async function runSteps(
     let withheld = false;
     for (const call of calls) {
       await phase(toolPhase(call, allowed, writes));
+      const began = d.clock.now().getTime();
+      const step = (s: Omit<AgentStep, "id" | "ms">) => ({ id: call.id, ms: d.clock.now().getTime() - began, ...s });
+      onStep?.(step({ label: stepLabel(call), state: "running" }));
       const raw = await runTool(d.broker, allowed, ctx, call, writes, held);
       if (!(await clean(d.scanner, "tool_result", raw))) {
         withheld = true;
         break;
       }
+      const error = errorOf(raw);
+      const finished = step(error === undefined ? { label: stepLabel(call, JSON.parse(raw)), state: "done" } : { label: failedLabel(call), state: "failed", error: (await redactText(d.scanner, error)).slice(0, CHAT_DETAIL_MAX) });
+      onStep?.(finished);
       // The one place every tool result passes, errors too: the model, the store and the page get it without what looks like a secret.
       const content = JSON.stringify(await redactDeep(d.scanner, JSON.parse(raw)));
       const file = contextFile(call, content);

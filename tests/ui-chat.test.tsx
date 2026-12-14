@@ -124,7 +124,7 @@ describe("Stop and the elapsed line", () => {
       await waitFor(() => expect(sendButton().disabled).toBe(false));
       fireEvent.click(sendButton());
       const stopBtn = await screen.findByRole("button", { name: "Stop" });
-      const line = stopBtn.parentElement!.querySelector("p")!;
+      const line = stopBtn.closest("[data-working]")!.querySelector("[data-elapsed]")!;
       expect(line.textContent).toBe("Answering…");
       expect(line.closest("[role]")).toBeNull();
       await vi.advanceTimersByTimeAsync(4_000);
@@ -200,7 +200,7 @@ describe("Stop and the elapsed line", () => {
     const { push } = streamed([], false);
     await startSend();
     const stopBtn = await screen.findByRole("button", { name: "Stop" });
-    const line = stopBtn.parentElement!.querySelector("p")!;
+    const line = stopBtn.closest("[data-working]")!.querySelector("[data-elapsed]")!;
     expect(line.textContent).toBe("Answering…");
     expect(screen.queryByText("Hello")).toBeNull();
     push("Hello");
@@ -218,7 +218,7 @@ describe("Stop and the elapsed line", () => {
     try {
       streamed(["Part"], false);
       await startSend();
-      const line = (await screen.findByRole("button", { name: "Stop" })).parentElement!.querySelector("p")!;
+      const line = (await screen.findByRole("button", { name: "Stop" })).closest("[data-working]")!.querySelector("[data-elapsed]")!;
       await screen.findByText("Part", {}, SLOW);
       expect(line.textContent).toBe("Writing the answer…");
       await vi.advanceTimersByTimeAsync(12_000);
