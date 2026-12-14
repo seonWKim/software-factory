@@ -1,10 +1,11 @@
-// The lines a chat turn adds to the model's reply for what it left out (design 04-chat-agent): what the turn added, a
-// refused write, the context files it read; the readers of the turn's tool results that find them; and the check for
-// item and task ids the model invented.
+// The lines a chat turn adds to the model's reply for what it left out (design 04-chat-agent): what the turn added, the
+// open work add_task found (design 04-chat-status), a refused write, the context files it read; the readers of the
+// turn's tool results that find them; and the check for item and task ids the model invented.
 
 import type { FactoryStore, NewChatMessage } from "../interfaces/factory-store.js";
 import type { LLMToolCall } from "../shared/llm-provider.js";
 import { CHAT_BUILD } from "./authorize.js";
+import type { OpenWork } from "./chat-agent-tools.js";
 
 /** What a turn added: a task, a build (`built`), or a revision (`revised`: held, or sent). */
 export type Added = { id: string; title: string; built?: true; revised?: "held" | "sent" };
@@ -13,6 +14,13 @@ export function namingAdded(reply: string, added: Added | null): string {
   if (added === null || reply.includes(added.id)) return reply;
   const line = added.revised ? (added.revised === "held" ? `Revision of ${added.id} is waiting for your click.` : `Sent a revision of ${added.id}.`) : added.built ? `Started build ${added.id}: ${added.title}.` : `Added task ${added.id}: ${added.title}.`;
   return reply.trim() === "" ? line : `${reply.trimEnd()}\n\n${line}`;
+}
+
+/** The reply, with an "Already open" line for each open_work candidate add_task named that the reply does not name, at most 3. */
+export function namingOpen(reply: string, open: readonly OpenWork[]): string {
+  const lines = open.filter((o) => !reply.includes(o.id)).slice(0, 3).map((o) => `Already open: ${o.id}: ${o.title} (${o.stage}).`);
+  if (lines.length === 0) return reply;
+  return reply.trim() === "" ? lines.join("\n") : `${reply.trimEnd()}\n\n${lines.join("\n")}`;
 }
 
 /** The reply, with each call_write refusal it does not show as a line of its own. */

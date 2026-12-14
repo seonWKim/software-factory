@@ -21,7 +21,8 @@ import { FakeBroker } from "./helpers/fakes/broker.js";
 import { cleanScanner, config, prompts, silent } from "./helpers/fakes/config.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
-import { claimNext, claimRequested } from "./helpers/bus-claim.js";
+import { claimRequested } from "./helpers/bus-claim.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { PROJECT_KEY, newStore } from "./helpers/store.js";
 import { SECRET, get, json, make } from "./ui-api-fixtures.js";
 
@@ -281,7 +282,7 @@ async function harness(o: { ui_check?: FactoryConfig["repo"]["ui_check"] | null;
   };
   /** Claims the queued run of `kind` and finishes it with `outcome`. */
   const finish = async (kind: Run["kind"], outcome: RunOutcome): Promise<Run> => {
-    const run = await claimNext(store, clock, "w9", [kind]);
+    const run = await requestThenTick(store, clock, "w9", [kind]);
     if (!run) throw new Error(`no ${kind} run queued`);
     await store.completeRun(run.id, run.lease!.token, outcome);
     return run;
@@ -348,7 +349,7 @@ describe("the screenshot run and its review", () => {
     const h = await harness();
     const it1 = await h.inReview();
     await h.review(it1, "pass");
-    const run = (await claimNext(h.store, h.clock, "w1", ["screenshot"]))!;
+    const run = (await requestThenTick(h.store, h.clock, "w1", ["screenshot"]))!;
     const handle = await h.sandbox.create({ repo: "/repo", branch: "factory/x", base_ref: "main" });
     const f = fakeBrowser();
     const kind = screenshotRun(f.browser);
@@ -367,7 +368,7 @@ describe("the screenshot run and its review", () => {
     const h = await harness({ exits: { [BUILD_COMMAND.join(" ")]: 1 } });
     const it1 = await h.inReview();
     await h.review(it1, "pass");
-    const run = (await claimNext(h.store, h.clock, "w1", ["screenshot"]))!;
+    const run = (await requestThenTick(h.store, h.clock, "w1", ["screenshot"]))!;
     const handle = await h.sandbox.create({ repo: "/repo", branch: "factory/x", base_ref: "main" });
     const f = fakeBrowser();
     const data = await screenshotRun(f.browser).execute(h.worker, { run, item: it1, ctx: {} as never, signal, model: "cheap", step: (_id, fn) => fn({} as never), handle });
@@ -381,7 +382,7 @@ describe("the screenshot run and its review", () => {
     await h.review(it1, "pass");
     const before = await h.state(it1);
     // The worker's screenshot run: Chrome's browser, through the sandbox, finds no capture script in the fake folder.
-    while (await h.worker.tick()) await h.controller.tickRuns();
+    while (await requestThenTick(h.store, h.clock, () => h.worker.tick())) await h.controller.tickRuns();
     await h.controller.tickRuns();
     const [shot] = await h.runs(it1, "screenshot");
     expect(shot).toMatchObject({ status: "succeeded", outcome: { data: { captures: [], reason: "the checkout has no scripts/responsive/capture.mjs" } } });
@@ -410,7 +411,7 @@ describe("the screenshot run and its review", () => {
     await h.storage.put(captures[0]!.key, PNG);
     await h.finish("screenshot", { status: "succeeded", summary: "", data: { captures, reason: null } });
     await h.controller.tickRuns();
-    while (await h.worker.tick()) await h.controller.tickRuns();
+    while (await requestThenTick(h.store, h.clock, () => h.worker.tick())) await h.controller.tickRuns();
     await h.controller.tickRuns();
     expect(h.runner.specs).toHaveLength(1);
     expect(h.runner.specs[0]!.prompt).toContain("`.factory-screenshots/items-390-dark.png`: page items, 390px, dark");
@@ -436,7 +437,7 @@ describe("the screenshot run and its review", () => {
     await h.storage.put(captures[0]!.key, PNG);
     await h.finish("screenshot", { status: "succeeded", summary: "", data: { captures, reason: null } });
     await h.controller.tickRuns();
-    while (await h.worker.tick()) await h.controller.tickRuns();
+    while (await requestThenTick(h.store, h.clock, () => h.worker.tick())) await h.controller.tickRuns();
     await h.controller.tickRuns();
     expect(h.runner.specs[0]!.prompt).toContain("`changed_pages`");
     expect((h.runner.specs[0]!.output_schema as { properties: Record<string, unknown> }).properties.changed_pages).toBeDefined();
