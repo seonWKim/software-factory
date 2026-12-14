@@ -369,7 +369,7 @@ export class Kernel {
       else if (w.kind === "host_sample") { if (await store.writeHostSample(w.sample)) await store.pruneHostSamples(w.retention_ms); }
       else if (w.kind === "host_alert_clear") await store.dismissAlert(w.alert_id, w.actor);
       else if (w.kind === "alert_detail") await store.setAlertDetail(w.alert_id, w.detail);
-      else if (w.kind === "app_request_handled") await store.markAppCommandRequest(w.seq, w.refusal); // the code is carried, not stored (design 04-app-requests)
+      else if (w.kind === "app_request_handled") await store.markAppCommandRequest(w.seq, w.refusal, w.code ?? null); // the code is stored with the refusal (design 04-app-requests)
       else if (w.kind === "standing_rule") await store.putStandingRule(w.rule);
       else if (w.kind === "standing_proposal") await store.recordStandingProposal(w.proposal);
       else if (w.kind === "emit") await this.deliveries.emit(w.draft, this.d.clock.now().toISOString());

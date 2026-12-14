@@ -56,6 +56,7 @@ export const tasks = {
   "tasks.filesLarge": "This file is larger than about 1 MB, so it opens read-only and shows only its first 1 MB.",
   "tasks.filesBinary": "This file isn't plain text, so it opens read-only and isn't shown.",
   "tasks.noFolder": "This project has no folder yet",
+  "tasks.noFolderExample": "which files does this project have?",
   "tasks.noFolderHint": "Set a folder on this computer to see and edit its files here.",
   "tasks.setFolder": "Set folder",
   "tasks.setFolderTitle": "Folder for {name}",

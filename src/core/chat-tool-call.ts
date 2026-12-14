@@ -4,23 +4,18 @@
 import type { ChatTurnPhase } from "../interfaces/factory-store.js";
 import type { LLMToolCall } from "../shared/llm-provider.js";
 import type { ToolBroker, ToolCallContext } from "../shared/tool-broker.js";
-import { CHAT_BUILD } from "./authorize.js";
 import type { ChatWriteTool } from "./chat-agent-tools.js";
-import { REVISE_BUILD } from "./chat-build.js";
 
 /** A write the turn held for the owner's Confirm (design 04-chat-agent): its held write's id, the chat tool that held it and a summary of what it holds, in the owner's words when the tool gave one, with the body under it (what a build changes, a task's text). Page data: the model sees none of the three. */
 export interface HeldInTurn { id: string; tool: string; summary?: string; body?: string }
 
 /**
- * The phase a tool call runs in: adding_task for add_task, reading for an offered read-only tool, plugins_import
- * (it scans the configs first) or suggestion_answer, null for a name the turn does not offer (refused without running, so the phase stays
- * as it was). Never the tool's name.
+ * The phase a tool call runs in: the phase of its entry in CHAT_WRITE_TOOLS for an offered write tool, reading for an
+ * offered read-only tool, null for a name the turn does not offer (refused without running, so the phase stays as it
+ * was). Never the tool's name.
  */
-export const toolPhase = (call: LLMToolCall, allowed: ReadonlySet<string>, writes: readonly ChatWriteTool[]): ChatTurnPhase | null => {
-  const write = writes.find((w) => w.descriptor.name === call.name);
-  if (write) return write.descriptor.name === "add_task" || write.descriptor.name === CHAT_BUILD.tool || write.descriptor.name === REVISE_BUILD ? "adding_task" : "reading";
-  return allowed.has(call.name) ? "reading" : null;
-};
+export const toolPhase = (call: LLMToolCall, allowed: ReadonlySet<string>, writes: readonly { tool: ChatWriteTool; phase: ChatTurnPhase }[]): ChatTurnPhase | null =>
+  writes.find((w) => w.tool.descriptor.name === call.name)?.phase ?? (allowed.has(call.name) ? "reading" : null);
 
 /** What the model reads for a held write in place of its id and the gate's `confirm <id>` reply: the page shows the card, whose buttons differ by tool. */
 export const HELD_FOR_CONFIRM = "Held: the page asks the owner under the reply, with its own buttons. Nothing is written, drafted or started yet.";

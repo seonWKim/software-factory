@@ -15,6 +15,7 @@ import { Input } from "../components/ui/input.js";
 import { type MenuItem, OverflowMenu, Tooltip } from "../components/ui/menu.js";
 import { EMPTY_BOX, EmptyState, Notice, PageHeader, PageToolbar } from "../components/ui/notice.js";
 import { cn } from "../lib/cn.js";
+import { PathInput } from "../components/ui/path-input.js";
 import { ErrorNote, Loading, type StoredFlags, useRefetchWhile, LIST_BOX } from "../components/ui/parts.js";
 import { Tabs } from "../components/ui/tabs.js";
 import { useUrlParam } from "../lib/url-param.js";
@@ -30,6 +31,8 @@ import { withNodes } from "./standing.js";
 import { Badge } from "../components/ui/badge.js";
 import { useEvalSuites } from "../api/evals.js";
 import { BASE } from "../pages.js";
+import { CustomizeGroups } from "../shell/customize-groups.js";
+import { SecondColumn, useSecondColumn } from "../shell/sidebar.js";
 import { CARD_GRID, Card, SUB_TITLE } from "../components/ui/card.js";
 
 // The Plugins page (design 09-dashboard-app, 2026-11-16): what the agents can use, in four tabs (MCP, Skills, Tools, Models),
@@ -359,7 +362,7 @@ function AddDialog({ view, skills, report, onClose }: { view: PluginsView; skill
       onClose={onClose}
     >
       <Field label={t("plugins.path")} htmlFor="plugins-add-path">
-        <Input id="plugins-add-path" className="w-full font-mono" value={path} onChange={(e) => setPath(e.target.value)} />
+        <PathInput token={view.csrf_token!} id="plugins-add-path" className="font-mono" value={path} onValueChange={setPath} />
       </Field>
     </Dialog>
   );
@@ -644,8 +647,11 @@ export function PluginsPage() {
     setLast(null);
     setTab(next);
   };
+  // The page keeps its own tabs beside the column: Suggestions is a tab, not a row.
+  const column = useSecondColumn();
   return (
     <>
+      {column && <SecondColumn column={column} page={t("page.plugins")}><CustomizeGroups current={`plugins?tab=${tab}`} /></SecondColumn>}
       <PageHeader title={t("page.plugins")} description={t("plugins.intro")} />
       <PageToolbar tabs={<Tabs label={t("plugins.tabs")} options={TABS.map((x) => ({ id: x.id, label: t(x.label) }))} value={tab} onChange={choose} />}>
         {tab !== "models" && tab !== "suggestions" && <Input type="search" aria-label={t("plugins.search")} placeholder={t("plugins.search")} className="w-full sm:max-w-sm" value={query} onChange={(e) => setQuery(e.target.value)} />}

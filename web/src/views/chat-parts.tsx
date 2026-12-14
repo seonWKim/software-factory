@@ -96,5 +96,5 @@ export function Elapsed({ startedAt, writing }: { startedAt: number; writing: bo
   }, []);
   const seconds = Math.max(0, Math.floor((now - startedAt) / 1000));
   const [before, after] = writing ? (["chat.phase.writing", "chat.phase.writingFor"] as const) : (["chat.sending", "chat.sendingFor"] as const);
-  return <p className="text-sm text-text-2">{seconds < ELAPSED_AFTER_S ? t(before) : t(after, { seconds })}</p>;
+  return <p data-elapsed className="text-sm text-text-2">{seconds < ELAPSED_AFTER_S ? t(before) : t(after, { seconds })}</p>;
 }

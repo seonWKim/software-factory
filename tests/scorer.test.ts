@@ -12,6 +12,7 @@ import { issue, newStore, system } from "./helpers/store.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, silent, triageSpec } from "./helpers/fakes/config.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 /** The checked-in prompts/improve.md: its draft part and its scorer section. */
 const IMPROVE_MD = readFileSync(join(import.meta.dirname, "..", "prompts", "improve.md"), "utf8");
@@ -44,7 +45,7 @@ async function triageOnce(o: { llm?: LLMProvider; improve?: string; fail?: boole
     prompts: { ...prompts, ...(o.improve !== undefined ? { improve: o.improve } : {}) }, log: silent, scanner: cleanScanner, toolEnv: {},
     awake: new NoKeepAwake(), ...(o.llm ? { llm: o.llm } : {}),
   });
-  expect(await worker.tick()).toBe(true);
+  expect(await requestThenTick(store, clock, () => worker.tick())).toBe(true);
   const [run] = await store.listRuns(item.id);
   return { run: run!, runner };
 }

@@ -24,7 +24,7 @@ export interface AnnotatedCompanion {
 }
 
 /** Where annotations are read from. The review golden fixtures hold copied diffs with the same text, so they are skipped. */
-export const ANNOTATION_ROOTS = ["src", "prompts", "docs", "SET_UP.md"] as const;
+export const ANNOTATION_ROOTS = ["src", "prompts", "docs", "tests", "SET_UP.md", "ARCHITECTURE.md"] as const;
 const SKIPPED = ":(exclude)src/worker/roles/review/golden";
 
 const LINE = /^\s*(?:\/\/|\/\*+|\*|#|<!--)\s*@companion-of\s+(\S+):\s+(.*?)\s*(?:\*\/|-->)?\s*$/;

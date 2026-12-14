@@ -40,6 +40,8 @@ export interface UiDeps {
    * actor, a store-only project resolver and the per-process CSRF token. Absent: GET is a 404 and POST a 405.
    */
   settings?: UiSettings;
+  /** The configured improver minimum of cases (`improver.min_cases`) the Proposals page shows; absent: the default. */
+  min_cases?: number;
   /**
    * Where the worker stores run transcripts (`transcripts/<item>/<run>.json`), read back one byte range at a
    * time for the app's transcript view (design §9, issue #303). Absent: no run has a transcript link and the
