@@ -25,7 +25,12 @@ import type { UserId } from "../src/shared/types.js";
 import type { ServerDeps } from "../src/ui/server.js";
 import { Withholder } from "../src/ui/withhold.js";
 import { GRANT_TOOLS, READ_TOOLS } from "../src/worker/index.js";
+import { statusRead } from "../src/compose.js";
+import type { Loaded } from "../src/load-config.js";
+import { claimRequested } from "./helpers/bus-claim.js";
 import { silent } from "./helpers/fakes/config.js";
+import { newStore, w1 } from "./helpers/store.js";
+import { LEASE, enqueue, make } from "./ui-api-fixtures.js";
 import { FakeRunner, FakeSandbox } from "./helpers/fakes/runner.js";
 
 const ME = "local:owner" as UserId;
@@ -189,5 +194,24 @@ describe("schedule.factory_read", () => {
     expect(runner.exposes_tools).toBe(true);
     await runner.run({ run_id: "schedule_sch_a_x", work_item_id: "schedule:sch_a", lease_token: 0, tool_grants: [FACTORY_READ_TOOL] } as never);
     expect(begun.map((b) => b.grants)).toEqual([[FACTORY_READ_TOOL]]);
+  });
+});
+
+describe("schedule.factory_read over compose's read port", () => {
+  it("gives items.list and overview.brief the dashboard's deps: a running run whose heartbeat went stale is stuck", async () => {
+    const { store, clock } = await newStore(new FakeClock("2026-12-12T12:00:00.000Z"));
+    const item = await make(store, 1, "Stale run");
+    await claimRequested(store, clock, await enqueue(store, item, "implement", "stale:i", { stage: "RUNNING" }), w1);
+    clock.advance(LEASE + 1);
+    const loaded = { file: {}, config: { lease_ms: LEASE, repo: { owner: "o", name: "r" }, settings: { defaults: {}, projects: {} } } } as unknown as Loaded;
+    const broker = new ScheduleGrantBroker("sch_a", [], { ...deps().d, read: statusRead(loaded, { store, clock, scanner }) });
+    const list = await broker.call(runCtx, FACTORY_READ_TOOL, { id: "items.list" });
+    expect(list).toMatchObject({ ok: true });
+    const rows = (JSON.parse((list as { content: string }).content) as { items: { id: string; item_phase: string }[] }).items;
+    expect(rows.find((r) => r.id === item.id)?.item_phase).toBe("stuck");
+    const brief = await broker.call(runCtx, FACTORY_READ_TOOL, { id: "overview.brief" });
+    expect(brief.ok).toBe(true);
+    expect((brief as { content: string }).content).toContain("Stale run");
+    await store.close();
   });
 });

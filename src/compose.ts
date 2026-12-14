@@ -29,7 +29,7 @@ import { skillFolderPath } from "./runtime/capabilities/capabilities.js";
 import { type SkillStarter, STARTER_PROMPT, skillStarter } from "./core/skill-eval-starter.js";
 import { PackCheckRunner } from "./runtime/hooks/pack-checks.js";
 import { type HookDescriptor, UNCALLED_HOOK_POINTS } from "./shared/hook.js";
-import { feedbackGrants } from "./core/schedule-grants.js";
+import { type GrantBrokerDeps, feedbackGrants } from "./core/schedule-grants.js";
 import { LiveSettings, maxWorkers, workerCount } from "./core/settings.js"; import { type LearnedSettingsSource } from "./shared/settings-values.js";
 import { settingsBase } from "./core/settings-base.js";
 import { GRANT_TOOLS, type LocalRoute, READ_TOOLS, WorkerPool } from "./worker/index.js"; import { WorkerBus } from "./worker/bus.js"; import { runEndMessage } from "./worker/run-results.js"; import { announce } from "./outbound/index.js";
@@ -54,6 +54,7 @@ import { type RepoLookup, resolveProject } from "./impl/github/forge.plugin.js";
 import { ConsoleLogger, LOGS_DIR, logToFiles } from "./impl/log/console-logger.js";
 import type { UiCommands } from "./ui/commands.js";
 import { type UiSettings, configWriter, newCsrfToken, storeProjectResolver } from "./ui/settings-api.js";
+import type { ServerDeps } from "./ui/server.js";
 import type { UiPauses } from "./ui/pause-api.js";
 import { type UiTacit, uiTacit } from "./ui/rules-api.js";
 import { baseEnv, runProcess } from "./impl/process/run-process.js";
@@ -236,7 +237,7 @@ export async function build(
   const { guard, passports } = brokerGuard(loaded, { store, secrets, identity: identity.passports, tool_grants });
   const local = { ...unguardedLocal, broker: guard(unguardedLocal.broker) };
   const guarded = guard(broker);
-  const grants = feedbackGrants({ store, deps: { ...nodeGrantDeps, tools: GRANT_TOOLS, read: async (id, input) => (await import("./api/registry.js")).callCapability(REGISTRY, { store, clock, scanner } as unknown as import("./ui/server.js").ServerDeps, id, input, new (await import("./ui/withhold.js")).Withholder(scanner)) }, passports, base: { tools: READ_TOOLS, repo: resolve(loaded.config.repo.path), base_ref: loaded.config.repo.base_branch } });
+  const grants = feedbackGrants({ store, deps: { ...nodeGrantDeps, tools: GRANT_TOOLS, read: statusRead(loaded, { store, clock, scanner }) }, passports, base: { tools: READ_TOOLS, repo: resolve(loaded.config.repo.path), base_ref: loaded.config.repo.base_branch } });
   const runner = extraDenyRunner(loaded, await p.runner(sandbox, secrets, { broker: guard(grants.broker(broker)), scanner })); // a feedback schedule's shell grant reaches its run through the tool bridge, inside G2
   const granted = [...new Set(Object.values(tool_grants ?? {}).flat())];
   if (granted.length > 0 && !runner.exposes_tools) {
@@ -452,6 +453,27 @@ export interface UiParts extends Required<Pick<import("./ui/deps.js").UiDeps, "l
   close(): Promise<void>;
 }
 
+/** The Settings deps a page's reads take: the file base, the repo and its store-only project resolver (no forge call), the actor and the CSRF token. */
+function readSettings(loaded: Pick<Loaded, "file" | "config">, store: FactoryStore, actor: string, csrfToken: string): UiSettings {
+  const { owner, name } = loaded.config.repo;
+  return { base: settingsBase(loaded), repo: { owner, name }, actor, resolveProject: storeProjectResolver(store, { owner, name }), csrfToken };
+}
+
+/**
+ * The read port of a schedule run's status read (schedule.factory_read, design 08-schedules-actions): a GET capability
+ * called over the deps the dashboard reads it with, so each gives its own answer: `lease_ms` ranks a running run with a
+ * stale heartbeat stuck, and the Settings give overview.brief its project and review_time. Each answer is withheld.
+ */
+export function statusRead(loaded: Pick<Loaded, "file" | "config">, d: { store: FactoryStore; clock: Clock; scanner: EgressScanner }): GrantBrokerDeps["read"] {
+  const deps: Pick<ServerDeps, "store" | "clock" | "scanner" | "lease_ms" | "settings"> = {
+    ...d, lease_ms: loaded.config.lease_ms, settings: readSettings(loaded, d.store, uiUserId(loaded.file.ui) ?? "anonymous", newCsrfToken()),
+  };
+  return async (id, input) => {
+    const [{ callCapability }, { Withholder }] = await Promise.all([import("./api/registry.js"), import("./ui/withhold.js")]);
+    return callCapability(REGISTRY, deps as ServerDeps, id, input, new Withholder(d.scanner));
+  };
+}
+
 /**
  * What the status page needs and nothing more: no controller, worker, source or runner, and no forge client.
  * Built through Plugins (the configured store, secrets and egress scanner). The secret store is loaded only because a store plugin may
@@ -467,9 +489,9 @@ export async function buildUiParts(loaded: Loaded, opts: { identity: CliIdentity
   const secrets = await p.secrets(), store = await p.store(secrets, clock);
   await store.migrate(); selectStepBrowser(loaded, { ...p.base, store, clock, chat: NO_AUTOMATION_CHAT }); // plugins.step_browser: what automation.run's Confirm runs on, its result posted to the owner's chat, down until wi_805e (design 08-schedules-actions)
   const scanner = await p.scanner(secrets);
-  const { owner, name } = loaded.config.repo, token = newCsrfToken();
+  const token = newCsrfToken();
   const settings: UiSettings = {
-    base: settingsBase(loaded), repo: { owner, name }, actor: opts.identity.user, resolveProject: storeProjectResolver(store, { owner, name }), csrfToken: token,
+    ...readSettings(loaded, store, opts.identity.user, token),
     integrations: INTEGRATION_KINDS.map((kind) => ({ kind, interface: loaded.registry[kind].interface, configured: String(loaded.plugins[kind]) })),
   };
   // The owner check for "Resume now", approve_tool and the page's command checks (approve_spec, approve_merge), with no
