@@ -17,7 +17,7 @@ import type { Secret } from "../src/shared/secret-store.js";
 import { FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, settingsWith, silent } from "./helpers/fakes/config.js";
 import { git, gitTemplate } from "./helpers/git-fixture.js";
-import { claimNext } from "./helpers/bus-claim.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
 
 // Issue #78: a run's working copy must not share the owner's git folder, and the worker's and broker's own git
@@ -208,7 +208,7 @@ describe("the broker in a run folder", () => {
     const clock = new FakeClock();
     const { store } = await newStore(clock);
     const { item } = await store.createWorkItem(issue(1), system, { enqueue: { kind: "implement", idempotency_key: "k" } });
-    const run = (await claimNext(store, clock, w1, ["implement"]))!;
+    const run = (await requestThenTick(store, clock, w1, ["implement"]))!;
     const ctx = { run_id: run.id, work_item_id: item.id, lease_token: run.lease!.token };
     const sbx = new NoOpSandbox(f.worktrees);
     const h = await sbx.create({ repo: f.repo, branch: "factory/wi_b", base_ref: "main" });
@@ -300,7 +300,7 @@ describe("the worker's implement run in a real clone", { timeout: 30_000 }, () =
       storage: new MemoryStorage(), clock, config: cfg, prompts, log: silent, scanner: cleanScanner, awake: new NoKeepAwake(),
       toolEnv: { PATH: process.env.PATH ?? "", HOME: f.root, GIT_CONFIG_GLOBAL: "/dev/null" },
     });
-    expect(await worker.tick()).toBe(true);
+    expect(await requestThenTick(store, clock, () => worker.tick())).toBe(true);
     // Outbound's push (RFC 0015 M7): from the factory repo, where the run stored its branch, to the trusted origin.
     const [push] = await store.db.all("SELECT args FROM outbound_actions WHERE action = 'push'");
     if (push) await forgeFor().pushBranch({ repo: f.repo, ...(JSON.parse(String(push.args)) as { branch: string; sha: string }) });

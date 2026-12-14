@@ -103,6 +103,13 @@ describe("the annotations of this repository", () => {
     expect((out.answer as { allowed_paths: string[] }).allowed_paths).toEqual(expect.arrayContaining(["src/core/settings.ts", "src/shared/settings-keys.ts"]));
   });
 
+  it("ARCHITECTURE.md is read, and a plan that changes plugin-api, interfaces, a unit or compose gets it", async () => {
+    const all = await readAnnotations(git);
+    for (const file of ["src/plugin-api.ts", "src/interfaces/app-shell.ts", "src/controller/units/alarms/alarms.unit.ts", "src/compose.ts"]) {
+      expect(annotationCompanions(all, [file], []).map((c) => c.path), file).toContain("ARCHITECTURE.md");
+    }
+  });
+
   it("every glob matches a tracked file", async () => {
     const files = await trackedFiles();
     const dead = (await readAnnotations(git)).filter((a) => isGlobToken(a.token) && !files.some((f) => globMatches(a.token, f)));

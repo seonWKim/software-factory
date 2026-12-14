@@ -80,10 +80,10 @@ describe("File this with a pasted screenshot", () => {
 });
 
 describe("add_task's inputs and the held write", () => {
-  it("takes words, body and with_images, and the prompt asks for the page, what is wrong and the design-system parts", async () => {
+  it("takes words, body, with_images and anyway, and the prompt asks for the page, what is wrong and the design-system parts", async () => {
     const { store } = await setup();
     const tool = addTaskTool({ store, scanner }, "ct_1");
-    expect(Object.keys((tool.descriptor.input_schema as { properties: object }).properties)).toEqual(["words", "body", "with_images"]);
+    expect(Object.keys((tool.descriptor.input_schema as { properties: object }).properties)).toEqual(["words", "body", "with_images", "anyway"]);
     expect(CHAT_SYSTEM).toMatch(/file this[^.]*with_images[^.]*body[^.]*page[^.]*what is wrong[^.]*design-system\/components\.md/);
   });
 
