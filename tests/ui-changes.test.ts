@@ -110,10 +110,11 @@ describe("item page: Changes tab", () => {
     expect(list.querySelector('[data-file="src/leak.ts"]')).not.toBeNull();
   });
 
-  it("an item with no branch shows no Changes tab", async () => {
+  it("an item with no branch shows Overview and Plan, and no Changes tab", async () => {
     mount("/app/items/wi_nobranch?tab=changes");
     await screen.findByRole("heading", { name: "Item wi_nobranch" });
-    expect(screen.queryByRole("tablist", { name: "Item views" })).toBeNull();
+    const tabs = await screen.findByRole("tablist", { name: "Item views" });
+    expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Overview", "Plan"]);
     expect(screen.queryByRole("list", { name: "Changed files" })).toBeNull();
   });
 });
