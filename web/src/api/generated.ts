@@ -140,7 +140,7 @@ export type CalendarSyncOutput = { [key: string]: unknown };
 export const calendarSync = (token: string, input: CalendarSyncInput, signal?: AbortSignal) => postJson<CalendarSyncOutput & { error?: string }>("/api/v1/calendar/sync", token, input, signal);
 
 export type ChatCommandInput = { "item": string; "command": string; "note"?: string; "proposal"?: string };
-export type ChatCommandOutput = { "seq": number; "command": string; "outcome"?: string; "refusal"?: string | null; "state"?: { [key: string]: unknown } };
+export type ChatCommandOutput = { "seq": number; "command": string; "outcome"?: string; "refusal"?: string | null; "refusal_code"?: string | null; "state"?: { [key: string]: unknown } };
 /** Send one item command from the chat: a decision's button (command, with the reply box's words as note when it takes one), a reply as a sentence (command sentence, its words as note: the controller reads it into pending proposals), or a proposal's Confirm all (proposal_confirm) or Cancel (proposal_cancel) with the proposal's id. It is the item commands route's own request, with the same owner check: Approve and Merge answer their outcome and the item's state. (POST /api/v1/chat/command, permission owner) */
 export const chatCommand = (token: string, input: ChatCommandInput, signal?: AbortSignal) => postJson<ChatCommandOutput & { error?: string }>("/api/v1/chat/command", token, input, signal);
 
@@ -352,7 +352,7 @@ export type ItemsChangesOutput = { [key: string]: unknown };
 export const itemsChanges = (input: ItemsChangesInput): Promise<ItemsChangesOutput> => { const { id: _id, ...rest } = input; return getJson<ItemsChangesOutput>(`/api/v1/items/${encodeURIComponent(input.id)}/changes` + query(rest)); };
 
 export type ItemsCommandInput = { "id": string; "command": string; "note"?: string; "proposal"?: string };
-export type ItemsCommandOutput = { "request_id": string; "seq": number; "command": string; "work_item_id": string; "outcome"?: "applied" | "already_done" | "refused" | "queued"; "state"?: { [key: string]: unknown }; "refusal"?: string | null };
+export type ItemsCommandOutput = { "request_id": string; "seq": number; "command": string; "work_item_id": string; "outcome"?: "applied" | "already_done" | "refused" | "queued"; "state"?: { [key: string]: unknown }; "refusal"?: string | null; "refusal_code"?: string | null };
 /** Send one item command from the dashboard: an item command with its note (approve, reject, revise, retry, merge, restart and the others), a sentence (its words as note, for the controller's plain-words reader), or a proposal's Confirm all (proposal_confirm) or Cancel (proposal_cancel) with the proposal's id. Recorded as one app command request; Approve and Merge also answer their outcome, the item's state and the refusal, if any. (POST /api/v1/items/:id/commands, permission owner) */
 export const itemsCommand = (token: string, input: ItemsCommandInput, signal?: AbortSignal) => { const { id: _id, ...rest } = input; return postJson<ItemsCommandOutput & { error?: string }>(`/api/v1/items/${encodeURIComponent(input.id)}/commands`, token, rest, signal); };
 
@@ -377,8 +377,8 @@ export type ItemsMergedOutput = { "says": string; "hours": number; "since": stri
 export const itemsMerged = (input: ItemsMergedInput): Promise<ItemsMergedOutput> => getJson<ItemsMergedOutput>("/api/v1/items/merged" + query(input));
 
 export type ItemsPlanInput = { "id": string };
-export type ItemsPlanOutput = { "id": string; "title": string | null; "done_criteria": Array<string>; "allowed_paths": Array<string>; "updated_at": string };
-/** One item's plan alone: id, title, the stored done-when lines (done_criteria), allowed_paths and updated_at; 404 for an unknown item. (GET /api/v1/items/:id/plan, permission read) */
+export type ItemsPlanOutput = { "id": string; "title": string | null; "problem": string | null; "done_criteria": Array<string>; "decisions": Array<{ "question": string; "default": string | null }>; "waiting": boolean; "allowed_paths": Array<string>; "updated_at": string };
+/** One item's plan alone: id, title, the newest stored spec's problem (null: none), the stored done-when lines (done_criteria), the spec's decisions for the owner (each question with its default, null when it has none), waiting (true when the item waits for the owner, as items.get's why.next_actor says), allowed_paths and updated_at; 404 for an unknown item. (GET /api/v1/items/:id/plan, permission read) */
 export const itemsPlan = (input: ItemsPlanInput): Promise<ItemsPlanOutput> => { const { id: _id, ...rest } = input; return getJson<ItemsPlanOutput>(`/api/v1/items/${encodeURIComponent(input.id)}/plan` + query(rest)); };
 
 export type ItemsPlansInput = { [key: string]: never };
@@ -660,6 +660,11 @@ export type SchedulesSuggestionsInput = { "schedule"?: string };
 export type SchedulesSuggestionsOutput = { "suggestions": Array<{ [key: string]: unknown }> };
 /** One schedule's suggestions, oldest first, each state as of now (?schedule=<id>). (GET /api/v1/schedules/suggestions, permission read) */
 export const schedulesSuggestions = (input: SchedulesSuggestionsInput): Promise<SchedulesSuggestionsOutput> => getJson<SchedulesSuggestionsOutput>("/api/v1/schedules/suggestions" + query(input));
+
+export type SchedulesTemplatesInput = { [key: string]: never };
+export type SchedulesTemplatesOutput = { "templates": Array<{ "title": string; "cadence": string; "spec": string; "action": string; "body": string }> };
+/** The ready-made schedules the Schedules page offers while there are none, each with the fields schedules.add takes (title, cadence, spec, action, body); reading them stores nothing. (GET /api/v1/schedules/templates, permission read) */
+export const schedulesTemplates = (input: SchedulesTemplatesInput): Promise<SchedulesTemplatesOutput> => getJson<SchedulesTemplatesOutput>("/api/v1/schedules/templates" + query(input));
 
 export type SchedulesTodayInput = { [key: string]: never };
 export type SchedulesTodayOutput = { "says": string; "schedules": Array<{ [key: string]: unknown }> };

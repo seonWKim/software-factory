@@ -426,6 +426,7 @@ describe("call_write, the chat's write of any POST capability (design 04-chat-ag
     expect(CHAT_WRITES).toContainEqual({ tool: "call_write", command: "call write" });
     expect(CHAT_DENIED).toEqual(expect.arrayContaining([
       "model.credential-write", "packs.approvals", "tasks.create", "plugins.import", "suggestions.answer", "computer.goal", "projects.write-file", "settings.write",
+      "chat.held", "chat.command", "chat.send", "chat.continue",
     ]));
   });
 
@@ -449,16 +450,16 @@ describe("call_write, the chat's write of any POST capability (design 04-chat-ag
     expect(await commandRows(store)).toEqual([]);
   });
 
-  it("ask_all holds it, reversible or not; full runs it", async () => {
+  it("ask_all and full hold it, reversible or not (nothing declares without_asking)", async () => {
     for (const id of ["notes.undoable", "notes.final"]) {
       const all = await setup("ask_all");
       expect(await all.tool.call({ id, input: {} })).toMatchObject({ ok: true, content: { outcome: "held", mode: "ask_all" } });
       expect(all.w.calls).toEqual([]);
       expect((await all.store.listHeldWrites(10)).map((h) => [h.command, h.args[0], h.mode])).toEqual([["call write", id, "ask_all"]]);
       const full = await setup("full");
-      expect(await full.tool.call({ id, input: {} })).toMatchObject({ ok: true, content: { outcome: "ran", mode: "full" } });
-      expect(full.w.calls).toEqual([[id, {}]]);
-      expect(await commandRows(full.store)).toEqual([["call write", expect.anything(), "agent", "full"]]);
+      expect(await full.tool.call({ id, input: {} })).toMatchObject({ ok: true, content: { outcome: "held", mode: "full" } });
+      expect(full.w.calls).toEqual([]);
+      expect(await commandRows(full.store)).toEqual([]);
     }
   });
 
@@ -471,11 +472,11 @@ describe("call_write, the chat's write of any POST capability (design 04-chat-ag
       expect(w.calls).toEqual([]);
       expect((await store.listHeldWrites(10)).map((h) => [h.command, h.args, h.write_origin, h.mode])).toEqual([["call write", ["items.command", JSON.stringify(input)], "agent", mode]]);
       expect(await commandRows(store)).toEqual([]);
-      for (const reversible of [true, false, undefined]) {
+      for (const reversible of [false, undefined]) {
         expect(permissionGate({ mode, reversible, origin: "agent", in_chat_turn: true, command: "call write", chat_tool: "call_write", capability: "items.command" })).toEqual({ outcome: "hold" });
       }
     }
-    expect(permissionGate({ mode: "full", reversible: true, origin: "agent", in_chat_turn: true, command: "call write", chat_tool: "call_write", capability: "notes.undoable" })).toEqual({ outcome: "run" });
+    expect(permissionGate({ mode: "full", reversible: true, origin: "agent", in_chat_turn: true, command: "call write", chat_tool: "call_write", capability: "notes.undoable" })).toEqual({ outcome: "hold" });
     expect(permissionGate({ mode: "full", reversible: undefined, origin: "human_command", in_chat_turn: false, command: "call write", capability: "items.command" })).toEqual({ outcome: "run" });
   });
 
