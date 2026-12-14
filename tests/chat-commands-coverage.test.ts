@@ -1,5 +1,7 @@
 // Every owner or read capability is in the chat's `/` list (COMMANDS) or on NOT_IN_CHAT with a reason, so a new gap is a
 // visible decision. Adding one of these to COMMANDS is a follow-up; then its entry leaves this list.
+// @companion-of web/src/views/chat-commands.ts: remove the NOT_IN_CHAT entry of each capability COMMANDS now holds.
+// @companion-of src/api/capabilities/*.ts: a new owner or read capability goes in COMMANDS or on NOT_IN_CHAT with a reason.
 
 import { describe, expect, it } from "vitest";
 import { REGISTRY } from "../src/api/index.js";
@@ -34,6 +36,7 @@ const NOT_IN_CHAT: readonly { id: string; reason: string }[] = [
   E("chats.recent", "the chat list in the sidebar"),
   E("chats.remove", "the chat list in the sidebar"),
   E("commands.list", "feeds the page's command menu"),
+  E("computer.cancel", "takes a queued run out of line by its run id; the chat reaches it through call_write, held for the owner"),
   E("computer.goal", "computer use is driven from its own page"),
   E("computer.progress", "computer use is driven from its own page"),
   E("computer.run", "computer use is driven from its own page"),
@@ -76,6 +79,7 @@ const NOT_IN_CHAT: readonly { id: string; reason: string }[] = [
   E("plugins.import", GAP),
   E("plugins.import-list", "the import page's list"),
   E("plugins.list", "the plugins page's list"),
+  E("plugins.skills.apply", GAP),
   E("plugins.skills.refresh", PAGE),
   E("plugins.skills.remove", PAGE),
   E("plugins.skills.text", "the skill page's text"),
@@ -85,7 +89,6 @@ const NOT_IN_CHAT: readonly { id: string; reason: string }[] = [
   E("projects.read-file", "the project file browser"),
   E("projects.tree", "the project file browser"),
   E("projects.write-file", "the project file editor"),
-  E("proposals.verdict", GAP),
   E("routines.retired", "a retired routine's notice"),
   E("rules.dismiss-pushback", GAP),
   E("rules.edit", GAP),
@@ -113,6 +116,7 @@ const NOT_IN_CHAT: readonly { id: string; reason: string }[] = [
   E("suggestions.answer", GAP),
   E("supervisor.read", "the supervisor page's state"),
   E("supervisor.write", "the supervisor page's controls"),
+  E("system.choose-path", "opens the folder window on the owner's Mac; the page's Choose folder button calls it"),
   E("tasks.body", "the task editor"),
   E("tasks.build", GAP),
   E("tasks.chat-build", "the chat reaches it through build_now, its own tool"),
