@@ -77,6 +77,7 @@ const NOT_IN_CHAT: readonly { id: string; reason: string }[] = [
   E("plugins.import", GAP),
   E("plugins.import-list", "the import page's list"),
   E("plugins.list", "the plugins page's list"),
+  E("plugins.skills.apply", GAP),
   E("plugins.skills.refresh", PAGE),
   E("plugins.skills.remove", PAGE),
   E("plugins.skills.text", "the skill page's text"),

@@ -242,6 +242,12 @@ export const COMMAND_TABLE: readonly TableCommand[] = [
     prints: "one line: removed or absent, with the skill's name and source", chat: "", chat_args: "no_chat", item: false, edge: false, reversible: false,
     capability: "plugins.skills.remove",
   },
+  {
+    name: "plugins skills apply", args: "<path> --run <kind,...> [--files <glob,...>]", who: "owner", group: "plugins",
+    does: "Choose where one imported skill applies: the run kinds (an empty `--run \"\"` applies to no run) and the file patterns it matches (none: every file), stored on its row; no run reads them yet",
+    prints: "one line: applied with the run kinds, or absent", chat: "plugins skills apply", chat_args: "any", item: false, edge: false, reversible: true,
+    capability: "plugins.skills.apply",
+  },
 ];
 
 /** `factory schedule …` (design 08-schedules): list, add, edit, pause, resume, run, runs, delete, draft and improve, in that order; the writes are the owner's only. */

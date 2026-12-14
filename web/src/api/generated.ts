@@ -491,6 +491,11 @@ export type PluginsListOutput = { [key: string]: unknown };
 /** The Plugins page: the plugins and skills the factory discovered, which are selected and which can be written; 404 on a server with no settings. (GET /api/v1/plugins, permission read) */
 export const pluginsList = (input: PluginsListInput): Promise<PluginsListOutput> => getJson<PluginsListOutput>("/api/v1/plugins" + query(input));
 
+export type PluginsSkillsApplyInput = { "source": string; "path": string; "run_kinds": Array<string>; "file_patterns": Array<string> };
+export type PluginsSkillsApplyOutput = { "outcome": "applied" | "absent"; "name": string; "source": string; "line": string };
+/** Choose where one imported skill applies, keyed by its source and SKILL.md path, as `factory plugins skills apply <path> --run <kind,...> [--files <glob,...>]`: the run kinds (from GRANT_RUN_KINDS; empty applies to no run) and up to 20 file patterns (each must compile as a glob; empty matches every file), stored on the row; no run reads them yet. Answers applied, or absent (ok) when no skill row (a command's row too); writes nothing then. 400 for an unknown run kind or a bad pattern; 403 when no factory user acts. (POST /api/v1/plugins/skills/apply, permission owner) */
+export const pluginsSkillsApply = (token: string, input: PluginsSkillsApplyInput, signal?: AbortSignal) => postJson<PluginsSkillsApplyOutput & { error?: string }>("/api/v1/plugins/skills/apply", token, input, signal);
+
 export type PluginsSkillsRefreshInput = { "source": string; "path": string };
 export type PluginsSkillsRefreshOutput = { "outcome": "current" | "updated" | "refused" | "removed" | "absent"; "name": string; "source": string; "rules": Array<string>; "line": string };
 /** Refresh one imported skill, keyed by its source and SKILL.md path, as `factory plugins skills refresh <path>`: the file's SHA-256 is the row's, answers current and writes nothing; changed, the import path runs (egress scan first, a finding refuses and changes nothing; then the row is updated and the next version kept). A missing SKILL.md is refused and the row stays. 403 when no factory user acts; 404 for an unknown source and path (a command is not a skill). (POST /api/v1/plugins/skills/refresh, permission owner) */
