@@ -453,9 +453,9 @@ export class Sessions {
   /**
    * The base the finish gates diff against, by the implement run's rule (syncBase): the base branch fetched from the
    * factory repo as the worker fetches it (`updateBase`, then `baseRefspec` into the run folder's `origin/<base>`).
-   * When that tip moved forward from `start` (the base the session started on) and HEAD contains it, the session has
-   * merged or rebased onto it, and the gates diff against it, so files only the base changed are not counted. Else
-   * `start`, as before (also when the fetch fails: a local action never waits on the forge). Either way the gates see
+   * When that tip moved forward from `start` (the base the session started on), the gates diff against the merge-base
+   * of HEAD and the tip: the newest base commit the session merged or rebased onto (`start` itself when it took none), so
+   * files only the base changed are not counted, though the base moved again after the merge. Else `start`, as before (also when the fetch fails: a local action never waits on the forge). Either way the gates see
    * the tree HEAD has against one base commit, so an edit made in a merge commit itself still counts.
    */
   private async gateBase(handle: SandboxHandle, item: WorkItem, start: string): Promise<string> {
@@ -468,10 +468,12 @@ export class Sessions {
       if ((await run(["fetch", "--quiet", "--no-tags", repo.path, baseRefspec(this.d.config, route.local)])).exit_code !== 0) return start;
       const fetched = await run(["rev-parse", "--verify", "--end-of-options", `origin/${repo.base_branch}^{commit}`]);
       if (fetched.exit_code !== 0 || fetched.stdout.trim() !== fresh) return start;
-      // Forward only from the session's own base, and already in the branch: what syncBase merges, the session merged.
-      const forward = await run(["merge-base", "--is-ancestor", start, fresh]);
-      const contained = forward.exit_code === 0 ? await run(["merge-base", "--is-ancestor", fresh, "HEAD"]) : forward;
-      return contained.exit_code === 0 ? fresh : start;
+      // Forward only from the session's own base; then the newest main commit the branch holds (its merge-base with the tip).
+      if ((await run(["merge-base", "--is-ancestor", start, fresh])).exit_code !== 0) return start;
+      const common = await run(["merge-base", "HEAD", fresh]);
+      const held = common.stdout.trim();
+      if (common.exit_code !== 0 || held === "") return start;
+      return (await run(["merge-base", "--is-ancestor", start, held])).exit_code === 0 ? held : start;
     } catch (err) {
       this.d.log.warn("finish: the base fetch failed; the gates diff against the session's start base", { work_item_id: item.id, error: err instanceof Error ? err.message : "unknown" });
       return start;

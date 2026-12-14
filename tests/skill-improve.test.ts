@@ -27,6 +27,7 @@ import { FakeBroker } from "./helpers/fakes/broker.js";
 import { PROJECT as CONFIG_PROJECT, cleanScanner, config, prompts, silent } from "./helpers/fakes/config.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { newStore } from "./helpers/store.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 const OWNER = "local:owner" as UserId;
 const PROJECT = "local:p";
@@ -485,7 +486,7 @@ describe("the improve run", () => {
       ...(withWiring ? { skillImprove: f.wiring } : {}), ...(tacit ? { tacit } : {}),
       clock, config, prompts, log: silent, scanner: cleanScanner, toolEnv: {}, awake: new NoKeepAwake(),
     });
-    expect(await worker.tick()).toBe(true);
+    expect(await requestThenTick(store, clock, () => worker.tick())).toBe(true);
     const item = (await store.getWorkItemBySource("local", systemSource(CONFIG_PROJECT.key).id))!;
     const [run] = (await store.listRuns(item.id)).filter((r) => r.kind === "improve");
     return { store, llm, run: run!, project: CONFIG_PROJECT.key };

@@ -268,11 +268,12 @@ async function postCapability(id: string, d: Pick<ServerDeps, "store" | "scanner
 }
 
 /**
- * `factory plugins skills refresh|remove <path>`: the declared capability plugins.skills.<action> in process, as the CLI
+ * `factory plugins skills refresh|remove|apply <path>`: the declared capability plugins.skills.<action> in process, as the CLI
  * identity, for the skill ref the path names. Returns the line and the exit code. A path two sources hold is refused,
- * naming both; an unknown path to refresh is refused; to remove, it is `absent`.
+ * naming both; an unknown path to refresh is refused; to remove, it is `absent` (exit 0), to apply, `absent` (exit 1).
+ * `choice` is apply's run kinds and file patterns.
  */
-export async function skillRefCommand(loaded: Loaded, env: CliEnvironment, action: "refresh" | "remove", rawPath: string): Promise<{ line: string; code: number }> {
+export async function skillRefCommand(loaded: Loaded, env: CliEnvironment, action: "refresh" | "remove" | "apply", rawPath: string, choice?: { run_kinds: readonly string[]; file_patterns: readonly string[] }): Promise<{ line: string; code: number }> {
   const added_by = cliIdentity(cliUserConfig(loaded.file), env).user;
   const path = resolve(rawPath);
   return gatedImport(loaded, async ({ store, clock, scanner }) => {
@@ -281,9 +282,9 @@ export async function skillRefCommand(loaded: Loaded, env: CliEnvironment, actio
     let out: { line: string; code: number };
     if (sources.length > 1) out = { line: `refused: ${path} is held by ${sources.join(" and ")}`, code: 1 };
     else if (sources.length === 0 && action === "refresh") out = { line: `no imported skill at ${path}`, code: 1 };
-    else if (sources.length === 0) out = { line: `absent skill ${nameOfPath(path)}`, code: 0 };
+    else if (sources.length === 0) out = { line: `absent skill ${nameOfPath(path)}`, code: action === "apply" ? 1 : 0 };
     else {
-      const r = await postCapability(`plugins.skills.${action}`, { store, scanner, clock }, added_by, { source: sources[0], path });
+      const r = await postCapability(`plugins.skills.${action}`, { store, scanner, clock }, added_by, { source: sources[0], path, ...(action === "apply" ? choice : {}) });
       const v = r.value as { outcome?: string; line?: string; error?: string };
       out = r.status === 200 && v.line !== undefined ? { line: v.line, code: v.outcome === "refused" ? 1 : 0 } : { line: v.error ?? `plugins.skills.${action} answered ${r.status}`, code: 1 };
     }
