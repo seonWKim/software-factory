@@ -10,14 +10,13 @@
 - **Streaming.** The reply streams as it is written (`idGate`), up to the first id the model was not given; the rest waits for the check. So an invented id never streams, but the words before it may; the page replaces them with the final reply. The text of a step that calls a tool is no reply: not checked, sent whole, as before. Holding every reply whole would show nothing until the turn ends.
 - **A bare short id** is 8 hex characters with a letter and a digit, standing alone: no date, word, longer hash, link or path. A commit the model read passes, cut to 8 too, as the start of any hex run counts. Tests: `tests/chat-agent.test.ts` ("ids in a reply").
 
-**The write tools are one list, `CHAT_WRITE_TOOLS` in `src/core/chat-write-tools.ts`** (decision changed 2026-12-14; current; replaces a line per tool in `runSteps`, see History). An entry has its phase, `make(ctx)` (the tool, or null when the turn cannot offer it) and its reply line; `runSteps` and `toolPhase` name no tool. A new write tool is a file and one line there. No behaviour changed.
+**The write tools are one list, `CHAT_WRITE_TOOLS`** (changed 2026-12-14; replaces a line per tool, see History). An entry: phase, `make(ctx)`, reply line.
 
-**The chat turn's parts are one file each, and `src/core/chat-agent.ts` holds the turn and its step loop only** (decision changed 2026-12-14; current; replaces one file for all of it, see History). It was at its 600-line limit, so most chat work changed it and collided. Code moved, no behaviour changed. A change edits the part it is about:
+**The chat turn's parts are one file each, and `src/core/chat-agent.ts` holds the turn and its step loop only** (decision changed 2026-12-14; current; replaces one file for all of it, see History). No behaviour changed. A change edits its part:
 
 - **`chat-system.ts`**: `CHAT_SYSTEM`; a new rule for the model is a line there.
 - **`chat-build.ts`**: the build tools (`build_change`, `build_now`, `revise_build`) and `openBuild`.
 - **`chat-reply.ts`**: the lines added to the model's reply (what was added, refusals, sources), the readers of the turn's results and the check for invented ids.
-- **`chat-write-tools.ts`**: the write tools, as above.
 - **`chat-tool-call.ts`**: one tool call: its phase, its run, what the model reads of a held write.
 - **`factory-thread.ts`**: the coordinator's thread lines. `FACTORY_THREAD` comes from `src/shared/stores/chat.ts`.
 
