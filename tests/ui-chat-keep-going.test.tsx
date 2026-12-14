@@ -8,8 +8,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 // The Keep going window on the chat page (web/src/views/chat-keep-going.tsx, design 09-dashboard-chat): the status line
 // "Keeps going until <time>" with End now while a window runs, and the held start's card (chat-held.tsx).
-const { ChatKeepGoing } = (await import(/* @vite-ignore */ "../web/src/views/chat-keep-going.js")) as { ChatKeepGoing: FunctionComponent<{ token: string | undefined }> };
-const { ChatHeld } = (await import(/* @vite-ignore */ "../web/src/views/chat-held.js")) as {
+const KEEP_GOING = "../web/src/views/chat-keep-going.js";
+const HELD = "../web/src/views/chat-held.js";
+const { ChatKeepGoing } = (await import(/* @vite-ignore */ KEEP_GOING)) as { ChatKeepGoing: FunctionComponent<{ token: string | undefined }> };
+const { ChatHeld } = (await import(/* @vite-ignore */ HELD)) as {
   ChatHeld: FunctionComponent<{ held: { id: string; tool: string; keep_going?: { hours: number | null } }[]; token: string | undefined; onAnswered: (id: string, s: string) => void }>;
 };
 const { localClock } = (await import(/* @vite-ignore */ "../web/src/lib/format.js")) as { localClock: (at: string) => string };

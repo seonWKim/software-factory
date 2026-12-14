@@ -131,12 +131,11 @@ const ITEM_CARDS = object({
 /** A held write as its card shows it. */
 /** A held write, with keep_going on a held chat.keep-going.start: the hours it asks for, null when over the cap. */
 const HELD = { id: string(), tool: string(), summary: optional(string()), body: optional(string()), keep_going: optional(object({ hours: nullable(number()) })) };
-
 /** The POST capabilities call_write answers as no such feature: End now runs only from the owner's own click (design 04-chat-agent). */
 const NOT_FROM_CHAT: readonly string[] = ["chat.keep-going.end"];
-
-/** The Keep going window as the chat page reads it: its id and end, or null when none runs. */
 const KEEP_GOING_WINDOW = nullable(object({ id: string(), ends_at: string() }));
+const keepGoing = () => import("../../core/chat-keep-going.js");
+const answered = <T extends object>(r: T | { status: number; error: string }) => ("status" in r ? refuse(r.status, r.error) : r);
 
 /** chat.send's and chat.continue's answer. */
 const TURN_OUTPUT = object({
@@ -223,7 +222,7 @@ async function turnRunner(
     const trajectory = result !== null && !result.ok ? result.trajectory : undefined;
     const withheld = result?.images_withheld;
     const rows = result?.ok ? read.rows() : [];
-    const held = result?.ok && result.held ? await (await import("../../core/chat-keep-going.js")).withKeepGoingCards(store, result.held) : undefined;
+    const held = result?.ok && result.held ? await (await keepGoing()).withKeepGoingCards(store, result.held) : undefined;
     const built = result?.ok ? result.built : undefined;
     // A card that cannot be built leaves the cards out, never the reply; only an answered turn builds them.
     const items = result?.ok ? await itemCards(read.items(), (id) => itemDetail(c, id)).catch(() => undefined) : undefined;
@@ -330,11 +329,7 @@ export const CHAT: readonly Declared[] = [
       + "held, when a reply held writes: each as chat.send's held, with the seq of its reply and its state, how it was answered (confirmed or cancelled; absent while it waits).",
     permission: "owner", method: "GET", path: "/api/v1/chat/transcript",
     input: object({ session_id: string() }), output: object({ messages: array(jsonObject()), held: optional(array(object({ ...HELD, seq: integer(), state: optional(oneOf(["confirmed", "cancelled"] as const)) }))) }),
-    run: async (c, i) => {
-      const [{ transcriptOf }, { withKeepGoingCards }] = await Promise.all([import("../../core/chat-held.js"), import("../../core/chat-keep-going.js")]);
-      const out = await transcriptOf(c.d.store, c.d.scanner, i.session_id);
-      return { ...out, ...(out.held && { held: await withKeepGoingCards(c.d.store, out.held) }), messages: await withItems(c, i.session_id, out.messages) };
-    },
+    run: async (c, i) => { const out = await (await import("../../core/chat-held.js")).transcriptOf(c.d.store, c.d.scanner, i.session_id); return { ...out, ...(out.held && { held: await (await keepGoing()).withKeepGoingCards(c.d.store, out.held) }), messages: await withItems(c, i.session_id, out.messages) }; },
   }),
   declare({
     id: "chat.image", area: "chat", description: "One image a chat message was sent with (?id=<id> from chat.transcript): its name, type and bytes as base64. An unknown id is a 404.",
@@ -454,46 +449,22 @@ export const CHAT: readonly Declared[] = [
       return { mode: String(value), ...(project && { project }), ...(model && { model }) };
     },
   }),
+  // The Keep going window (design 04-chat-agent); its rules are src/core/chat-keep-going.ts.
   declare({
-    id: "chat.keep-going", area: "chat",
-    description: "The Keep going window (design 04-chat-agent): the one that runs now (its id and end, an ISO time), or null. With it, what runs without asking while it runs: "
-      + "the areas of the POST features that declare without_asking, and the longest a start may ask for, in hours. A read: it answers nothing.",
-    permission: "owner", method: "GET", path: "/api/v1/chat/keep-going",
-    input: object({}), output: object({ window: KEEP_GOING_WINDOW, without_asking: array(string()), max_hours: integer() }),
-    run: async (c) => {
-      const [{ runningWindow, KEEP_GOING_MAX_HOURS }, { registryOf }] = await Promise.all([import("../../core/chat-keep-going.js"), import("../index.js")]);
-      const w = await runningWindow(c.d.store, c.d.clock.now());
-      const areas = registryOf(c.d).capabilities.filter((x) => x.method === "POST" && x.without_asking === true).map((x) => x.area);
-      return { window: w && { id: w.id, ends_at: w.ends_at }, without_asking: [...new Set(areas)], max_hours: KEEP_GOING_MAX_HOURS };
-    },
+    id: "chat.keep-going", area: "chat", description: "The Keep going window that runs now (its id and end, an ISO time), or null; the areas of the POST features that declare without_asking (what runs without asking in it); the longest a start may ask for, in hours. A read.",
+    permission: "owner", method: "GET", path: "/api/v1/chat/keep-going", input: object({}), output: object({ window: KEEP_GOING_WINDOW, without_asking: array(string()), max_hours: integer() }),
+    run: async (c) => (await keepGoing()).readKeepGoing(c.d.store, c.d.clock.now(), (await import("../index.js")).registryOf(c.d).capabilities),
   }),
   declare({
-    id: "chat.keep-going.start", area: "chat",
-    description: "Start the Keep going window: for hours (default 1, above 0 and at most 4) the chat's ordinary writes run without asking, then the stored permission mode applies again. "
-      + "While a window runs it extends that one: the same id, its end now plus the hours. More than 4 hours is a 400 and nothing is written. "
-      + "From the chat it is always held for the owner's Start on its card, in every mode: the model can ask for the card, never start the window.",
-    permission: "owner", method: "POST", path: "/api/v1/chat/keep-going/start",
-    input: object({ hours: optional(number()) }), output: object({ window: object({ id: string(), ends_at: string() }), extended: boolean() }),
-    run: async (c, i) => {
-      const actor = c.d.commands?.actor;
-      if (actor === undefined || actor === null) return refuse(503, "No acting user: nothing was started.");
-      const [{ startKeepGoing }, { randomUUID }] = await Promise.all([import("../../core/chat-keep-going.js"), import("node:crypto")]);
-      const r = await startKeepGoing(c.d.store, { hours: i.hours, actor, now: c.d.clock.now(), newId: () => `win_${randomUUID()}` });
-      return "status" in r ? refuse(r.status, r.error) : { window: { id: r.window.id, ends_at: r.window.ends_at }, extended: r.extended };
-    },
+    id: "chat.keep-going.start", area: "chat", description: "Start the Keep going window: for hours (default 1, above 0 and at most 4) the chat's ordinary writes run without asking, then the stored mode applies again. While one runs it is extended: the same id, its end now plus the hours. "
+      + "More than 4 hours is a 400 and nothing is written. From the chat it is held for the owner's Start on its card in every mode: the model can ask for the card, never start the window.",
+    permission: "owner", method: "POST", path: "/api/v1/chat/keep-going/start", input: object({ hours: optional(number()) }), output: object({ window: object({ id: string(), ends_at: string() }), extended: boolean() }),
+    run: async (c, i) => answered(await (await keepGoing()).startAnswer(c.d.store, { hours: i.hours, actor: c.d.commands?.actor, now: c.d.clock.now() })),
   }),
   declare({
-    id: "chat.keep-going.end", area: "chat",
-    description: "End now: the running Keep going window ends at once (its end set to now), so the stored permission mode applies again and the one report is posted on the factory's next pass. "
-      + "Not held, and never run from a chat turn. ended false when no window runs.",
-    permission: "owner", method: "POST", path: "/api/v1/chat/keep-going/end",
-    input: object({}), output: object({ ended: boolean() }),
-    run: async (c) => {
-      const actor = c.d.commands?.actor;
-      if (actor === undefined || actor === null) return refuse(503, "No acting user: the window was not ended.");
-      const { endKeepGoing } = await import("../../core/chat-keep-going.js");
-      return { ended: (await endKeepGoing(c.d.store, { actor, now: c.d.clock.now() })) !== null };
-    },
+    id: "chat.keep-going.end", area: "chat", description: "End now: the running Keep going window ends at once (its end set to now), so the stored mode applies again and the one report is posted on the factory's next pass. Not held, never run from a chat turn; ended false when none runs.",
+    permission: "owner", method: "POST", path: "/api/v1/chat/keep-going/end", input: object({}), output: object({ ended: boolean() }),
+    run: async (c) => answered(await (await keepGoing()).endAnswer(c.d.store, { actor: c.d.commands?.actor, now: c.d.clock.now() })),
   }),
   declare({
     id: "chat.starters", area: "chat",

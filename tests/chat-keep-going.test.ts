@@ -23,7 +23,6 @@ import { HealthMonitor } from "../src/ui/health.js";
 import type { PauseDeps, UiPauses } from "../src/ui/pause-api.js";
 import { respond } from "../src/ui/server.js";
 import { type UiSettings, newCsrfToken } from "../src/ui/settings-api.js";
-import { keepGoingLines } from "../web/src/views/chat-keep-going.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { cleanScanner, config, silent } from "./helpers/fakes/config.js";
 import { PROJECT_KEY, newStore } from "./helpers/store.js";
@@ -31,6 +30,11 @@ import { PROJECT_KEY, newStore } from "./helpers/store.js";
 // The Keep going window from the chat (design 04-chat-agent, 08-permissions): chat.keep-going.start is held for the
 // owner's Start in every mode, capped at 4 hours, extends a running window under its id; chat.keep-going.end is the
 // owner's click only; the auto-window unit posts the one report; and only the listed files read the window's setting.
+
+// The card's lines, from the page's own module (a .tsx file, so loaded by its path).
+const PAGE = "../web/src/views/chat-keep-going.js";
+type Info = { window: { id: string; ends_at: string } | null; without_asking: string[]; max_hours: number };
+const { keepGoingLines } = (await import(/* @vite-ignore */ PAGE)) as { keepGoingLines: (hours: number | null, info: Info, now: number) => string[] };
 
 const OWNER = "local:owner" as UserId;
 const START = "2026-12-14T09:00:00.000Z";

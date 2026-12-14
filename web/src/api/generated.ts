@@ -171,17 +171,17 @@ export const chatImage = (input: ChatImageInput): Promise<ChatImageOutput> => ge
 
 export type ChatKeepGoingInput = { [key: string]: never };
 export type ChatKeepGoingOutput = { "window": { "id": string; "ends_at": string } | null; "without_asking": Array<string>; "max_hours": number };
-/** The Keep going window (design 04-chat-agent): the one that runs now (its id and end, an ISO time), or null. With it, what runs without asking while it runs: the areas of the POST features that declare without_asking, and the longest a start may ask for, in hours. A read: it answers nothing. (GET /api/v1/chat/keep-going, permission owner) */
+/** The Keep going window that runs now (its id and end, an ISO time), or null; the areas of the POST features that declare without_asking (what runs without asking in it); the longest a start may ask for, in hours. A read. (GET /api/v1/chat/keep-going, permission owner) */
 export const chatKeepGoing = (input: ChatKeepGoingInput): Promise<ChatKeepGoingOutput> => getJson<ChatKeepGoingOutput>("/api/v1/chat/keep-going" + query(input));
 
 export type ChatKeepGoingEndInput = { [key: string]: never };
 export type ChatKeepGoingEndOutput = { "ended": boolean };
-/** End now: the running Keep going window ends at once (its end set to now), so the stored permission mode applies again and the one report is posted on the factory's next pass. Not held, and never run from a chat turn. ended false when no window runs. (POST /api/v1/chat/keep-going/end, permission owner) */
+/** End now: the running Keep going window ends at once (its end set to now), so the stored mode applies again and the one report is posted on the factory's next pass. Not held, never run from a chat turn; ended false when none runs. (POST /api/v1/chat/keep-going/end, permission owner) */
 export const chatKeepGoingEnd = (token: string, input: ChatKeepGoingEndInput, signal?: AbortSignal) => postJson<ChatKeepGoingEndOutput & { error?: string }>("/api/v1/chat/keep-going/end", token, input, signal);
 
 export type ChatKeepGoingStartInput = { "hours"?: number };
 export type ChatKeepGoingStartOutput = { "window": { "id": string; "ends_at": string }; "extended": boolean };
-/** Start the Keep going window: for hours (default 1, above 0 and at most 4) the chat's ordinary writes run without asking, then the stored permission mode applies again. While a window runs it extends that one: the same id, its end now plus the hours. More than 4 hours is a 400 and nothing is written. From the chat it is always held for the owner's Start on its card, in every mode: the model can ask for the card, never start the window. (POST /api/v1/chat/keep-going/start, permission owner) */
+/** Start the Keep going window: for hours (default 1, above 0 and at most 4) the chat's ordinary writes run without asking, then the stored mode applies again. While one runs it is extended: the same id, its end now plus the hours. More than 4 hours is a 400 and nothing is written. From the chat it is held for the owner's Start on its card in every mode: the model can ask for the card, never start the window. (POST /api/v1/chat/keep-going/start, permission owner) */
 export const chatKeepGoingStart = (token: string, input: ChatKeepGoingStartInput, signal?: AbortSignal) => postJson<ChatKeepGoingStartOutput & { error?: string }>("/api/v1/chat/keep-going/start", token, input, signal);
 
 export type ChatModeInput = { [key: string]: never };

@@ -6,6 +6,7 @@
 // auto-window unit posts the one report and clears the setting on its next tick. The chat only ever holds a start for
 // the owner's click (it declares nothing, so the gate holds it in every mode); this file is the one chat-side reader.
 
+import { randomUUID } from "node:crypto";
 import { windowOfJson } from "../controller/settings/permission-window.setting.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { PermissionWindow } from "../shared/settings-keys.js";
@@ -15,22 +16,22 @@ const KEY = "permission_window";
 /** The longest window a start may ask for, in hours: a longer one is refused in code. */
 export const KEEP_GOING_MAX_HOURS = 4;
 /** The hours a start asks for when it names none. */
-export const KEEP_GOING_DEFAULT_HOURS = 1;
+const KEEP_GOING_DEFAULT_HOURS = 1;
 /** The held capability the card is for. */
-export const KEEP_GOING_START = "chat.keep-going.start";
+const KEEP_GOING_START = "chat.keep-going.start";
 
 type Reads = Pick<FactoryStore, "listSettingOverrides">;
 type Writes = Reads & Pick<FactoryStore, "setSettingOverride">;
 const HOUR_MS = 60 * 60_000;
 
 /** The window that runs at `now` (its end after now), or null. */
-export async function runningWindow(store: Reads, now: Date): Promise<PermissionWindow | null> {
+async function runningWindow(store: Reads, now: Date): Promise<PermissionWindow | null> {
   const w = windowOfJson((await store.listSettingOverrides()).find((r) => r.key === KEY && r.project === "")?.value);
   return w !== null && Date.parse(w.ends_at) > now.getTime() ? w : null;
 }
 
 /** The hours a start asks for: absent is the default; a number above 0 and at most the cap, else null. */
-export function hoursOf(value: unknown): number | null {
+function hoursOf(value: unknown): number | null {
   if (value === undefined) return KEEP_GOING_DEFAULT_HOURS;
   return typeof value === "number" && Number.isFinite(value) && value > 0 && value <= KEEP_GOING_MAX_HOURS ? value : null;
 }
@@ -41,7 +42,7 @@ const TOO_LONG = `Keep going runs above 0 and at most ${KEEP_GOING_MAX_HOURS} ho
  * Starts the window as `actor` at `now`, for the hours asked (hoursOf), in mode full: a new window under `newId()`, or,
  * while one runs, the same window with its end now plus the hours. 400 with nothing written when the hours are not allowed.
  */
-export async function startKeepGoing(store: Writes, a: { hours: unknown; actor: string; now: Date; newId: () => string }): Promise<{ status: 400; error: string } | { window: PermissionWindow; extended: boolean }> {
+async function startKeepGoing(store: Writes, a: { hours: unknown; actor: string; now: Date; newId: () => string }): Promise<{ status: 400; error: string } | { window: PermissionWindow; extended: boolean }> {
   const hours = hoursOf(a.hours);
   if (hours === null) return { status: 400, error: TOO_LONG };
   const running = await runningWindow(store, a.now);
@@ -59,8 +60,33 @@ export async function endKeepGoing(store: Writes, a: { actor: string; now: Date 
   return window;
 }
 
+type Refusal = { status: number; error: string };
+type Shown = { id: string; ends_at: string };
+const shownOf = (w: PermissionWindow): Shown => ({ id: w.id, ends_at: w.ends_at });
+const NO_ACTOR: Refusal = { status: 503, error: "No acting user: the window was not changed." };
+
+/** chat.keep-going's answer: the running window, the areas of `capabilities` (POST) that declare without_asking, and the cap. */
+export async function readKeepGoing(store: Reads, now: Date, capabilities: readonly { method: string; area: string; without_asking?: boolean }[]) {
+  const w = await runningWindow(store, now);
+  const areas = capabilities.filter((c) => c.method === "POST" && c.without_asking === true).map((c) => c.area);
+  return { window: w && shownOf(w), without_asking: [...new Set(areas)], max_hours: KEEP_GOING_MAX_HOURS };
+}
+
+/** chat.keep-going.start's answer as acting user `actor` (none: 503): startKeepGoing under a new `win_` id. */
+export async function startAnswer(store: Writes, a: { hours: unknown; actor: string | null | undefined; now: Date }): Promise<Refusal | { window: Shown; extended: boolean }> {
+  if (a.actor === undefined || a.actor === null) return NO_ACTOR;
+  const r = await startKeepGoing(store, { hours: a.hours, actor: a.actor, now: a.now, newId: () => `win_${randomUUID()}` });
+  return "status" in r ? r : { window: shownOf(r.window), extended: r.extended };
+}
+
+/** chat.keep-going.end's answer as acting user `actor` (none: 503): whether a running window was ended. */
+export async function endAnswer(store: Writes, a: { actor: string | null | undefined; now: Date }): Promise<Refusal | { ended: boolean }> {
+  if (a.actor === undefined || a.actor === null) return NO_ACTOR;
+  return { ended: (await endKeepGoing(store, { actor: a.actor, now: a.now })) !== null };
+}
+
 /** What a Keep going card shows: the hours asked, or null when they are over the cap (its Start would be refused). */
-export interface KeepGoingCard { hours: number | null }
+interface KeepGoingCard { hours: number | null }
 
 /** A held chat write's Keep going card, read from its arguments (`call write` <capability> <input JSON>); undefined for another write. */
 export function keepGoingCardOf(args: readonly string[]): KeepGoingCard | undefined {
