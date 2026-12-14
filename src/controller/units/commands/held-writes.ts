@@ -236,6 +236,8 @@ function desktopDeps(c: Ctx) {
  * past this poll; its end is logged. Answers the started run's promise, for tests to await, or null.
  */
 export async function drainDesktop(c: Ctx): Promise<Promise<unknown> | null> {
+  // An empty queue, nearly every poll, loads no run loop: the first poll would wait for that import.
+  if ((await c.k.d.store.listComputerQueue()).length === 0) return null;
   const { drainComputerQueue } = await import("../../../computer/computer-run.js");
   const log = c.k.d.log, pass = await drainComputerQueue(desktopDeps(c));
   for (const x of pass.dropped) log.info("queued computer run dropped", { run_id: x.run_id, reason: x.why });
