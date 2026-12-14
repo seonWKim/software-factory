@@ -1,43 +1,33 @@
 // The chat capabilities (design 04-chat-agent, 09-api-registry): chat.send runs one chat turn (src/core/chat-agent.ts)
 // with the Ask model (settings.ask.llm, as schedules.draft uses) and the chat's read-only broker: the feature map and
 // call_feature, bound to callCapability over the same registry, so the chat reads every GET capability's live data;
-// and its plugins_import bound to chatPluginImport (src/import/import-plugins.ts), the CLI's selection, which posts to
-// plugins.import through the same registry's write (registryWrite) as the page's factory user; and its
-// suggestion_answer bound to suggestions.answer through the same registry's callWrite as the owner's user ID (the
-// page's acting user; with none, the turn does not offer it), and its appearance_set bound to appearance.write the same way;
-// and its call_write bound to the same registry's POST capabilities, each with its reversible declaration, run through
-// callWrite as the owner's user ID (none: not offered);
-// chat.transcript reads a session's stored messages; chat.turns lists recent turns, each with its session's preview. Only chat.send writes: one
-// controller_chat_turns row per turn, running at its start (its phase set by chatTurn while it runs, cleared at its
-// end), then answered, refused or failed. With no Ask model
-// chat.send refuses (503) and stores nothing. chat.send takes up to 5 images with the text (design 04-chat-agent),
-// and replace_last_turn (the page's Edit) drops the session's newest owner turn with the answered one,
-// checked by core/attachments.ts chatImages and stored with the turn's user message; chat.transcript names each
-// message's images and chat.image answers one image's bytes. Code outside src/api/ is imported inside each run, so
-// scripts/gen-api.mjs never loads it.
-// A Needs-you decision in the chat (design 04-chat-commands, 09-dashboard-chat): chat.decision reads the decision of
-// the item the chat is opened on (?item=) from the item detail (src/ui/api.ts), chat.command sends a button press, a
-// reply (sentence) or a proposal's Confirm all and Cancel through itemCommandSend (src/ui/commands.ts), the item
-// commands route's own path after its guards, and chat.mode reads the stored permission_mode (one owner setting).
-// chat.send with stream: true answers, after the same refusals as plain JSON, newline-delimited events (design
-// 04-chat-agent): the reply's text as the model writes it, scanned by the registry with a held-back tail, then one
-// done event with the answer chat.send gives without it. A scan finding ends the text and the done event answers
-// refused (withheld). A client that disconnects before the done event aborts the streamed run's signal, which chatTurn
-// gets: the turn stops (no further model call), its row ends failed, reason stopped, and no message is stored; its
-// spend row is kept. A plain JSON send gets no signal and runs to its end.
-// The context folders (design 08-contexts): chat.send adds context_search and context_read to its broker at each send,
-// over the effective contexts that are on (contexts.ts effectiveContexts: the owner's runtime `contexts` list, else the
-// file's, each switched by contexts_enabled), so a change needs no restart; with none on it offers neither.
+// its plugins_import (chatPluginImport, src/import/import-plugins.ts), suggestion_answer, appearance_set and call_write are
+// bound to the same registry's writes (registryWrite, callWrite) as the owner's user ID (none: not offered);
+// chat.transcript reads a session's stored messages (with each one's images and item cards); chat.turns lists recent turns,
+// each with its session's preview. Only chat.send writes: one controller_chat_turns row per turn, running at its start, then
+// answered, refused or failed. With no Ask model chat.send refuses (503) and stores nothing. chat.send takes up to 5 images
+// with the text (design 04-chat-agent), checked by core/attachments.ts chatImages; replace_last_turn (the page's Edit) drops
+// the session's newest owner turn with the answered one; chat.image answers one image's bytes. Code outside src/api/ is
+// imported inside each run, so scripts/gen-api.mjs never loads it.
+// A Needs-you decision in the chat (design 04-chat-commands, 09-dashboard-chat): chat.decision reads the decision of the item
+// the chat is opened on (?item=) from the item detail (src/ui/api.ts), chat.command sends a button press, a reply or a
+// proposal's Confirm all and Cancel through itemCommandSend (src/ui/commands.ts), and chat.mode reads the stored permission_mode.
+// chat.send with stream: true answers, after the same refusals as plain JSON, newline-delimited events (design 04-chat-agent):
+// the reply's text as the model writes it, scanned by the registry with a held-back tail, then one done event with the answer
+// chat.send gives without it. A scan finding ends the text and the done event answers refused (withheld). A client that
+// disconnects before the done event aborts the run's signal: the turn stops, its row ends failed (stopped), no message is stored.
+// The context folders (design 08-contexts): chat.send adds context_search and context_read to its broker at each send, over
+// the effective contexts that are on (contexts.ts effectiveContexts), so a change needs no restart; with none on it offers neither.
 // chat.starters reads what the empty chat offers: what needs the owner, new suggestions and recent open items.
-// chat.continue (design 04-chat-agent) resumes a turn that stopped on too_many_steps or model_cut_off from the
-// trajectory its row stores, under the same turn id, through the same turn runner (turnRunner) as chat.send: its
-// refusals (404, 409, 503) call no model and change no row; resumeChatTurn's conditional update claims the row.
+// chat.continue (design 04-chat-agent) resumes a turn that stopped on too_many_steps or model_cut_off from its stored trajectory,
+// under the same turn id and turn runner (turnRunner) as chat.send: its refusals (404, 409, 503) call no model and change no row.
 
 import type { ChatDeps, ChatTurnResult } from "../../core/chat-agent.js";
 import type { AppearanceInput } from "../../core/chat-appearance.js";
 import type { SuggestionAnswerInput } from "../../core/chat-agent-tools.js";
 import { SETUP_MISSING, isSetupMissing } from "../../shared/policy.js";
 import { withoutContext } from "../../shared/chat-context.js";
+import { shown } from "../../core/chat-reply-words.js";
 import type { ItemDecisionFields } from "../../shared/item-decision.js";
 import { type Declared, type TextStream, callCapability, callWrite, declare, refuse, registryWrite, streamed } from "../registry.js";
 import { type ObjectSchema, array, boolean, bytes, integer, jsonObject, nullable, number, object, oneOf, optional, string } from "../schema.js";
@@ -163,7 +153,7 @@ type TurnOpts = { digest?: string; onText?: (piece: string) => void; signal?: Ab
  */
 async function turnRunner(
   c: Ctx, llm: NonNullable<NonNullable<NonNullable<Ctx["d"]["settings"]>["ask"]>["llm"]>, session_id: string, turn_id: string, begin: () => Promise<void>,
-  run: (deps: ChatDeps, opts: TurnOpts) => Promise<ChatTurnResult>, question?: string,
+  run: (deps: ChatDeps, opts: TurnOpts) => Promise<ChatTurnResult>, question?: string, withMemory = true,
 ) {
   const [{ CHAT_DETAIL_MAX }, { ChatToolBroker, chatToolsOf }, { readFeatureMap }, { registryOf }, { Withholder }, { chatPluginImport }, { contextTools }, { effectiveContexts }, { isCredentialPath, redactText }, { readDigest, readFor }, { chatTimer }] = await Promise.all([
     import("../../core/chat-agent.js"), import("../../core/chat-agent-tools.js"), import("../feature-map.js"), import("../index.js"),
@@ -177,7 +167,7 @@ async function turnRunner(
   const on = contexts ? (await effectiveContexts(c.d)).on : [];
   const read = rowsRead((id, input) => callCapability(registry, c.d, id, input, w));
   const broker = new ChatToolBroker([
-    ...chatToolsOf((p) => readFeatureMap(registry, p), read.call), ...(contexts ? contextTools(on, contexts.reader, c.d.scanner) : []),
+    ...chatToolsOf((p) => readFeatureMap(registry, p), read.call, () => c.d.clock.now()), ...(contexts ? contextTools(on, contexts.reader, c.d.scanner) : []),
   ]);
   const plugins = chatPluginImport((body) => registryWrite(registry, c.d, "/api/v1/plugins/import", body, w));
   const owner = c.d.commands?.actor;
@@ -187,12 +177,15 @@ async function turnRunner(
     owner,
     declared: (id: string) => {
       const cap = registry.capabilities.find((x) => x.id === id && x.method === "POST");
-      return cap ? { reversible: cap.reversible === true } : null;
+      // A permission "source" route is the machine's, never the chat's: it answers as no such feature.
+      return cap && cap.permission !== "source" ? { reversible: cap.reversible === true, without_asking: cap.without_asking === true } : null;
     },
     // A credential file reads as missing here too (projects.read-file takes a path).
     call: async (id: string, input: Record<string, unknown>) =>
       typeof input.path === "string" && isCredentialPath(input.path) ? { status: 404, value: { error: "No such file." } } : callWrite(registry, c.d, id, input, owner),
   } : undefined;
+  const remember = owner ? { owner, remember: (input: { pushback: string; turn_id: string }) => callWrite(registry, c.d, "rules.remember", input, owner) } : undefined;
+  const memory = async () => (await import("../../core/chat-memory.js")).readChatMemory(() => read.call("rules.list", {}), (n) => store.recentDecisions(n));
   return async (text?: TextStream, signal?: AbortSignal) => {
     const started = c.d.clock.now().getTime();
     const timer = chatTimer(c.d.clock);
@@ -201,7 +194,7 @@ async function turnRunner(
     let thrown = "";
     let setupMissing = false;
     try {
-      const deps: ChatDeps = { store, llm: timer.llm(llm), broker: timer.broker(broker), scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id, plugins, project: async () => (await c.d.settings?.resolveProject())?.key ?? null, ...(suggestions && { suggestions }), ...(appearance && { appearance }), ...(writes && { writes }) };
+      const deps: ChatDeps = { store, llm: timer.llm(llm), broker: timer.broker(broker), scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id, plugins, project: async () => (await c.d.settings?.resolveProject())?.key ?? null, ...(suggestions && { suggestions }), ...(appearance && { appearance }), ...(writes && { writes }), ...(remember && { remember }), ...(withMemory && { memory }) };
       const ask = question === undefined ? null : readFor(question);
       const digest = ask === null ? null : await timer.read(ask.id, () => readDigest(read.call, c.d.clock.now(), ask));
       result = await run(deps, { ...(digest !== null && { digest }), ...(text && { onText: timer.onText((piece) => text.write(piece)) }), ...(signal && { signal }) });
@@ -261,11 +254,11 @@ export const CHAT: readonly Declared[] = [
       + "An answered turn whose reply names items that its overview.brief or items.list reads returned, by short id or title, answers items: bulk, one card for two or more of them that the owner may merge (the command merge and a row per item), and cards, one for each other one that waits for the owner (id, title, why, in_short, evidence and the item's commands, merge among them). They are built from the store's rows, never from the reply's text; the owner's click sends each command through chat.command, and reading them sends nothing (absent when there is none). "
       + "An answered turn that held writes for the owner's Confirm answers held: each held write's id, the chat tool that held it and, for a task, a desktop goal or a plugin import, a summary of what it holds in the owner's words (absent when it held none), and for a change or a task its body, what will change; chat.held answers each. "
       + "An answered turn answers cost_usd (what its model calls cost in US dollars, null when one reported no cost) and duration_ms (from the turn's start to its answer); a refused or failed turn carries neither. "
-      + "timing says where the time went, in milliseconds from the turn's start: each model call, each read (the status digest's too) and, when streamed, the model's first text.",
+      + "timing says where the time went, in milliseconds from the turn's start: each model call, each read (the status digest's too) and, when streamed, the model's first text. memory (default true) adds a short block of the promoted rules (rules.list) and the owner's last decisions to the turn's prompt; false adds no block and reads none.",
     permission: "owner", method: "POST", path: "/api/v1/chat/send", max_body: CHAT_SEND_MAX_BODY, streams: true,
     input: object({
       session_id: optional(string()), text: string(), images: optional(array(object({ name: string(), data: bytes() }))),
-      replace_last_turn: optional(boolean()), stream: optional(boolean()), target: optional(oneOf(["coordinator"] as const)),
+      replace_last_turn: optional(boolean()), stream: optional(boolean()), memory: optional(boolean()), target: optional(oneOf(["coordinator"] as const)),
     }),
     output: TURN_OUTPUT,
     run: async (c, i) => {
@@ -290,7 +283,7 @@ export const CHAT: readonly Declared[] = [
       const turn_id = `ct_${randomUUID()}`;
       const turn = await turnRunner(c, llm, session_id, turn_id, async () => {
         await store.startChatTurn(turn_id, session_id);
-      }, (deps, o) => chatTurn(deps, session_id, i.text, checked.images, { replace_last_turn: replace, ...o }), i.text);
+      }, (deps, o) => chatTurn(deps, session_id, i.text, checked.images, { replace_last_turn: replace, ...o }), i.text, i.memory !== false);
       return i.stream === true ? streamed(turn) : turn();
     },
   }),
@@ -325,11 +318,11 @@ export const CHAT: readonly Declared[] = [
   }),
   declare({
     id: "chat.transcript", area: "chat",
-    description: "One chat session's stored messages in order (?session_id=<id>); an unknown session answers none. A user message sent with images names them in images (id, name, media_type, size_bytes; the bytes through chat.image). "
+    description: "One chat session's stored messages in order (?session_id=<id>); an unknown session answers none. An assistant message whose turn showed item cards has them in items, rebuilt from the turn's stored item ids as chat.send builds them. A user message sent with images names them in images (id, name, media_type, size_bytes; the bytes through chat.image). "
       + "held, when a reply held writes: each as chat.send's held, with the seq of its reply and its state, how it was answered (confirmed or cancelled; absent while it waits).",
     permission: "owner", method: "GET", path: "/api/v1/chat/transcript",
     input: object({ session_id: string() }), output: object({ messages: array(jsonObject()), held: optional(array(object({ ...HELD, seq: integer(), state: optional(oneOf(["confirmed", "cancelled"] as const)) }))) }),
-    run: async (c, i) => (await import("../../core/chat-held.js")).transcriptOf(c.d.store, c.d.scanner, i.session_id),
+    run: async (c, i) => { const out = await (await import("../../core/chat-held.js")).transcriptOf(c.d.store, c.d.scanner, i.session_id); return { ...out, messages: await withItems(c, i.session_id, out.messages) }; },
   }),
   declare({
     id: "chat.image", area: "chat", description: "One image a chat message was sent with (?id=<id> from chat.transcript): its name, type and bytes as base64. An unknown id is a 404.",
@@ -384,15 +377,15 @@ export const CHAT: readonly Declared[] = [
     permission: "owner", method: "POST", path: "/api/v1/chat/command",
     input: object({ item: string(), command: string(), note: optional(string()), proposal: optional(string()) }),
     output: object({
-      seq: integer(), command: string(), outcome: optional(string()), refusal: optional(nullable(string())), state: optional(jsonObject()),
+      seq: integer(), command: string(), outcome: optional(string()), refusal: optional(nullable(string())), refusal_code: optional(nullable(string())), state: optional(jsonObject()),
     }),
     run: async (c, i) => {
       const { itemCommandSend } = await import("../../ui/commands.js");
       const { item, ...body } = i;
       const r = await itemCommandSend(c.d, item, Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined)));
-      const v = r.value as { error?: string; seq: number; command: string; outcome?: string; refusal?: string | null; state?: Record<string, unknown> };
+      const v = r.value as { error?: string; seq: number; command: string; outcome?: string; refusal?: string | null; refusal_code?: string | null; state?: Record<string, unknown> };
       if (r.status !== 202) return refuse(r.status, v.error ?? "The command was not sent.");
-      return { seq: v.seq, command: v.command, ...(v.outcome !== undefined && { outcome: v.outcome }), ...("refusal" in v && { refusal: v.refusal ?? null }), ...(v.state && { state: v.state }) };
+      return { seq: v.seq, command: v.command, ...(v.outcome !== undefined && { outcome: v.outcome }), ...("refusal" in v && { refusal: v.refusal ?? null, refusal_code: v.refusal_code ?? null }), ...(v.state && { state: v.state }) };
     },
   }),
   declare({
@@ -549,33 +542,18 @@ export async function itemCards(read: readonly ReadItem[], detail: (id: string) 
   };
 }
 
-/** A sentence that tells the owner to type a command ("Type `/approve` to start it."): a verb of sending, then the command. Never crosses a line. */
-const COMMAND_HINT = /(^|[.!?:][ \t]+)(?:you can |please |to [^.!?\n/]{1,60}, )?(?:type|reply|send|run|use|enter|write|comment)\b[^.!?\n/]{0,40}\/(?:approve|reject|retry|revise|resolve|merge|cancel|answer)\b[^.!?\n]*[.!?]?/gim;
-
-/** The reply of a turn that answers item cards, without its "type /approve" sentences: the buttons replace them. Every other word stays, and a reply of nothing else stays whole. */
-export function withoutCommandHints(reply: string): string {
-  const out = reply.replace(COMMAND_HINT, (_m, before: string) => before.trimEnd()).replace(/\n{3,}/g, "\n\n").trim();
-  return out === "" ? reply : out;
+const TURNS_READ = 500;
+/** A reopened chat's item cards: each answered turn's stored item ids, rebuilt as chat.send builds them, under that turn's last reply without tool calls. */
+async function withItems<M extends { role?: unknown; created_at?: unknown; tool_calls?: unknown }>(c: Ctx, session_id: string, messages: readonly M[]): Promise<M[]> {
+  const turns = (await c.d.store.listChatTurns(TURNS_READ)).filter((t) => t.session_id === session_id && t.status === "answered" && t.item_ids?.length && t.finished_at !== null);
+  const cards = new Map<M, unknown>();
+  await Promise.all(turns.map(async (t) => {
+    const reply = messages.findLast((m) => m.role === "assistant" && !(m.tool_calls as unknown[] | undefined)?.length && String(m.created_at) >= t.created_at && String(m.created_at) <= t.finished_at!);
+    const items = reply && await itemCards(t.item_ids!.map((id) => ({ id, title: null, merge: true, needs: true })), (id) => itemDetail(c, id)).catch(() => undefined);
+    if (items) cards.set(reply, items);
+  }));
+  return messages.map((m) => (cards.has(m) ? { ...m, items: cards.get(m) } : m));
 }
-
-const BUTTON_PLACE = "(?:(?:shown |right |just )?(?:under|below|beneath|underneath)(?: (?:this|the|my) (?:reply|message|answer))?|(?:on|in|with) (?:this|my) (?:reply|message|answer))";
-/** "… with the Merge button under this reply": the part of a sentence that names the button. */
-const BUTTON_PART = new RegExp(`,? (?:with|using|by using|via|through|by pressing|by clicking) (?:the |its )?[^.!?,\\n]{0,40}\\bbuttons? ${BUTTON_PLACE}(?=[\\s.,;:!?]|$)`, "gi");
-/** A sentence that still points to buttons under the reply, English or Korean. */
-const BUTTON_SENTENCE = new RegExp(`[^.!?\\n]*(?:\\bbuttons?\\b[^.!?\\n]{0,30}\\b${BUTTON_PLACE}\\b|\\b(?:under|below|beneath) (?:this|my) (?:reply|message|answer)\\b[^.!?\\n]{0,40}\\bbuttons?\\b|(?:아래|밑)[^.!?\\n]{0,20}버튼)[^.!?\\n]*(?:[.!?]+|$)`, "gim");
-
-/** The reply of a turn that shows no card, without its "use the buttons under this reply": there are none. A reply of nothing else says where to act. */
-export function withoutButtonClaims(reply: string): string {
-  const out = reply.replace(BUTTON_PART, "").replace(BUTTON_SENTENCE, "");
-  if (out === reply) return reply;
-  return out.replace(/^[ \t]*(?:[-*]|\d+\.)[ \t]*$\n?/gm, "").replace(/\n{3,}/g, "\n\n").trim() || "Open the item to act on it.";
-}
-
-/** The reply as the page shows it: no typed command beside item cards, no button where no card is. */
-const shown = (reply: string, has: { items: boolean; card: boolean }): string => {
-  const text = has.items ? withoutCommandHints(reply) : reply;
-  return has.card ? text : withoutButtonClaims(text);
-};
 
 /** A command refusal in the thread (marker `factory:refused:`): it answers a command, so it is no evidence for a wait. */
 const isRefusal = (m: { kind: string; body: string }) => m.kind === "refused" || m.body.includes(" was not applied");

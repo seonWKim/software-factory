@@ -86,7 +86,8 @@ function show() {
   render(createElement(QueryClientProvider, { client }, createElement(PluginsPage)));
 }
 
-const rowsOf = (table: HTMLElement) => [...table.querySelectorAll("tbody > tr")] as HTMLElement[];
+/** The Cards of a tab's list, in order. */
+const rowsOf = (list: HTMLElement) => [...list.querySelectorAll("section")] as HTMLElement[];
 const dialog = () => screen.getByRole("dialog");
 
 /**
@@ -109,7 +110,7 @@ async function importOne(tab: string) {
 describe("Plugins page actions", () => {
   it("each tab has Import, which scans, lets the owner pick and imports the picked items", async () => {
     show();
-    await screen.findByRole("table", { name: "MCP" });
+    await screen.findByRole("region", { name: "MCP" });
     for (const tab of ["MCP", "Skills", "Tools"]) {
       fireEvent.click(screen.getByRole("tab", { name: tab }));
       await importOne(tab);
@@ -128,7 +129,7 @@ describe("Plugins page actions", () => {
 
   it("Add on MCP and Tools sends the picked file or folder as a pack add", async () => {
     show();
-    await screen.findByRole("table", { name: "MCP" });
+    await screen.findByRole("region", { name: "MCP" });
     for (const [tab, path] of [["MCP", "/home/me/packs/docs"], ["Tools", "/home/me/packs/docs/tools/reader.json"]] as const) {
       fireEvent.click(screen.getByRole("tab", { name: tab }));
       fireEvent.click(screen.getByRole("button", { name: "Add" }));
@@ -142,7 +143,7 @@ describe("Plugins page actions", () => {
   it("Add on Skills adds the picked folder, or a skill file's folder, through the config file writer, then shows the Merge button", async () => {
     history.replaceState(null, "", "/app/plugins?tab=skills");
     show();
-    await screen.findByRole("table", { name: "Skills" });
+    await screen.findByRole("region", { name: "Skills" });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
     fireEvent.change(within(dialog()).getByLabelText("Path to a file or folder"), { target: { value: "/home/me/more/review/SKILL.md" } });
     fireEvent.click(within(dialog()).getByRole("button", { name: "Add" }));
@@ -176,27 +177,27 @@ describe("Plugins page actions", () => {
 
   it("Approve and Revoke work on every MCP server and pack tool row", async () => {
     show();
-    const mcp = await screen.findByRole("table", { name: "MCP" });
+    const mcp = await screen.findByRole("region", { name: "MCP" });
     const expected = [["approve", "docs-search"], ["revoke", "tracker"], ["approve", "old"]];
     for (const [i, [action, name]] of expected.entries()) {
-      const button = within(rowsOf(await screen.findByRole("table", { name: "MCP" }))[i]!).getByRole("button", { name: action === "approve" ? "Approve" : "Revoke" });
+      const button = within(rowsOf(await screen.findByRole("region", { name: "MCP" }))[i]!).getByRole("button", { name: action === "approve" ? "Approve" : "Revoke" });
       fireEvent.click(button);
       await waitFor(() => expect(posts.at(-1)!.body).toEqual({ action, kind: "mcp_server", name }));
     }
     expect(mcp).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "Tools" }));
-    const tools = rowsOf(await screen.findByRole("table", { name: "Tools" }));
+    const tools = rowsOf(await screen.findByRole("region", { name: "Tools" }));
     expect(within(tools[0]!).queryByRole("button", { name: /Approve|Revoke/ })).toBeNull();
     fireEvent.click(within(tools[1]!).getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(posts.at(-1)!.body).toEqual({ action: "approve", kind: "tool", name: "docs-reader" }));
-    fireEvent.click(within(rowsOf(await screen.findByRole("table", { name: "Tools" }))[2]!).getByRole("button", { name: "Revoke" }));
+    fireEvent.click(within(rowsOf(await screen.findByRole("region", { name: "Tools" }))[2]!).getByRole("button", { name: "Revoke" }));
     await waitFor(() => expect(posts.at(-1)!.body).toEqual({ action: "revoke", kind: "tool", name: "writer" }));
   });
 
   it("\"Approve from the CLI\" is gone from the page and the catalog, and no Plugins string names a CLI command or the config file", async () => {
     view = { ...FULL, csrf_token: null };
     show();
-    await screen.findByRole("table", { name: "MCP" });
+    await screen.findByRole("region", { name: "MCP" });
     expect(document.body.textContent).not.toContain("Approve from the CLI");
     for (const button of screen.getAllByRole("button", { name: /Approve|Revoke/ })) expect(button.getAttribute("title") ?? "").not.toContain("CLI");
     const plugins = Object.entries(en).filter(([k]) => k.startsWith("plugins."));

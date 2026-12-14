@@ -183,12 +183,16 @@ describe("Tasks page", () => {
       expect([...view.querySelectorAll(":scope > div > span")].map((x) => x.textContent)).not.toContainEqual(expect.stringMatching(/^\d+$/));
     });
 
-    it("an empty list shows its message only, saying to add a task in the field above, with no button", async () => {
+    it("an empty list says so with no count, and its one button puts the cursor in the field above and adds nothing", async () => {
       s.current = view({ today: { overdue: [], due: [] }, upcoming: [], projects: [] });
       const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       render(createElement(QueryClientProvider, { client }, createElement(TasksPage)));
-      const message = await screen.findByText("No open task. Add a task in the field above.", {}, SLOW);
-      expect(within(message.parentElement!).queryByRole("button")).toBeNull();
+      const message = await screen.findByText("No open tasks", {}, SLOW);
+      const empty = within(message.parentElement!);
+      expect(empty.getAllByRole("button")).toHaveLength(1);
+      fireEvent.click(empty.getByRole("button", { name: "Add a task" }));
+      expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Add a task" }));
+      expect(document.querySelector("dialog")).toBeNull();
       expect(screen.queryByRole("button", { name: /Add one above/ })).toBeNull();
     });
 
@@ -203,7 +207,7 @@ describe("Tasks page", () => {
       s.current = view({ today: { overdue: [], due: [ev("e1")] }, projects: [] });
       const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       render(createElement(QueryClientProvider, { client }, createElement(TasksPage)));
-      await screen.findByText("No open task. Add a task in the field above.", {}, SLOW);
+      await screen.findByText("No open tasks", {}, SLOW);
       expect(document.body.textContent).not.toContain(BUILD);
     });
 

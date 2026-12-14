@@ -7,7 +7,7 @@ import { type Answer, hasPauses, wiredGet, wiredPost } from "../legacy.js";
 import { jsonObject, object, optional, string } from "../schema.js";
 
 const OUT = jsonObject();
-const ruleWrite = (path: "RULE_VERDICT_PATH" | "RULE_EDIT_PATH" | "PUSHBACK_DISMISS_PATH" | "SKILL_VERDICT_PATH") =>
+const ruleWrite = (path: "RULE_VERDICT_PATH" | "RULE_EDIT_PATH" | "PUSHBACK_DISMISS_PATH" | "SKILL_VERDICT_PATH" | "RULE_REMEMBER_PATH") =>
   wiredPost(hasPauses, async (d, i: Answer) => {
     const api = await import("../../ui/rules-api.js");
     return api.RULE_WRITES[api[path]]!(d, d.pauses!, i);
@@ -49,5 +49,11 @@ export const RULES: readonly Declared[] = [
     description: "Judge a skill draft (id) with a verdict. 400 for a bad id or verdict, 403 for anyone but the owner.",
     input: object({ id: string(), verdict: string() }), output: OUT,
     run: ruleWrite("SKILL_VERDICT_PATH"),
+  }),
+  declare({
+    id: "rules.remember", area: "rules", permission: "owner", method: "POST", path: "/api/v1/rules/remember", reversible: true,
+    description: "Remember words as a rule candidate (pushback, 1 to 2000 characters; turn_id, the chat turn's ID, makes the session chat_<turn_id>): the ledger captures it and it waits for the owner's verdict on the Rules page; nothing is promoted. 400 for a bad body, 403 for anyone but the owner, 409 with no ledger, 502 when the capture failed.",
+    input: object({ pushback: string(), turn_id: string() }), output: OUT,
+    run: ruleWrite("RULE_REMEMBER_PATH"),
   }),
 ];

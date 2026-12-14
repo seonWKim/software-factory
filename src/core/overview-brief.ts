@@ -5,7 +5,8 @@
 // itself: each part that adds, leaves out or compares numbers `says` so in a sentence made here, so the model repeats
 // facts and never does arithmetic. Texts are the owner's words (the plan, waiting for another item), with times in local
 // words and no store words or full ids. Pure: the capability reads, the chat eval passes its fixture. Texts and lists
-// are cut so one answer fits a call_feature result; each list carries its total and `trimmed` names a cut one.
+// are cut so one answer fits a call_feature result, but never an alarm's: its figures come last, and one cut off
+// changes what the others mean. Each list carries its total and `trimmed` names a cut one.
 
 import { loadWords, type HostLoad, type MemorySample } from "../shared/host-load.js";
 import { whenText } from "../shared/plain-words.js";
@@ -130,7 +131,7 @@ export function overviewBrief({ as_of, items, review_time, system_actions, merge
       tasks_page_count: total,
       now: list(due, "now", "needs_you.now", ask),
       later: { from: held.length === 0 ? null : review_time, ...list(held, "later", "needs_you.later", ask) },
-      alarms: list(system_actions, "alarms", "needs_you.alarms", (a) => ({ text: cut(naming(a.text), WHY_MAX), do: cut(naming(a.command), WHY_MAX) })),
+      alarms: list(system_actions, "alarms", "needs_you.alarms", (a) => ({ text: naming(a.text), do: naming(a.command) })),
     },
     merging: {
       says: passed.length === 0 ? "No item has passed review and waits to merge."

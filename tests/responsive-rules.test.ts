@@ -70,6 +70,24 @@ describe("check:responsive page-scroll", () => {
   });
 });
 
+describe("check:responsive button-height", () => {
+  /** A button 64px tall with the one data attribute, in a page that answers the rule's `:not([a], [b])` list as a browser does. */
+  const tall = (attribute: string | null) => {
+    pageWith({ scrollWidth: 334, clientWidth: 334 });
+    const button = element("button", { width: 300, height: 64 });
+    Object.assign(document.body, {
+      querySelectorAll: (q: string) => (q.startsWith("button:not(") && !(attribute !== null && q.slice("button:not(".length, -1).split(",").some((x) => x.trim() === `[${attribute}]`)) ? [button] : []),
+    });
+    return checkLayout(LIMITS).failures.filter((x) => x.rule === "button-height").map((x) => x.detail);
+  };
+
+  it("leaves out a grid's New tile, whose height is its row's, and still fails any other tall button", () => {
+    expect(tall("data-new-card")).toEqual([]);
+    expect(tall(null)).toEqual(["64px tall, not 28 or 32px"]);
+    expect(tall("data-card-title")).toEqual(["64px tall, not 28 or 32px"]);
+  });
+});
+
 describe("check:responsive window-scroll", () => {
   const windowScroll = (scrollHeight: number, elements: unknown[] = [], pathname = "/app/health") => {
     pageWith({ scrollWidth: 334, clientWidth: 334 }, elements);

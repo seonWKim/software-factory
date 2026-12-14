@@ -108,7 +108,7 @@ describe("items.merged", () => {
     const saved = ITEMS.length;
     for (let n = 0; n < 30; n++) (ITEMS.push(item(`wi_m${n}`, { merge_sha: "eee" })), (MERGED_AT[`wi_m${n}`] = iso(20)));
     try {
-      const cut = trimResult({}, (await call("items.merged", {})).value) as { result: { total: number; says: string; items: unknown[] }; trimmed: unknown };
+      const cut = trimResult({}, (await call("items.merged", {})).value, clock.now()) as { result: { total: number; says: string; items: unknown[] }; trimmed: unknown };
       expect(cut.result).toMatchObject({ total: 32, says: expect.stringContaining("32 items merged") });
       expect(cut.trimmed).toEqual([{ field: "items", shown: cut.result.items.length, total: 32 }]);
     } finally {
@@ -127,7 +127,7 @@ describe("a chat turn with one read call", () => {
     const llm: LLMProvider = { async complete(req) { seen.push(req); return { text: "", stop_reason: "end", usage: { input_tokens: 1, output_tokens: 1, cost_usd: 0 }, ...steps[seen.length - 1] }; } };
     const memory = (): ChatDeps["store"] => ({ listChatMessages: async () => [], appendChatMessages: async () => true, recordChatSpend: async () => true });
     const caller = (id: string, input: unknown) => callCapability(REGISTRY, d, id, input, new Withholder(scanner));
-    const tools = [...featureMapTools((p) => readFeatureMap(REGISTRY, p)), callFeatureTool(caller)];
+    const tools = [...featureMapTools((p) => readFeatureMap(REGISTRY, p)), callFeatureTool(caller, () => clock.now())];
     const r = await chatTurn({ store: memory(), llm, broker: new ChatToolBroker(tools), scanner, clock, newTurnId: () => "ct_1" }, "s1", "What merged in the last 2 hours?");
     expect(r).toMatchObject({ ok: true });
     expect(seen).toHaveLength(2);

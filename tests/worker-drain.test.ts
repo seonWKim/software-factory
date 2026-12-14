@@ -7,7 +7,7 @@ import type { WorkerId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { runDevChild } from "../src/supervisor.js";
-import { request } from "./helpers/bus-claim.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
@@ -21,9 +21,9 @@ async function setup() {
   const clock = new FakeClock();
   const { store } = await newStore(clock);
   for (const n of [1, 2]) {
-    const { item } = await store.createWorkItem(issue(n), system, { enqueue: { kind: "triage", idempotency_key: `t${n}` } });
-    await request(store, clock, (await store.listRuns(item.id))[0]!);
+    await store.createWorkItem(issue(n), system, { enqueue: { kind: "triage", idempotency_key: `t${n}` } });
   }
+  await requestThenTick(store, clock, "w0", []); // both triage runs requested, none leased
   let release!: () => void;
   const gate = new Promise<void>((r) => (release = r));
   let started = 0;

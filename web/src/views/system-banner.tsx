@@ -294,7 +294,7 @@ function ContractRow({ action }: { action: SystemAction }) {
 }
 
 /** The owner pause's name (`factory stop`, Stop all agents): it has no end time, only when it began. */
-const OWNER_PAUSE = "owner";
+export const OWNER_PAUSE = "owner";
 
 /**
  * The owner pause's Needs-you row (design 09-dashboard-tasks): "Agents stopped by you at 16:03" in local time, and Resume
@@ -310,38 +310,16 @@ function OwnerPauseRow({ action, since, token }: { action: SystemAction; since: 
 const STOP_PATH = "/api/v1/agents/stop";
 
 /**
- * Stop all agents in the top bar (design 09-dashboard-shell): a secondary button (icon-only below `sm`, its name as `aria-label`) that opens a confirm dialog, which posts
- * the stop and then reloads the pauses and the overview, so Needs you shows the stop with Resume now. Hidden while the
- * agents are stopped (Resume now is the way back) and while the server has no pause routes.
+ * Stop all agents in the top bar (design 09-dashboard-shell): a secondary button (icon-only below `sm`, its name as
+ * `aria-label`) that opens StopAgentsDialog. Hidden while the agents are stopped (Resume now is the way back) and while
+ * the server has no pause routes.
  */
 export function StopAllAgents() {
-  const client = useQueryClient();
   const view = useApi<PausesView>(API.pauses).data;
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const wide = useWide();
   const token = view?.csrf_token ?? null;
   if (token === null || view?.pauses.some((p) => p.name === OWNER_PAUSE)) return null;
-  const close = () => {
-    setOpen(false);
-    setError(null);
-  };
-  const confirm = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const r = await postJson<{ error?: string }>(STOP_PATH, token, {});
-      if (!r.ok) return setError(r.value.error ?? t("api.http", { status: r.status }));
-      announceStatus(t("stop.stopped"));
-      await Promise.all([client.invalidateQueries({ queryKey: [API.pauses] }), client.invalidateQueries({ queryKey: [API.overview] })]);
-      close();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
   return (
     <>
       {wide ? (
@@ -351,11 +329,37 @@ export function StopAllAgents() {
           <OctagonX aria-hidden className="size-4" />
         </Button>
       )}
-      {open && (
-        <Dialog title={t("stop.title")} consequence={t("stop.consequence")} confirmLabel={t("stop.button")} confirmDisabled={busy} error={error}
-          onConfirm={() => void confirm()} onClose={close} />
-      )}
+      {open && <StopAgentsDialog token={token} onClose={() => setOpen(false)} />}
     </>
+  );
+}
+
+/**
+ * The one confirm of a stop, from the top bar's button and from ⌘K's Pause agents: it posts the stop, then reloads the
+ * pauses and the overview, so Needs you shows the stop with Resume now. A refusal shows in it.
+ */
+export function StopAgentsDialog({ token, onClose }: { token: string; onClose: () => void }) {
+  const client = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const confirm = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await postJson<{ error?: string }>(STOP_PATH, token, {});
+      if (!r.ok) return setError(r.value.error ?? t("api.http", { status: r.status }));
+      announceStatus(t("stop.stopped"));
+      await Promise.all([client.invalidateQueries({ queryKey: [API.pauses] }), client.invalidateQueries({ queryKey: [API.overview] })]);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog title={t("stop.title")} consequence={t("stop.consequence")} confirmLabel={t("stop.button")} confirmDisabled={busy} error={error}
+      onConfirm={() => void confirm()} onClose={onClose} />
   );
 }
 

@@ -83,6 +83,8 @@ export const chat = {
   "chat.skillName": "{name} (skill)",
   "chat.skillUnread": "“{name}” could not be read. Remove it and add it again.",
   "chat.send": "Send",
+  "chat.memory": "Memory",
+  "chat.memoryHint": "On: each answer also knows the factory's rules and your last decisions. Off: it knows neither.",
   "chat.stop": "Stop",
   "chat.stoppedNote": "Stopped. The full answer may still be saved in the session.",
   "chat.stopped": "Stopped. The chat may still finish its answer; it is not shown here.",

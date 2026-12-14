@@ -71,6 +71,18 @@ export function dueText(date: string | null, time: string | null, heading: strin
   return new Intl.DateTimeFormat(locale(), time === null ? day : { ...day, ...clock }).format(at);
 }
 
+/** A preview's raw date and time as short local forms ("Mon, Dec 14", "3:00 PM"); the raw text when it is not a date or time. */
+export function previewDay(date: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  if (!y || !m || !d) return date;
+  return new Intl.DateTimeFormat(locale(), { weekday: "short", month: "short", day: "numeric" }).format(new Date(y, m - 1, d));
+}
+export function previewClock(time: string): string {
+  const [h, min] = time.split(":").map(Number);
+  if (h === undefined || min === undefined || Number.isNaN(h) || Number.isNaN(min)) return time;
+  return new Intl.DateTimeFormat(locale(), { hour: "numeric", minute: "2-digit" }).format(new Date(2000, 0, 1, h, min));
+}
+
 /** An ISO time as the viewer's short local date ("Nov 18"); the text itself when it is not one. */
 export function localShortDate(at: string): string {
   const d = new Date(at);
