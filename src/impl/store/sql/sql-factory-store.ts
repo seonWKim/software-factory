@@ -36,7 +36,7 @@ import * as proposals from "./command-proposals.js";
 import * as tasks from "./tasks.js"; import * as chat from "./chat.js"; import * as chatRemoval from "./chat-removal.js"; import { CHAT_TURN_LOST_MS } from "../../../shared/stores/chat.js"; import * as held from "./held-writes.js"; import * as slots from "./test-slots.js"; import * as stopResults from "./stop-check-results.js"; import { readPermissionMode } from "../../../core/authorize.js";
 import { SqlRoutineStore } from "./routines.js"; import { publishRunEnds } from "./run-ends.js"; import * as hostSamples from "./host-samples.js";
 import { claimLock, endReservations, liveReservations, reservationOf } from "./reservations.js";
-import { type CoordContext, claimOrderSql, coordinationContext, recordSessionHold, releaseHolder, sessionHolds, writeClaimDecision } from "./claim-coordination.js"; import * as requests from "./run-requests.js";
+import { type CoordContext, claimOrderSql, coordinationContext, openSessionHolds, recordSessionHold, releaseHolder, sessionHolds, writeClaimDecision } from "./claim-coordination.js"; import * as requests from "./run-requests.js";
 import * as notices from "./notices.js";
 import * as alerts from "./alerts.js";
 import * as noticeMessages from "./notice-messages.js";
@@ -1317,7 +1317,7 @@ export class SqlFactoryStore extends SqlRoutineStore implements FactoryStore {
   recordHostSleep(sleep: HostSleep) { return health.recordHostSleep(this.db, sleep); }
   listHostSleeps(opts: { limit: number; work_item_id?: WorkItemId }) { return health.listHostSleeps(this.db, opts); }
   recordAlert(input: NewAlert, dedupe_ms: number) { return alerts.recordAlert(this.db, this.now(), input, this.after(-dedupe_ms)); }
-  listAlerts(opts: { limit: number }) { return alerts.listAlerts(this.db, opts.limit); } setAlertDetail(alert_id: string, detail: string | null) { return alerts.setAlertDetail(this.db, alert_id, detail); }
+  listAlerts(opts: { limit: number }) { return alerts.listAlerts(this.db, opts.limit); } listSessionHolds() { return openSessionHolds(this.db); } setAlertDetail(alert_id: string, detail: string | null) { return alerts.setAlertDetail(this.db, alert_id, detail); }
   dismissAlert(alert_id: string, actor: UserId) { return alerts.dismissAlert(this.db, this.now(), alert_id, actor); }
   listAlertDismissals(since: Timestamp) { return alerts.listAlertDismissals(this.db, since); }
   recordChildRestart(restart: ChildRestart) { return health.recordChildRestart(this.db, restart); }

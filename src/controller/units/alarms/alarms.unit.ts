@@ -4,8 +4,17 @@
 import { HELD_ITEMS, type HeldPattern, RESTART_WINDOW_MS, alarmStep, heldKey, holdPatch, releasePatch, stopsAuto } from "../../../core/alarms.js";
 import { ALARM_DEFAULTS, STALL_DEFAULTS } from "../../../core/config.js";
 import { SYSTEM } from "../support.js";
+import type { SessionHold } from "../../../interfaces/factory-store.js";
+import type { Timestamp } from "../../../shared/types.js";
 import type { Ctx } from "../context.js";
 import { controllerUnit } from "../context.js";
+
+declare module "../../../core/controller-deps.js" {
+  interface ControllerDeps {
+    /** The newest commit time in a session run's folder on this host (sessionLastCommit), built once by compose.ts. Absent: an idle session counts from its start. */
+    session_last_commit?: (run: SessionHold) => Promise<Timestamp | null>;
+  }
+}
 
 /** The alarm patterns across items and the restart list. */
 export class AlarmsUnit {
@@ -30,7 +39,7 @@ export class AlarmsUnit {
     const stored = await alarmStep(
       {
         store, scanner: this.c.k.d.scanner, clock: this.c.k.d.clock, log: this.c.k.d.log, project: this.c.k.project(), restarts,
-        hold: (p) => this.holdItems(p),
+        hold: (p) => this.holdItems(p), ...(this.c.k.d.session_last_commit ? { lastCommit: this.c.k.d.session_last_commit } : {}),
         comment: (ref, body, marker) => this.c.unit("improve").commentFiled(ref, body, marker),
       },
       {
@@ -39,6 +48,7 @@ export class AlarmsUnit {
         alarm_restart_count: c.alarm_restart_count ?? ALARM_DEFAULTS.alarm_restart_count,
         probe_interval_ms: c.probe_interval_ms ?? STALL_DEFAULTS.probe_interval_ms,
         spend: { daily_usd: live["spend.daily_budget_usd"], weekly_usd: live["spend.weekly_budget_usd"] },
+        session_idle_hours: live.session_idle_hours,
       },
     );
     // Only a crash loop stops auto mode (design 03-risk); an agent-run alarm held its items in the step, and a spend

@@ -89,7 +89,7 @@ export interface NewRun {
 /** The patterns the alarm step looks for across items (design 05-alarms); `spend_budget`: spend passed 80% or 100% of a budget (06-spend). */
 /** `auto_stopped`: a stop condition set auto mode back to manual; `red_main`: the base fails a check on its own, keyed on its sha (design 03-risk). The controller stores both. */
 /** `dead_letter`: the bus dead-lettered a message (RFC 0015 §5.4); the controller's dead-letter-alarm handler stores it. */
-export type AlertPattern = "repeated_error" | "zero_tokens" | "child_restarts" | "auto_stopped" | "dead_letter" | "spend_budget" | "red_main" | "skill_draft_limit" | "skill_version_gate" | "ci_rerun_failed" | "coordinator_limit" | "chat_eval_failed" | "host_swap" | "host_process_memory" | "main_checks"; // main_checks: main fails its checks on the forge, or none has finished for 3 hours, one per base branch, open until dismissed or green (design 05-alarms); host_swap, host_process_memory: this computer's swap or one process's memory over its limit, dismissed when back under (design 05-alarms); chat_eval_failed: the daily chat check failed or threw, one per UTC day, open until dismissed (design 04-chat-agent); coordinator_limit: the coordinator reached its daily spend limit, one owner question per UTC day (design 06-spend); skill_draft_limit: a skill draft cap or token budget was reached; skill_version_gate: a new skill version is held (design 07); ci_rerun_failed: an item's cancelled CI jobs could not be rerun, keyed on item and head (design 05-ci-gate)
+export type AlertPattern = "repeated_error" | "zero_tokens" | "child_restarts" | "auto_stopped" | "dead_letter" | "spend_budget" | "red_main" | "skill_draft_limit" | "skill_version_gate" | "ci_rerun_failed" | "coordinator_limit" | "chat_eval_failed" | "host_swap" | "host_process_memory" | "main_checks" | "session_idle"; // session_idle: an interactive session held queued runs with no new commit for session_idle_hours, one per session run (design 05-alarms); main_checks: main fails its checks on the forge, or none has finished for 3 hours, one per base branch, open until dismissed or green (design 05-alarms); host_swap, host_process_memory: this computer's swap or one process's memory over its limit, dismissed when back under (design 05-alarms); chat_eval_failed: the daily chat check failed or threw, one per UTC day, open until dismissed (design 04-chat-agent); coordinator_limit: the coordinator reached its daily spend limit, one owner question per UTC day (design 06-spend); skill_draft_limit: a skill draft cap or token budget was reached; skill_version_gate: a new skill version is held (design 07); ci_rerun_failed: an item's cancelled CI jobs could not be rerun, keyed on item and head (design 05-ci-gate)
 
 /** An alert as the alarm step builds it; the store adds `id` and `created_at`. */
 export interface NewAlert {
@@ -104,6 +104,9 @@ export interface NewAlert {
 }
 
 export interface Alert extends NewAlert { id: string; created_at: Timestamp; /** listAlerts only: its pattern's last dismissal (design 05-alarms); absent: none. */ dismissed_at?: Timestamp }
+
+/** An open interactive session that holds at least one queued run: its own `interactive` run, that run's start and its item. */
+export interface SessionHold { run_id: RunId; started_at: Timestamp; work_item_id: WorkItemId }
 
 /** An improve run's report as the improver builds it; the store adds `id` and `created_at`. */
 export interface NewImproveReport extends ImproveWindow {
@@ -828,7 +831,9 @@ export interface FactoryStore extends HostSampleStore, LearnedSettingsStore, Com
    */
   recordAlert(alert: NewAlert, dedupe_ms: number): Promise<{ created: true; alert: Alert } | { created: false }>;
   /** The newest alerts first (created_at, then id, both descending), at most `limit`, with their pattern's `dismissed_at`. Read-only. */
-  listAlerts(opts: { limit: number }): Promise<Alert[]>; /** Replaces alert `alert_id`'s detail (egress-scanned, or null); its time, count and dismissal stay. An unknown id changes nothing. */ setAlertDetail(alert_id: string, detail: string | null): Promise<void>;
+  listAlerts(opts: { limit: number }): Promise<Alert[]>;
+  /** Each open interactive session that holds a queued run (its stored `session` claim decision), oldest session first. Read-only (the idle-session alarm, design 05-alarms). */
+  listSessionHolds(): Promise<SessionHold[]>; /** Replaces alert `alert_id`'s detail (egress-scanned, or null); its time, count and dismissal stay. An unknown id changes nothing. */ setAlertDetail(alert_id: string, detail: string | null): Promise<void>;
 
   // Restart history (design 05-restarts): one row per unexpected child exit, so the restart alarm's count and window survive a restart of the factory and every replica on a shared store sees every host's restarts.
 

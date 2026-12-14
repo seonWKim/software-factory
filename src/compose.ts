@@ -304,6 +304,11 @@ export async function build(
     sandbox, coordinator: (await import("./coordinator/wire.js")).coordinatorWiring({ store, clock, config, owner: `${hostname()}:${process.pid}`, codeRoot: loaded.codeRoot, runner, sandbox, scanner, storage, tools: READ_TOOLS, log: new ConsoleLogger(clock, "coordinator") }), repo_entries: async (names) => (await Promise.all(names.map((n) => stat(join(config.repo.path, n)).then(() => [n], () => [])))).flat(), // the merge reply's run hint
     // The alarm step's restart count (design 05-alarms): this host's supervisor status file.
     restarts: () => readRestarts(join(loaded.stateDir, SUPERVISOR_STATUS_FILE)),
+    // The idle-session alarm's last commit (design 05-alarms): this host's session files and their run folders.
+    session_last_commit: async (s) => {
+      const [{ sessionLastCommit }, { FileSessionFiles }, { TRUSTED_GIT_ENV }] = await Promise.all([import("./core/session.js"), import("./session-cmd.js"), import("./core/worker-deps.js")]);
+      return sessionLastCommit(new FileSessionFiles(join(loaded.stateDir, "sessions")), (cmd, cwd) => runProcess(cmd, { cwd, env: { ...baseEnv(), ...TRUSTED_GIT_ENV } }), s);
+    },
     // This process's GitHub budget, stored after each poll for the status page (design §5, GitHub call budget).
     // With no GitHub plugin selected (Local startup) there is no GitHub client and no budget to record.
     // The shared budget is read before each tick's optional reads, at most once per tick.
