@@ -27,9 +27,7 @@ import type { AgentStep } from "../../core/chat-steps.js";
 import type { AppearanceInput } from "../../core/chat-appearance.js";
 import type { SuggestionAnswerInput } from "../../core/chat-agent-tools.js";
 import { SETUP_MISSING, isSetupMissing } from "../../shared/policy.js";
-import { withoutContext } from "../../shared/chat-context.js";
-import { shown } from "../../core/chat-reply-words.js";
-import type { ItemDecisionFields } from "../../shared/item-decision.js";
+import { withoutContext } from "../../shared/chat-context.js"; import { shown } from "../../core/chat-reply-words.js"; import type { ItemDecisionFields } from "../../shared/item-decision.js";
 import { type Declared, type TextStream, callCapability, callWrite, declare, refuse, registryWrite, streamed } from "../registry.js";
 import { type ObjectSchema, array, boolean, bytes, integer, jsonObject, nullable, number, object, oneOf, optional, string } from "../schema.js";
 import { SUGGESTIONS } from "./suggestions.js";
@@ -158,7 +156,7 @@ async function turnRunner(
   c: Ctx, llm: NonNullable<NonNullable<NonNullable<Ctx["d"]["settings"]>["ask"]>["llm"]>, session_id: string, turn_id: string, begin: () => Promise<void>,
   run: (deps: ChatDeps, opts: TurnOpts) => Promise<ChatTurnResult>, question?: string, withMemory = true, keep = false,
 ) {
-  const [{ CHAT_DETAIL_MAX }, { ChatToolBroker, chatToolsOf }, { readFeatureMap }, { registryOf, trackTurn }, { Withholder }, { chatPluginImport }, { contextTools }, { effectiveContexts }, { isCredentialPath, redactText }, { readDigest, readFor }, { chatTimer }] = await Promise.all([
+  const [{ CHAT_DETAIL_MAX }, { ChatToolBroker, chatCallContext, chatToolsOf }, { readFeatureMap }, { registryOf, trackTurn }, { Withholder }, { chatPluginImport }, { contextTools }, { effectiveContexts }, { isCredentialPath, redactText }, { readDigest, readFor }, { chatTimer }] = await Promise.all([
     import("../../core/chat-agent.js"), import("../../core/chat-agent-tools.js"), import("../feature-map.js"), import("../index.js"),
     import("../../ui/withhold.js"), import("../../import/import-plugins.js"), import("../../core/contexts.js"), import("./contexts.js"),
     import("../../core/secret-guard.js"), import("../../core/chat-digest.js"), import("../../core/chat-timing.js"),
@@ -169,7 +167,7 @@ async function turnRunner(
   const contexts = c.d.settings?.contexts;
   const on = contexts ? (await effectiveContexts(c.d)).on : [];
   const read = rowsRead((id, input) => callCapability(registry, c.d, id, input, w));
-  const broker = new ChatToolBroker([
+  const served = new ChatToolBroker([
     ...chatToolsOf((p) => readFeatureMap(registry, p), read.call, () => c.d.clock.now()), ...(contexts ? contextTools(on, contexts.reader, c.d.scanner) : []),
   ]);
   const plugins = chatPluginImport((body) => registryWrite(registry, c.d, "/api/v1/plugins/import", body, w));
@@ -196,8 +194,10 @@ async function turnRunner(
     const finished: AgentStep[] = [];
     let thrown = "";
     let setupMissing = false;
+    let guarded: { broker: ChatDeps["broker"]; end(): void } | null = null; // each tool call passes the session's passport (design 04-chat-agent)
     try {
-      const deps: ChatDeps = { store, llm: timer.llm(llm), broker: timer.broker(broker), scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id, plugins, project: async () => (await c.d.settings?.resolveProject())?.key ?? null, ...(suggestions && { suggestions }), ...(appearance && { appearance }), ...(writes && { writes }), ...(remember && { remember }), ...(withMemory && { memory }) };
+      guarded = c.d.settings?.chat_passport ? await c.d.settings.chat_passport(chatCallContext(session_id).run_id, served) : null;
+      const deps: ChatDeps = { store, llm: timer.llm(llm), broker: timer.broker(guarded?.broker ?? served), scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id, plugins, project: async () => (await c.d.settings?.resolveProject())?.key ?? null, ...(suggestions && { suggestions }), ...(appearance && { appearance }), ...(writes && { writes }), ...(remember && { remember }), ...(withMemory && { memory }) };
       const ask = question === undefined ? null : readFor(question);
       const digest = ask === null ? null : await timer.read(ask.id, () => readDigest(read.call, c.d.clock.now(), ask));
       result = await run(deps, { ...(digest !== null && { digest }), ...(text && { onText: timer.onText((piece) => text.write(piece)) }), onStep: (step: AgentStep) => {
@@ -210,7 +210,7 @@ async function turnRunner(
       // keeps as the error's cause) is its own reason, setup_missing, with no detail.
       setupMissing = causes(err).some(isSetupMissing);
       thrown = (err instanceof Error ? err.message : String(err)).trim();
-    }
+    } finally { guarded?.end(); }
     // A finding in the streamed text ends the turn as withheld, as a finding in the reply does.
     if (text && (await text.end()) && result !== null) result = { ok: false, reason: "withheld", ...(result.images_withheld && { images_withheld: result.images_withheld }) };
     // Scanned whole, then cut: a cut first could leave the part of a secret no scan knows.

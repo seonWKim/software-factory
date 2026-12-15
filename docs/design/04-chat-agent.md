@@ -80,6 +80,8 @@
 
 **The chat sets the dashboard's appearance with `appearance_set`, one more `CHAT_WRITES` pair** (decision added 2026-12-12, Themes phase 2 of 3, wi_38b0f07f; current; replaces none). `appearanceSetTool` (`src/core/chat-appearance.ts`) takes `mode`, `theme` and `see_through`, at least one, each checked against `APPEARANCE_MODES` and `THEMES`: the write `appearance set` (`CHAT_APPEARANCE`), actor the owner's user ID, key `ap_<turn id>_<n>`. Held except in `full` ([08-settings.md](08-settings.md)).
 
+Chat passport: [05](05-interactive-sessions.md).
+
 **The chat runs any POST capability through one generic tool, `call_write`, under the permission mode; a deny list is never callable from the chat** (decision changed 2026-12-07, wi_f9e43230; current; replaces a Not built line, see History). `callWriteTool` (`src/core/chat-agent-tools.ts`) runs a POST capability through `authorizeWrite` as `call write` with its declared `reversible` ([08-permissions.md](08-permissions.md)): held in `ask_all`, run in `ask_irreversible` only when reversible, run in `full` except `items.command`, as the owner. `CHAT_DENIED` is refused in every mode.
 
 **A turn stopped on `too_many_steps` or `model_cut_off` stores its trajectory, which `chat.continue` resumes with a fresh `CHAT_MAX_STEPS` budget** (decision changed 2026-12-06, tk_a874e2c7 phase 1; replaces "a stopped turn stores only its reason", see History).

@@ -17,14 +17,17 @@ import type { FactoryStore, SessionUpdate, StartSessionInput, StartSessionResult
 import type { Sandbox, SandboxHandle } from "../shared/sandbox.js";
 import { PREFLIGHT, STORE_BRANCH, type ToolBroker, type ToolCallContext } from "../shared/tool-broker.js";
 import type { SessionReservation } from "../shared/stores/sessions.js";
+import { type SessionEnds, isTokenCount, openSession, pickSession, withTokens } from "./session-open.js";
 
 // `factory session` (design §5, 2026-11-01): the owner's own LLM session on an item, as one `interactive` run. `finish`
 // runs the worker's pre-push gates and `repo.test_command`, then stores the branch through the broker and records the
 // push and PR as keyed intents outbound delivers (RFC 0015 M7; a local item: commits its local branch through the local
 // broker, no PR, as the worker does); the
 // controller applies the end like any run outcome. The LLM runs as the owner, outside the run-folder rule (an exception).
+// Each command that holds the session's run mints its run passport from the lease token (design 05-interactive-sessions):
+// start, and finish and abandon in their own CLI process, which revoke it; the broker checks every call against it.
 
-/** The local record of an open session (under state_dir). Holds a lease token, never a credential. */
+/** The local record of an open session (under state_dir). Holds a lease token, never a credential or a passport token. */
 export interface SessionFile { work_item_id: WorkItemId; run_id: RunId; token: number; branch: string; folder: { id: string; workdir: string; base_sha: string | null } }
 export interface SessionFiles {
   read(id: WorkItemId): Promise<SessionFile | null>; list(): Promise<SessionFile[]>; write(file: SessionFile): Promise<void>; remove(id: WorkItemId): Promise<void>;
@@ -41,10 +44,21 @@ export interface IssueLookup { type: SourceType; issue(number: number): Promise<
 interface SessionDeps {
   store: FactoryStore; sandbox: Sandbox; broker: ToolBroker; scanner: EgressScanner; auth: AuthProvider; clock: Clock; config: FactoryConfig; log: Logger;
   files: SessionFiles; issues: IssueLookup; toolEnv: Readonly<Record<string, string>>; owner: string; learned?: LearnedSettingsSource; local?: LocalRoute;
+  passports: SessionPassports;
   /** The run-side install cache folder (`<state_dir>/run-deps`); absent: the install command runs every start. */
   install_cache?: string;
   /** The host test slot for one finish (built by the composition root); absent: the checks run with no slot. */
   slot?: (run_id: RunId, progress?: (line: string) => void) => FinishSlot;
+}
+
+/**
+ * The session run's passport in this process (RunPassports): `broker` and `local.broker` check every call against it.
+ * The token stays in the process; the session file never holds it, so each command mints its own.
+ */
+export interface SessionPassports {
+  begin(req: { run: string; lease_token: number; kind: string; item: string; project: string; branch: string; grants: readonly string[] }): Promise<unknown>;
+  end(run: string, lease_token: number): void;
+  revoke(run: string, lease_token: number, by: string, reason: string): Promise<void>;
 }
 
 /** A host test slot as the finish uses it: the checks run under it (round `interactive`) with `env` (the CPU share), renewed each heartbeat. */
@@ -192,6 +206,7 @@ export class Sessions {
     }
     const file: SessionFile = { work_item_id: it.id, run_id: r.run.id, token: r.run.lease!.token, branch, folder: { id: handle.id, workdir: handle.workdir, base_sha: handle.base_sha ?? null } };
     await this.d.files.write(file);
+    await this.mintPassport(file, it);
     this.d.log.info("session started", { work_item_id: it.id, run_id: r.run.id, actor_id: actor.id, spec_source: source });
     const lines = [`interactive task started on ${it.id} (${it.source.id}), run ${r.run.id}, actor ${actor.id}`, `spec: ${source}${r.cancelled.length > 0 ? "; the queued triage run was cancelled" : ""}`];
     // Taking over: the store cancelled the queued implement-type runs only after every refusal check passed (design §5 Restarts).
@@ -249,9 +264,21 @@ export class Sessions {
     while (await this.d.clock.sleep(this.d.config.heartbeat_ms, signal).then(() => true, () => false)) {
       if ((await this.d.store.heartbeat(file.run_id, file.token, this.d.config.lease_ms)).ok) continue;
       await this.d.files.remove(file.work_item_id);
+      this.d.passports.end(file.run_id, file.token);
       return "ended";
     }
+    this.d.passports.end(file.run_id, file.token);
     return "stopped";
+  }
+
+  /** The session run's passport in this process, from its lease token: the item, its branch and the session's forge tools. */
+  private async mintPassport(file: SessionFile, item: WorkItem): Promise<void> {
+    await this.d.passports.begin({ run: file.run_id, lease_token: file.token, kind: INTERACTIVE, item: item.id, project: item.project, branch: file.branch, grants: [] });
+  }
+
+  /** Revokes the passport this process minted for the session run (finish, abandon). */
+  private revokePassport(file: SessionFile, reason: string): Promise<void> {
+    return this.d.passports.revoke(file.run_id, file.token, this.d.owner, reason);
   }
 
   async status(id?: WorkItemId): Promise<SessionResult> {
@@ -385,7 +412,10 @@ export class Sessions {
     const { broker } = routeFor(this.d, item);
     // The branch goes to the factory repo; a forge item's push and PR are keyed intents outbound delivers (RFC 0015
     // M7), as an implement run's, and the controller puts the PR on the item when that delivery completes.
-    const store = await broker.call(ctx, STORE_BRANCH, { workdir: handle.workdir, branch: file.branch, base_ref: cfg.repo.base_branch });
+    // The broker checks the call against the run's passport, minted in this process from the lease token, revoked after.
+    await this.mintPassport(file, item);
+    const store = await broker.call(ctx, STORE_BRANCH, { workdir: handle.workdir, branch: file.branch, base_ref: cfg.repo.base_branch })
+      .finally(() => this.revokePassport(file, "session finish called the broker"));
     if (!store.ok) return this.refuseFinish(file, [`push: ${store.error_code}: ${store.message}`.slice(0, 500)]);
     // The factory's own push, so the next poll does not take it for a person's (design 2026-11-01).
     if (!(await this.d.store.recordPushedHead(file.run_id, file.token, head)).ok) return refused("refused: the session ended while pushing");
@@ -417,7 +447,11 @@ export class Sessions {
 
   /** The run fails `abandoned`; the controller releases the item (abandonSession). */
   async abandon(o: { id?: WorkItemId; tokens?: number }): Promise<SessionResult> {
-    return abandonSession(this.d, o);
+    // The session's passport, minted here from the lease token as the start's was, is revoked before the run ends.
+    return abandonSession(this.d, o, async (file, item) => {
+      await this.mintPassport(file, item);
+      await this.revokePassport(file, "session abandoned");
+    });
   }
 
   /**
@@ -448,7 +482,6 @@ export class Sessions {
     const route = routeFor(this.d, item);
     return route.local && hasTool(route.broker, PREFLIGHT);
   }
-
 
   /**
    * The base the finish gates diff against, by the implement run's rule (syncBase): the base branch fetched from the
@@ -525,17 +558,16 @@ export function parseTarget(s: string): { kind: "issue"; number: number } | { ki
   return /^wi_[A-Za-z0-9]+$/.test(t) ? { kind: "item", id: t as WorkItemId } : null;
 }
 
-/** What ends a session needs: the store and this machine's session files (`session abandon`, the session.release capability). */
-export interface SessionEnds { store: FactoryStore; files: SessionFiles }
-
 /**
  * The run fails `abandoned`; the controller releases the item. The remote branch and the run folder are kept. `session
  * abandon` and the session.release capability (design 05-interactive-sessions, 2026-12-11) both end a session here.
+ * `before` runs on the open session, before its run ends: `session abandon` mints and revokes its passport there.
  */
-export async function abandonSession(d: SessionEnds, o: { id?: WorkItemId; tokens?: number }): Promise<SessionResult> {
+export async function abandonSession(d: SessionEnds, o: { id?: WorkItemId; tokens?: number }, before?: (file: SessionFile, item: WorkItem) => Promise<void>): Promise<SessionResult> {
   const open = await withTokens(d, o);
   if ("refuse" in open) return refused(open.refuse);
-  const { file } = open;
+  const { file, item } = open;
+  await before?.(file, item);
   const done = await d.store.completeRun(file.run_id, file.token, { status: "failed", error_code: SESSION_ABANDONED, detail: "the person abandoned the session", infra: false });
   if (!done.ok) return refused("refused: the session has already ended");
   await d.files.remove(file.work_item_id);
@@ -551,37 +583,6 @@ export async function sessionLastCommit(
   const r = await run(["git", "log", "-1", "--format=%cI"], file.folder.workdir).catch(() => null);
   const at = r && r.exit_code === 0 ? Date.parse(r.stdout.trim()) : Number.NaN;
   return Number.isNaN(at) ? null : (new Date(at).toISOString() as Timestamp);
-}
-
-/** The one session meant: `id`, else the only open one on this machine. */
-async function pickSession(d: SessionEnds, id?: WorkItemId): Promise<{ file: SessionFile } | { refuse: string }> {
-  const all = id ? [await d.files.read(id)].filter((f) => f !== null) : await d.files.list();
-  if (all.length === 0) return { refuse: `no open session${id ? ` on ${id}` : ""} on this machine` };
-  if (all.length > 1) return { refuse: `several open sessions; name one: ${all.map((f) => f.work_item_id).join(", ")}` };
-  return { file: all[0]! };
-}
-
-/** The session, still running with our token; an ended one is forgotten locally and refused. */
-async function openSession(d: SessionEnds, id?: WorkItemId): Promise<{ file: SessionFile; run: Run; item: WorkItem } | { refuse: string }> {
-  const f = await pickSession(d, id);
-  if ("refuse" in f) return { refuse: `refused: ${f.refuse}` };
-  const [run, item] = [await d.store.getRun(f.file.run_id), await d.store.getWorkItem(f.file.work_item_id)];
-  if (run && item && run.status === "running" && run.lease?.token === f.file.token) return { file: f.file, run, item };
-  await d.files.remove(f.file.work_item_id);
-  return { refuse: `refused: the session on ${f.file.work_item_id} has already ended${run ? ` (${run.status})` : ""}` };
-}
-
-/** openSession(), then `--tokens` stored as the run's latest total. */
-async function withTokens(d: SessionEnds, o: { id?: WorkItemId; tokens?: number }) {
-  const opened = await openSession(d, o.id);
-  if ("refuse" in opened || o.tokens === undefined) return opened;
-  if (!isTokenCount(o.tokens)) return { refuse: "refused: --tokens takes a whole number of 0 or more" };
-  const t = await d.store.updateSession(opened.file.run_id, opened.file.token, { tokens: o.tokens });
-  return t.ok ? opened : { refuse: "refused: the session has ended" };
-}
-
-function isTokenCount(n: number): boolean {
-  return Number.isSafeInteger(n) && n >= 0;
 }
 
 function prBody(item: WorkItem, run: Run, checked: string[]): string {

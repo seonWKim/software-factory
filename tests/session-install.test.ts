@@ -8,7 +8,7 @@ import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import { DEFAULT_COORDINATION } from "../src/core/coordination.js";
 import { STORE_BRANCH } from "../src/shared/tool-broker.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
-import { FakeAuth, FakeIssues, FakeSandbox, MemorySessionFiles } from "./helpers/fakes/runner.js";
+import { FakeAuth, FakeIssues, FakeSandbox, FakeSessionPassports, MemorySessionFiles } from "./helpers/fakes/runner.js";
 import { alice, cleanScanner, config, silent, waitFor } from "./helpers/fakes/config.js";
 import type { SourceRef } from "../src/shared/types.js";
 import { claimNext } from "./helpers/bus-claim.js";
@@ -49,7 +49,7 @@ async function real(install: string[]) {
   const install_cache = join(root, "run-deps");
   const s = new Sessions({
     store, sandbox, broker: new FakeBroker(), scanner: cleanScanner, auth: new FakeAuth(), clock, config: cfg, log: silent,
-    files: new MemorySessionFiles(), issues: new FakeIssues({}), toolEnv: {}, owner: "session:host:1", local: { broker, sandbox }, install_cache,
+    files: new MemorySessionFiles(), issues: new FakeIssues({}), toolEnv: {}, owner: "session:host:1", passports: new FakeSessionPassports(), local: { broker, sandbox }, install_cache,
   });
   const item = await localItem(store);
   return { s, store, item, install_cache, root };
@@ -87,7 +87,7 @@ describe("a failed install at start", () => {
     const files = new MemorySessionFiles();
     const s = new Sessions({
       store, sandbox, broker: new FakeBroker(), scanner: cleanScanner, auth: new FakeAuth(), clock, config: { ...config, repo: { ...config.repo, install_command: failing }, coordination: DEFAULT_COORDINATION },
-      log: silent, files, issues: new FakeIssues({}), toolEnv: {}, owner: "session:host:1",
+      log: silent, files, issues: new FakeIssues({}), toolEnv: {}, owner: "session:host:1", passports: new FakeSessionPassports(),
     });
     const item = await localItem(store, issue(1).source);
     const r = await s.start({ target: item.id, person: alice });
@@ -111,7 +111,7 @@ describe("a busy-wait retry", () => {
     const marker = ["sh", "-c", "echo installing"];
     const s = new Sessions({
       store, sandbox, broker: new FakeBroker(), scanner: cleanScanner, auth: new FakeAuth(), clock, config: { ...config, repo: { ...config.repo, install_command: marker }, coordination: { ...DEFAULT_COORDINATION, max_cost: 1 } },
-      log: silent, files: new MemorySessionFiles(), issues: new FakeIssues({}), toolEnv: {}, owner: "session:host:1",
+      log: silent, files: new MemorySessionFiles(), issues: new FakeIssues({}), toolEnv: {}, owner: "session:host:1", passports: new FakeSessionPassports(),
     });
     const { item: other } = await store.createWorkItem({ ...issue(2), title: "Item 2" }, system);
     const o = await store.transition({ id: other.id, expected_version: 1, actor: system, reason: "seed", patch: { stage: "RUNNING", allowed_paths: ["src/a/x.ts"], tier: 2, done_criteria: ["x"] } });
