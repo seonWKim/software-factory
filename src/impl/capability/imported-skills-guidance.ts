@@ -1,8 +1,7 @@
 import type { GuidanceScope, GuidanceSource } from "../../core/worker-deps.js";
-/** The store's SQL read, as the store plugin hands it out. */
-type SqlDriver = { all(sql: string, params?: readonly string[]): Promise<Record<string, unknown>[]> };
 import { type Logger, errorText } from "../../shared/log.js";
 import { globToRegExp } from "../../shared/tools/glob.js";
+import type { SqlDriver } from "../../state/index.js";
 
 /**
  * The `## Imported skills` section (design 11-plugin-import.md, phase 3 of 4): the latest stored SKILL.md text of each

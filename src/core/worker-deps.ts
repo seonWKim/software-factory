@@ -128,13 +128,13 @@ export function firstLine(s: string): string {
   return s.split("\n")[0] ?? s;
 }
 
-/** The rules and learnings section for a prompt; "" for none. Best effort: it warns on `log` and never rejects. */
 /** The run a prompt is for: its kind and the item's allowed paths (none on a first triage). Absent parts: no scoped guidance. */
 export interface GuidanceScope {
   kind?: string;
   allowed_paths?: readonly string[];
 }
 
+/** The rules and learnings section for a prompt; "" for none. Best effort: it warns on `log` and never rejects. */
 export interface GuidanceSource {
   read(log: Logger, scope?: GuidanceScope): Promise<string>;
 }
