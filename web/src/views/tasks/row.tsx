@@ -173,6 +173,7 @@ function TaskCard({ task, overdue: inOverdue = false, sub = false, date = null }
       project={task.list !== null && `#${task.list}`}
       details={
         <>
+          {action.unread.length > 0 && <p className="w-full text-xs text-pretty break-words text-pill-warn-fg">{t("tasks.previewUnread", { words: action.unread.join(", ") })}</p>}
           {task.done_at != null && <span className="tabular-nums">{t("tasks.doneAt", { at: localDateTime(task.done_at) })}</span>}
           {notBuilt !== null ? (
             <span data-not-built className="break-words">{t("tasks.notBuilt", { reason: notBuilt })}</span>

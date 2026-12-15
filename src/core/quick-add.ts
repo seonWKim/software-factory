@@ -23,7 +23,7 @@ import { type DueDay, type Recurrence, type TaskEdit, type TaskFields, type Task
 
 /** `unread`: the title words that look like quick-add words but were not read (an `every …` that is no repeat), in order. */
 export type QuickAddResult = { ok: true; task: TaskFields; unread: string[] } | { ok: false; reason: string };
-type QuickEditResult = { ok: true; edit: TaskEdit } | { ok: false; reason: string };
+type QuickEditResult = { ok: true; edit: TaskEdit; unread: string[] } | { ok: false; reason: string };
 
 const RECURRENCES: readonly Recurrence[] = ["day", "week", "month"];
 const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
@@ -178,5 +178,10 @@ export function parseQuickEdit(words: string): QuickEditResult {
   const s = scan(words);
   if (!s.ok) return s;
   if (Object.keys(s.edit).length === 0) return { ok: false, reason: "nothing to change: give quick-add words or a new title" };
-  return { ok: true, edit: s.edit };
+  // An unread day word never sets a date or a time and never becomes the whole title: the edit is refused, nothing is written.
+  const days = s.unread.filter((u) => !u.startsWith("every"));
+  if (days.length > 0 && ((s.edit.due === undefined && s.edit.due_time !== undefined) || s.title === s.unread.join(" "))) {
+    return { ok: false, reason: `Not understood: ${days.join(", ")}; nothing was changed` };
+  }
+  return { ok: true, edit: s.edit, unread: s.unread };
 }
