@@ -13,9 +13,8 @@
 // (src/api/capabilities/settings.ts).
 
 import { phaseOf } from "../shared/phase.js"; import { itemDecision } from "../shared/item-decision.js";
-import type { SplitLimits } from "../shared/split-rule.js";
-import { readProjectLabel } from "../core/project-labels.js";
-import { conflictCounts } from "../shared/resolve.js";
+import { PHASE_HOLD, type SplitLimits } from "../shared/split-rule.js";
+import { readProjectLabel } from "../core/project-labels.js"; import { lastFailedCheck } from "../core/chat-system.js"; import { conflictCounts, conflictCountsLine } from "../shared/resolve.js";
 import type { HostSleep, Run, RunAttempt, Stage, StateChange, Timestamp, WorkItem, WorkItemId } from "../shared/types.js";
 import { itemAlarms, openAlarms } from "./alarms.js";
 import { actorGrant, itemCommands, itemProposals, itemReplies, mergeReadiness, needsYouCommands, projectCaps, readSession, waitingSpec } from "./commands.js";
@@ -26,24 +25,17 @@ import { runTokens } from "./deps.js";
 import { heldFailureOf, needCtx, needOf } from "./need.js";
 import { WITH_NEED, askReason, holdingNow } from "./priority.js";
 import { type PauseDeps, readPauses } from "./pause-api.js";
-import { failures } from "./failures.js";
-import { spend } from "./spend.js";
-import { efficiency } from "./efficiency.js";
-import { resolveSettings } from "../core/settings.js";
-import { readGitHubBudget } from "./github-budget.js";
-import { effectiveGlobal } from "./settings-api.js";
-import { readStanding } from "./standing-api.js";
-import { inProject, projectFilterRefusal } from "./tasks-api.js";
+import { failures } from "./failures.js"; import { spend } from "./spend.js";
+import { efficiency } from "./efficiency.js"; import { resolveSettings } from "../core/settings.js";
+import { readGitHubBudget } from "./github-budget.js"; import { effectiveGlobal } from "./settings-api.js";
+import { readStanding } from "./standing-api.js"; import { inProject, projectFilterRefusal } from "./tasks-api.js";
 import { itemPrefix, runParts, transcript } from "./transcript.js";
 import { aboutFields } from "./item-checks.js"; import { screenshotFields } from "./item-screenshots.js";
 import { type SystemDeps, parseRevision, systemActionsOf } from "./system-actions.js";
-import { needsYouCount } from "./needs-you.js";
-import { latestWhyAnchor, threadRows } from "./thread.js";
+import { needsYouCount } from "./needs-you.js"; import { latestWhyAnchor, threadRows } from "./thread.js";
 import type { Why } from "./why.js";
-import { displayName } from "./names.js";
-import { sleepRows, unreviewedMerges } from "./health-rows.js";
-import { Withholder } from "./withhold.js";
-import { itemGraph, windowRuns } from "./graph.js";
+import { displayName } from "./names.js"; import { sleepRows, unreviewedMerges } from "./health-rows.js";
+import { Withholder } from "./withhold.js"; import { itemGraph, windowRuns } from "./graph.js";
 import type { MergeCheck } from "../interfaces/factory-store.js";
 import { baseCommittedAt, changesHead, mergeCheckRow, needsRecheck, overlapsOf } from "./changes.js";
 import { type Refusal, refuse } from "../api/registry.js";
@@ -53,7 +45,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const HEALTH_SLEEPS = 10;
 /** Host sleeps on an item's detail: those of its runs, newest first, at most this many. */
 const ITEM_SLEEPS = 100;
-
 /** Status and JSON value; server.ts adds the headers. */
 export interface ApiResult {
   status: number;
@@ -177,7 +168,6 @@ class ApiCtx {
   data(): DataCtx {
     return { store: this.d.store, text: (v) => this.text(v), now: this.now, askToken: this.d.settings?.ask ? this.d.settings.csrfToken : null };
   }
-
   private readonly labels = new Map<string, Promise<string>>();
 
   /** The stored label of a project key; the unknown-project text when none is stored. */
@@ -410,6 +400,7 @@ async function item(c: ApiCtx, token: WorkItemId) {
       waiting_for_slot: waits.has(r.id),
     });
   }
+  const about = await aboutFields(it, runs, (v, ch) => c.text(v, ch));
   const detail = {
     item: {
       id: it.id,
@@ -422,6 +413,7 @@ async function item(c: ApiCtx, token: WorkItemId) {
       tier: it.tier,
       loop_count: it.loop_count,
       restart_count: it.restart_count,
+      loop_limit: (await effectiveGlobal(c.d, "max_loops")).value, restart_limit: (await effectiveGlobal(c.d, "max_restart")).value,
       token_cost: it.token_cost,
       ...(await c.change(it)),
       spec_comment_url: await c.text(it.spec_comment_url),
@@ -432,14 +424,16 @@ async function item(c: ApiCtx, token: WorkItemId) {
       version: it.version,
       created_at: it.created_at,
       updated_at: it.updated_at,
-      conflicts: conflictCounts(runs, changes),
+      conflicts: conflictCounts(runs, changes), conflicts_note: conflictCountsLine(conflictCounts(runs, changes)), // "so far": past, not a wait
+      last_failed_check: await lastFailedCheck(changes, (v) => c.text(v)),
       merge_check: merge_check && { ...merge_check, ...(recheck && { recheck }) }, has_changes: c.d.changes !== undefined && changesHead(it, check) !== null, // the Changes tab
       merge: await mergeReadiness(c.d, it, merge_check, actorGrant(c.d, "approve_merge"), st.pending),
       item_phase: st.level,
       reason_code: st.why.reason_code,
       why: await c.why(st.why, it),
       // About (design 09-dashboard-item): the request, the approved spec and the done-when checks, each text withheld on its own.
-      ...(await aboutFields(it, runs, (v, ch) => c.text(v, ch))),
+      ...about,
+      plan: planFields(about.spec), // the Plan tab's Goal and Approach
     },
     timeline,
     runs: runRows,
@@ -461,12 +455,18 @@ async function item(c: ApiCtx, token: WorkItemId) {
 
 /** A split parent's phases in phase order, each with its title through the Withholder; empty for any other item. */
 async function phaseRows(c: ApiCtx, it: WorkItem) {
-  const out = [];
-  for (const p of await c.d.store.listPhases(it.id)) {
-    out.push({ id: p.id, phase: p.phase, title: await c.text(p.title || null), stage: p.stage, source: { type: p.source.type, id: p.source.id, link: p.source.link } });
+  const out = [], s = c.d.store;
+  for (const p of await s.listPhases(it.id)) {
+    const st = await itemState({ store: s, w: c.w, now: c.now, lease_ms: c.d.lease_ms }, p, await s.listRuns(p.id), await s.listStateChanges(p.id));
+    const held_behind = p.blocked_reason === PHASE_HOLD && (p.phase ?? 0) > 1 ? p.phase! - 1 : null; // the phase before it
+    out.push({ id: p.id, phase: p.phase, title: await c.text(p.title || null), stage: p.stage, source: { type: p.source.type, id: p.source.id, link: p.source.link }, item_phase: st.level, held_behind });
   }
   return out;
 }
+
+/** The Plan tab's Goal (the spec's problem, its first two sentences, after the Withholder: a "[withheld: …]" stays whole) and Approach. */
+const planFields = (spec: { problem: string; desired_output: string | null } | null | undefined) =>
+  spec ? { goal: (spec.problem.match(/(?:\[[^\]]*\]|[^.!?])+[.!?]*/g) ?? []).slice(0, 2).join("").trim(), approach: spec.desired_output } : null;
 
 /** A state change as the page's timeline shows it: from/to as JSON text, each value withheld on its own. */
 async function stateChange(c: ApiCtx, sc: StateChange) {

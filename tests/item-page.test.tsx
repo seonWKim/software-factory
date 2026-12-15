@@ -11,14 +11,16 @@ import { AT, base, DONE, FILES, found, installItemPageFixtures, mountItem as mou
 installItemPageFixtures();
 
 describe("item page: phases and parent", () => {
-  it("a split parent lists its phases as links to their pages, and a phase links back to its parent", async () => {
-    mount("/app/items/wi_parent");
+  it("a split parent lists its phases on the Plan tab with links to their pages, and a phase links back to its parent", async () => {
+    mount("/app/items/wi_parent?tab=plan");
     const phases = await screen.findByRole("list", { name: "Phases" });
     const links = within(phases).getAllByRole("link");
     expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
-      ["First phase", "/app/items/wi_p1"],
-      ["o/r#13", "/app/items/wi_p2"],
+      ["Open", "/app/items/wi_p1"],
+      ["Open", "/app/items/wi_p2"],
     ]);
+    expect(phases.textContent).toContain("First phase");
+    expect(phases.textContent).toContain("o/r#13");
     fireEvent.click(links[0]!);
     const parent = await screen.findByTestId("parent");
     expect(parent.textContent).toContain("Phase 1");
@@ -116,6 +118,42 @@ describe("item page: links and runs", () => {
     expect(run.textContent).not.toMatch(/run_|wi_/);
     fireEvent.click(within(run).getByRole("button", { name: "More actions: Triage #2" }));
     expect(within(run).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Copy ID"]);
+  });
+});
+
+describe("item page: facts in plain words", () => {
+  async function serve(extra: object) {
+    const detail = { as_of: AT, item: base("wi_f", 41, "Facts", extra), timeline: [], runs: [], commands: [], replies: [] };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      const path = url.split("?")[0]!;
+      const body = path === "/api/v1/items/wi_f" ? detail : path === "/api/v1/session" ? { as_of: AT, csrf_token: "t", commands_enabled: true, actor: "local:me", actor_source: "environment" } : path === "/api/v1/overview" ? { as_of: AT, stages: {}, needs_you: 0, running: 0, queued: 0, last_24h: { succeeded: 0, failed: 0, tokens: 0 } } : undefined;
+      if (body === undefined) return new Response(JSON.stringify({ error: "Not found." }), { status: 404 });
+      return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    }));
+    mount("/app/items/wi_f");
+    return (await waitFor(() => { const el = document.querySelector("[data-item-facts]"); if (!el) throw new Error("no facts"); return el; })) as HTMLElement;
+  }
+
+  it("says risk, reviews and retries in words, with no bare tier number outside the IDs disclosure", async () => {
+    const facts = await serve({ tier: 2, loop_count: 3, restart_count: 2, loop_limit: 5, restart_limit: 3 });
+    expect(facts.textContent).toContain("Reviewed 3 times");
+    expect(facts.textContent).toContain("Retried 2 times");
+    expect(facts.textContent).not.toMatch(/Risk level|Review loops|Restarts/);
+    expect(facts.querySelector("[data-tone=warning]")).toBeNull();
+    // The tier is 2: once the two sentences' own counts go, no number is left in the facts.
+    expect(facts.textContent.replace("Reviewed 3 times", "").replace("Retried 2 times", "")).not.toMatch(/\b2\b/);
+    const ids = document.querySelector("[data-ids]")!;
+    expect(ids.textContent).toContain("Risk code");
+    expect(ids.textContent).toContain("Review loop limit");
+    expect(ids.textContent).toContain("Retry limit");
+  });
+
+  it("shows the limit in the warning tone once the review count reaches it", async () => {
+    const facts = await serve({ tier: 4, loop_count: 5, restart_count: 1, loop_limit: 5 });
+    const tone = facts.querySelector("[data-tone=warning]")!;
+    expect(tone.textContent).toContain("Reviewed 5 of 5 times");
+    expect(facts.textContent).toContain("Higher risk: needs your OK");
+    expect(facts.textContent).toContain("Retried 1 time");
   });
 });
 

@@ -13,7 +13,7 @@ import { buildAction } from "./controller/units/schedule/plugins/build/build-act
 import { checkPageAction } from "./controller/units/schedule/plugins/check-page/check-page-action.js";
 import { summaryAction } from "./controller/units/schedule/plugins/summary/summary-action.js"; import { automationAction } from "./controller/units/schedule/plugins/automation/automation-action.js"; import { holdOccurrenceAutomation } from "./controller/units/routines/automation-hold.js"; import { landBranch } from "./controller/units/land/land-request.js"; import { NO_AUTOMATION_CHAT } from "./shared/step-browser.js"; import { NO_OWNER_CHAT, summaryDeps } from "./core/summary.js";
 import { feedbackActionWith } from "./controller/units/schedule/plugins/feedback/feedback-action.js"; import { SUGGEST_PROMPT, suggestAction } from "./controller/units/schedule/plugins/suggest/suggest-action.js"; import { suggestDeps } from "./controller/units/schedule/plugins/suggest/suggest-deps.js";
-import { nodeGrantDeps } from "./impl/schedule-action/routed-action.js";
+import { nodeGrantDeps, statusRead } from "./impl/schedule-action/routed-action.js";
 import { improveAction } from "./controller/units/schedule/plugins/improve/improve-action.js";
 import { dailyTriggerOn, enqueueImprove, isGatePath } from "./core/improver.js"; import { mergeGatePaths } from "./core/merge-gate.js";
 import { saveProject, saveProjectLabel } from "./core/project-labels.js";
@@ -236,7 +236,7 @@ export async function build(
   const { guard, passports } = brokerGuard(loaded, { store, secrets, identity: identity.passports, tool_grants });
   const local = { ...unguardedLocal, broker: guard(unguardedLocal.broker) };
   const guarded = guard(broker);
-  const grants = feedbackGrants({ store, deps: { ...nodeGrantDeps, tools: GRANT_TOOLS }, passports, base: { tools: READ_TOOLS, repo: resolve(loaded.config.repo.path), base_ref: loaded.config.repo.base_branch } });
+  const grants = feedbackGrants({ store, deps: { ...nodeGrantDeps, tools: GRANT_TOOLS, read: statusRead(loaded, { store, clock, scanner }) }, passports, base: { tools: READ_TOOLS, repo: resolve(loaded.config.repo.path), base_ref: loaded.config.repo.base_branch } });
   const runner = extraDenyRunner(loaded, await p.runner(sandbox, secrets, { broker: guard(grants.broker(broker)), scanner })); // a feedback schedule's shell grant reaches its run through the tool bridge, inside G2
   const granted = [...new Set(Object.values(tool_grants ?? {}).flat())];
   if (granted.length > 0 && !runner.exposes_tools) {
@@ -302,8 +302,8 @@ export async function build(
     settings, learned,
     // The worker pool's sandbox: the controller's local merge check fetches and checks through it (design §5).
     sandbox, coordinator: (await import("./coordinator/wire.js")).coordinatorWiring({ store, clock, config, owner: `${hostname()}:${process.pid}`, codeRoot: loaded.codeRoot, runner, sandbox, scanner, storage, tools: READ_TOOLS, log: new ConsoleLogger(clock, "coordinator") }), repo_entries: async (names) => (await Promise.all(names.map((n) => stat(join(config.repo.path, n)).then(() => [n], () => [])))).flat(), // the merge reply's run hint
-    // The alarm step's restart count (design 05-alarms): this host's supervisor status file.
-    restarts: () => readRestarts(join(loaded.stateDir, SUPERVISOR_STATUS_FILE)),
+    // The alarm step's restart count and the idle-session alarm's last commit (design 05-alarms): this host's supervisor status file, and its session files' run folders.
+    restarts: () => readRestarts(join(loaded.stateDir, SUPERVISOR_STATUS_FILE)), session_last_commit: async (s) => (await import("./core/session.js")).sessionLastCommit(new (await import("./session-cmd.js")).FileSessionFiles(join(loaded.stateDir, "sessions")), async (cmd, cwd) => runProcess(cmd, { cwd, env: { ...baseEnv(), ...(await import("./core/worker-deps.js")).TRUSTED_GIT_ENV } }), s),
     // This process's GitHub budget, stored after each poll for the status page (design §5, GitHub call budget).
     // With no GitHub plugin selected (Local startup) there is no GitHub client and no budget to record.
     // The shared budget is read before each tick's optional reads, at most once per tick.
@@ -502,7 +502,7 @@ export async function buildUiParts(loaded: Loaded, opts: { identity: CliIdentity
   const llm = await p.llm(secrets).catch(() => null), wiring = llm ? await p.runner(sbx, secrets).then((runner) => skillImproveWiring(store, loaded, { sandbox: sbx, runner: extraDenyRunner(loaded, runner), llm, scanner }), () => undefined) : undefined;
   const starter = skillStarter({ llm, scanner, validate: validateCase, prompt: () => readFile(join(loaded.codeRoot, STARTER_PROMPT), "utf8").catch(() => null), readSkill: (ref) => readFile(join(skillFolderPath(ref, loaded.root), "SKILL.md"), "utf8").catch(() => null) });
   settings.contexts = await chatContexts(loaded); settings.logs = { dir: join(loaded.stateDir, LOGS_DIR) }; // the chat's context folders and the built-in factory one (design 08-contexts), and the log files logs.tail reads (04-chat-agent)
-  settings.ask = { llm, log: new ConsoleLogger(clock, "ask") }; settings.computer = loaded.plugins.computer === undefined ? null : await createPlugin(loaded.registry, "computer", loaded.plugins.computer, p.base); settings.computer_banks = (await import("./computer/computer-run.js")).computerBanks(loaded.file); // the Data page's Ask: the Model plugin, null when it cannot be built; wiring: Promote's re-run, none without capabilities.skill_folders; computer.run's desktop, null with plugins.computer left out, and computer.banks (design 05-computer-use)
+  settings.ask = { llm, log: new ConsoleLogger(clock, "ask") }; settings.computer = loaded.plugins.computer === undefined ? null : await createPlugin(loaded.registry, "computer", loaded.plugins.computer, p.base); settings.computer_banks = (await import("./computer/computer-run.js")).computerBanks(loaded.file); settings.path_chooser = loaded.plugins.path_chooser === undefined ? null : await createPlugin(loaded.registry, "path_chooser", loaded.plugins.path_chooser, p.base); // the Data page's Ask: the Model plugin, null when it cannot be built; wiring: Promote's re-run, none without capabilities.skill_folders; computer.run's desktop, null with plugins.computer left out, and computer.banks (design 05-computer-use); system.choose-path's chooser, null with plugins.path_chooser left out
   const cliUser = cliUserConfig(loaded.file); settings.chat_passport = chatPassportGuard({ checker: identity.passports, passports: new RunPassports(identity.passports), project: async () => (await settings.resolveProject())?.key ?? localProject(loaded.config.repo).key }); // G2 for the chat's broker: a passport per chat turn keyed by its session, no item (design 04-chat-agent)
   const pauses: UiPauses = {
     // A local account linked to a factory user first, else `cli_user`: an ID, never a display name.

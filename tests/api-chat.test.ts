@@ -563,6 +563,22 @@ describe("chat.send with stream: true", () => {
     expect(await turns()).toEqual([expect.objectContaining({ turn_id: answer.turn_id, status: "answered", phase: null })]);
   });
 
+  it("a turn that calls two tools streams two step events in order, each running then done, and the done answer lists both", async () => {
+    const llm = scripted([
+      { text: "", tool_calls: [{ id: "c1", name: "list_areas", arguments: "{}" }, { id: "c2", name: "list_areas", arguments: "{}" }] },
+      { text: "Done reading." },
+    ]);
+    const { post } = await setup(llm);
+    const r = await post({ text: "What is here?", stream: true });
+    const events = await eventsOf(r.stream!);
+    const steps = events.filter((e) => e.type === "step");
+    expect(steps.map((e) => [e.id, e.state])).toEqual([["c1", "running"], ["c1", "done"], ["c2", "running"], ["c2", "done"]]);
+    expect(steps.map((e) => e.label)).toEqual(["Reading the feature map", "Read the feature map", "Reading the feature map", "Read the feature map"]);
+    expect(events.at(-1)!.type).toBe("done");
+    const done = events.at(-1)! as { answer: { steps: { id: string; state: string }[] } };
+    expect(done.answer.steps.map((s) => [s.id, s.state])).toEqual([["c1", "done"], ["c2", "done"]]);
+  });
+
   it("scans the streamed text with a held-back tail: a secret split across pieces is never sent, the stream ends and done answers refused", async () => {
     // The final text is clean, so only the stream's own scan finds the secret.
     const llm = streaming(["Here it is: ", SECRET.slice(0, 20), SECRET.slice(20), " and more text after it."], "Nothing to see.");
@@ -677,12 +693,52 @@ describe("chat.send with stream: true", () => {
     }
   });
 
-  it("a plain JSON send gets no signal: it runs to its end and stores its reply", async () => {
+  it("a drain waits for the running turn up to the drain timeout, then ends it failed (restarted) with the question stored and no reply", async () => {
+    let wrote = () => {};
+    const writing = new Promise<void>((r) => (wrote = r));
+    const llm: LLMProvider = {
+      async complete(req) {
+        req.onText?.(LONG);
+        wrote();
+        await new Promise<void>((_, reject) => req.signal?.addEventListener("abort", () => reject(new Error("The operation was aborted.")), { once: true }));
+        return { text: LONG, stop_reason: "end", usage: { input_tokens: 1, output_tokens: 1, cost_usd: 0 } };
+      },
+    };
+    const { d, clock, turns, store } = await setup(llm);
+    const ui = await startUi(d, 0);
+    const base = `http://127.0.0.1:${ui.port}`;
+    const res = await fetch(`${base}/api/v1/chat/send`, {
+      method: "POST", body: JSON.stringify({ text: "What needs me?", stream: true }),
+      headers: { "content-type": "application/json", origin: base, "x-csrf-token": d.pauses!.csrfToken },
+    });
+    await writing;
+    let closed = false;
+    const closing = ui.close().then(() => (closed = true));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(closed).toBe(false);
+    expect((await turns())[0]?.status).toBe("running");
+    clock.advance(60_000);
+    await closing;
+    const done = (await res.text()).trim().split("\n").map((l) => JSON.parse(l)).find((e) => e.type === "done");
+    expect(done.answer).toMatchObject({ outcome: "failed", reason: "restarted" });
+    const [row] = await turns();
+    expect(row).toMatchObject({ status: "failed", reason: "restarted" });
+    expect((await store.listChatMessages(row!.session_id)).map((m) => [m.role, m.content])).toEqual([["user", "What needs me?"]]);
+  });
+
+  it("chat.send's description names the reason restarted and says a drained turn keeps the question", () => {
+    const send = CHAT.find((x) => x.id === "chat.send")!;
+    expect(send.description).toMatch(/reason restarted/);
+    expect(send.description).toMatch(/keeps the question/);
+  });
+
+  it("a plain JSON send has no client signal: it runs to its end and stores its reply", async () => {
     const llm = scripted([{ text: "Plain." }]);
     const { send, turns, get } = await setup(llm);
     const r = await send({ text: "Hi" });
     expect(r.value).toMatchObject({ outcome: "answered", reply: "Plain." });
-    expect(llm.seen[0]).not.toHaveProperty("signal");
+    // Its signal is the drain's alone: no client disconnect reaches it.
+    expect(llm.seen[0]!.signal?.aborted).toBe(false);
     expect(await turns()).toEqual([expect.objectContaining({ status: "answered" })]);
     const t = await get(`/api/v1/chat/transcript?session_id=${r.value.session_id}`);
     expect(t.value.messages.map((m: { content: string }) => m.content)).toEqual(["Hi", "Plain."]);

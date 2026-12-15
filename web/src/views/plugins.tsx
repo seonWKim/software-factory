@@ -1,13 +1,12 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { RefreshCw, Trash2 } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import {
   API, type ImportItem, type ImportResult, type ItemDetail, type McpStatus, type PluginsView, type SkillRef,
-  getPluginsImport, postPackAdd, postPackApproval, postPluginsImport, postSettings, postSkillRefresh, postSkillRemove, useApi,
+  postPackAdd, postPackApproval, postSettings, postSkillRefresh, postSkillRemove, useApi,
 } from "../api.js";
 import { Clamp } from "../components/ui/clamp.js";
 import { Button } from "../components/ui/button.js";
-import { Checkbox } from "../components/ui/checkbox.js";
 import { CopyButton } from "../components/ui/copy.js";
 import { Dialog, ModalPanel, announceStatus } from "../components/ui/dialog.js";
 import { Field } from "../components/ui/field.js";
@@ -15,7 +14,8 @@ import { Input } from "../components/ui/input.js";
 import { type MenuItem, OverflowMenu, Tooltip } from "../components/ui/menu.js";
 import { EMPTY_BOX, EmptyState, Notice, PageHeader, PageToolbar } from "../components/ui/notice.js";
 import { cn } from "../lib/cn.js";
-import { ErrorNote, Loading, type StoredFlags, useRefetchWhile, LIST_BOX } from "../components/ui/parts.js";
+import { PathInput } from "../components/ui/path-input.js";
+import { ErrorNote, Loading, type StoredFlags, useRefetchWhile } from "../components/ui/parts.js";
 import { Tabs } from "../components/ui/tabs.js";
 import { useUrlParam } from "../lib/url-param.js";
 import type { MessageKey } from "../i18n/en.js";
@@ -25,25 +25,26 @@ import { ModelsTab } from "./plugins-models.js";
 import { SuggestionsTab } from "./suggestions.js";
 import { skillName } from "./evals.js";
 import { EvalsCard } from "./plugins-evals.js";
+import { ImportDialog } from "./import-dialog.js";
 import { MergeButton } from "./merge-button.js";
 import { withNodes } from "./standing.js";
 import { Badge } from "../components/ui/badge.js";
 import { useEvalSuites } from "../api/evals.js";
 import { BASE } from "../pages.js";
-import { CARD_GRID, Card, SUB_TITLE } from "../components/ui/card.js";
+import { CustomizeGroups } from "../shell/customize-groups.js";
+import { SecondColumn, useSecondColumn } from "../shell/sidebar.js";
+import { CARD_GRID, Card } from "../components/ui/card.js";
 
 // The Plugins page (design 09-dashboard-app, 2026-11-16): what the agents can use, in four tabs (MCP, Skills, Tools, Models),
 // read from GET /api/v1/plugins, the rows `factory plugins list` prints. "Plugins" here are agent capabilities, never
 // the factory's implementation plugins. A row of MCP, Skills and Tools is a compact fact Card, in two columns from `lg` up. The selected tab is the `tab` query parameter. Each tab has a search box over
 // name and description, and Import and Add: above the list, or in the empty state when the tab has nothing.
 // - Approve or Revoke, on every MCP server and pack tool row: POST /api/v1/packs/approvals, as `factory pack approve|revoke`.
-// - Import (design 11-plugin-import): a dialog that lists, from GET /api/v1/plugins/import, the skills (Skills tab) or
-//   MCP servers (MCP and Tools tabs: tools come from MCP servers) of the user-level Claude Code and Codex configs, each
-//   with a checkbox; one already stored shows as imported and one a scan refuses shows its rules, neither selectable.
-//   Import posts the checked ones to the capability plugins.import (POST /api/v1/plugins/import), as `factory plugins
-//   import`. Without the page's token it is off, titled plugins.cannotWrite, with no notice. While it runs the confirm
-//   button says "Importing…" and is off; then the dialog stays open and lists each item's result (stored, already
-//   added, refused with its rules) until the owner closes it, and the stored rows show on the tab at once, marked New.
+// - Import (design 11-plugin-import): the four-step dialog of import-dialog.tsx, opened on Skills from the Skills tab and
+//   on MCP servers from the MCP and Tools tabs (tools come from MCP servers). It reads GET /api/v1/plugins/import and
+//   posts the selected items once to the capability plugins.import (POST /api/v1/plugins/import), as `factory plugins
+//   import`. Without the page's token Import is off, titled plugins.cannotWrite, with no notice. When the POST answers,
+//   the stored rows show on the tab at once, marked New, with a summary notice; the dialog stays open on its Done step.
 // - The Skills tab lists the skill folders' skills and the imported ones, each with its source (Folder, Claude Code,
 //   Codex); an imported one shows its SKILL.md path and, when its file is missing or changed, that state. A row with a
 //   SKILL.md path has Evals, which opens the Evals content (plugins-evals.tsx) for that path in a modal panel; closing it
@@ -191,139 +192,7 @@ export function skillFolderOf(path: string): string {
   return /\/SKILL\.md$/.test(p) && parent.includes("/") ? parent.slice(0, parent.lastIndexOf("/")) || "/" : parent;
 }
 
-/** Which dialog a tab's Import opens: the kind of item it lists and what importing does. */
-const IMPORT_OF: Record<ListTab, { kind: ImportItem["kind"]; title: MessageKey; consequence: MessageKey }> = {
-  mcp: { kind: "mcp_server", title: "plugins.importTitleMcp", consequence: "plugins.importConsequenceMcp" },
-  skills: { kind: "skill", title: "plugins.importTitleSkills", consequence: "plugins.importConsequenceSkills" },
-  tools: { kind: "mcp_server", title: "plugins.importTitleMcp", consequence: "plugins.importConsequenceTools" },
-};
-
 const SOURCE: Record<ImportItem["source"], MessageKey> = { claude: "plugins.sourceClaude", codex: "plugins.sourceCodex" };
-const itemKey = (i: Pick<ImportItem, "kind" | "source" | "name">) => `${i.kind}\n${i.source}\n${i.name}`;
-
-/** One import result in plain words: stored, already added, refused with its rules, or not found. */
-function resultText(r: ImportResult): string {
-  if (r.outcome === "stored") return t("plugins.resultStored");
-  if (r.outcome === "already_added") return t("plugins.resultAlready");
-  if (r.outcome === "refused") return t("plugins.resultRefused", { rules: r.rules.join(", ") });
-  return t("plugins.resultNotFound");
-}
-
-/** The last Import's result per item, in the dialog until it closes. */
-function ImportResults({ results }: { results: readonly ImportResult[] }) {
-  return (
-    <section className="flex flex-col gap-1">
-      <h3 className={SUB_TITLE}>{t("plugins.importResults")}</h3>
-      <ul aria-label={t("plugins.importResults")} className="flex flex-col gap-1">
-        {results.map((r) => {
-          const ok = r.outcome === "stored" || r.outcome === "already_added";
-          return (
-            <li key={itemKey(r)} data-import-result={r.outcome} className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-xs">
-              <span className="wrap-anywhere">{r.name}</span>
-              <span className="text-text-2">{t(SOURCE[r.source])}</span>
-              <span className={ok ? "text-pretty" : "text-pretty wrap-anywhere text-pill-bad-fg"}>{resultText(r)}</span>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
-}
-
-/**
- * The Import dialog: the found items of one kind, each with a checkbox; Import stores the checked ones. It stays open
- * after Import with each item's result, and reports the stored rows to the tab (marked New) and a summary notice.
- */
-function ImportDialog({ tab, token, report, onClose }: { tab: ListTab; token: string; report: Reporter; onClose: () => void }) {
-  const client = useQueryClient();
-  const of = IMPORT_OF[tab];
-  // Read each time the dialog opens: the configs can change between opens.
-  const q = useQuery({ queryKey: [API.pluginsImport], queryFn: () => getPluginsImport(token), staleTime: 0, gcTime: 0 });
-  const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [results, setResults] = useState<readonly ImportResult[] | null>(null);
-  const items = (q.data?.items ?? []).filter((i) => i.kind === of.kind);
-  const toggle = (key: string) => {
-    const next = new Set(checked);
-    if (!next.delete(key)) next.add(key);
-    setChecked(next);
-  };
-  const confirm = async () => {
-    setBusy(true);
-    setError(null);
-    const r = await postPluginsImport(token, items.filter((i) => checked.has(itemKey(i))));
-    setBusy(false);
-    if (!r.ok) {
-      setError(r.error);
-      return;
-    }
-    setResults(r.results);
-    setChecked(new Set());
-    const stored = r.results.filter((x) => x.outcome === "stored");
-    const failed = r.results.some((x) => x.outcome === "refused" || x.outcome === "not_found");
-    const summary = t("plugins.importDone", { stored: stored.length, skipped: r.results.filter((x) => x.outcome === "already_added").length });
-    report({ ok: !failed, lines: [summary], fresh: new Set(stored.map((x) => freshKey(x.kind, x.name, x.source))) });
-    announceStatus(summary);
-    await Promise.all([client.invalidateQueries({ queryKey: [API.plugins] }), q.refetch()]);
-  };
-  return (
-    <Dialog
-      title={t(of.title)}
-      consequence={t(of.consequence)}
-      confirmLabel={busy ? t("plugins.importing") : t("plugins.importConfirm", { count: checked.size })}
-      confirmDisabled={busy || checked.size === 0}
-      {...(results === null ? {} : { cancelLabel: t("plugins.close") })}
-      error={error}
-      onConfirm={() => void confirm()}
-      onClose={onClose}
-    >
-      {results && <ImportResults results={results} />}
-      <p className="text-sm text-pretty text-text-2">{t("plugins.importIntro")}</p>
-      {q.data?.errors.map((e) => (
-        <Notice key={e.source} tone="warn">
-          {e.message}
-        </Notice>
-      ))}
-      {q.isError ? (
-        <ErrorNote error={q.error} />
-      ) : !q.data ? (
-        <Loading rows={2} label="loading.pluginsImport" onRetry={() => void q.refetch()} />
-      ) : items.length === 0 ? (
-        <p className="text-sm text-pretty">{t("plugins.importNone")}</p>
-      ) : (
-        <ul aria-label={t(of.title)} className={`max-h-72 divide-y divide-border overflow-y-auto ${LIST_BOX}`}>
-          {items.map((i) => {
-            const key = itemKey(i);
-            const locked = i.imported || i.refused.length > 0;
-            const on = i.imported || checked.has(key);
-            return (
-              <li key={key} data-import-item={i.name} className="flex items-start gap-3 px-3 py-2">
-                <Checkbox
-                  checked={on}
-                  aria-label={t("plugins.importSelect", { name: i.name, source: t(SOURCE[i.source]) })}
-                  disabled={busy || locked}
-                  onChange={() => toggle(key)}
-                />
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="text-xs wrap-anywhere">{i.name}</span>
-                  <span className="text-xs text-pretty wrap-anywhere text-text-2">{i.path ?? t(SOURCE[i.source])}</span>
-                  {i.env_keys.length > 0 && <span className="text-xs text-pretty wrap-anywhere text-text-2">{t("plugins.importEnvKeys", { keys: i.env_keys.join(", ") })}</span>}
-                  {i.refused.length > 0 && <span className="text-xs text-pretty wrap-anywhere text-pill-bad-fg">{t("plugins.importRefused", { rules: i.refused.join(", ") })}</span>}
-                </div>
-                {i.imported && (
-                  <Badge level="ready_to_merge">
-                    {t("plugins.imported")}
-                  </Badge>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </Dialog>
-  );
-}
 
 /** Add: a path to a file or folder. On Skills it becomes a skill folder; on MCP and Tools it is a pack or one descriptor file. */
 function AddDialog({ view, skills, report, onClose }: { view: PluginsView; skills: boolean; report: Reporter; onClose: () => void }) {
@@ -359,7 +228,7 @@ function AddDialog({ view, skills, report, onClose }: { view: PluginsView; skill
       onClose={onClose}
     >
       <Field label={t("plugins.path")} htmlFor="plugins-add-path">
-        <Input id="plugins-add-path" className="w-full font-mono" value={path} onChange={(e) => setPath(e.target.value)} />
+        <PathInput token={view.csrf_token!} id="plugins-add-path" className="font-mono" value={path} onValueChange={setPath} />
       </Field>
     </Dialog>
   );
@@ -372,11 +241,21 @@ function Actions({ view, tab, report }: { view: PluginsView; tab: ListTab; repor
   const canImport = view.csrf_token !== null;
   const canAdd = skills ? (view.settings_token ?? null) !== null : view.csrf_token !== null;
   const off = t("plugins.cannotWrite");
+  // What the import stored shows on the tab at once (marked New), with a summary notice.
+  const client = useQueryClient();
+  const done = (results: readonly ImportResult[]) => {
+    const stored = results.filter((x) => x.outcome === "stored");
+    const failed = results.some((x) => x.outcome === "refused" || x.outcome === "not_found");
+    const summary = t("plugins.importDone", { stored: stored.length, skipped: results.filter((x) => x.outcome === "already_added").length });
+    report({ ok: !failed, lines: [summary], fresh: new Set(stored.map((x) => freshKey(x.kind, x.name, x.source))) });
+    announceStatus(summary);
+    void client.invalidateQueries({ queryKey: [API.plugins] });
+  };
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Button variant="secondary" disabled={!canImport} title={canImport ? undefined : off} onClick={() => setOpen("import")}>{t("plugins.import")}</Button>
       <Button variant="secondary" disabled={!canAdd} title={canAdd ? undefined : off} onClick={() => setOpen("add")}>{t("plugins.add")}</Button>
-      {open === "import" && view.csrf_token !== null && <ImportDialog tab={tab} token={view.csrf_token} report={report} onClose={() => setOpen(null)} />}
+      {open === "import" && view.csrf_token !== null && <ImportDialog start={skills ? "skills" : "mcp"} token={view.csrf_token} onDone={done} onClose={() => setOpen(null)} />}
       {open === "add" && <AddDialog view={view} skills={skills} report={report} onClose={() => setOpen(null)} />}
     </div>
   );
@@ -644,8 +523,11 @@ export function PluginsPage() {
     setLast(null);
     setTab(next);
   };
+  // The page keeps its own tabs beside the column: Suggestions is a tab, not a row.
+  const column = useSecondColumn();
   return (
     <>
+      {column && <SecondColumn column={column} page={t("page.plugins")}><CustomizeGroups current={`plugins?tab=${tab}`} /></SecondColumn>}
       <PageHeader title={t("page.plugins")} description={t("plugins.intro")} />
       <PageToolbar tabs={<Tabs label={t("plugins.tabs")} options={TABS.map((x) => ({ id: x.id, label: t(x.label) }))} value={tab} onChange={choose} />}>
         {tab !== "models" && tab !== "suggestions" && <Input type="search" aria-label={t("plugins.search")} placeholder={t("plugins.search")} className="w-full sm:max-w-sm" value={query} onChange={(e) => setQuery(e.target.value)} />}

@@ -94,7 +94,19 @@ describe("Proposals page", () => {
     expect(posts).toEqual([]);
     // A watching proposal is listed without a verdict.
     expect(within(item("prop_2")).queryAllByRole("button")).toEqual([]);
-    expect(item("prop_2").textContent).toContain("Seen 2 of 2 times. At 2 the factory suggests a change.");
+    expect(item("prop_2").textContent).toContain("At 2 the factory will suggest a fix.");
+    expect(item("prop_2").textContent).not.toContain("Seen 2 of 2");
+    expect(item("prop_2").textContent).toContain("Watching");
+  });
+
+  it("a watching row with min_cases 5 has no 'suggested fix' title; the card names are separate", async () => {
+    current = { csrf_token: TOKEN, min_cases: 5, proposals: [row({ id: "w", state: "watching", run_count: 2, why: null, diff: null, before: null, after: null })] };
+    show();
+    await screen.findByRole("list", { name: "Still watching" }, SLOW);
+    expect(item("w").textContent).not.toContain("suggested fix");
+    expect(item("w").textContent).toContain("has failed 2 times. At 5 the factory will suggest a fix");
+    expect((proposals as Record<string, string>)["proposals.others"]).toBeUndefined();
+    expect(proposals["proposals.why"]).toBe("Why the factory thinks so (not checked)");
   });
 
   it("a withheld row keeps its rule ids inside Details, and an unknown skip code too", async () => {
@@ -103,7 +115,8 @@ describe("Proposals page", () => {
       row({ id: "s", state: "skipped", reason: "foo_bar", before: null, after: null }),
     ] };
     show();
-    await screen.findByRole("list", { name: "Earlier suggestions" }, SLOW);
+    await screen.findByRole("list", { name: "Not made" }, SLOW);
+    expect(item("w").textContent).not.toContain("suggested fix");
     const outside = (id: string) => { const c = item(id).cloneNode(true) as HTMLElement; c.querySelectorAll("details").forEach((d) => d.remove()); return c.textContent!; };
     expect(item("w").textContent).toContain("Held back because the draft may contain a secret. Nothing was applied and nothing needs you.");
     expect(outside("w")).not.toContain("aws_key");
@@ -119,7 +132,7 @@ describe("Proposals page", () => {
       row({ id: "r", state: "rejected" }),
     ] };
     show();
-    await screen.findByRole("list", { name: "Earlier suggestions" }, SLOW);
+    await screen.findByRole("list", { name: "Decided" }, SLOW);
     expect(item("p").textContent).toContain("Applied: a task to change the reviewer was started. Open it");
     expect(within(item("p")).getByRole("link", { name: "Open it" }).getAttribute("href")).toContain("/items/wi_9");
     expect(item("r").textContent).toContain("Rejected. No change was made.");
@@ -134,7 +147,7 @@ describe("Proposals page", () => {
 
   it("the texts name no file and no replay", () => {
     expect(proposals["proposals.title"]).toBe("Reviewer misses “{failure}” — suggested fix after it failed {count} times");
-    expect(proposals["proposals.caseCount"]).toBe("{count} cases, run before and after");
+    expect(proposals["proposals.caseCount"]).toBe("Checked against {count} past failures");
     for (const key of ["title", "catch", "falseAlarm", "cases", "caseCount"] as const) expect(proposals[`proposals.${key}`]).not.toMatch(/\{file\}|replayed/);
   });
 
@@ -145,12 +158,12 @@ describe("Proposals page", () => {
     const details = item("prop_1").querySelector("details")!;
     expect(details.querySelector("summary")!.textContent).toBe("Details");
     expect(details.textContent).toContain("Fileprompts/review.md");
-    expect(details.textContent).toContain("Test cases2 cases, run before and after");
+    expect(details.textContent).toContain("Test casesChecked against 2 past failures");
     expect(details.querySelector("pre")!.textContent).toContain("+Check the tests.");
     // A row with no evidence and no change still names its file there.
     expect(item("prop_2").querySelector("details")!.textContent).toBe("DetailsFileprompts/review.md");
     for (const d of document.querySelectorAll("details")) d.remove();
-    expect(document.body.innerHTML).not.toMatch(/prompts\/review\.md|cases, run/);
+    expect(document.body.innerHTML).not.toMatch(/prompts\/review\.md|past failures/);
   });
 
   it.each([
@@ -162,8 +175,8 @@ describe("Proposals page", () => {
     ["Same: no change in real problems caught or wrong warnings.", [0.6, 0.1], [0.6, 0.1]],
     // Compared as the whole percents the row shows, so a hidden fraction is no change.
     ["Same: no change in real problems caught or wrong warnings.", [0.601, 0.101], [0.604, 0.104]],
-    ["Not tested yet. The factory tests it on the 2 cases before you can decide.", [0.6, null], [0.7, 0.1]],
-    ["Not tested yet. The factory tests it on the 2 cases before you can decide.", [0.6, 0.1], [null, 0.1]],
+    ["Not tested yet. The factory checks it against the 2 past failures before you can decide.", [0.6, null], [0.7, 0.1]],
+    ["Not tested yet. The factory checks it against the 2 past failures before you can decide.", [0.6, 0.1], [null, 0.1]],
   ] as const)("one verdict line above the numbers: %s", async (verdict, b, a) => {
     const evidence = ([catch_rate, false_alarm_rate]: readonly [number | null, number | null]) => ({ cases: cases("bug"), catch_rate, false_alarm_rate });
     current = { ...current, proposals: [row({ before: evidence(b), after: evidence(a) }), row({ id: "prop_2", before: null, after: null })] };
@@ -179,7 +192,7 @@ describe("Proposals page", () => {
     expect(within(waiting).getByRole("button", { name: "Apply to the reviewer" })).toBeTruthy();
     expect(item("prop_1").textContent).toContain("This starts a task to change the reviewer. You still approve it before it goes live.");
     expect(badge("prop_1")).toBe("Needs your decision");
-    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.firstChild!.textContent)).toEqual(["Waiting for you", "Earlier suggestions"]);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.firstChild!.textContent)).toEqual(["Waiting for you", "Still watching"]);
     expect(Object.values(proposals).filter((text) => text.includes("approve plans"))).toEqual([]);
   });
 

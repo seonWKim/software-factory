@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
-  API, type FactoryState, type GitHubBudget, type Health, type HealthCheck, type HostSleepRow, type ItemDetail, type ItemRow, type Items, type Overview, type PauseRow, type PhaseRow, type PausesView,
+  API, type FactoryState, type GitHubBudget, type Health, type HealthCheck, type HostSleepRow, type ItemDetail, type ItemRow, type Items, type Overview, type PauseRow, type PausesView,
   type RulesView, type SystemAction, type UnreviewedMerges, type WorkerProcess, type WorkersView, useApi,
 } from "../api.js";
 import { isNotFound } from "../api/client.js";
@@ -32,6 +32,7 @@ import { InteractiveBadge, MergeCheckNote, RawDetails, RawNames, When, byId, Why
 import { ItemTable, type ItemTableRow } from "./item-row.js";
 import { ItemDecision } from "./decision-card.js";
 import { ItemAbout } from "./item-about.js";
+import { ItemPlan } from "./item-plan.js";
 import { ClosedStatus, ItemFacts, TIMELINE_ANCHOR, timelineSentence } from "./item-facts.js";
 import { type ItemScreenshotReview, type ItemScreenshots, ItemChanges, ItemChangesTab, RecheckButton } from "./item-changes.js";
 import { AddModelCredential } from "./model-credential-dialog.js";
@@ -180,23 +181,23 @@ export function FloorStatus() {
   return view?.notice ? <FactoryNotice view={view} tone={view.tone === "bad" ? "bad" : "warn"} /> : null;
 }
 
-/** The item page's tabs (design 04-screenshots): its overview, and the Changes tab with the changed files and the screenshots. */
-type ItemTab = "overview" | "changes";
+/** The item page's tabs (design 09-dashboard-item): its overview, the Plan tab (item-plan.tsx), and the Changes tab with the changed files and the screenshots. */
+type ItemTab = "overview" | "plan" | "changes";
 /** What the item API adds for the Changes tab (src/ui/item-screenshots.ts). */
 type ItemChangesFields = { screenshots?: ItemScreenshots | null; screenshot_review?: ItemScreenshotReview | null };
 
 /**
  * One work item (design 09-dashboard-item): its title, then its decision (the DecisionCard while the owner is next,
  * else its reason and "…" menu), its facts, the current run with its live state, the thread (collapsed after its
- * first message), the runs (with errors) and the timeline. An item with a branch or a screenshot run has the tabs
- * Overview and Changes (item-changes.tsx) in a PageToolbar under the header, kept in `?tab=`; About and the decision
+ * first message), the runs (with errors) and the timeline. Every item has the tabs Overview and Plan, and one with a
+ * branch or a screenshot run also Changes (item-changes.tsx), in a PageToolbar under the header, kept in `?tab=`; About and the decision
  * (with Merge) stay above both tabs' content.
  */
 export function ItemPage({ id }: { id: string }) {
   const now = useNow();
   const q = useApi<ItemDetail & ItemChangesFields>(API.item(id));
   const viewer = useViewer();
-  const [picked, pick] = useUrlParam("tab", (v) => v === "changes");
+  const [picked, pick] = useUrlParam("tab", (v) => v === "changes" || v === "plan");
   const navigate = useNavigate();
   if (q.isError && isNotFound(q.error)) {
     return (
@@ -222,8 +223,11 @@ export function ItemPage({ id }: { id: string }) {
   const transcripts = q.data.transcripts ?? {};
   const short = shortItemId(item.id);
   const hasTabs = item.has_changes === true || q.data.screenshots != null;
-  const tab: ItemTab = hasTabs && picked === "changes" ? "changes" : "overview";
-  const tabs: { id: ItemTab; label: string }[] = [{ id: "overview", label: t("item.tabOverview") }, { id: "changes", label: t("item.tabChanges") }];
+  const tab: ItemTab = picked === "plan" ? "plan" : hasTabs && picked === "changes" ? "changes" : "overview";
+  const tabs: { id: ItemTab; label: string }[] = [
+    { id: "overview", label: t("item.tabOverview") }, { id: "plan", label: t("item.tabPlan") },
+    ...(hasTabs ? [{ id: "changes" as const, label: t("item.tabChanges") }] : []),
+  ];
   const decisionCard = (
     <ItemDecision
       id={item.id}
@@ -253,10 +257,15 @@ export function ItemPage({ id }: { id: string }) {
   return (
     <>
       <PageHeader breadcrumb={breadcrumb} title={<span data-raw>{item.title ?? short}</span>} description={parentLine} actions={<div className="flex items-center gap-3">{runs.some(isInteractiveRun) && <InteractiveBadge />}<Link href={`${BASE}health?tab=activity`} className={LINK_CLASS}>{t("health.tabActivity")}</Link></div>} />
-      {hasTabs && <PageToolbar tabs={<Tabs label={t("item.views")} options={tabs} value={tab} onChange={(v) => pick(v === "overview" ? null : v)} />} />}
+      <PageToolbar tabs={<Tabs label={t("item.views")} options={tabs} value={tab} onChange={(v) => pick(v === "overview" ? null : v)} />} />
       {/* The page's blocks sit in gap-6 columns; `*:mt-0` drops each Card's own top margin here, so the gap is not doubled.
           The decision and About come first; from lg the Facts rail sits beside them, below lg the blocks stack in that order. */}
-      {tab === "changes" ? (
+      {tab === "plan" ? (
+        <div className="flex flex-col gap-6 *:mt-0">
+          {decisionCard}
+          <ItemPlan item={item} />
+        </div>
+      ) : tab === "changes" ? (
         <div className="flex flex-col gap-6 *:mt-0">
           {decisionCard}
           <ItemAbout item={item} />
@@ -278,6 +287,9 @@ export function ItemPage({ id }: { id: string }) {
               <dd className="min-w-0"><CopyText value={item.id} what="item ID" /></dd>
               <dt className="text-xs text-text-2">{t("ids.source")}</dt>
               <dd className="min-w-0"><CopyText value={item.source.id} what="source ID" /></dd>
+              {item.tier !== null && <><dt className="text-xs text-text-2">{t("ids.tier")}</dt><dd className="min-w-0">{item.tier}</dd></>}
+              {item.loop_limit !== undefined && <><dt className="text-xs text-text-2">{t("ids.loopLimit")}</dt><dd className="min-w-0">{item.loop_limit}</dd></>}
+              {item.restart_limit !== undefined && <><dt className="text-xs text-text-2">{t("ids.restartLimit")}</dt><dd className="min-w-0">{item.restart_limit}</dd></>}
             </dl>
           </Disclosure>
         </Card>
@@ -285,7 +297,7 @@ export function ItemPage({ id }: { id: string }) {
         <div className="flex min-w-0 flex-col gap-6 *:mt-0 lg:col-start-1">
         <CurrentRun runs={runs} itemId={item.id} now={now} />
         <Thread entries={q.data.thread ?? []} now={now} />
-        <Phases phases={item.phases ?? []} />
+        <Link href={`${itemPath(item.id)}?tab=plan`} data-plan-link className={LINK_CLASS}>{t("item.planLink")}</Link>
         {item.merge_check && (
           <Card title={t("item.mergeCheck")}>
             <p className="text-sm" data-merge-check-detail>
@@ -385,24 +397,6 @@ function CurrentRun({ runs, itemId, now }: { runs: ItemDetail["runs"]; itemId: s
         {run.started_at && <span className="text-text-2 tabular-nums"><When at={run.started_at} now={now} label="item.startedAgo" /></span>}
         <Link href={transcriptPath(itemId, run.id)} className={LINK_CLASS}>{t("item.transcript")}</Link>
       </p>
-    </Card>
-  );
-}
-
-/** A split parent's phases in merge order, each linking to its own item page. */
-function Phases({ phases }: { phases: readonly PhaseRow[] }) {
-  if (phases.length === 0) return null;
-  return (
-    <Card title={t("item.phases")} count={phases.length}>
-      <ol aria-label={t("item.phases")} className="space-y-1 text-sm">
-        {phases.map((p) => (
-          <li key={p.id} data-phase={p.phase} className="flex min-w-0 items-baseline gap-2">
-            <span className="shrink-0 text-text-3 tabular-nums">{p.phase}.</span>
-            <Link href={itemPath(p.id)} data-raw className={cn("min-w-0 break-words", LINK_CLASS)}>{p.title ?? p.source.id}</Link>
-            <Badge>{p.stage}</Badge>
-          </li>
-        ))}
-      </ol>
     </Card>
   );
 }

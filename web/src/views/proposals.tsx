@@ -68,8 +68,7 @@ function Evidence({ before, after }: { before: ProposalEvidence; after: Proposal
 }
 
 /** The state's one line: why a row offers no verdict, or what came of it. A promoted row's line ends in a link to its work item. */
-function stateLine(p: ProposalRow, needed: number): ReactNode {
-  if (p.state === "watching") return t("proposals.watchingHelp", { count: p.run_count, needed });
+function stateLine(p: ProposalRow): ReactNode {
   if (p.state === "withheld") return t("proposals.withheldHelp");
   if (p.state === "rejected") return t("proposals.rejectedHelp");
   if (p.state === "skipped" && p.reason) return REASONS[p.reason] ? t(REASONS[p.reason]!) : t("proposals.skippedUnknown");
@@ -124,9 +123,12 @@ function ProposalItem({ p, token, needed }: { p: ProposalRow; token: string | nu
   };
   const open = p.state === "pending" || p.state === "held";
   const decides = open && token !== null;
-  const line = stateLine(p, needed);
+  const line = stateLine(p);
   const unknownCode = p.state === "skipped" && p.reason && !REASONS[p.reason] ? p.reason : null;
-  const title = t("proposals.title", { failure: errorLabel(p.error_code), count: p.run_count });
+  const failure = errorLabel(p.error_code);
+  const title = p.state === "watching" ? t("proposals.watchingTitle", { failure, count: p.run_count, needed })
+    : p.state === "skipped" || p.state === "withheld" ? t("proposals.failedTitle", { failure, count: p.run_count })
+    : t("proposals.title", { failure, count: p.run_count });
   return (
     <ListRow
       data-proposal={p.id}
@@ -199,10 +201,10 @@ function ProposalItem({ p, token, needed }: { p: ProposalRow; token: string | nu
     </ListRow>
   );
 }
-function List({ title, rows, token, needed }: { title: string; rows: ProposalRow[]; token: string | null; needed: number }) {
+function List({ title, description, rows, token, needed }: { title: string; description?: string; rows: ProposalRow[]; token: string | null; needed: number }) {
   if (rows.length === 0) return null;
   return (
-    <Card title={title} count={rows.length}>
+    <Card title={title} description={description} count={rows.length}>
       <ul aria-label={title} className={`divide-y divide-border ${LIST_BOX}`}>
         {rows.map((p) => <ProposalItem key={p.id} p={p} token={token} needed={needed} />)}
       </ul>
@@ -215,7 +217,7 @@ export function ProposalsPage() {
   const q = useApi<ProposalsView>(PROPOSALS_API.list);
   const v = q.data;
   const waiting = v?.proposals.filter((p) => p.state === "pending" || p.state === "held") ?? [];
-  const others = v?.proposals.filter((p) => p.state !== "pending" && p.state !== "held") ?? [];
+  const inStates = (...states: ProposalRow["state"][]) => v?.proposals.filter((p) => states.includes(p.state)) ?? [];
   // A plain block: PageHeader's bottom margin and each Card's top margin collapse to one 24 px gap (a flex gap would add them).
   return (
     <div>
@@ -231,7 +233,9 @@ export function ProposalsPage() {
       ) : (
         <>
           <List title={t("proposals.waiting")} rows={waiting} token={v.csrf_token} needed={v.min_cases} />
-          <List title={t("proposals.others")} rows={others} token={v.csrf_token} needed={v.min_cases} />
+          <List title={t("proposals.watching")} description={t("proposals.watchingCard")} rows={inStates("watching")} token={v.csrf_token} needed={v.min_cases} />
+          <List title={t("proposals.decided")} description={t("proposals.decidedCard")} rows={inStates("promoted", "rejected")} token={v.csrf_token} needed={v.min_cases} />
+          <List title={t("proposals.notMade")} description={t("proposals.notMadeCard")} rows={inStates("skipped", "withheld")} token={v.csrf_token} needed={v.min_cases} />
         </>
       )}
     </div>

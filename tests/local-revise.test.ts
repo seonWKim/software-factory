@@ -20,6 +20,7 @@ import { cleanScanner, config, prompts, silent, triageSpec } from "./helpers/fak
 import { newStore } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 import { tempDir } from "./helpers/temp-dir.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // `/revise <feedback>` on a local item waiting for its merge (issue #563): no PR, so the feedback goes to one
 // implement run on the item's local branch, a review follows, and the item waits for its merge again.
@@ -73,7 +74,7 @@ async function localFactory(cfgPatch: Partial<FactoryConfig> = {}) {
   /** The controller reads intake and commands; the worker takes every run it may; the controller applies the outcomes. */
   const step = async () => {
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   let n = 0;

@@ -5,7 +5,9 @@
 
 import type { Hold, Holder } from "../../../core/coordination.js";
 import { shortRef } from "../../../shared/stores/coordination.js";
-import type { ClaimDecision, RunId, RunKind, Timestamp, WorkItem } from "../../../shared/types.js";
+import type { SessionHold } from "../../../interfaces/factory-store.js";
+import { INTERACTIVE } from "../../../shared/policy.js";
+import type { ClaimDecision, RunId, RunKind, Timestamp, WorkItem, WorkItemId } from "../../../shared/types.js";
 import type { Row, SqlExecutor, SqlValue } from "../../../state/index.js";
 import { placeholders } from "./retention.js";
 import { rowToClaimDecision, rowToWorkItem } from "./rows.js";
@@ -63,6 +65,23 @@ export const SESSION_HOLDER = "session" as const;
 export async function sessionHolds(tx: SqlExecutor): Promise<Map<string, ClaimDecision>> {
   const rows = await tx.all("SELECT * FROM controller_claim_decisions WHERE holder_kind = ?", [SESSION_HOLDER]);
   return new Map(rows.map((r) => [r.run_id as string, rowToClaimDecision(r)]));
+}
+
+/**
+ * Each open session that holds a queued run now (the idle-session alarm, design 05-alarms): the `held` session
+ * decisions of queued runs (sessionHolds), then the running interactive run of each holder item, oldest first.
+ */
+export async function openSessionHolds(tx: SqlExecutor): Promise<SessionHold[]> {
+  const held = [...(await sessionHolds(tx))].filter(([, d]) => d.decision === "held" && d.holder_work_item_id !== null);
+  if (held.length === 0) return [];
+  const queued = new Set((await tx.all(`SELECT id FROM worker_runs WHERE status = 'queued' AND id IN (${placeholders(held.length)})`, held.map(([id]) => id))).map((r) => r.id as string));
+  const holders = [...new Set(held.filter(([id]) => queued.has(id)).map(([, d]) => d.holder_work_item_id as string))];
+  if (holders.length === 0) return [];
+  const rows = await tx.all(
+    `SELECT id, work_item_id, started_at FROM worker_runs WHERE status = 'running' AND kind = ? AND work_item_id IN (${placeholders(holders.length)}) ORDER BY started_at, id`,
+    [INTERACTIVE, ...holders],
+  );
+  return rows.filter((r) => r.started_at !== null).map((r) => ({ run_id: r.id as RunId, work_item_id: r.work_item_id as WorkItemId, started_at: r.started_at as Timestamp }));
 }
 
 /**

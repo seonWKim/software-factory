@@ -8,7 +8,7 @@ import type { Loaded } from "./load-config.js";
 import { Plugins } from "./plugin-set.js";
 import { settingsBase } from "./core/settings-base.js";
 import { runCanary } from "./canary.js";
-import { type Check, type CheckStatus, TOKEN_FAIL_DAYS, TOKEN_WARN_DAYS, checkStatus } from "./core/health-check.js";
+import { type Check, type CheckStatus, TOKEN_FAIL_DAYS, TOKEN_WARN_DAYS, checkStatus, credentialPlain, sandboxChecks } from "./core/health-check.js";
 import { readOnlyOverlaps } from "./core/config.js"; import { type LoadedConfig } from "./shared/config-types.js";
 import { describeSettings, resolveSettings } from "./core/settings.js"; import { settingsFor } from "./shared/settings-values.js";
 import { llmCheckFromPlugins } from "./llm-check.js";
@@ -18,13 +18,14 @@ import { baseEnv, runProcess } from "./impl/process/run-process.js";
 import { SANDBOX_LINES, type SandboxEnforcement, probeOsSandbox } from "./impl/runner/os-sandbox.js";
 import type { FactoryStore } from "./interfaces/factory-store.js";
 import type { GitHubApi } from "./interfaces/github-credentials.js";
-import { storeSql, storeSqlOrNull } from "./impl/store/sql/store-sql.js";
-import type { SecretName, SecretStore } from "./shared/secret-store.js";
+import { storeSql, storeSqlOrNull } from "./impl/store/sql/store-sql.js"; import { parseEnvFile } from "./impl/secrets/env-file-secret-store.js";
+import { type SecretName, type SecretStore, secretName } from "./shared/secret-store.js";
 import { type ConnectContext, selectedRunners } from "./plugin-api.js";
 import { REGISTRY, type SecretDeclaration, connectHooks, createPlugin, declaredSecrets, selectedSetups } from "./plugins.js";
 import type { Ask } from "./cli/handlers/setup/ask.js";
+import { PASSPORT_KEY } from "./identity/index.js";
+import { ensurePassportKey, passportKeyCheck } from "./identity/plugins/local/local-key.js";
 import { storeRunAttemptChecks } from "./worker/migrations/run-attempt-status.js";
-
 export const MAX_TOKEN_DAYS = 30;
 
 /**
@@ -33,20 +34,15 @@ export const MAX_TOKEN_DAYS = 30;
  * config diff leaves the file selecting it). Its credentials are built only for a GitHub plugin, so with GitHub off
  * GITHUB_TOKEN or GITHUB_APP_ID is never read, though `github_auth` stays selected for turning it back on.
  */
-export function neededSecrets(
-  loaded: Pick<Loaded, "registry" | "plugins" | "config">,
-  github = loaded.config.local_only !== true,
-): SecretDeclaration[] {
-  const declared = declaredSecrets(loaded.registry, loaded.plugins);
+export function neededSecrets(loaded: Pick<Loaded, "registry" | "plugins" | "config">, github = loaded.config.local_only !== true): SecretDeclaration[] {
+  const declared = declaredSecrets(loaded.registry, loaded.plugins).filter((d) => d.name !== PASSPORT_KEY); // setup and migrate write it
   if (github) return declared;
   const unread = new Set((loaded.registry.github_auth.secrets[loaded.plugins.github_auth] ?? []).map((d) => d.name));
   return declared.filter((d) => !unread.has(d.name));
 }
 
 // doctor
-
 export { type Check, checkStatus } from "./core/health-check.js";
-import { credentialPlain, sandboxChecks } from "./core/health-check.js";
 
 const STATUS_WORD: Record<CheckStatus, string> = { ok: "ok  ", warn: "warn", fail: "FAIL" };
 const STATUS_MARK: Record<CheckStatus, string> = { ok: "✓", warn: "!", fail: "✗" };
@@ -66,6 +62,12 @@ export function markedLine(c: Check): string {
 /** Doctor's exit code: 1 only when a check is FAIL (not warn). */
 export function checksExitCode(checks: readonly Check[]): number {
   return checks.every((c) => checkStatus(c) !== "fail") ? 0 : 1;
+}
+
+/** Names the GitHub App grant lacks: write on contents, issues, pull_requests and actions; read or write on checks and statuses. */
+export function missingAppPermissions(permissions: Record<string, string | undefined>): string[] {
+  const need: Array<[string, readonly string[]]> = [["contents", ["write"]], ["issues", ["write"]], ["pull_requests", ["write"]], ["checks", ["read", "write"]], ["statuses", ["read", "write"]], ["actions", ["write"]]];
+  return need.filter(([k, ok]) => !ok.includes(permissions[k] ?? "")).map(([k]) => k);
 }
 
 /**
@@ -95,10 +97,9 @@ export async function doctorChecks(loaded: Loaded, opts: { github?: boolean; san
   add(!inside, `secret file is outside the repository${inside ? " (move it out and set SOFTWARE_FACTORY_SECRETS_FILE to its path)" : ""}`);
 
   const plugins = new Plugins(loaded);
-  const secrets = await plugins.secrets();
-  // One check per secret the selected plugins declare (or per group of alternatives).
+  const secrets = await plugins.secrets(); // one check per declared secret (or group of alternatives), one for SF_PASSPORT_KEY
   checks.push(...(await secretChecks(neededSecrets(loaded, github), secrets, SECRET_WORDS)));
-  checks.push(anthropicKeyCheck(process.env.ANTHROPIC_API_KEY));
+  checks.push(await passportKeyCheck(loaded, PASSPORT_KEY, parseEnvFile), anthropicKeyCheck(process.env.ANTHROPIC_API_KEY));
 
   const claude = await runProcess(["claude", "--version"], { cwd: loaded.root, env: baseEnv() }).catch(() => null);
   checks.push({ ok: claude?.exit_code === 0, msg: `claude CLI: ${claude?.stdout.trim() || "not found"}`, fix: "install Claude Code and put `claude` on PATH" });
@@ -123,9 +124,9 @@ export async function doctorChecks(loaded: Loaded, opts: { github?: boolean; san
     if (grant) {
       // A GitHub App token: GitHub's repo `permissions` field says nothing about it; the mint response does.
       const p = grant.permissions;
-      const missing = ["contents", "issues", "pull_requests"].filter((k) => p[k] !== "write");
+      const missing = missingAppPermissions(p);
       const why = missing.length > 0 ? ` (missing: ${missing.join(", ")}; set them in the App's settings and accept on the installation)` : "";
-      add(missing.length === 0, `GitHub App can write contents, issues and pull requests on ${repo.owner}/${repo.name}${why}`);
+      add(missing.length === 0, `GitHub App has the permissions the factory needs on ${repo.owner}/${repo.name}${why}`);
     } else {
       const push = r.permissions?.push === true;
       add(push, `GitHub token can push to ${repo.owner}/${repo.name}${push ? "" : " (give the token Contents: Read and write on it)"}`);
@@ -398,12 +399,12 @@ export const secretFileStep: SetupStep<SetupState> = {
   name: "secret-file",
   title: "Secret file",
   why: "Holds every credential, outside the repository, readable only by you (folder 700, file 600).",
-  async run({ loaded, github }, io) {
-    const file = loaded.secretsFile;
+  async run({ loaded, loaded: { secretsFile: file }, github }, io) {
     if (!(await io.ask.yesNo(`   Create or update ${file}?`, true))) {
       return { ok: false, stop: true, line: "secret file not written: setup needs it (run npm run setup again)" };
     }
     await ensureSecretFile(file, join(loaded.root, ".env.example"), neededSecrets(loaded, github).map((d) => d.name), io.print);
+    await ensurePassportKey(loaded, PASSPORT_KEY, (v) => setSecret(file, secretName(PASSPORT_KEY), v), parseEnvFile, io.print);
     return { ok: true, line: `${file} is ready (folder 700, file 600, outside the repository)` };
   },
 };

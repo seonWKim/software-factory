@@ -43,7 +43,7 @@ describe("build_now, the chat's \"Build it now\"", () => {
     expect((await store.listHeldWrites(10)).map((h) => h.args)).toEqual([["tasks.build", JSON.stringify({ id: "tk_1" })]]);
   });
 
-  it("in full mode a task build and an item's retry are both held (no capability declares without_asking)", async () => {
+  it("in full mode a task build and an item's retry are both held (tasks.build and items.command do not declare without_asking)", async () => {
     const { calls, tool } = await setup("full");
     expect(await tool.call({ task_id: "tk_1" })).toMatchObject({ ok: true, content: { outcome: "held", id: "tasks.build" } });
     expect(await tool.call({ item_id: "wi_1" })).toMatchObject({ ok: true, content: { outcome: "held" } });

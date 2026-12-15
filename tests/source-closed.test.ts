@@ -16,7 +16,7 @@ import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, prompts, recordingLog, triageSpec, waitFor } from "./helpers/fakes/config.js";
-import { claimNext } from "./helpers/bus-claim.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { newStore } from "./helpers/store.js";
 
 /** FakeAuth, except that subject "404" maps to no user. */
@@ -127,7 +127,7 @@ describe("closing the source issue stops its work item", () => {
 
     const runs = await f.store.listRuns((await item(f)).id);
     expect(runs.map((r) => r.status)).toEqual(["cancelled"]);
-    expect(await f.worker.tick()).toBe(false);
+    expect(await requestThenTick(f.store, f.clock, () => f.worker.tick())).toBe(false);
 
     // The cancelled run is acknowledged as ignored; nothing is posted on the closed issue.
     await f.controller.tickRuns();
@@ -142,7 +142,7 @@ describe("closing the source issue stops its work item", () => {
     let calls = 0;
     const f = await factory(new FakeRunner({ triage: () => (calls++ === 0 ? { status: "failed", error: "boom" } : { output: triageSpec }) }));
     await intake(f, requested);
-    expect(await f.worker.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.worker.tick())).toBe(true);
     await f.controller.tickRuns();
     const queued = (await f.store.listRuns((await item(f)).id)).filter((r) => r.status === "queued");
     expect(queued).toHaveLength(1);
@@ -151,7 +151,7 @@ describe("closing the source issue stops its work item", () => {
     await intake(f, closed());
     expect((await f.store.getRun(queued[0]!.id))!.status).toBe("cancelled");
     f.clock.advance(config.retry_max_ms + 1);
-    expect(await f.worker.tick()).toBe(false);
+    expect(await requestThenTick(f.store, f.clock, () => f.worker.tick())).toBe(false);
     await f.controller.tickRuns();
     expect(await item(f)).toMatchObject({ stage: "CLOSED", close_reason: "wont_do" });
     expect(calls).toBe(1);
@@ -168,7 +168,7 @@ describe("closing the source issue stops its work item", () => {
       },
     }));
     await intake(f, requested);
-    expect(await f.worker.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.worker.tick())).toBe(true);
     const [run] = await f.store.listRuns((await item(f)).id);
     expect(run).toMatchObject({ status: "cancelled", outcome: null, lease: null });
     expect(f.workerLog.lines.map((l) => l.msg)).toContain("lease lost before completion; outcome dropped");
@@ -204,12 +204,12 @@ describe("closing the source issue stops its work item", () => {
       },
     );
     await intake(f, requested);
-    expect(await f.worker.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.worker.tick())).toBe(true);
     await f.controller.tickRuns();
     await intake(f, { kind: "spec_approved", source: src, comment_id: "100", approver: alice });
     expect(await item(f)).toMatchObject({ stage: "RUNNING" });
 
-    expect(await f.worker.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.worker.tick())).toBe(true);
     const { broker, remote } = gh[0]!;
     // Nothing the run did after the close reached GitHub: every tool call it made was refused.
     // The read-only preflight ran before the close, so it is not one of them.
@@ -251,7 +251,7 @@ describe("closing the source issue stops its work item", () => {
   it("the factory's own close (after /reject) is not recorded again when the issue then closes", async () => {
     const f = await factory();
     await intake(f, requested);
-    expect(await f.worker.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.worker.tick())).toBe(true);
     await f.controller.tickRuns();
     await intake(f, { kind: "spec_rejected", source: src, comment_id: "100", approver: alice, reason: "no" });
     expect(await item(f)).toMatchObject({ stage: "CLOSED", close_reason: "rejected" });
@@ -298,7 +298,7 @@ describe("closing the source issue stops its work item", () => {
     expect(await item(f)).toMatchObject({ stage: "CLOSED", close_reason: "wont_do" });
     expect(await f.store.listStateChanges((await item(f)).id)).toEqual(before);
     expect(await f.store.listRuns((await item(f)).id)).toEqual(runsBefore);
-    expect(await f.worker.tick()).toBe(false);
+    expect(await requestThenTick(f.store, f.clock, () => f.worker.tick())).toBe(false);
   });
 
   it("a merge that closes its issue in the same poll is recorded as completed, not wont_do", async () => {
@@ -440,7 +440,7 @@ describe("closing the source issue: close reason and the open PR", () => {
       id, expected_version: it.version, actor: { kind: "system", id: "system:test" }, reason: "test",
       patch: {}, enqueue: { kind: "update", idempotency_key: "u1" },
     });
-    const update = (await claimNext(f.store, f.clock, "w2", ["update"], { lease_ms: config.lease_ms }))!;
+    const update = (await requestThenTick(f.store, f.clock, "w2", ["update"], { lease_ms: config.lease_ms }))!;
     expect(update.status).toBe("running");
     await intake(f, closed());
     expect(await f.store.getRun(update.id)).toMatchObject({ status: "cancelled", lease: null });

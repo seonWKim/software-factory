@@ -52,6 +52,7 @@ async function setup() {
   const ask = async (id: string) => {
     const steps: LLMResponse[] = [
       { text: "", tool_calls: [{ id: "c0", name: "call_feature", arguments: JSON.stringify({ id: "items.plan", input: { id } }) }], stop_reason: "end", usage },
+      { text: "", tool_calls: [{ id: "c1", name: "show_cards", arguments: JSON.stringify({ ids: [id] }) }], stop_reason: "end", usage },
       { text: "1. Which schedules? Default: all of them.", stop_reason: "end", usage },
     ];
     let at = 0;

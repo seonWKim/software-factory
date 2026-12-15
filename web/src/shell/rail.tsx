@@ -55,29 +55,33 @@ const Divider = () => <div className="my-3 h-px w-8 shrink-0 bg-border" />;
 /** The rail: the mark level with the top bar, the pages in PAGES order in three groups, Shortcuts at the foot. */
 export function Rail({ current, needs, onHelp }: { current: PageDef; needs: number | undefined; onHelp: () => void }) {
   return (
-    <aside
-      id="sidebar"
-      aria-label={t("nav.sidebar")}
-      // Over the page, so a tooltip shows on it. Only a window too short for the icons scrolls the rail (and clips the tooltips).
-      className="relative z-20 flex w-14 shrink-0 flex-col items-center overflow-y-auto bg-(--sidebar) pb-3 shadow-[inset_-1px_0_0_var(--border)] [@media(height>=27rem)]:overflow-visible"
-    >
-      {/* As tall as the top bar with its line; then the pages start where a page's own content does. */}
-      <div className="mb-4 box-content flex h-12 shrink-0 items-center border-b border-transparent">
-        <BrandMark className="size-6" />
+    // Over the page, so a tooltip shows on it. A scroller clips what sticks out of it, so in a window too short for the
+    // icons (under 27rem) the scroller is as wide as rail plus tooltip: the empty part lets the pointer through to the page.
+    <div className="relative z-20 flex w-14 shrink-0">
+      <div data-rail-scroll className="flex w-14 flex-col [@media(height<27rem)]:w-72 [@media(height<27rem)]:overflow-y-auto [@media(height<27rem)]:pointer-events-none [@media(height<27rem)]:*:pointer-events-auto">
+        <aside
+          id="sidebar"
+          aria-label={t("nav.sidebar")}
+          className="flex min-h-full w-14 shrink-0 flex-col items-center bg-(--sidebar) pb-3 shadow-[inset_-1px_0_0_var(--border)]"
+        >
+          <div className="mb-4 box-content flex h-12 shrink-0 items-center border-b border-transparent">
+            <BrandMark className="size-6" />
+          </div>
+          <RailLinks label={t("nav.tasks")} pages={pagesIn("tasks")} current={current} badges={{ tasks: needs }} />
+          <Divider />
+          <RailLinks label={t("nav.system")} pages={pagesIn("system")} current={current} />
+          <div className="mt-auto flex flex-col items-center">
+            <Divider />
+            <RailLinks label={t("nav.setup")} pages={pagesIn("bottom")} current={current} />
+            {/* Opens the shortcut list (HelpDialog), as `?` does. */}
+            <Tooltip text={t("keys.footerLink")} shortcut="?" placement="beside" align="center" className="mt-1">
+              <Button variant="ghost" size="icon" aria-label={t("keys.footerLink")} aria-haspopup="dialog" aria-keyshortcuts="?" onClick={onHelp} className="text-text-2!">
+                <Keyboard aria-hidden className={ICON} />
+              </Button>
+            </Tooltip>
+          </div>
+        </aside>
       </div>
-      <RailLinks label={t("nav.tasks")} pages={pagesIn("tasks")} current={current} badges={{ tasks: needs }} />
-      <Divider />
-      <RailLinks label={t("nav.system")} pages={pagesIn("system")} current={current} />
-      <div className="mt-auto flex flex-col items-center">
-        <Divider />
-        <RailLinks label={t("nav.setup")} pages={pagesIn("bottom")} current={current} />
-        {/* Opens the shortcut list (HelpDialog), as `?` does. */}
-        <Tooltip text={t("keys.footerLink")} shortcut="?" placement="beside" align="center" className="mt-1">
-          <Button variant="ghost" size="icon" aria-label={t("keys.footerLink")} aria-haspopup="dialog" aria-keyshortcuts="?" onClick={onHelp} className="text-text-2!">
-            <Keyboard aria-hidden className={ICON} />
-          </Button>
-        </Tooltip>
-      </div>
-    </aside>
+    </div>
   );
 }

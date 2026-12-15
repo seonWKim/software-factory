@@ -64,6 +64,16 @@ describe("factory status <id>", () => {
     expect(lines[2]).toMatch(/\(no change\) {2}You recorded a verdict: accept$/);
   });
 
+  it("a last Tokens used line shows only when token_cost is above 0, in the dashboard's M and k form", () => {
+    const change = [{ id: "c1", at: "2026-12-05T15:14:06.847Z", actor: system, reason: "lease_expired", changes: {} }];
+    const base = { title: null, id: "wi_adb576cd1111" };
+    const plain = trailLines(change, base);
+    expect(trailLines(change, { ...base, token_cost: 0 })).toEqual(plain);
+    for (const [n, text] of [[1200000, "1.2M"], [29285, "29.3k"], [999, "999"], [38521431, "38.5M"]] as const) {
+      expect(trailLines(change, { ...base, token_cost: n })).toEqual([...plain, `Tokens used: ${text}`]);
+    }
+  });
+
   it("--json keeps item, runs and state_changes", async () => {
     const id = await setup();
     const { out } = await run(id.slice(3, 11), "--json");

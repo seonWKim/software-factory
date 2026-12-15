@@ -222,3 +222,21 @@ describe("quick add", () => {
     expect(card("tk_pr").textContent).toContain("+backend");
   });
 });
+
+// The row's edit (design 02-tasks-edit): a day word the parser did not read is named under the row, as the preview names it.
+describe("edit", () => {
+  it("saving `Call mum friday` shows the unread words in the quick-add preview's text", async () => {
+    await show();
+    card("tk_inbox").focus();
+    fireEvent.keyDown(card("tk_inbox"), { key: "e" });
+    const input = screen.getByRole("textbox", { name: "Edit: tk_inbox" });
+    fireEvent.change(input, { target: { value: "Call mum friday" } });
+    s.answer = { status: 200, body: { task: { id: "tk_inbox", title: "Call mum friday" }, unread: ["friday"] } };
+    s.current = view({ projects: [{ list: null, tasks: [row("tk_inbox", { title: "Call mum friday" })] }] });
+    fireEvent.submit(input.closest("form")!);
+    await waitFor(() => expect(s.posts).toHaveLength(1));
+    expect(s.posts[0]!.url).toBe("/api/v1/tasks/edit");
+    expect(JSON.parse(String(s.posts[0]!.init.body))).toEqual({ id: "tk_inbox", words: "Call mum friday" });
+    await waitFor(() => expect(card("tk_inbox").textContent).toContain("Not understood, kept in the title: friday"), SLOW);
+  });
+});

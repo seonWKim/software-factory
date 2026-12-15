@@ -162,8 +162,8 @@ describe("every: a repeat only when every day, every week or every month ends th
       const r = parseQuickAdd(words);
       expect(r.ok, words).toBe(true);
     }
-    expect(parseQuickEdit("on every UI review")).toEqual({ ok: true, edit: { title: "on every UI review" } });
-    expect(parseQuickEdit("every week")).toEqual({ ok: true, edit: { recurrence: "week" } });
+    expect(parseQuickEdit("on every UI review")).toEqual({ ok: true, edit: { title: "on every UI review" }, unread: ["every UI"] });
+    expect(parseQuickEdit("every week")).toEqual({ ok: true, edit: { recurrence: "week" }, unread: [] });
   });
 });
 
@@ -215,8 +215,8 @@ describe("+slug: a task project (design 02-tasks, task projects)", () => {
   });
 
   it("task edit reads +slug the same way, and +slug alone is an edit", () => {
-    expect(parseQuickEdit("+Home")).toEqual({ ok: true, edit: { projects: ["home"] } });
-    expect(parseQuickEdit("new title +work !2")).toEqual({ ok: true, edit: { title: "new title", priority: 2, projects: ["work"] } });
+    expect(parseQuickEdit("+Home")).toEqual({ ok: true, edit: { projects: ["home"] }, unread: [] });
+    expect(parseQuickEdit("new title +work !2")).toEqual({ ok: true, edit: { title: "new title", priority: 2, projects: ["work"] }, unread: [] });
     expect(parseQuickEdit("+")).toMatchObject({ ok: false, reason: expect.stringContaining("a project needs a name after +") });
   });
 });
@@ -248,8 +248,8 @@ describe("#label: any script's letters and digits (design 02-tasks)", () => {
   });
 
   it("task edit reads a Hangul #tag the same way, naming only the list", () => {
-    expect(parseQuickEdit("#집")).toEqual({ ok: true, edit: { list: "집" } });
-    expect(parseQuickEdit("월세 내기 #집")).toEqual({ ok: true, edit: { title: "월세 내기", list: "집" } });
+    expect(parseQuickEdit("#집")).toEqual({ ok: true, edit: { list: "집" }, unread: [] });
+    expect(parseQuickEdit("월세 내기 #집")).toEqual({ ok: true, edit: { title: "월세 내기", list: "집" }, unread: [] });
   });
 });
 
@@ -292,5 +292,17 @@ describe("day words the parser does not read", () => {
   });
   it("still gives a bare time today's date when no day word is unread", () => {
     expect(read("call 3pm").task).toMatchObject({ title: "call", due: { days_from_today: 0 }, due_time: "15:00" });
+  });
+});
+
+describe("parseQuickEdit with an unread day word", () => {
+  it("refuses a day word that would set a time or be the whole title, naming it", () => {
+    for (const [words, unread] of [["friday 3pm", "friday"], ["fri 3pm", "fri"], ["next monday 3pm", "next monday"], ["dec 18 3pm", "dec 18"], ["friday", "friday"]] as const) {
+      expect(parseQuickEdit(words)).toEqual({ ok: false, reason: `Not understood: ${unread}; nothing was changed` });
+    }
+  });
+  it("keeps the words in the title and returns them unread otherwise; a bare time is unchanged", () => {
+    expect(parseQuickEdit("Call mum friday")).toEqual({ ok: true, edit: { title: "Call mum friday" }, unread: ["friday"] });
+    expect(parseQuickEdit("3pm")).toMatchObject({ ok: true, edit: { due_time: "15:00" }, unread: [] });
   });
 });

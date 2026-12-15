@@ -11,6 +11,7 @@ import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { LLMProvider } from "../src/shared/llm-provider.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { FakeAuth, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
@@ -152,7 +153,7 @@ describe("improve: the run", () => {
       id: "w1" as WorkerId, store, sandbox: new NoSandbox(), runner: noRunner, broker: new FakeBroker(), storage: new MemoryStorage(),
       clock, config, prompts, log: silent, scanner: cleanScanner, toolEnv: {}, awake: new NoKeepAwake(),
     });
-    expect(await worker.tick()).toBe(true);
+    expect(await requestThenTick(store, clock, () => worker.tick())).toBe(true);
 
     const [run] = await improveRuns(store);
     expect(run).toMatchObject({ status: "succeeded", attempt: 1 });

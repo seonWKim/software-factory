@@ -26,6 +26,7 @@ describe("factory.config.json coordination keys reach the run scheduler's plan (
     const expected = {
       ...DEFAULT_COORDINATION, max_cost: 7, hotspot_weight: 4, hotspots: ["lib/hot.ts"],
       hold_policy: { mode: "run_after_minutes", minutes: 5 }, hotspot_mode: "hold",
+      generated: real.generated,
     };
     expect(loaded.coordination).toEqual(expected);
     expect((await planInputOf({ ...config, coordination: loaded.coordination! })).coordination).toEqual(expected);

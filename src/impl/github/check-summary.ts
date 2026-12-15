@@ -2,7 +2,7 @@
 // for main's own runs (design 05-alarms, main_checks). Kept out of github-forge.ts so that file stays under its line budget.
 
 import type { PrCheckResult } from "../../shared/types.js";
-import type { MainRun, PrChecks } from "../../shared/forge.js";
+import type { MainRun, MainRunsOptions, PrChecks } from "../../shared/forge.js";
 import type { GitHubApi } from "../../interfaces/github-credentials.js";
 
 export interface GhCheckRun {
@@ -74,17 +74,17 @@ export async function readCommitChecks(client: GitHubApi, base: string, commit: 
 }
 
 /**
- * Forge.mainRuns: one GET of the branch's activity, then each pushed head's checks, newest first, until one passed. The
+ * Forge.mainRuns: one GET of the branch's activity, then each pushed head's checks, newest first, until one passed (5 pushes, up to 20 with `deeper`). The
  * activity and not the commit list: a push brings many commits and only its head has checks, and only the activity
  * gives the push time. Every GET is conditional, so a head that did not change costs no request of the budget.
  */
-export async function readMainRuns(client: GitHubApi, base: string, branch: string): Promise<MainRun[]> {
+export async function readMainRuns(client: GitHubApi, base: string, branch: string, options: MainRunsOptions = {}): Promise<MainRun[]> {
   if (client.lowBudget()) return [];
   const activity = await client.request<GhActivity[]>("GET", `${base}/activity?ref=${encodeURIComponent(`refs/heads/${branch}`)}&per_page=${MAIN_PUSHES_MAX}`);
   const out: MainRun[] = [];
   for (const push of activity.filter((a) => a.activity_type !== "branch_deletion")) {
     const searching = out.some((r) => r.state !== "none") && out.every((r) => r.finished_at === null);
-    if (out.length >= MAIN_PUSHES && !searching) break;
+    if (out.length >= (options.deeper ? MAIN_PUSHES_MAX : MAIN_PUSHES) && !searching) break;
     const run = await mainRun(client, base, push);
     out.push(run);
     if (run.state === "passed") break;
