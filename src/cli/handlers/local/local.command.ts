@@ -1,5 +1,4 @@
 import { CLI_TOP_WORDS, HELP_WORD, cliName, cliUsageLines, parseLocalCliArgs, resolveItem, runLocalCli, storedProjectCaps } from "../../../core/local-cli.js";
-import type { ScheduleWriter } from "../../../core/schedule.js";
 import { storeProjectResolver } from "../../../ui/settings-api.js";
 import { type CommandContext, defineCommand } from "../../command.js";
 import { buildLocalCliDeps } from "./deps.js";
@@ -45,6 +44,8 @@ export default defineCommand({
     });
   },
 });
+
+type ScheduleWriter = import("../../../core/schedule.js").ScheduleWriter;
 
 /**
  * `schedule add|edit|pause|resume|run|delete` go through the schedules capabilities (design 08-schedules-manage), in process
