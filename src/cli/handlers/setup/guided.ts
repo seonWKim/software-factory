@@ -5,7 +5,7 @@
 // tier are runtime settings, set through `factory settings`. After each finished step its name goes to the
 // progress record, so the next run offers to continue from the step that did not finish.
 
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { CliIdentity, CliWiring, FactoryStore, Loaded } from "../../command.js";
 import { resolveSettings } from "../../../core/settings.js"; import { AUTO_MERGE_TIER_MAX, MODES, type Mode } from "../../../shared/settings-keys.js";
@@ -34,7 +34,7 @@ import {
   teardownSaveDir,
 } from "../../../setup.js";
 import { type CommandCall, loadCommands } from "../../index.js";
-import { gitOriginUrl, gitUserName, loadedIdentity } from "../../support.js";
+import { gitOriginUrl, gitUserName, loadedIdentity, writeConfigFile } from "../../support.js";
 import { type Ask, defaultsAsk, readHidden, terminalAsk } from "./ask.js";
 import { applyChoices, configDiffLines, currentChoices, currentRepo, editConfigText, parseGithubRepo, parseRepoAnswer, parseSlackChannels, repoChanges } from "./config-edit.js";
 import { clearProgress, readProgress, writeProgress } from "./progress.js";
@@ -135,7 +135,7 @@ async function writeChoices(
   if (!(await io.ask.yesNo("   Write them?", true))) {
     return { ok: true, line: `${what}; ${file} not written, ${declined}` };
   }
-  const reloaded = await writeConfig(s.ctx, file, config.text, editConfigText(config.text, changes));
+  const reloaded = await writeConfigFile(s.ctx.load, file, config.text, editConfigText(config.text, changes));
   if (typeof reloaded === "string") return { ok: false, stop: true, line: `refused by the config check, the file is unchanged: ${reloaded}` };
   s.loaded = reloaded;
   return { ok: true, line: `${what} (written to ${file})` };
@@ -153,8 +153,7 @@ const pluginsStep: SetupStep<GuidedState> = {
     const github = await io.ask.yesNo("   Sync with GitHub (issues, labels, pushes and PRs)?", current.github);
     let repoAnswer: ReturnType<typeof parseRepoAnswer> = null;
     if (github) {
-      const named = currentRepo(config.raw);
-      const dflt = parseGithubRepo(await gitOriginUrl(s.loaded.root)) ?? named;
+      const dflt = parseGithubRepo(await gitOriginUrl(s.loaded.root)) ?? currentRepo(config.raw);
       const answer = await io.ask.text(
         "   GitHub repository the factory works on (owner/name)",
         dflt ? `${dflt.owner}/${dflt.name}` : "",
@@ -180,9 +179,7 @@ const pluginsStep: SetupStep<GuidedState> = {
     if (repoAnswer) for (const [k, v] of repoChanges(config.raw, repoAnswer)) changes.set(k, v);
     const what = `GitHub ${github ? "on" : "off"}, Slack ${slackOn ? "on" : "off"}`;
     const file = currentRepo(config.raw);
-    const declined = github
-      ? `the GitHub steps use ${file ? `${file.owner}/${file.name}` : "the repo the file names"}`
-      : undefined;
+    const declined = github ? `the GitHub steps use ${file ? `${file.owner}/${file.name}` : "the repo the file names"}` : undefined;
     return writeChoices(s, io, config, changes, what, declined);
   },
 };
@@ -492,22 +489,6 @@ export const SETUP_STEPS: readonly SetupStep<GuidedState>[] = [
   checksStep,
   canaryStep,
 ];
-
-/** Writes the new text atomically and loads it; on a config the loader refuses, puts the old text back and returns why. */
-async function writeConfig(ctx: CommandCall, file: string, before: string, after: string): Promise<Loaded | string> {
-  const save = async (t: string) => {
-    const tmp = `${file}.tmp-${process.pid}`;
-    await writeFile(tmp, t);
-    await rename(tmp, file);
-  };
-  await save(after);
-  try {
-    return await ctx.load();
-  } catch (err) {
-    await save(before);
-    return err instanceof Error ? err.message : String(err);
-  }
-}
 
 /** The store, opened and migrated; null (with the reason printed) when it is not ready yet. */
 async function openStore(loaded: Loaded, print: (line: string) => void, wiring: Pick<CliWiring, "buildStatsStore">) {
