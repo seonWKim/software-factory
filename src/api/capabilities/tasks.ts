@@ -62,9 +62,9 @@ export const TASKS: readonly Declared[] = [
   declare({
     id: "tasks.edit", area: "tasks", without_asking: true,
     description: "Edit a task with quick-add words, as `factory task edit`: the title and each of date, time, duration, priority and list the words name; +slug adds it to that project. "
-      + "400 for words the parser refuses, a recurrence or an unknown or archived project; 404 for an unknown task; 409 for a done one.",
+      + "unread lists the day words kept in the title. 400 for words the parser refuses (an unread day word that would set a date or time, or be the whole title), a recurrence or an unknown or archived project; 404 for an unknown task; 409 for a done one.",
     permission: "owner", method: "POST", path: "/api/v1/tasks/edit",
-    input: object({ id: string(), words: string() }), output: TASK_OUTPUT,
+    input: object({ id: string(), words: string() }), output: object({ task: jsonObject(), unread: array(string()) }),
     run: async (c, i) => answer((await handlers()).writeTaskEdit(c.d, i)),
   }),
   declare({

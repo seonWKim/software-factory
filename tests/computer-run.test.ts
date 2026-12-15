@@ -501,6 +501,19 @@ describe("computer.progress and computer.screenshot", () => {
     expect(stepWords({ kind: "type", text: PASSWORD }, { sensitive: true })).toBe("Typed hidden text");
   });
 
+  it("answers `queued` with the run id and the runs ahead only while the goal waits in the desktop queue", async () => {
+    const h = await held([{ kind: "done" }]);
+    expect((await h.progress()).value).not.toHaveProperty("queued");
+    await h.store.answerHeldWrite({ id: h.id, from: "pending", to: "confirmed" });
+    await h.store.queueComputerRun({ run_id: "cr_ahead", kind: "run", request: {}, held_id: null });
+    await h.store.queueComputerRun({ run_id: `cg_${h.id}`, kind: "goal", request: {}, held_id: h.id });
+    expect((await h.progress()).value).toMatchObject({ status: "waiting", queued: { run_id: `cg_${h.id}`, ahead: 1 } });
+    await h.store.dropQueuedComputerRun("cr_ahead");
+    expect((await h.progress()).value).toMatchObject({ queued: { ahead: 0 } });
+    await h.store.dropQueuedComputerRun(`cg_${h.id}`);
+    expect((await h.progress()).value).not.toHaveProperty("queued");
+  });
+
   it("a cancelled held write reads cancelled; an unknown or other held write is refused", async () => {
     const h = await held([{ kind: "done" }]);
     await h.store.answerHeldWrite({ id: h.id, from: "pending", to: "refused" });

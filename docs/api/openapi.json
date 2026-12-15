@@ -4434,7 +4434,7 @@
     "/api/v1/computer/progress": {
       "get": {
         "operationId": "computer.progress",
-        "summary": "What the desktop goal run of a held `computer run` write (held_id) is doing: its status (waiting until it starts, running, done, failed or cancelled), each step that ran in order with its time, the action in plain words (typed text the model marks sensitive is never shown) and whether a screenshot was saved with it, and once it ended the result or error in plain words. The chat polls it under the held write after Confirm. 404 for an unknown held write, 400 for one that is not a goal.",
+        "summary": "What the desktop goal run of a held `computer run` write (held_id) is doing: its status (waiting until it starts, running, done, failed or cancelled), each step that ran in order with its time, the action in plain words (typed text the model marks sensitive is never shown) and whether a screenshot was saved with it, and once it ended the result or error in plain words. While the goal waits in the desktop queue it also answers `queued` with its run id and the runs ahead of it. The chat polls it under the held write after Confirm. 404 for an unknown held write, 400 for one that is not a goal.",
         "tags": [
           "computer"
         ],
@@ -4506,6 +4506,22 @@
                     },
                     "end_screenshot": {
                       "type": "boolean"
+                    },
+                    "queued": {
+                      "type": "object",
+                      "properties": {
+                        "run_id": {
+                          "type": "string"
+                        },
+                        "ahead": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "run_id",
+                        "ahead"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -14154,7 +14170,7 @@
     "/api/v1/tasks/edit": {
       "post": {
         "operationId": "tasks.edit",
-        "summary": "Edit a task with quick-add words, as `factory task edit`: the title and each of date, time, duration, priority and list the words name; +slug adds it to that project. 400 for words the parser refuses, a recurrence or an unknown or archived project; 404 for an unknown task; 409 for a done one.",
+        "summary": "Edit a task with quick-add words, as `factory task edit`: the title and each of date, time, duration, priority and list the words name; +slug adds it to that project. unread lists the day words kept in the title. 400 for words the parser refuses (an unread day word that would set a date or time, or be the whole title), a recurrence or an unknown or archived project; 404 for an unknown task; 409 for a done one.",
         "tags": [
           "tasks"
         ],
@@ -14192,10 +14208,17 @@
                   "properties": {
                     "task": {
                       "type": "object"
+                    },
+                    "unread": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     }
                   },
                   "required": [
-                    "task"
+                    "task",
+                    "unread"
                   ],
                   "additionalProperties": false
                 }

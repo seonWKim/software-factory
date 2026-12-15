@@ -1,6 +1,7 @@
 # History: 09-dashboard-chat
 
 Replaced decisions of [09-dashboard-chat.md](../09-dashboard-chat.md), newest first.
+- **A queued goal read "Waiting to start…" with no position and no Cancel** (until 2026-12-15, phase 2 of 2 of local-task-tk_875bbcfb; the queue decision at the top of 09-dashboard-chat.md). Before: `computer.progress` gave status "waiting" for a goal in the desktop queue with no run id or position, and a confirmed held card drew only `DesktopRunProgress`.
 - **No titles with nothing in "Needs you", and `chat.starters` two per source** (until 2026-12-14, nightly UI review #1081; the "Told apart by words and place" and "See all" lines of 09-dashboard-chat.md). Before: the second group took "Also worth a look" only when a card sat under "Needs you", so with a total but no owner card the other cards sat untitled under "Needs you"; `chat.starters` returned items and suggestions only, never system needs; a queued item always read "Waiting its turn"; "See all" was body size.
 - **The chat card showed no state of the build it started** (until 2026-12-13, phase 2 of 3 of local-task-tk_7815aa12; decision at the top of 09-dashboard-chat-decision.md). Before: `chat.decision` returned the question, evidence, commands and proposals only; the card had no stage, no changed files or diff, and its Merge and Revise buttons carried the plain command names.
 
