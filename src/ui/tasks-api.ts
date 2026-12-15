@@ -340,7 +340,7 @@ export async function writeTaskEdit(d: UiDeps, body: unknown): Promise<ApiResult
   if (parsed.edit.recurrence !== undefined) return refused(400, "a task's recurrence is not edited here: leave out every day, every week or every month");
   return orProjectRefused(async () => {
     const r = await d.store.updateTask(b.id, parsed.edit);
-    if (r.ok) return { status: 200, value: { task: (await shown(new Withholder(d.scanner), [r.task]))[0] } };
+    if (r.ok) return { status: 200, value: { task: (await shown(new Withholder(d.scanner), [r.task]))[0], unread: parsed.unread } };
     if (r.reason === "needs_due_date") return refused(409, needsDueDate(r.recurrence));
     return r.reason === "done" ? refused(409, "the task is done: a done task cannot be edited") : unknown(b.id);
   });
