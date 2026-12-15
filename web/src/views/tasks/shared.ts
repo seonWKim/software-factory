@@ -1,7 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useState } from "react";
-import { API, type ProjectChoice, type TaskAction, type TaskRow, postJson, postProject } from "../../api.js";
-import { t } from "../../i18n/index.js";
+import { API, type ProjectChoice, type TaskAction, type TaskRow, postProject, postTaskAction } from "../../api.js";
 
 export const muted = "text-xs text-pretty text-text-2";
 
@@ -44,12 +43,12 @@ export function useTaskAction(token: string | null) {
     setError(null);
     setUnread([]);
     try {
-      const r = await postJson<{ error?: string; unread?: string[] }>(API.taskAction(action), token, body);
+      const r = await postTaskAction(token, action, body);
       if (!r.ok) {
-        setError(r.value.error ?? t("api.http", { status: r.status }));
+        setError(r.error);
         return false;
       }
-      setUnread(r.value.unread ?? []);
+      setUnread(r.unread);
       await client.invalidateQueries({ queryKey: [API.tasks] });
       return true;
     } catch (err) {

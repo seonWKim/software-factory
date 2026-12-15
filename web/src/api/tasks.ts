@@ -170,9 +170,14 @@ export async function postTaskBody(token: string, id: string, body: string): Pro
 /**
  * POST /api/v1/tasks/<action>: a row action (edit `{ id, words }`, done `{ id }`, delete `{ id }` or, with its open
  * sub-tasks, `{ id, with_sub_tasks: true }`, sub `{ parent, id, words }`), or ⌘Z's undo of a completion (reopen `{ id }`).
- * A refusal (400, 404, 409, …) comes back as `{ ok: false, error }` with the server's reason.
+ * A refusal (400, 404, 409, …) comes back as `{ ok: false, error }` with the server's reason. `unread` is the day words
+ * an edit kept in the title because the parser did not read them (empty for every other action).
  */
-export async function postTaskAction(token: string, action: TaskAction, body: Record<string, string | boolean>): Promise<{ ok: true } | { ok: false; error: string }> {
-  const r = await postJson<{ error?: string }>(API.taskAction(action), token, body);
-  return r.ok ? { ok: true } : { ok: false, error: r.value.error ?? t("api.http", { status: r.status }) };
+export async function postTaskAction(
+  token: string,
+  action: TaskAction,
+  body: Record<string, string | boolean>,
+): Promise<{ ok: true; unread: string[] } | { ok: false; error: string }> {
+  const r = await postJson<{ error?: string; unread?: string[] }>(API.taskAction(action), token, body);
+  return r.ok ? { ok: true, unread: r.value.unread ?? [] } : { ok: false, error: r.value.error ?? t("api.http", { status: r.status }) };
 }
