@@ -4,6 +4,7 @@
 // raise the dependency-direction and kinds counts (tests/architecture).
 
 import type { Ctx } from "../context.js";
+import { RESOLVE_TESTS_FAILED, fence } from "../../../shared/resolve.js";
 import type { Decision, Run, WorkItem } from "../support.js";
 import { codeDetails, describeFailure } from "./retry.js";
 import {
@@ -92,11 +93,20 @@ export async function resolveFailed(c: Ctx, it: WorkItem, run: Run, code: string
   }
   const detail = run.outcome?.status === "failed" ? run.outcome.detail.trim() : "";
   const counts = auto ? await conflictCountsOf(c, it, 1) : null;
+  // `tests_failed`: the failing tests and the stored output tail, fenced, after the comment scan below (design 05-merge-conflict).
+  const outcome = run.outcome?.status === "failed" ? (run.outcome as Record<string, unknown>) : {};
+  const tests = code === RESOLVE_TESTS_FAILED && Array.isArray(outcome.failing_tests) ? outcome.failing_tests.filter((t): t is string => typeof t === "string") : [];
+  const outTail = code === RESOLVE_TESTS_FAILED && typeof outcome.output_tail === "string" && outcome.output_tail.trim() !== "" ? outcome.output_tail : null;
+  const checkLines = (withDetail: boolean) => [
+    ...(withDetail && tests.length > 0 ? ["", "Failing tests:", ...tests.map((t) => `- \`${t.replace(/`/g, "'")}\``)] : []),
+    ...(withDetail && outTail !== null ? ["", "The check's output, last lines:", "", fence(outTail), ""] : []),
+  ];
   const body = (withDetail: boolean) => [
     auto
       ? `The automatic resolve run failed: ${describeFailure(code)}.${withDetail && detail ? ` ${detail}` : ""} That was attempt ${auto.attempt} of ${AUTO_RESOLVE_LIMIT} for base \`${auto.base_sha.slice(0, 8)}\`, so the factory stopped.`
       : `The resolve run failed: ${describeFailure(code)}.${withDetail && detail ? ` ${detail}` : ""}`,
     ...codeDetails(code),
+    ...checkLines(withDetail),
     `Nothing was ${it.change_ref === null ? "committed" : "pushed"}; ${c.unit("local-merge").changeName(it)} is unchanged and still has the merge conflict.`,
     "Comment `/resolve [notes]` to try again, or resolve it by hand.",
     ...(counts ? ["", conflictCountsLine(counts)] : []),

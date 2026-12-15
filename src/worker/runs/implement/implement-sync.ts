@@ -4,7 +4,8 @@
 import { type ModelClass, type CheckResult, commandText, failingTestFiles, IMPLEMENT_SCHEMA, NEEDS_HUMAN_MAX_CHARS, NEEDS_HUMAN_MAX_PATHS, type NeedsHuman, branchFor, isCovered, mergeAppendedConflicts, type ConflictFile, renderResolvePrompt, type Run, type WorkItem, type AgentRunSpec, type SandboxHandle } from "./legacy-imports.js";
 import { MAX_CONFLICT_COMMITS, NO_HOOKS, RunFailure, WARM_FAILED, baseRefspec, gitIdentity, renderWorkItem, tail } from "../../support.js";
 import type { Worker } from "../../runner.js";
-import { conflictAsk, conflictRetryLines } from "./conflict-ask.js";
+import { type CheckFailureFields, checkFailureFields, conflictAsk, conflictRetryLines } from "./conflict-ask.js";
+import { type EarlierResolve, fence, lastSyncFailure, regenerateHint } from "../../../shared/resolve.js";
 import { installStep } from "../../../shared/checks.js";
 import { cachedInstall } from "../../install-cache.js";
 import { differs, unmerged } from "./implement-checks.js";
@@ -128,15 +129,17 @@ export async function syncBase(
   }
   await w.recordConflicts(item, baseSha, conflicts);
   const step = { run, item, handle, signal, gitDir, dirs, baseSha, conflicts, identity, model };
-  const failed = async (files: string[], why: string, transcript: string) => {
+  const failed = async (files: string[], why: string, transcript: string, fields?: CheckFailureFields) => {
     await restartMerge(w, handle, tip, branch);
-    return mergeConflict(w, run, item, files, why, transcript, resumed, (e) => keep(e, tip, files));
+    return mergeConflict(w, run, item, files, why, transcript, resumed, (e) => keep(e, tip, files), fields);
   };
   const resolvable = await w.roleSpec("resolve").then(() => true, () => false);
   if (resumed) {
     if (!resolvable) return failed(conflicts, "no resolve prompt for a resumed run", "");
-    const only = await resolveStep(w, step, baseRef, conflicts, "");
-    if (only.failure !== null) return failed(conflicts, `the resolve step failed: ${only.failure}`, only.transcript);
+    // The earlier run's failing tests, output tail and regenerate command (design 05-merge-conflict).
+    const earlierFailure = lastSyncFailure(await w.d.store.listRuns(item.id), run.id);
+    const only = await resolveStep(w, step, baseRef, conflicts, "", earlierFailure);
+    if (only.failure !== null) return failed(conflicts, `the resolve step failed: ${only.failure}`, only.transcript, only.fields);
     return commitSync(w, handle, baseSha, conflicts, only.pending, identity);
   }
   const touched = (await w.git(handle, [
@@ -172,20 +175,20 @@ export async function syncBase(
   if (second.failure !== null) {
     const ask = conflictAsk(second.checks, { failingTestFiles, covered: (p) => isCovered(p, item.allowed_paths), grantable: (ps) => w.live.autoGrantable(item.project, ps), maxPaths: NEEDS_HUMAN_MAX_PATHS, maxChars: NEEDS_HUMAN_MAX_CHARS });
     if (ask) return { needs_human: ask };
-    return failed(left, `${first.failure}; the retry as a resolve step failed too: ${second.failure}`, second.transcript);
+    return failed(left, `${first.failure}; the retry as a resolve step failed too: ${second.failure}`, second.transcript, second.fields ?? first.fields);
   }
   return commitSync(w, handle, baseSha, left, second.pending, identity);
 }
 
 /** The resolve step on a conflicted merge: the resolve prompt with each conflicting file's text, then `earlier`. */
-async function resolveStep(w: Worker, step: Parameters<typeof conflictStep>[1], baseRef: string, conflicts: string[], earlier: string) {
+async function resolveStep(w: Worker, step: Parameters<typeof conflictStep>[1], baseRef: string, conflicts: string[], earlier: string, earlierFailure: EarlierResolve | null = null) {
   const files: ConflictFile[] = [];
   for (const path of conflicts) {
     const r = await w.d.sandbox.exec(step.handle, ["cat", "--", path], { env: w.d.toolEnv });
     files.push({ path, text: r.exit_code === 0 ? r.stdout : "" });
   }
   return conflictStep(w, step, "resolve", {
-    prompt: [renderResolvePrompt(step.item, baseRef, files, ""), earlier].filter(Boolean).join("\n"),
+    prompt: [renderResolvePrompt(step.item, baseRef, files, "", earlierFailure), earlier].filter(Boolean).join("\n"),
     output_schema: IMPLEMENT_SCHEMA,
   });
 }
@@ -229,7 +232,7 @@ async function conflictStep(
   },
   name: "merge" | "resolve",
   spec: Pick<AgentRunSpec, "prompt" | "output_schema">,
-): Promise<{ failure: string | null; pending: boolean; transcript: string; checks: CheckResult | undefined }> {
+): Promise<{ failure: string | null; pending: boolean; transcript: string; checks: CheckResult | undefined; fields: CheckFailureFields | undefined }> {
   const { run, item, handle, signal, conflicts } = s;
   const result = await w.agent(run, item, handle, signal, {
     ...spec,
@@ -239,7 +242,7 @@ async function conflictStep(
     env_allowlist: s.identity,
   }, name);
   await w.distrustAgentGit(handle, s.dirs);
-  const done = (failure: string | null, pending = false, checks?: CheckResult) => ({ failure, pending, transcript: result.transcript, checks });
+  const done = (failure: string | null, pending = false, checks?: CheckResult, fields?: CheckFailureFields) => ({ failure, pending, transcript: result.transcript, checks, fields });
 
   const pending = (await w.gitRaw(handle, ["rev-parse", "--verify", "--quiet", "MERGE_HEAD"])).exit_code === 0;
   if (name === "resolve" && pending) {
@@ -271,7 +274,10 @@ async function conflictStep(
   const head = (await w.git(handle, ["rev-parse", "HEAD"])).trim();
   const checks = await w.runCheckList(run, handle, signal);
   if (checks.failed) {
-    return done(`tests failed after the resolution (\`${commandText(checks.failed.command)}\` ${checks.failed.how})`, false, checks.failed);
+    const fields = await checkFailureFields(w, checks.failed);
+    const hint = regenerateHint(fields.failing_tests, checks.failed.tail);
+    const named = fields.failing_tests.length > 0 ? `; failing tests: ${fields.failing_tests.join(", ")}` : "";
+    return done(`tests failed after the resolution (\`${commandText(checks.failed.command)}\` ${checks.failed.how})${named}${hint ? `; ${hint}` : ""}`, false, checks.failed, fields);
   }
   // The checks run repo code: they must not have moved HEAD or finished the merge itself.
   const now = (await w.git(handle, ["rev-parse", "HEAD"])).trim();
@@ -282,9 +288,11 @@ async function conflictStep(
 /** The `merge_conflict` failure: `keep` keeps the commits on the wip branch, then a comment names the files and that branch. */
 async function mergeConflict(
   w: Worker, run: Run, item: WorkItem, conflicts: string[], why: string, transcript: string, resumed: boolean, keep: (err: RunFailure) => Promise<RunFailure>,
+  fields?: CheckFailureFields,
 ): Promise<never> {
   // The files go into the failed outcome as `conflicts` too: the improver's hotspot count reads only that (design §7).
-  const extra = { output_tail: tail(transcript), conflicts };
+  // A failed check also stores its failing tests and its own output tail (egress-scanned; the same form as checks_failed).
+  const extra = { output_tail: tail(transcript), conflicts, ...(fields ? { failing_tests: fields.failing_tests, check_output_tail: fields.output_tail } : {}) } as RunFailure["extra"];
   const failure = new RunFailure("merge_conflict", `${why}; conflicting files: ${conflicts.join(", ")}`.slice(0, 500), false, extra);
   const kept = await keep(failure);
   const base = w.cfg.repo.base_branch;
@@ -296,6 +304,8 @@ async function mergeConflict(
     kept.extra.wip ? `Nothing was pushed to the change's branch. The commits are kept on the wip branch \`${kept.extra.wip.branch}\`; the retry resolves the conflict on them. Conflicting files:` : "Nothing was pushed. Conflicting files:",
     "",
     ...conflicts.map((f) => `- \`${f}\``),
+    ...(fields && fields.failing_tests.length > 0 ? ["", "Failing tests:", ...fields.failing_tests.map((t) => `- \`${t.replace(/`/g, "'")}\``)] : []),
+    ...(fields?.output_tail ? ["", "The check's output, last lines:", "", fence(fields.output_tail)] : []),
   ].join("\n");
   await w.comment(item, { pr: null, body, marker: `<!-- factory:merge-conflict:${run.id} -->` });
   throw kept;
