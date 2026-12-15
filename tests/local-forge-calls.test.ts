@@ -9,6 +9,7 @@ import { FakeGitHubClient } from "./helpers/fakes/github.js";
 import { FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { alice, cleanScanner, issueRef, prompts, runComments } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // A local item with GitHub selected (design 05-sources): its gate comments stay in its item thread, so the
 // implement run makes no forge comment. A GitHub item keeps its comments on its issue.
@@ -71,7 +72,7 @@ async function withGitHub(source: SourceRef, sandbox: FakeSandbox = new FakeSand
   await f.controller.tickIntake();
   const item = (await f.store.getWorkItemBySource(source.type, source.id))!;
   const step = async () => {
-    while (await worker.tick()) await f.controller.tickRuns();
+    while (await requestThenTick(f.store, f.clock, () => worker.tick())) await f.controller.tickRuns();
     await f.controller.tickRuns();
   };
   const implement = async () => {

@@ -22,6 +22,7 @@ import { cleanScanner, config, prompts, silent, triageSpec } from "./helpers/fak
 import { newStore } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 import { tempDir } from "./helpers/temp-dir.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // A local item's automatic resolve with a forge selected (design §5 Merge conflict, decision changed 2026-11-12):
 // the controller's sandbox fetches origin, but a local item's branch and the local base are read from the factory
@@ -90,7 +91,7 @@ async function forgeFactory(opts: { resolve?: ConstructorParameters<typeof FakeR
   });
   const step = async () => {
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   let n = 0;
