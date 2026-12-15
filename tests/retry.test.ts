@@ -9,6 +9,7 @@ import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.
 import { type AgentRunResult, PROVIDER_SETUP, STOP_CHECK_TIMED_OUT } from "../src/shared/agent-runner.js";
 import { FAST_FAILURE_MS, SETUP_MISSING } from "../src/shared/policy.js";
 import type { EgressScanner } from "../src/shared/egress-scanner.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { claimNext } from "./helpers/bus-claim.js";
 import { newStore } from "./helpers/store.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
@@ -66,7 +67,7 @@ async function factory(opts: {
   };
   /** Workers take what they may claim now; the controller applies every outcome. */
   const step = async () => {
-    while ((await w1.tick()) || (await w2.tick())) await controller.tickRuns();
+    while ((await requestThenTick(store, clock, () => w1.tick())) || (await requestThenTick(store, clock, () => w2.tick()))) await controller.tickRuns();
     await controller.tickRuns();
   };
   const item = async (it: WorkItem) => (await store.getWorkItem(it.id))!;
@@ -100,14 +101,14 @@ describe("automatic retry", () => {
     const it0 = await f.submit();
     for (let attempt = 1; attempt <= 3; attempt++) {
       // Claimed (by w1, then by w2) exactly at the earliest start.
-      expect(await (attempt % 2 ? f.w1 : f.w2).tick()).toBe(true);
+      expect(await requestThenTick(f.store, f.clock, () => (attempt % 2 ? f.w1 : f.w2).tick())).toBe(true);
       const failedAt = f.clock.now().getTime();
       await f.controller.tickRuns();
       const wait = BASE * 2 ** (attempt - 1);
       expect((await f.runs(it0)).at(-1)).toMatchObject({ status: "queued", not_before: iso(failedAt + wait) });
       f.clock.advance(wait - 1);
-      expect(await f.w1.tick()).toBe(false);
-      expect(await f.w2.tick()).toBe(false);
+      expect(await requestThenTick(f.store, f.clock, () => f.w1.tick())).toBe(false);
+      expect(await requestThenTick(f.store, f.clock, () => f.w2.tick())).toBe(false);
       f.clock.advance(1);
     }
     expect(await f.runs(it0)).toHaveLength(4);
@@ -138,9 +139,9 @@ describe("automatic retry", () => {
     const requeued = (await f.store.getRun(run.id))!;
     expect(requeued).toMatchObject({ status: "queued", not_before: iso(f.clock.now().getTime() + BASE) });
     f.clock.advance(BASE - 1);
-    expect(await f.w2.tick()).toBe(false);
+    expect(await requestThenTick(f.store, f.clock, () => f.w2.tick())).toBe(false);
     f.clock.advance(1);
-    expect(await f.w2.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.w2.tick())).toBe(true);
     await f.controller.tickRuns();
     expect((await f.item(it0)).stage).toBe("RUNNING");
   });
@@ -148,7 +149,7 @@ describe("automatic retry", () => {
   it("applying the same finished run twice creates one retry run", async () => {
     const f = await factory({ triage: failed });
     const it0 = await f.submit();
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     const [done] = await f.store.listUnacknowledgedRuns(10);
     await Promise.all([f.controller.applyRun(done!), f.controller.applyRun(done!)]);
     await f.controller.applyRun(done!);
@@ -287,16 +288,16 @@ describe("rate limits", () => {
     let limited = true;
     const f = await factory({ triage: () => (limited ? rateLimited(iso(f.clock.now().getTime() + 5 * 60_000)) : undefined) as Outcome });
     const a = await f.submit();
-    await f.w1.tick(); // a's triage hits the limit
+    await requestThenTick(f.store, f.clock, () => f.w1.tick()); // a's triage hits the limit
     limited = false;
     const b = await f.submit(); // another work item, queued now with no wait of its own
     await f.controller.tickRuns();
     f.clock.advance(5 * 60_000 - 1);
-    expect(await f.w1.tick()).toBe(false);
-    expect(await f.w2.tick()).toBe(false);
+    expect(await requestThenTick(f.store, f.clock, () => f.w1.tick())).toBe(false);
+    expect(await requestThenTick(f.store, f.clock, () => f.w2.tick())).toBe(false);
     expect((await f.runs(b)).map((r) => r.status)).toEqual(["queued"]);
     f.clock.advance(1);
-    expect(await f.w2.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.w2.tick())).toBe(true);
     await f.step();
     expect((await f.item(a)).stage).toBe("REVIEW");
     expect((await f.item(b)).stage).toBe("REVIEW");
@@ -310,16 +311,16 @@ describe("rate limits", () => {
     const f = await factory({ triage: () => (limited ? rateLimited() : undefined) as Outcome });
     const a = await f.submit();
     const start = f.clock.now().getTime();
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     limited = false;
     await f.controller.tickRuns();
     expect(await f.store.getClaimPause()).toBe(iso(start + MAX));
     expect((await f.runs(a)).at(-1)!.not_before).toBe(iso(start + MAX));
     f.clock.advance(MAX - 1);
-    expect(await f.w1.tick()).toBe(false);
-    expect(await f.w2.tick()).toBe(false);
+    expect(await requestThenTick(f.store, f.clock, () => f.w1.tick())).toBe(false);
+    expect(await requestThenTick(f.store, f.clock, () => f.w2.tick())).toBe(false);
     f.clock.advance(1);
-    expect(await f.w2.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.w2.tick())).toBe(true);
   });
 });
 
@@ -335,7 +336,7 @@ describe("setup_missing (design §5 Restarts, setup state)", () => {
     });
     const it0 = await f.submit();
     const [queued] = await f.runs(it0, "triage");
-    expect(await f.w1.tick()).toBe(true); // the check passed; the runner then found none (the credential went meanwhile)
+    expect(await requestThenTick(f.store, f.clock, () => f.w1.tick())).toBe(true); // the check passed; the runner then found none (the credential went meanwhile)
     present = false;
     await f.step();
     expect(await f.runs(it0)).toMatchObject([{ id: queued!.id, status: "queued", outcome: null, paused_by: "system:setup_missing" }]);
@@ -422,7 +423,7 @@ describe("provider_setup", () => {
     expect(run!.outcome).not.toMatchObject({ error_code: "rate_limited" });
     // Another item is claimed at once.
     const b = await f.submit();
-    expect(await f.w1.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.w1.tick())).toBe(true);
     expect((await f.runs(b))[0]!.status).not.toBe("queued");
   });
 

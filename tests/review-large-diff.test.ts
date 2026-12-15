@@ -10,6 +10,7 @@ import { ClaudeCodeRunner } from "../src/impl/runner/claude-code-runner.js";
 import { PROMPT_FILE, STDIN_PROMPT_MAX } from "../src/impl/runner/prompt-file.js";
 import type { AgentRunner, AgentRunSpec } from "../src/shared/agent-runner.js";
 import type { ExecResult, Sandbox } from "../src/shared/sandbox.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
@@ -85,7 +86,7 @@ async function reviewLargeDiff(images: boolean) {
   });
   const step = async () => {
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   const src = issueRef(901);
