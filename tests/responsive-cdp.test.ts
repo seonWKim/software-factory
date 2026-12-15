@@ -1,7 +1,7 @@
 // The Chrome driver of `npm run check:responsive` (scripts/responsive/cdp.mjs) never waits for ever and leaves no Chrome
 // behind (design 09-dashboard-api, Responsive check). No browser: a stand-in socket, and a script in Chrome's place.
 import { spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -13,6 +13,10 @@ interface PageLike { where: string; eval(script: string): Promise<unknown>; fram
 const { Page, orphans } = (await import(CDP)) as {
   Page: new (ws: Socket, o: { step_ms: number }) => PageLike;
   orphans: (ps: string) => { pid: number; profile: string }[];
+};
+const cdp = (await import(CDP)) as {
+  newestChromeCrashReport: (dir: string, since: number) => Promise<string | null>;
+  launch: (binary: string, o: { reports: string }) => Promise<unknown>;
 };
 
 /** A page whose script answers only once the tab is brought to the front, or never; with the methods it was sent. */
@@ -111,4 +115,48 @@ describe("no Chrome stays behind", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 20_000);
+});
+
+describe("the crash report of a Chrome that exited on a signal", () => {
+  const dirs: string[] = [];
+  const folder = () => { const d = mkdtempSync(join(tmpdir(), "crash-reports-")); dirs.push(d); return d; };
+  afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+  const aborting = () => {
+    const bin = join(folder(), "chrome");
+    writeFileSync(bin, "#!/bin/sh\nkill -ABRT $$\n");
+    chmodSync(bin, 0o755);
+    return bin;
+  };
+
+  it("finds the newest Chrome report written since the attempt started, and ignores the rest", async () => {
+    const dir = folder();
+    const old = join(dir, "Google Chrome-old.ips");
+    writeFileSync(old, "");
+    utimesSync(old, 1, 1);
+    writeFileSync(join(dir, "Other App.ips"), "");
+    writeFileSync(join(dir, "Google Chrome Helper-1.crash"), "");
+    const newest = join(dir, "Google Chrome-new.ips");
+    writeFileSync(newest, "");
+    utimesSync(newest, Date.now() / 1000 + 5, Date.now() / 1000 + 5);
+    expect(await cdp.newestChromeCrashReport(dir, Date.now() - 60_000)).toBe(newest);
+  });
+
+  it("finds none in a folder with no Chrome report, or no folder", async () => {
+    const dir = folder();
+    writeFileSync(join(dir, "Other App.ips"), "");
+    expect(await cdp.newestChromeCrashReport(dir, 0)).toBeNull();
+    expect(await cdp.newestChromeCrashReport(join(dir, "missing"), 0)).toBeNull();
+  });
+
+  it("names the report in the launch failure, or says none was found", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const empty = folder();
+    await expect(cdp.launch(aborting(), { reports: empty })).rejects.toThrow(/signal SIGABRT; no Chrome crash report found in /);
+    const withReport = folder();
+    const report = join(withReport, "Google Chrome-2026.ips");
+    const bin = aborting();
+    // The report appears while the attempt runs: the fake Chrome writes it before it aborts.
+    writeFileSync(bin, `#!/bin/sh\n: > "${report}"\nkill -ABRT $$\n`);
+    await expect(cdp.launch(bin, { reports: withReport })).rejects.toThrow(`crash report: ${report}`);
+  });
 });

@@ -3,8 +3,8 @@
 // CHROME_PATH overrides), starts it with a throwaway profile and talks to one page target.
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { CONSOLE_EVENTS, ConsoleLog } from "./console.mjs";
 
@@ -105,17 +105,33 @@ async function endOrphans() {
   }
 }
 
+/** Where macOS writes crash reports. */
+export const DIAGNOSTIC_REPORTS = join(homedir(), "Library", "Logs", "DiagnosticReports");
+
+/** The newest `Google Chrome*.ips` or `.crash` file in `dir` written at or after `since` (ms), or null. */
+export async function newestChromeCrashReport(dir, since) {
+  let best = null;
+  for (const name of await readdir(dir).catch(() => [])) {
+    if (!/^Google Chrome.*\.(ips|crash)$/.test(name)) continue;
+    const path = join(dir, name);
+    const { mtimeMs } = await stat(path).catch(() => ({ mtimeMs: 0 }));
+    if (mtimeMs >= since && (!best || mtimeMs > best.mtimeMs)) best = { path, mtimeMs };
+  }
+  return best?.path ?? null;
+}
+
 /**
  * Starts headless Chrome and returns a Page on a fresh tab, plus close(). Tries up to LAUNCH_ATTEMPTS times.
+ * `reports` is the folder searched for a crash report when Chrome exits on a signal.
  * `mouse: false` runs it as on a machine with no mouse (GitHub's runners): no pointer, and (hover: hover) never matches.
  */
-export async function launch(binary, { mouse = true } = {}) {
+export async function launch(binary, { mouse = true, reports = DIAGNOSTIC_REPORTS } = {}) {
   reapOnExit();
   await endOrphans();
   const failures = [];
   for (let attempt = 1; attempt <= LAUNCH_ATTEMPTS; attempt++) {
     try {
-      return await launchOnce(binary, mouse);
+      return await launchOnce(binary, mouse, reports);
     } catch (e) {
       const reason = e instanceof Error ? e.message : String(e);
       failures.push(`attempt ${attempt}: ${reason}`);
@@ -126,7 +142,8 @@ export async function launch(binary, { mouse = true } = {}) {
 }
 
 /** One launch with its own profile; on any failure Chrome's process group and profile are removed before it throws. */
-async function launchOnce(binary, mouse) {
+async function launchOnce(binary, mouse, reports) {
+  const attemptStart = Date.now();
   const profile = await mkdtemp(join(tmpdir(), PROFILE_PREFIX));
   const proc = spawn(
     binary,
@@ -184,7 +201,12 @@ async function launchOnce(binary, mouse) {
   } catch (e) {
     const state = status(); // before stop() kills it: a hung Chrome and a crashed one need different fixes
     await stop(proc, exited, profile, 0);
-    throw new Error(why(e instanceof Error ? e.message : String(e), state));
+    let crash = "";
+    if (state.startsWith("exited on signal")) {
+      const report = await newestChromeCrashReport(reports, attemptStart);
+      crash = report ? `; crash report: ${report}` : `; no Chrome crash report found in ${reports}`;
+    }
+    throw new Error(why(e instanceof Error ? e.message : String(e), state + crash));
   }
 }
 
