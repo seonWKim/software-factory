@@ -691,7 +691,7 @@ export class Worker {
     const contexts = runContexts(role.role ?? run.kind, this.cfg, this.live.values().contexts, this.live.values().contexts_enabled, (c, denied) => this.d.log.warn("context not mounted: it overlaps a denied path", { run_id: run.id, context: c.name, path: c.path, denied })), declared = await this.roleSpec(role.role ?? run.kind).then((r) => ({ ...r, system_prompt: r.system_prompt + contextsSentence(contexts) }));
     await this.packChecks("before_agent", run, item, handle, signal);
     const on_tool_call = role.gate_hooks && this.packGate("on_tool_call", run, item, handle);
-    const liveBefore = await this.liveUntracked(handle);
+    const liveBefore = await this.liveUntracked(handle), seeds = await wrapperSeedFields(this.cfg, this.d, handle, this.slotEnv()); // the seeds before the watchers start, so a failed seed leaves none running
     const live = new LiveTranscript(this.d, { item: item.id, run: run.id, step }), progress = stepProgress(this, run, handle, signal, outputRecorder(this.d, run, this.cfg.stall_ms ?? STALL_DEFAULTS.stall_ms)); // the output so far, while the step runs; its last output and progress (design 05-restarts)
     const result = await this.d.runner.run({
       run_id: run.id, work_item_id: item.id, role: run.kind,
@@ -711,7 +711,7 @@ export class Worker {
       ...role,
       ...(role.gate_hooks ? { gate_hooks: { ...role.gate_hooks, ...(on_tool_call ? { on_tool_call } : {}), results: stopCheckResults(this.d.store, run) }, test_slot: this.testSlots.slot(run).forRound("stop") } : {}), // the Stop check's full test runs under the slot; its finished results are stored per head
       env_allowlist: { ...role.env_allowlist, ...this.slotEnv() },
-      ...readOnlyRunFields(this.cfg, contexts.map((c) => c.path)), ...(await wrapperSeedFields(this.cfg, this.d, handle, this.slotEnv())), // design 05-sandbox.md: read-only fields, wrapper seeds
+      ...readOnlyRunFields(this.cfg, contexts.map((c) => c.path)), ...seeds, // design 05-sandbox.md: read-only fields, wrapper seeds
       ...(session ? { session } : {}),
     }).finally(() => { live.close(); progress.stop(); });
     // Counted before anything below can fail the run, so a failed run keeps what this call used.
