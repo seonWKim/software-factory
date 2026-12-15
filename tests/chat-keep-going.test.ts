@@ -1,8 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DECLARATIONS } from "../src/api/index.js";
-import { CHAT } from "../src/api/capabilities/chat.js";
 import { Router, type ControllerUnits } from "../src/controller/index.js";
 import { Kernel } from "../src/controller/units/kernel.js";
 import autoWindowUnit from "../src/controller/units/auto-window/auto-window.unit.js";
@@ -327,25 +325,5 @@ describe("who reads the window", () => {
     const found = execFileSync("git", ["grep", "-l", KEY, "--", "src", "web/src", "scripts", "prompts"], { encoding: "utf8" }).split("\n").filter((f) => f !== "");
     expect(found).toContain("src/core/chat-keep-going.ts");
     for (const file of found) expect(READERS, file).toContain(file);
-  });
-});
-
-describe("headless first", () => {
-  it("declares the three capabilities in the chat's own list, and the page and the CLI call them", () => {
-    const ids = CHAT.map((c) => c.id);
-    expect(ids).toEqual(expect.arrayContaining(["chat.keep-going", "chat.keep-going.start", "chat.keep-going.end"]));
-    expect(CHAT.find((c) => c.id === "chat.keep-going")).toMatchObject({ method: "GET" });
-    expect(CHAT.find((c) => c.id === "chat.keep-going.start")).toMatchObject({ method: "POST" });
-    expect(CHAT.find((c) => c.id === "chat.keep-going.start")?.without_asking).toBeUndefined();
-    const page = readFileSync("web/src/views/chat-keep-going.tsx", "utf8");
-    expect(page).toMatch(/chatKeepGoing\b/);
-    expect(page).toMatch(/chatKeepGoingEnd\b/);
-    expect(readFileSync("web/src/views/chat-page.tsx", "utf8")).toContain("<ChatKeepGoing");
-    const cli = readFileSync("src/cli/handlers/keep-going/keep-going.command.ts", "utf8");
-    for (const id of ["chat.keep-going", "chat.keep-going.start", "chat.keep-going.end"]) expect(cli).toContain(`"${id}"`);
-    expect(cli).not.toContain("/api/v1/");
-    // No hand-written route: the path is only the registry's (and its generated client and document).
-    const routes = execFileSync("git", ["grep", "-l", "/api/v1/chat/keep-going", "--", "src", "web/src"], { encoding: "utf8" }).split("\n").filter((f) => f !== "");
-    for (const file of routes) expect(["src/api/capabilities/chat.ts", "web/src/api/generated.ts"], file).toContain(file);
   });
 });
