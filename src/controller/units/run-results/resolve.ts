@@ -4,7 +4,7 @@
 // raise the dependency-direction and kinds counts (tests/architecture).
 
 import type { Ctx } from "../context.js";
-import { RESOLVE_TESTS_FAILED, fence } from "../../../shared/resolve.js";
+import { RESOLVE_TESTS_FAILED, checkTailLines, failingTestLines } from "../../../shared/resolve.js";
 import type { Decision, Run, WorkItem } from "../support.js";
 import { codeDetails, describeFailure } from "./retry.js";
 import {
@@ -98,8 +98,8 @@ export async function resolveFailed(c: Ctx, it: WorkItem, run: Run, code: string
   const tests = code === RESOLVE_TESTS_FAILED && Array.isArray(outcome.failing_tests) ? outcome.failing_tests.filter((t): t is string => typeof t === "string") : [];
   const outTail = code === RESOLVE_TESTS_FAILED && typeof outcome.output_tail === "string" && outcome.output_tail.trim() !== "" ? outcome.output_tail : null;
   const checkLines = (withDetail: boolean) => [
-    ...(withDetail && tests.length > 0 ? ["", "Failing tests:", ...tests.map((t) => `- \`${t.replace(/`/g, "'")}\``)] : []),
-    ...(withDetail && outTail !== null ? ["", "The check's output, last lines:", "", fence(outTail), ""] : []),
+    ...(withDetail ? failingTestLines(tests) : []),
+    ...(withDetail && outTail !== null ? [...checkTailLines(outTail), ""] : []),
   ];
   const body = (withDetail: boolean) => [
     auto

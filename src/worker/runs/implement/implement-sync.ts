@@ -5,7 +5,7 @@ import { type ModelClass, type CheckResult, commandText, failingTestFiles, IMPLE
 import { MAX_CONFLICT_COMMITS, NO_HOOKS, RunFailure, WARM_FAILED, baseRefspec, gitIdentity, renderWorkItem, tail } from "../../support.js";
 import type { Worker } from "../../runner.js";
 import { type CheckFailureFields, checkFailureFields, conflictAsk, conflictRetryLines } from "./conflict-ask.js";
-import { type EarlierResolve, fence, lastSyncFailure, regenerateHint } from "../../../shared/resolve.js";
+import { type EarlierResolve, checkTailLines, failingTestLines, lastSyncFailure, regenerateHint } from "../../../shared/resolve.js";
 import { installStep } from "../../../shared/checks.js";
 import { cachedInstall } from "../../install-cache.js";
 import { differs, unmerged } from "./implement-checks.js";
@@ -304,8 +304,8 @@ async function mergeConflict(
     kept.extra.wip ? `Nothing was pushed to the change's branch. The commits are kept on the wip branch \`${kept.extra.wip.branch}\`; the retry resolves the conflict on them. Conflicting files:` : "Nothing was pushed. Conflicting files:",
     "",
     ...conflicts.map((f) => `- \`${f}\``),
-    ...(fields && fields.failing_tests.length > 0 ? ["", "Failing tests:", ...fields.failing_tests.map((t) => `- \`${t.replace(/`/g, "'")}\``)] : []),
-    ...(fields?.output_tail ? ["", "The check's output, last lines:", "", fence(fields.output_tail)] : []),
+    ...failingTestLines(fields?.failing_tests ?? []),
+    ...checkTailLines(fields?.output_tail),
   ].join("\n");
   await w.comment(item, { pr: null, body, marker: `<!-- factory:merge-conflict:${run.id} -->` });
   throw kept;

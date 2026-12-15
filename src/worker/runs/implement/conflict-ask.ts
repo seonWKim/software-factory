@@ -3,6 +3,7 @@
 // failing tests with the check output. Kept out of implement.run.ts, which may not grow (file budget). It imports no
 // legacy core module (dependency-direction ratchet): implement-sync.ts passes the rules in (AskRules).
 
+import { failingTestLines } from "../../../shared/resolve.js";
 import type { Worker } from "../../runner.js";
 import { failingTestNames, fenced } from "../../support.js";
 
@@ -47,11 +48,7 @@ export function conflictAsk(failed: Failed | undefined, rules: AskRules): { reas
 export async function conflictRetryLines(w: Worker, failed: Failed | undefined): Promise<string[]> {
   if (!failed) return [];
   const tests = failingTestsOf(failed);
-  return [
-    "",
-    ...(tests.length > 0 ? ["Failing tests:", ...tests.map((t) => `- \`${t.replace(/`/g, "'")}\``), ""] : []),
-    ...(await outputLines(w, failed.tail)),
-  ];
+  return [...failingTestLines(tests), "", ...(await outputLines(w, failed.tail))];
 }
 
 /** The failing tests of a failed check: those its whole output named (`failing_tests`), else those in its tail. */
