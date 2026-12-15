@@ -1,4 +1,4 @@
-import { homedir, userInfo } from "node:os";
+import { homedir } from "node:os";
 import { dirname } from "node:path";
 import { claudeDirs, definePlugin } from "../../plugin-api.js";
 import { ConsoleLogger } from "../../shared/log.js";
@@ -13,7 +13,8 @@ export default definePlugin({
     // The configured Clock plugin, through the registry: the sandbox context carries no clock.
     const clock = await c.loaded.registry.clock.plugins[c.loaded.plugins.clock]!(c);
     const { homesDir, claudeConfigDir } = claudeDirs(c);
-    const me = userInfo();
+    // The process ids, not os.userInfo(): that looks up the passwd entry, which throws where the user has none (CI, sandboxes).
+    const uid = process.getuid?.(), gid = process.getgid?.();
     return new ContainerSandbox(c.loaded.worktreesDir, {
       caches: c.loaded.config.toolchain?.caches ?? [],
       deny_paths: c.loaded.config.deny_paths,
@@ -25,7 +26,7 @@ export default definePlugin({
       local: c.loaded.config.local_only === true,
       clock,
       log: new ConsoleLogger(clock, "sandbox"),
-      ...(me.uid >= 0 ? { user: `${me.uid}:${me.gid}` } : {}),
+      ...(uid !== undefined && gid !== undefined && uid >= 0 ? { user: `${uid}:${gid}` } : {}),
     });
   },
 });
