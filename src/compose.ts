@@ -63,6 +63,7 @@ import { INTEGRATION_KINDS, createPlugin, selectedRunners, selectedSources } fro
 import { packChecks, packSkills } from "./packs/packs.js";
 import { importedMcpRefusals, listRequestedMcpTools } from "./import/mcp-tool-lists.js";
 import { startPackMcpServer } from "./impl/runner/pack-mcp-client.js";
+import { ImportedSkills } from "./impl/capability/imported-skills-guidance.js";
 import { PackGuidance } from "./impl/capability/project-guidance.js";
 import { LearnedRules, joinGuidance } from "./core/learned-rules.js";
 import { checkToolchainEnv, codeVersion, expandHome, readRestarts, uiCommandsActor, uiUserId, workerIndexBase } from "./config-values.js";
@@ -336,7 +337,7 @@ export async function build(
     models: { table: loaded.model_by, names: loaded.models },
     reviewReplay: reviewReplay({ sandbox, runner, scanner, clock, models: { table: loaded.model_by } }), // the improve run's golden replay (design 07)
     skillImprove: skillImproveWiring(store, loaded, { sandbox, runner, llm, scanner, tools: { broker: guarded, passports, project: project.key } }), tacit: tacitHandOff, // skill drafts, undefined without capabilities.skill_folders, and their hand-off to the owner's ledger (design 07)
-    awake, capability, guidance: joinGuidance([new PackGuidance(loaded.packs), new LearnedRules(tacit)]), // packs' rules, then promoted rules (design 07)
+    awake, capability, guidance: joinGuidance([new PackGuidance(loaded.packs), new LearnedRules(tacit), new ImportedSkills(store)]), // packs' rules, then promoted rules (design 07)
     settings, learned,
     engines, ticks,
     bus: await publishRunEndsOn(store, new WorkerBus({ db: storeSql(store), consumerId: id_prefix, plugin: bus, announce }), runEndMessage), // runs' intents announced on the worker's own bus with outbound's announce, so no worker file imports outbound (design 10-event-outbound); each run's end goes to its worker_outbox in the end's transaction (design 10-event-bus)

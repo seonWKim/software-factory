@@ -129,8 +129,14 @@ export function firstLine(s: string): string {
 }
 
 /** The rules and learnings section for a prompt; "" for none. Best effort: it warns on `log` and never rejects. */
+/** The run a prompt is for: its kind and the item's allowed paths (none on a first triage). Absent parts: no scoped guidance. */
+export interface GuidanceScope {
+  kind?: string;
+  allowed_paths?: readonly string[];
+}
+
 export interface GuidanceSource {
-  read(log: Logger): Promise<string>;
+  read(log: Logger, scope?: GuidanceScope): Promise<string>;
 }
 
 /** A golden replay of the review cases for one improve run: its ID names the results folder; `config` is the run's. */
