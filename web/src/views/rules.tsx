@@ -17,6 +17,7 @@ import { OverflowMenu } from "../components/ui/menu.js";
 import { ErrorNote, Loading } from "../components/ui/parts.js";
 import { EmptyState, Notice, PageHeader, PageToolbar } from "../components/ui/notice.js";
 import { ValueBlock } from "../components/ui/key-value.js";
+import { plainError } from "../api/item-commands.js";
 import { t } from "../i18n/index.js";
 import { CustomizeGroups } from "../shell/customize-groups.js";
 import { SecondColumn, useSecondColumn } from "../shell/sidebar.js";
@@ -199,7 +200,7 @@ function LedgerOff({ view }: { view: RulesView }) {
       announceStatus(t("rules.ledgerOn"));
       await client.invalidateQueries({ queryKey: [API.rules] });
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(plainError(err));
     } finally {
       setBusy(false);
     }
