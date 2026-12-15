@@ -24,7 +24,7 @@ import { COORDINATOR_LIMIT_KEY, coordinatorLimitKey, dayStart, spendTotals, usd,
 import { type FailureGroup, type FiledPattern, RECURRING_FAILURE, type Run, type RunId, type RunKind, type RunOutcome, type SourceRef, type StateChange, type Timestamp, type WorkItem, type WorkItemId, runTokenCount } from "../shared/types.js";
 import type { Clock } from "../interfaces/clock.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";
-import type { Alert, AlertPattern, FactoryStore, NewAlert } from "../interfaces/factory-store.js";
+import type { Alert, AlertPattern, FactoryStore, NewAlert, SessionHold } from "../interfaces/factory-store.js";
 import type { ChildRestart } from "../shared/updater.js"; import { ALERT_DEDUPE_MS } from "../shared/alerts.js";
 
 /** Child restarts are counted over this long. */
@@ -64,7 +64,7 @@ interface SpendBudgets {
 /** The shares of a budget, in percent, that alert once each per period. */
 const SPEND_THRESHOLDS = [80, 100] as const;
 /** Longer than the longest period: the key names its period, so the dedupe only has to outlast it. */
-const SPEND_DEDUPE_MS = 8 * DAY_MS;
+const SPEND_DEDUPE_MS = 8 * DAY_MS; /** The idle-session alert's: its key names the session run, so one per run. */ const SESSION_IDLE_DEDUPE_MS = 8 * DAY_MS;
 
 /** A pattern the detector found, before its detail is scanned and stored. */
 interface AlarmFinding {
@@ -196,8 +196,10 @@ interface AlarmDeps {
   store: Pick<
     FactoryStore,
     "listRunsFinishedWithin" | "listRunsFinishedBetween" | "recordAlert" | "listAlerts" | "getFiledPattern" | "pauseClaims" | "getWorkItemBySource" | "listStateChanges"
-    | "listHostSleeps" | "listAlertDismissals"
+    | "listHostSleeps" | "listAlertDismissals" | "listSessionHolds"
   >;
+  /** The newest commit time in a session run's folder (design 05-alarms, idle session). Absent, or null: the session's start is used. */
+  lastCommit?: (run: SessionHold) => Promise<Timestamp | null>;
   scanner: EgressScanner;
   clock: Clock;
   log: Logger;
@@ -221,7 +223,7 @@ interface AlarmDeps {
  * hold leave out stalls that followed a host sleep (`sleptStalls`) and the runs no person acts on (`notAFailure`). Returns the alerts this call stored. Safe to run
  * twice and on several replicas at once: the store's conditional insert dedupes.
  */
-export async function alarmStep(d: AlarmDeps, settings: AlarmSettings & { probe_interval_ms: number; spend?: SpendBudgets }): Promise<Alert[]> {
+export async function alarmStep(d: AlarmDeps, settings: AlarmSettings & { probe_interval_ms: number; spend?: SpendBudgets; session_idle_hours?: number }): Promise<Alert[]> {
   const now = d.clock.now();
   const span = Math.max(settings.alarm_window_minutes * 60_000, RERAISE_WINDOW_MS);
   const runs = await d.store.listRunsFinishedWithin(span);
@@ -234,6 +236,7 @@ export async function alarmStep(d: AlarmDeps, settings: AlarmSettings & { probe_
   const stored = await reraise(d, counted, now, settings.alarm_repeat_count, dismissed);
   await holdFiled(d, counted, now);
   stored.push(...(await holdRefused(d, runs, now, dismissed)));
+  if (settings.session_idle_hours !== undefined) stored.push(...(await sessionIdleStep(d, now, settings.session_idle_hours)));
   for (const { held, ...f } of detectAlarms({ runs, restarts, now, settings, skip, dismissed })) {
     // G5: alerts reach the status page, so the detail is scanned as UI text, never stored unscanned.
     const scan = await d.scanner.scan("ui", f.detail);
@@ -250,6 +253,23 @@ export async function alarmStep(d: AlarmDeps, settings: AlarmSettings & { probe_
     }
   }
   if (settings.spend) stored.push(...(await spendStep(d, settings.spend)));
+  return stored;
+}
+
+/** Each open session holding queued runs, idle since the later of its last commit (`lastCommit`) and its start for `hours` or more: one `session_idle` alert per session run, counted in whole hours (design 05-alarms). */
+async function sessionIdleStep(d: AlarmDeps, now: Date, hours: number): Promise<Alert[]> {
+  const stored: Alert[] = [];
+  for (const s of await d.store.listSessionHolds()) {
+    // The run folder starts on the base commit, older than the session: count from the later of the two.
+    const commit = d.lastCommit ? await d.lastCommit(s) : null;
+    const since = Math.max(Date.parse(s.started_at), commit ? Date.parse(commit) : -Infinity);
+    const idle = (now.getTime() - since) / 3_600_000;
+    if (!(idle >= hours)) continue; // NaN (an unreadable time) alerts nothing
+    const count = Math.floor(idle), detail = `the session on ${s.work_item_id} holds queued runs with no new commit for ${count} hour${count === 1 ? "" : "s"}`;
+    const clean = (await d.scanner.scan("ui", detail)).clean;
+    const r = await d.store.recordAlert({ pattern: "session_idle", pattern_key: `session_idle:${s.run_id}`, error_code: "session_idle", count, detail: clean ? detail : null }, SESSION_IDLE_DEDUPE_MS);
+    if (r.created) stored.push(r.alert), d.log.warn("alarm: session_idle", { alert_id: r.alert.id, run_id: s.run_id, count });
+  }
   return stored;
 }
 

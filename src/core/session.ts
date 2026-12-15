@@ -8,7 +8,7 @@ import { IMPLEMENT_KINDS, INTERACTIVE, SESSION_ABANDONED, SESSION_RELEASED, bran
 import { NumstatError, diffGates, scopeGate } from "../shared/pre-push.js";
 import { type LearnedSettingsSource, settingValues } from "../shared/settings-values.js";
 import { itemSizeCaps } from "../shared/size-caps.js"; import { departureLines, sessionDepartures } from "../shared/commands.js";
-import type { Run, RunId, SourceRef, SourceType, WorkItem, WorkItemId, WorkItemPatch } from "../shared/types.js";
+import type { Run, RunId, SourceRef, SourceType, Timestamp, WorkItem, WorkItemId, WorkItemPatch } from "../shared/types.js";
 import { type LocalRoute, TRUSTED_GIT_ENV, baseRefspec, hasTool, prTitle, routeFor, runPushIntents } from "./worker-deps.js";
 import type { AuthProvider, ExternalIdentity } from "../shared/auth-provider.js";
 import type { Clock } from "../interfaces/clock.js";
@@ -540,6 +540,17 @@ export async function abandonSession(d: SessionEnds, o: { id?: WorkItemId; token
   if (!done.ok) return refused("refused: the session has already ended");
   await d.files.remove(file.work_item_id);
   return { ok: true, lines: [`abandoned the session on ${file.work_item_id}; the controller releases the item (${SESSION_RELEASED})`, `the remote branch ${file.branch}, if pushed, and the run folder ${file.folder.workdir} are kept`] };
+}
+
+/** Newest commit time in session run `s`'s folder (`git log -1 --format=%cI`; design 05-alarms); null when not on this host or no commit. */
+export async function sessionLastCommit(
+  files: SessionFiles, run: (cmd: readonly string[], cwd: string) => Promise<{ exit_code: number | null; stdout: string }>, s: { run_id: RunId; work_item_id: WorkItemId },
+): Promise<Timestamp | null> {
+  const file = await files.read(s.work_item_id);
+  if (!file || file.run_id !== s.run_id) return null;
+  const r = await run(["git", "log", "-1", "--format=%cI"], file.folder.workdir).catch(() => null);
+  const at = r && r.exit_code === 0 ? Date.parse(r.stdout.trim()) : Number.NaN;
+  return Number.isNaN(at) ? null : (new Date(at).toISOString() as Timestamp);
 }
 
 /** The one session meant: `id`, else the only open one on this machine. */
