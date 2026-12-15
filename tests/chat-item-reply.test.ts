@@ -4,7 +4,7 @@
 // in memory and a scripted model; no live model call.
 
 import { describe, expect, it } from "vitest";
-import { itemCards } from "../src/api/capabilities/chat.js";
+import { itemCards, namedIn } from "../src/api/capabilities/chat.js";
 import { CHAT_SYSTEM } from "../src/core/chat-system.js";
 import type { LLMProvider, LLMResponse } from "../src/shared/llm-provider.js";
 import type { UserId, WorkItem, WorkItemPatch } from "../src/shared/types.js";
@@ -99,6 +99,30 @@ describe("the items a chat turn answers and keeps", () => {
     const r = await h.ask("Main is green.");
     expect(r.items).toBeUndefined();
     expect((await h.turns())[0]!.item_ids).toBeNull();
+  });
+
+  it("gives a card to a read item the reply names by title or short id, with no show_cards call", async () => {
+    const h = await setup();
+    const [a, b] = [await h.spec("Add a chat panel"), await h.spec("Export the spend table")];
+    await h.spec("Not asked about");
+    const r = await h.ask(`Needs you now: Add a chat panel, and (${b.id.replace(/^wi_/, "").slice(0, 8)}).`);
+    expect(r.items!.cards.map((c) => c.id).sort()).toEqual([a.id, b.id].sort());
+  });
+
+  it("gives no card to a named item that does not wait for the owner", async () => {
+    const h = await setup();
+    await h.running("Building now");
+    const r = await h.ask("Building now is running; nothing is asked of you.");
+    expect(r.items).toBeUndefined();
+  });
+
+  it("namedIn finds read items by short id or exact title only", () => {
+    const read = [
+      { id: "wi_86884c01aaaa", title: "Merge me", merge: true, needs: true },
+      { id: "wi_23b24789bbbb", title: null, merge: false, needs: true },
+      { id: "wi_f5490caccccc", title: "Other", merge: false, needs: true },
+    ];
+    expect(namedIn("Merge me, and 23b24789.", read)).toEqual(["wi_86884c01aaaa", "wi_23b24789bbbb"]);
   });
 
   it("answers one item's card only, and no card for an id the turn did not read", async () => {
