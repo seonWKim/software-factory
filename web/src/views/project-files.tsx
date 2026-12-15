@@ -10,6 +10,7 @@ import { EmptyState } from "../components/ui/notice.js";
 import { Loading } from "../components/ui/parts.js";
 import { PathInput } from "../components/ui/path-input.js";
 import { Textarea } from "../components/ui/textarea.js";
+import { plainError, plainStatus } from "../api/item-commands.js";
 import { t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
 import { ALERT, muted } from "./tasks/shared.js";
@@ -39,7 +40,7 @@ type Answer<T> = { ok: true; value: T } | { ok: false; error: string };
 /** One POST to a project file route: its value, or the server's reason. */
 async function post<T>(url: string, token: string, body: Record<string, string>): Promise<Answer<T>> {
   const r = await postJson<T & { error?: string }>(url, token, body);
-  return r.ok ? { ok: true, value: r.value } : { ok: false, error: r.value.error ?? t("api.http", { status: r.status }) };
+  return r.ok ? { ok: true, value: r.value } : { ok: false, error: plainStatus(r.status, r.value.error) };
 }
 
 /** A sub-path joined under its folder ("" is the base folder). */
@@ -87,7 +88,7 @@ function SubFolder({ project, token, path, name, open, onOpen }: { project: stri
       if (r.ok) setChildren(r.value.entries);
       else setError(r.error);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(plainError(err));
     } finally {
       setBusy(false);
     }
@@ -142,7 +143,7 @@ function Editor({ project, token, path, canWrite }: { project: string; token: st
       setError(r.ok ? null : r.error);
     } catch (err) {
       setState("failed");
-      setError(err instanceof Error ? err.message : String(err));
+      setError(plainError(err));
     } finally {
       saving.current = false;
     }
@@ -167,7 +168,7 @@ function Editor({ project, token, path, canWrite }: { project: string; token: st
         latest.current = r.value.text ?? "";
         setText(latest.current);
       },
-      (err: unknown) => live && setError(err instanceof Error ? err.message : String(err)),
+      (err: unknown) => live && setError(plainError(err)),
     );
     return () => {
       live = false;
@@ -234,7 +235,7 @@ function SetFolderDialog({ project, name, current, token, returnFocusTo, onSaved
       onSaved(r.value.folder);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(plainError(err));
     } finally {
       setBusy(false);
     }
@@ -274,7 +275,7 @@ export function ProjectFiles({ project, name, token, canWrite }: { project: stri
     setOpen(null);
     void post<{ folder: string | null; entries: Entry[] }>(TREE_PATH, token, { project, path: "" }).then(
       (r) => live && (r.ok ? setRoot(r.value) : setError(r.error)),
-      (err: unknown) => live && setError(err instanceof Error ? err.message : String(err)),
+      (err: unknown) => live && setError(plainError(err)),
     );
     return () => {
       live = false;

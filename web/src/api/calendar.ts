@@ -2,8 +2,8 @@
 // POST /api/v1/calendar/sync (postCalendarSync), GET /api/v1/calendar, POST /api/v1/calendar/connect and POST
 // /api/v1/calendar/disconnect.
 
-import { t } from "../i18n/index.js";
 import { postJson, useApi } from "./client.js";
+import { plainStatus } from "./item-commands.js";
 import { API } from "./routes.js";
 import type { CalendarSync, EventRow } from "./tasks.js";
 
@@ -83,7 +83,7 @@ export function useCalendarEvents(from: string, to: string) {
  */
 export async function postCalendarSync(token: string, from: string, to: string): Promise<{ ok: true } | { ok: false; error: string }> {
   const r = await postJson<{ error?: string }>(API.calendarSync, token, { from, to });
-  return r.ok ? { ok: true } : { ok: false, error: r.value.error ?? t("api.http", { status: r.status }) };
+  return r.ok ? { ok: true } : { ok: false, error: plainStatus(r.status, r.value.error) };
 }
 
 /** The source name the read gives the owner's own events: the only ones the page edits or deletes. */
@@ -112,7 +112,7 @@ type Answer = { ok: true; sync: CopyResult } | { ok: false; error: string };
 
 async function postLocal(path: string, token: string, body: unknown): Promise<Answer> {
   const r = await postJson<{ error?: string; sync?: CopyResult }>(path, token, body);
-  return r.ok ? { ok: true, sync: r.value.sync ?? { state: "off" } } : { ok: false, error: r.value.error ?? t("api.http", { status: r.status }) };
+  return r.ok ? { ok: true, sync: r.value.sync ?? { state: "off" } } : { ok: false, error: plainStatus(r.status, r.value.error) };
 }
 
 /** POST /api/v1/calendar/local-events: adds the event under the caller-made `le_` id, so a retry stores one; `sync` copies it too. */
@@ -169,7 +169,7 @@ export async function postCalendarConnect(token: string, plugin: string, own?: {
   const plain = own === undefined ? { plugin } : { plugin, own_client: true, ...(own.values === undefined ? {} : { values: own.values }) };
   const body = write ? { ...plain, write } : plain;
   const r = await postJson<{ state?: string; needs?: string[]; consent_url?: string; events?: number | null; error?: string }>(API.calendarConnect, token, body);
-  if (!r.ok) return { ok: false, error: r.value.error ?? t("api.http", { status: r.status }) };
+  if (!r.ok) return { ok: false, error: plainStatus(r.status, r.value.error) };
   const v = r.value;
   if (v.state === "needs_input") return { ok: true, state: "needs_input", needs: v.needs ?? [] };
   if (v.state === "signing_in") return { ok: true, state: "signing_in", consent_url: v.consent_url ?? "" };
@@ -179,5 +179,5 @@ export async function postCalendarConnect(token: string, plugin: string, own?: {
 /** POST /api/v1/calendar/disconnect. A refusal comes back as `{ ok: false, error }`. */
 export async function postCalendarDisconnect(token: string, plugin: string): Promise<{ ok: true } | { ok: false; error: string }> {
   const r = await postJson<{ error?: string }>(API.calendarDisconnect, token, { plugin });
-  return r.ok ? { ok: true } : { ok: false, error: r.value.error ?? t("api.http", { status: r.status }) };
+  return r.ok ? { ok: true } : { ok: false, error: plainStatus(r.status, r.value.error) };
 }
