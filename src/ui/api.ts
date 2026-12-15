@@ -168,7 +168,6 @@ class ApiCtx {
   data(): DataCtx {
     return { store: this.d.store, text: (v) => this.text(v), now: this.now, askToken: this.d.settings?.ask ? this.d.settings.csrfToken : null };
   }
-
   private readonly labels = new Map<string, Promise<string>>();
 
   /** The stored label of a project key; the unknown-project text when none is stored. */
