@@ -91,19 +91,22 @@ const rowsOf = (list: HTMLElement) => [...list.querySelectorAll("section")] as H
 const dialog = () => screen.getByRole("dialog");
 
 /**
- * Opens Import, which lists what the scan found of the tab's kind, picks the one item, and imports it; the dialog
- * stays open with the item's result until Close.
+ * Opens Import and walks the wizard: the Skills tab opens on its Skills step, the MCP and Tools tabs on the MCP servers
+ * step. It selects the one found row, continues to the review and imports; the Done step counts the stored item until Close.
  */
 async function importOne(tab: string) {
-  const [item, label] = tab === "Skills" ? [FOUND[1]!, "Import deploy from Codex"] : [FOUND[0]!, "Import docs-search from Claude Code"];
+  const [item, steps] = tab === "Skills" ? [FOUND[1]!, 2] : [FOUND[0]!, 1];
   fireEvent.click(screen.getByRole("button", { name: "Import…" }));
-  fireEvent.click(await within(dialog()).findByRole("checkbox", { name: label }));
-  fireEvent.click(within(dialog()).getByRole("button", { name: "Import 1" }));
+  const footer = () => dialog().querySelector("footer")!;
+  const go = (name: string) => fireEvent.click(within(footer()).getByRole("button", { name }));
+  fireEvent.click(await within(dialog()).findByRole("checkbox", { name: /1 found/ }));
+  for (let n = 0; n < steps; n++) go("Continue");
+  await within(dialog()).findByText("Nothing is overwritten: only new things are added");
+  go("Continue");
   await waitFor(() => expect(posts.at(-1)).toEqual({ url: "/api/v1/plugins/import", body: { items: [{ kind: item.kind, source: item.source, name: item.name }] } }));
-  const results = await within(dialog()).findByRole("list", { name: "Import results" });
-  expect(results.textContent).toContain(`${item.name}`);
-  expect(results.textContent).toContain("Stored");
-  fireEvent.click(within(dialog()).getByRole("button", { name: "Close" }));
+  await within(dialog()).findByText("Import setup · 4 of 4");
+  expect(dialog().querySelector('[data-import-tile="added"] dd')!.textContent).toBe("1");
+  go("Close");
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 }
 

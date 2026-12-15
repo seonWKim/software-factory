@@ -74,7 +74,7 @@ const IMPLEMENTATIONS: { name: string; storesBranches: boolean; make: () => Brok
     name: "PassportToolBroker over LocalToolBroker",
     storesBranches: true,
     make: () => {
-      const checker: PassportChecker = { check: async () => ({ allow: true }) as Awaited<ReturnType<PassportChecker["check"]>> };
+      const checker: PassportChecker = { check: async () => ({ allow: true }) as Awaited<ReturnType<PassportChecker["check"]>>, refuse: async () => {} };
       const passportOf = (run: string) => (run === RUN ? { token: "passport", project: "p", branch: "factory/contract" } : null);
       return { broker: new PassportToolBroker(local(), { checker, passportOf }), held, lost };
     },

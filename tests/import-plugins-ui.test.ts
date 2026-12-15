@@ -3,9 +3,10 @@
 // The Plugins page's import (design 11-import-page, 2026-11-15, phase 2): GET /api/v1/plugins/import lists what the
 // user-level Claude Code and Codex configs hold, with an imported flag, and writes nothing; POST stores the selected
 // items as `factory plugins import` does, as the page's factory user. Both pass the dashboard's request guards first,
-// and no env or header value reaches a response body or a store row. The page's Import button on each tab opens a
-// dialog with a checkbox per found item: those tests set up jsdom themselves (the server modules cannot load under
-// jsdom's URL, so the file runs in node).
+// and no env or header value reaches a response body or a store row. The Import button on each Plugins tab and the
+// Import setup card of Settings › General open a four-step dialog (design 11-plugin-import): Skills, MCP servers,
+// Review, Done. Those tests set up jsdom themselves (the server modules cannot load under jsdom's URL, so the file
+// runs in node).
 
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -434,6 +435,7 @@ describe("GET /api/v1/plugins: imported MCP servers are read from their source f
 // tsconfig.test.json checks this file without JSX, so the page is built with createElement and its .tsx module is
 // loaded by a specifier the node check skips.
 const PAGE_MODULE = "../web/src/views/plugins.js";
+const GENERAL_MODULE = "../web/src/views/settings/general.js";
 type Rtl = typeof import("@testing-library/react");
 let rtl: Rtl;
 let React: typeof import("react");
@@ -471,7 +473,7 @@ const SCAN: PluginsImportView = {
  * The page over a fake fetch; returns the import posts it sent and each import read's token. `hold`: the POST answers
  * only once it settles. `after`: the list the page reads once a POST was sent (the rows the import stored).
  */
-function page(view: PluginsView = PAGE, o: { hold?: Promise<void>; after?: PluginsView; results?: (i: { kind: string; source: string; name: string }) => Record<string, unknown> } = {}) {
+function page(view: PluginsView = PAGE, o: { hold?: Promise<void>; after?: PluginsView; scan?: PluginsImportView; results?: (i: { kind: string; source: string; name: string }) => Record<string, unknown> } = {}) {
   const posts: { url: string; init: RequestInit }[] = [];
   const reads: (string | undefined)[] = [];
   const reply = (v: unknown) => new Response(JSON.stringify(v), { status: 200, headers: { "content-type": "application/json" } });
@@ -485,7 +487,7 @@ function page(view: PluginsView = PAGE, o: { hold?: Promise<void>; after?: Plugi
     if (url === "/api/v1/plugins") return reply(posts.length > 0 && o.after ? o.after : view);
     if (url === PATH) {
       reads.push((init?.headers as Record<string, string> | undefined)?.["x-csrf-token"]);
-      return reply(SCAN);
+      return reply(o.scan ?? SCAN);
     }
     return new Response("{}", { status: 404 });
   }));
@@ -503,86 +505,143 @@ async function openImport(): Promise<void> {
 }
 
 const dialog = () => document.querySelector("dialog[data-dialog]") as HTMLElement;
-const boxes = () => rtl.within(dialog()).queryAllByRole("checkbox") as HTMLButtonElement[];
+const boxes = () => rtl.within(dialog()).queryAllByRole("checkbox") as HTMLInputElement[];
 
 describe("Plugins page: Import", () => {
-  it("each of the MCP, Skills and Tools tabs has an Import button that opens a dialog of checkboxes", async () => {
+  /** The step counter line the dialog shows. */
+  const eyebrow = () => rtl.within(dialog()).getByText(/^Import setup · \d of 4$/).textContent;
+  // The footer's buttons: the header's close icon is named Close too.
+  const click = (name: string) => rtl.fireEvent.click(rtl.within(dialog().querySelector("footer")!).getByRole("button", { name }));
+  const tile = (key: string) => dialog().querySelector(`[data-import-tile="${key}"] dd`)!.textContent;
+  /** Waits for the scan to land: the dialog's rows are in. */
+  const ready = () => rtl.waitFor(() => expect(boxes().length).toBeGreaterThan(0));
+
+  it("the Skills tab opens the dialog on step 1, the MCP and Tools tabs on step 2; each reads with the page's token", async () => {
     const s = page();
-    const expected: Record<string, string[]> = {
-      MCP: ["Import docs from Claude Code", "Import search from Codex", "Import sneaky from Claude Code"],
-      Skills: ["Import review-helper from Claude Code", "Import deploy from Codex"],
-      Tools: ["Import docs from Claude Code", "Import search from Codex", "Import sneaky from Claude Code"],
-    };
-    for (const tab of ["MCP", "Skills", "Tools"]) {
+    const expected: Record<string, string> = { Skills: "Import setup · 1 of 4", MCP: "Import setup · 2 of 4", Tools: "Import setup · 2 of 4" };
+    for (const tab of ["Skills", "MCP", "Tools"]) {
       rtl.fireEvent.click(rtl.screen.getByRole("tab", { name: tab }));
       await openImport();
-      await rtl.waitFor(() => expect(boxes().map((b) => b.getAttribute("aria-label"))).toEqual(expected[tab]));
-      rtl.fireEvent.click(rtl.within(dialog()).getByRole("button", { name: "Cancel" }));
+      await ready();
+      expect(eyebrow()).toBe(expected[tab]);
+      rtl.fireEvent.click(rtl.within(dialog()).getByRole("button", { name: "Close" }));
       await rtl.waitFor(() => expect(dialog()).toBeNull());
     }
     expect(s.reads.every((t) => t === TOKEN)).toBe(true);
   });
 
-  it("an already-imported entry shows as imported and checked; it and a refused one cannot be selected", async () => {
+  it("a step shows one row per source with its count; an imported row is checked and off, and nothing is selected at the start", async () => {
     page();
+    rtl.fireEvent.click(rtl.screen.getByRole("tab", { name: "Skills" }));
     await openImport();
-    await rtl.waitFor(() => expect(boxes()).toHaveLength(3));
-    const [docs, search, sneaky] = boxes();
-    expect(docs!.disabled).toBe(false);
-    expect(search!.disabled).toBe(true);
-    expect(search!.getAttribute("aria-checked")).toBe("true");
-    expect(search!.closest("li")!.textContent).toContain("Imported");
-    expect(sneaky!.disabled).toBe(true);
-    expect(sneaky!.closest("li")!.textContent).toContain("secret_file_access");
-    expect(docs!.closest("li")!.textContent).toContain("DOCS_TOKEN");
+    await ready();
+    const rows = [...dialog().querySelectorAll("[data-import-row]")];
+    expect(rows.map((r) => r.textContent)).toEqual(["Skills · 1 foundClaude Code", "Skills · 0 foundCodex"]);
+    const [claude, codex] = boxes();
+    expect(claude!.checked).toBe(false);
+    expect(claude!.disabled).toBe(false);
+    expect(codex!.checked).toBe(true);
+    expect(codex!.disabled).toBe(true);
+    expect(rtl.within(dialog()).queryByRole("button", { name: "Back" })).toBeNull();
+    // MCP servers: the refused one is not counted.
+    click("Continue");
+    expect(eyebrow()).toBe("Import setup · 2 of 4");
+    expect([...dialog().querySelectorAll("[data-import-row]")].map((r) => r.textContent)).toEqual(["MCP servers · 1 foundClaude Code", "MCP servers · 0 foundCodex"]);
+    click("Back");
+    expect(eyebrow()).toBe("Import setup · 1 of 4");
   });
 
-  it("Import posts the checked items with the token; the dialog stays open with each result until Close", async () => {
+  it("the left panel shows the Gongbang mark and wordmark and the safety line", async () => {
+    page();
+    await openImport();
+    await ready();
+    expect(dialog().querySelector('[data-testid="brand-mark"]')).not.toBeNull();
+    expect(dialog().textContent).toContain("Gongbang");
+    expect(dialog().textContent).toContain("Your keys stay where they are");
+  });
+
+  it("Skip this step clears its selection and moves on; the review then has nothing to import", async () => {
     const s = page();
     rtl.fireEvent.click(rtl.screen.getByRole("tab", { name: "Skills" }));
     await openImport();
-    await rtl.waitFor(() => expect(boxes()).toHaveLength(2));
-    const confirm = rtl.within(dialog()).getByRole("button", { name: "Import 0" }) as HTMLButtonElement;
-    expect(confirm.disabled).toBe(true);
+    await ready();
     rtl.fireEvent.click(boxes()[0]!);
-    rtl.fireEvent.click(rtl.within(dialog()).getByRole("button", { name: "Import 1" }));
-    await rtl.waitFor(() => expect(s.posts).toHaveLength(1));
-    expect(s.posts[0]!.url).toBe(PATH);
-    expect((s.posts[0]!.init.headers as Record<string, string>)["x-csrf-token"]).toBe(TOKEN);
-    expect(JSON.parse(String(s.posts[0]!.init.body))).toEqual({ items: [{ kind: "skill", source: "claude", name: "review-helper" }] });
-    const results = await rtl.within(dialog()).findByRole("list", { name: "Import results" });
-    expect(results.textContent).toContain("review-helper");
-    expect(results.textContent).toContain("Stored");
-    expect(dialog()).not.toBeNull();
-    rtl.fireEvent.click(rtl.within(dialog()).getByRole("button", { name: "Close" }));
-    await rtl.waitFor(() => expect(dialog()).toBeNull());
+    click("Skip this step");
+    click("Skip this step");
+    expect(eyebrow()).toBe("Import setup · 3 of 4");
+    expect(dialog().textContent).toContain("Selected: 0");
+    expect((rtl.within(dialog()).getByRole("button", { name: "Continue" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(s.posts).toHaveLength(0);
   });
 
-  it("while the import runs the confirm button says Importing… and is off", async () => {
+  it("the review shows the ok notice and what was left out with its rules; Continue posts every selected item once, then the tiles count the results", async () => {
     let release!: () => void;
     const s = page(PAGE, { hold: new Promise<void>((r) => (release = r)) });
     rtl.fireEvent.click(rtl.screen.getByRole("tab", { name: "Skills" }));
     await openImport();
-    await rtl.waitFor(() => expect(boxes()).toHaveLength(2));
+    await ready();
     rtl.fireEvent.click(boxes()[0]!);
-    rtl.fireEvent.click(rtl.within(dialog()).getByRole("button", { name: "Import 1" }));
+    click("Continue");
+    await ready();
+    rtl.fireEvent.click(boxes()[0]!);
+    click("Continue");
+    expect(eyebrow()).toBe("Import setup · 3 of 4");
+    expect(rtl.within(dialog()).getByText("Nothing is overwritten: only new things are added").closest("[data-tone]")!.getAttribute("data-tone")).toBe("ok");
+    expect(rtl.within(dialog()).getByText("Not brought over")).toBeTruthy();
+    expect(dialog().textContent).toContain("sneaky · Claude Code · Refused: secret_file_access");
+    click("Continue");
     await rtl.waitFor(() => expect(s.posts).toHaveLength(1));
-    const busy = await rtl.within(dialog()).findByRole("button", { name: "Importing…" });
-    expect((busy as HTMLButtonElement).disabled).toBe(true);
+    expect((await rtl.within(dialog()).findByRole("button", { name: "Importing…" }) as HTMLButtonElement).disabled).toBe(true);
     release();
-    await rtl.within(dialog()).findByRole("list", { name: "Import results" });
-    expect(rtl.within(dialog()).queryByRole("button", { name: "Importing…" })).toBeNull();
+    await rtl.waitFor(() => expect(eyebrow()).toBe("Import setup · 4 of 4"));
+    expect(s.posts[0]!.url).toBe(PATH);
+    expect((s.posts[0]!.init.headers as Record<string, string>)["x-csrf-token"]).toBe(TOKEN);
+    expect(JSON.parse(String(s.posts[0]!.init.body))).toEqual({
+      items: [{ kind: "skill", source: "claude", name: "review-helper" }, { kind: "mcp_server", source: "claude", name: "docs" }],
+    });
+    expect([tile("added"), tile("already"), tile("skipped")]).toEqual(["2", "0", "0"]);
+    for (const label of ["Added", "Already here", "Skipped"]) expect(rtl.within(dialog()).getByText(label)).toBeTruthy();
+    click("Close");
+    await rtl.waitFor(() => expect(dialog()).toBeNull());
   });
 
-  it("shows a refused item with its rules and an already added one, in plain words", async () => {
-    page(PAGE, { results: (i) => (i.name === "docs" ? { outcome: "refused", rules: ["secret_file_access"] } : {}) });
+  it("the review leaves out the Not brought over paragraph when the scan refused nothing", async () => {
+    page(PAGE, { scan: { ...SCAN, items: SCAN.items.filter((i) => i.refused.length === 0) } });
+    rtl.fireEvent.click(rtl.screen.getByRole("tab", { name: "Skills" }));
     await openImport();
-    await rtl.waitFor(() => expect(boxes()).toHaveLength(3));
+    await ready();
+    click("Skip this step");
+    click("Skip this step");
+    expect(eyebrow()).toBe("Import setup · 3 of 4");
+    expect(rtl.within(dialog()).queryByText("Not brought over")).toBeNull();
+  });
+
+  it("a second import of the same items reports Added 0", async () => {
+    page(PAGE, { results: () => ({ outcome: "already_added" }) });
+    rtl.fireEvent.click(rtl.screen.getByRole("tab", { name: "Skills" }));
+    await openImport();
+    await ready();
     rtl.fireEvent.click(boxes()[0]!);
-    rtl.fireEvent.click(rtl.within(dialog()).getByRole("button", { name: "Import 1" }));
-    const results = await rtl.within(dialog()).findByRole("list", { name: "Import results" });
-    expect(results.textContent).toContain("Refused: secret_file_access");
-    expect(results.textContent).not.toMatch(/sha256|description_hash/);
+    click("Continue");
+    click("Skip this step");
+    click("Continue");
+    await rtl.waitFor(() => expect(eyebrow()).toBe("Import setup · 4 of 4"));
+    expect([tile("added"), tile("already"), tile("skipped")]).toEqual(["0", "1", "0"]);
+  });
+
+  it("refused and not found results count as Skipped, updated ones as Added", async () => {
+    page(PAGE, { results: (i) => ({ outcome: i.name === "review-helper" ? "refused" : i.name === "docs" ? "updated" : "not_found", rules: [] }) });
+    rtl.fireEvent.click(rtl.screen.getByRole("tab", { name: "Skills" }));
+    await openImport();
+    await ready();
+    rtl.fireEvent.click(boxes()[0]!);
+    click("Continue");
+    await ready();
+    rtl.fireEvent.click(boxes()[0]!);
+    click("Continue");
+    click("Continue");
+    await rtl.waitFor(() => expect(eyebrow()).toBe("Import setup · 4 of 4"));
+    expect([tile("added"), tile("already"), tile("skipped")]).toEqual(["1", "0", "1"]);
   });
 
   it("the stored rows show on the tab at once, marked New with the summary notice; a tab change clears both", async () => {
@@ -591,9 +650,11 @@ describe("Plugins page: Import", () => {
     rtl.fireEvent.click(rtl.screen.getByRole("tab", { name: "Skills" }));
     expect(await rtl.screen.findByText(/No skill yet/)).toBeTruthy();
     await openImport();
-    await rtl.waitFor(() => expect(boxes()).toHaveLength(2));
+    await ready();
     rtl.fireEvent.click(boxes()[0]!);
-    rtl.fireEvent.click(rtl.within(dialog()).getByRole("button", { name: "Import 1" }));
+    click("Continue");
+    click("Skip this step");
+    click("Continue");
     const table = await rtl.screen.findByRole("region", { name: "Skills" });
     // The dialog stayed open while the empty tab filled.
     expect(dialog()).not.toBeNull();
@@ -601,10 +662,9 @@ describe("Plugins page: Import", () => {
     expect(row.querySelector("[data-new]")).not.toBeNull();
     expect(row.textContent).toContain("Claude Code");
     expect(row.textContent).toContain(skill.path);
-    // The notice on the page, not only the screen reader's status region.
     const notice = () => rtl.screen.queryByText("Imported 1; 0 already added.", { ignore: "[data-toast], script, style" });
     expect(notice()).not.toBeNull();
-    rtl.fireEvent.click(rtl.within(dialog()).getByRole("button", { name: "Close" }));
+    click("Close");
     rtl.fireEvent.click(rtl.screen.getByRole("tab", { name: "MCP" }));
     rtl.fireEvent.click(rtl.screen.getByRole("tab", { name: "Skills" }));
     const again = await rtl.screen.findByRole("region", { name: "Skills" });
@@ -630,5 +690,25 @@ describe("Plugins page: Import", () => {
     expect(button().getAttribute("title")).toBe("This server cannot change plugins from the page.");
     expect(document.body.textContent).not.toContain("Import is not available in the dashboard yet");
     for (const status of rtl.screen.queryAllByRole("status")) expect(status.textContent ?? "").not.toMatch(/factory |npm run|in a terminal/);
+  });
+});
+
+describe("Settings › General: Import setup", () => {
+  it("has an Import setup card whose button opens the dialog on step 1 with the settings token", async () => {
+    const reads: (string | undefined)[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (url !== PATH) return new Response("{}", { status: 404 });
+      reads.push((init?.headers as Record<string, string> | undefined)?.["x-csrf-token"]);
+      return new Response(JSON.stringify(SCAN), { status: 200, headers: { "content-type": "application/json" } });
+    }));
+    const { GeneralTab } = (await import(/* @vite-ignore */ GENERAL_MODULE)) as { GeneralTab: FunctionComponent<{ view: unknown }> };
+    const view = { as_of: PAGE.as_of, csrf_token: "settings-token", repo: "o/r", project: null, project_keys: [], keys: [], pr_only: [], ignored: [], history: [] };
+    const client = new ReactQuery.QueryClient({ defaultOptions: { queries: { retry: false } } });
+    rtl.render(React.createElement(ReactQuery.QueryClientProvider, { client }, React.createElement(GeneralTab, { view })));
+    expect(rtl.screen.getByRole("region", { name: "Import setup" })).toBeTruthy();
+    rtl.fireEvent.click(rtl.screen.getByRole("button", { name: "Import setup…" }));
+    await rtl.waitFor(() => expect(boxes().length).toBeGreaterThan(0));
+    expect(rtl.within(dialog()).getByText("Import setup · 1 of 4")).toBeTruthy();
+    expect(reads).toEqual(["settings-token"]);
   });
 });
