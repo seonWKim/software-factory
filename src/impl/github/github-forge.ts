@@ -3,7 +3,7 @@ import type { PrCheckResult, SourceRef } from "../../shared/types.js";
 import type { ExternalIdentity } from "../../shared/auth-provider.js";
 import { FORGE_AUTH, GITHUB_RATE_LIMITED, NETWORK_UNAVAILABLE, networkDetail, unreachableHost } from "../../shared/policy.js"; import { githubRateLimitMessage } from "../../core/forge-rate-limit.js";
 import { fixReferences, isRevertSubject, revertedShas, subjectOf, unique } from "../../core/links.js";
-import type { BaseChecks, BasePushInput, BranchPushInput, ChangeLinks, ClosePrInput, Forge, OpenPrInput, ForgeEvent, ForgePollResult, MainRun, PrChecks, PrLineComment, PrMergeMethod, PrMergeResult } from "../../shared/forge.js";
+import type { BaseChecks, BasePushInput, BranchPushInput, ChangeLinks, ClosePrInput, Forge, OpenPrInput, ForgeEvent, ForgePollResult, MainRun, MainRunsOptions, PrChecks, PrLineComment, PrMergeMethod, PrMergeResult } from "../../shared/forge.js";
 import type { GitHubApi, GitHubCredentials } from "../../interfaces/github-credentials.js";
 import { factoryGit, factoryRemoteUrl } from "../broker/trusted-git.js";
 import { pushBaseToOrigin } from "../git/base-push.js";
@@ -499,8 +499,8 @@ export class GitHubForge implements Forge {
   }
 
   /** The commits last pushed to the base branch with their checks (readMainRuns). */
-  mainRuns(): Promise<MainRun[]> {
-    return readMainRuns(this.client, this.base, this.baseBranch);
+  mainRuns(options?: MainRunsOptions): Promise<MainRun[]> {
+    return readMainRuns(this.client, this.base, this.baseBranch, options);
   }
 
   /**

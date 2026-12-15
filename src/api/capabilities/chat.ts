@@ -225,7 +225,7 @@ async function turnRunner(
     const held = result?.ok ? result.held : undefined;
     const built = result?.ok ? result.built : undefined;
     // A card that cannot be built leaves the cards out, never the reply; only an answered turn builds them.
-    const items = result?.ok ? await itemCards(read.items(), (id) => itemDetail(c, id)).catch(() => undefined) : undefined;
+    const items = result?.ok ? await itemCards(read.items(), [...(result.shown ?? []), ...namedIn(result.reply, read.items())], (id) => itemDetail(c, id)).catch(() => undefined) : undefined;
     const shownIds = items ? [...items.cards.map((card) => card.id), ...(items.bulk?.rows.map((r) => r.id) ?? [])] : undefined;
     // The item build_change started belongs to the turn, whether or not a card could be built.
     const item_ids = built === undefined ? shownIds : [...new Set([...(shownIds ?? []), built])];
@@ -526,13 +526,19 @@ async function itemDetail(c: Ctx, id: string) {
   return answerOf<ChatItemDetail>(await api(c.d, new URL(`http://chat/api/v1/items/${encodeURIComponent(id)}`)));
 }
 
+/** The ids of the read items a reply names, by short id or exact title (design 04-chat-agent, cards). */
+export function namedIn(reply: string, read: readonly ReadItem[]): string[] {
+  return read.filter((it) => reply.includes(shortOf(it.id)) || (it.title !== null && it.title !== "" && reply.includes(it.title))).map((it) => it.id);
+}
+
 /**
- * The item cards of a turn (design 09-dashboard-chat-replies): the first 8 of the items its reads
- * returned that need the owner, whatever the reply names. Two or more that the owner may merge are one bulk card; each other one that waits for the owner is a card.
+ * The item cards of a turn (design 04-chat-agent, 09-dashboard-chat-replies): the first 8 of the items the turn's show_cards
+ * calls or its reply named (`shown`, by short or full id) that one of its reads returned and that need the owner; no call, no card. Two or more of them that the owner may merge are one bulk card; each other one that waits for the owner is a card.
  * Everything a card shows comes from the item's stored detail, never from the model's text. The 8 are counted before the groups.
  */
-export async function itemCards(read: readonly ReadItem[], detail: (id: string) => Promise<ChatItemDetail | { status: number }>) {
-  const named = read.filter((it) => it.needs).slice(0, CARDS_MAX);
+export async function itemCards(read: readonly ReadItem[], shown: readonly string[], detail: (id: string) => Promise<ChatItemDetail | { status: number }>) {
+  const wanted = new Set(shown.map(shortOf));
+  const named = read.filter((it) => it.needs && wanted.has(shortOf(it.id))).slice(0, CARDS_MAX);
   const details = async (rows: readonly ReadItem[]) =>
     (await Promise.all(rows.map((it) => detail(it.id)))).filter((d): d is ChatItemDetail => !("status" in d));
   const [toMerge, others] = await Promise.all([details(named.filter((it) => it.merge)), details(named.filter((it) => !it.merge))]);
@@ -557,7 +563,7 @@ async function withItems<M extends { role?: unknown; created_at?: unknown; tool_
   const cards = new Map<M, unknown>();
   await Promise.all(turns.map(async (t) => {
     const reply = messages.findLast((m) => m.role === "assistant" && !(m.tool_calls as unknown[] | undefined)?.length && String(m.created_at) >= t.created_at && String(m.created_at) <= t.finished_at!);
-    const items = reply && await itemCards(t.item_ids!.map((id) => ({ id, title: null, merge: true, needs: true })), (id) => itemDetail(c, id)).catch(() => undefined);
+    const items = reply && await itemCards(t.item_ids!.map((id) => ({ id, title: null, merge: true, needs: true })), t.item_ids!, (id) => itemDetail(c, id)).catch(() => undefined);
     if (items) cards.set(reply, items);
   }));
   return messages.map((m) => (cards.has(m) ? { ...m, items: cards.get(m) } : m));

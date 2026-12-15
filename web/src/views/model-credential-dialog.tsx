@@ -7,6 +7,7 @@ import { Disclosure } from "../components/ui/disclosure.js";
 import { Field } from "../components/ui/field.js";
 import { Input, PASSWORD } from "../components/ui/input.js";
 import { ErrorNote } from "../components/ui/parts.js";
+import { plainError } from "../api/item-commands.js";
 import { t } from "../i18n/index.js";
 
 // The Add model credential dialog (design 09-status-page): one masked field per secret the agent runner declares for
@@ -53,7 +54,7 @@ export function ModelCredentialDialog({ onClose }: { onClose: () => void }) {
       await Promise.all([API.overview, API.pauses].map((k) => client.invalidateQueries({ queryKey: [k] })));
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(plainError(err));
     } finally {
       setBusy(false);
     }

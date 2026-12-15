@@ -1,7 +1,7 @@
 // The `routed` ScheduleAction (design 08-schedules, docs/plugins/schedule-action.md): hands each fired occurrence
 // to the route of its schedule's action kind (build, agent, feedback, improve or check_page;
 // src/controller/units/schedule/plugins/), bound to ports over the store, the agent runner and the egress scanner. An agent call gets exactly the read-only
-// tools Read, Glob and Grep, in a fresh detached checkout, with deny_paths and no writable path, unless the route
+// tools Read, Glob and Grep and, on a runner that exposes broker tools, the status read FACTORY_READ_TOOL, in a fresh detached checkout, with deny_paths and no writable path, unless the route
 // passes the run its schedule's grants handed out (a feedback schedule's, by ScheduleGrantBroker in
 // src/core/schedule-grants.ts, which compose binds): then that run's tools, broker tools, repo and writable paths.
 // A run with a writable path gets its checkout as a read-only path, so a harness that allows writes in its workdir (claude-code) still lets
@@ -15,19 +15,46 @@ import type { Contexts } from "../../plugin-api.js";
 import type { ActionPorts, AgentAnswer } from "../../controller/units/schedule/plugins/ports.js";
 import type { Schedule } from "../../shared/stores/schedule.js";
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import type { GrantBrokerDeps } from "../../core/schedule-grants.js";
+import type { FactoryReadTool, FactoryReads, GrantBrokerDeps } from "../../core/schedule-grants.js";
 import type { ToolSpec } from "../../shared/tools/types.js";
 import { type RunId, type Timestamp, type WorkItemId, usageTokens } from "../../shared/types.js";
 import type { ScheduleAction } from "../../interfaces/schedule-action.js";
+import type { EgressScanner } from "../../shared/egress-scanner.js";
+import type { FactoryStore } from "../../interfaces/factory-store.js";
+import type { Loaded } from "../../load-config.js";
+import type { ServerDeps } from "../../ui/server.js";
+import type { UiSettings } from "../../ui/settings-api.js";
 
-/** What ScheduleGrantBroker reads and runs on this machine: core may not import node's I/O (tests/boundaries.test.ts). Compose adds the tools. */
-export const nodeGrantDeps: Omit<GrantBrokerDeps, "tools"> = {
+/** What ScheduleGrantBroker reads and runs on this machine: core may not import node's I/O (tests/boundaries.test.ts). Compose adds the tools and the status read. */
+export const nodeGrantDeps: Omit<GrantBrokerDeps, "tools" | "read"> = {
   exists: existsSync,
   mkdir: async (p) => void (await mkdir(p, { recursive: true })),
   exec: (file, args, signal) => new Promise((res, rej) => {
     execFile(file, [...args], { timeout: 30_000, maxBuffer: 1_000_000, ...(signal ? { signal } : {}) }, (err, stdout) => (err ? rej(err) : res(stdout)));
   }),
 };
+
+/**
+ * The read port compose binds for schedule.factory_read (design 08-schedules-actions): a GET capability called over the
+ * deps the dashboard reads it with, so each gives its own answer: `lease_ms` ranks a running run with a stale heartbeat
+ * stuck, and the Settings give overview.brief its project and review_time. Each answer is withheld. The api, ui and
+ * config modules load on the first call, so this adapter adds no import cycle to compose.
+ */
+export function statusRead(loaded: Pick<Loaded, "file" | "config">, d: { store: FactoryStore; clock: ServerDeps["clock"]; scanner: EgressScanner }): GrantBrokerDeps["read"] {
+  return async (id, input) => {
+    const [{ callCapability }, { REGISTRY }, { Withholder }, ui, { settingsBase }, { uiUserId }] = await Promise.all([
+      import("../../api/registry.js"), import("../../api/index.js"), import("../../ui/withhold.js"), import("../../ui/settings-api.js"),
+      import("../../core/settings-base.js"), import("../../config-values.js"),
+    ]);
+    const { owner, name } = loaded.config.repo;
+    const settings: UiSettings = {
+      base: settingsBase(loaded), repo: { owner, name }, actor: uiUserId(loaded.file.ui) ?? "anonymous",
+      resolveProject: ui.storeProjectResolver(d.store, { owner, name }), csrfToken: ui.newCsrfToken(),
+    };
+    const deps: Pick<ServerDeps, "store" | "clock" | "scanner" | "lease_ms" | "settings"> = { ...d, lease_ms: loaded.config.lease_ms, settings };
+    return callCapability(REGISTRY, deps as ServerDeps, id, input, new Withholder(d.scanner));
+  };
+}
 
 /**
  * The read-only paths of a schedule run with a writable path: its checkout, so a harness that allows writes in its workdir (claude-code) lets
@@ -55,6 +82,12 @@ export const KNOWN_ITEMS_MAX = 200;
 const KNOWN_ITEMS_READ = 1000;
 
 const SYSTEM_PROMPT = "You run a scheduled task on this repository. You can read files and search them (Read, Glob, Grep); you cannot change, run or send anything. Answer the task below.";
+/** The status read tool (FACTORY_READ_TOOL) and its reads (FACTORY_READS), typed as core's so the compiler keeps them equal: an adapter imports no core value. */
+const FACTORY_READ_TOOL: FactoryReadTool = "schedule.factory_read";
+const FACTORY_READS: FactoryReads = ["overview.brief", "items.list", "items.merged", "schedules.today"];
+/** Added to SYSTEM_PROMPT when the run gets FACTORY_READ_TOOL: the four status reads it answers, by id. */
+const STATUS_READS_PROMPT = `You can also read the factory's status with ${FACTORY_READ_TOOL}, giving one id: ${FACTORY_READS.join(", ")}. `
+  + "overview.brief is the status digest (what needs the owner, what is stuck, what merged today), items.list the work items, items.merged the recent merges (input hours) and schedules.today what each schedule did today. No other id is answered.";
 
 type Ctx = Contexts["schedule_action"];
 
@@ -123,6 +156,9 @@ export class RoutedScheduleAction implements ScheduleAction {
     const { sandbox, runner, scanner } = this.c;
     const cfg = this.c.loaded.config;
     const run = i.run ?? { tools: readOnlyTools(this.c.tools), repo: cfg.repo.path, base_ref: cfg.repo.base_branch, writable_paths: [], tool_grants: [], granted: [] };
+    // The status read, on a runner that can expose broker tools; any other runs without it (it refuses a run with a grant).
+    const reads = runner.exposes_tools === true ? [FACTORY_READ_TOOL] : [];
+    const prompt = reads.length > 0 ? `${SYSTEM_PROMPT} ${STATUS_READS_PROMPT}` : SYSTEM_PROMPT;
     const handle = await sandbox.create({ repo: run.repo, branch: null, base_ref: run.base_ref });
     try {
       const result = await runner.run({
@@ -130,10 +166,10 @@ export class RoutedScheduleAction implements ScheduleAction {
         work_item_id: `schedule:${schedule.id}` as WorkItemId,
         role: "triage", // a read-only role that keeps no session
         sandbox: handle,
-        system_prompt: run.granted.length === 0 ? SYSTEM_PROMPT : `${SYSTEM_PROMPT}\n\nThe owner granted this schedule more, and nothing else:\n${run.granted.map((g) => `- ${g}`).join("\n")}`,
+        system_prompt: run.granted.length === 0 ? prompt : `${prompt}\n\nThe owner granted this schedule more, and nothing else:\n${run.granted.map((g) => `- ${g}`).join("\n")}`,
         prompt: i.prompt,
         tools: run.tools as ToolSpec[], // ScheduleGrantBroker hands out ToolSpecs; ports.ts names them by shape
-        tool_grants: [...run.tool_grants],
+        tool_grants: [...reads, ...run.tool_grants],
         lease_token: 0,
         env_allowlist: {},
         deny_paths: cfg.deny_paths,

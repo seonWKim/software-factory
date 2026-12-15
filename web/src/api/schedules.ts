@@ -6,12 +6,12 @@
 // API.schedules reaches them all.
 
 import { useQuery } from "@tanstack/react-query";
-import { t } from "../i18n/index.js";
 import { POLL_MS } from "./client.js";
 import {
   schedulesAdd, schedulesDelete, schedulesDraft, schedulesEdit, schedulesImprove, schedulesList, schedulesPause, schedulesResume, schedulesRun,
   schedulesRuns, schedulesSuggestions, schedulesTemplates,
 } from "./generated.js";
+import { plainStatus } from "./item-commands.js";
 import { API } from "./routes.js";
 
 export const CADENCE_KINDS = ["interval", "daily", "weekly", "cron"] as const;
@@ -131,7 +131,7 @@ const WRITES = { add: schedulesAdd, edit: schedulesEdit, pause: schedulesPause, 
 export type ScheduleVerb = keyof typeof WRITES;
 
 /** A write's or a proposal's refusal text: the server's error, else its HTTP status. */
-const refusal = (r: { status: number; value: { error?: string } }): string => r.value.error ?? t("api.http", { status: r.status });
+const refusal = (r: { status: number; value: { error?: string } }): string => plainStatus(r.status, r.value.error);
 
 /** POST one schedule write; a refusal (not the owner, the core's reason) comes back as `{ ok: false, error }`. */
 export async function postSchedule(token: string, verb: ScheduleVerb, id: string, fields: ScheduleFields = {}): Promise<{ ok: true } | { ok: false; error: string }> {
