@@ -14,7 +14,7 @@
 
 import { phaseOf } from "../shared/phase.js"; import { itemDecision } from "../shared/item-decision.js";
 import { PHASE_HOLD, type SplitLimits } from "../shared/split-rule.js";
-import { readProjectLabel } from "../core/project-labels.js"; import { conflictCounts, conflictCountsLine } from "../shared/resolve.js";
+import { readProjectLabel } from "../core/project-labels.js"; import { lastFailedCheck } from "../core/chat-system.js"; import { conflictCounts, conflictCountsLine } from "../shared/resolve.js";
 import type { HostSleep, Run, RunAttempt, Stage, StateChange, Timestamp, WorkItem, WorkItemId } from "../shared/types.js";
 import { itemAlarms, openAlarms } from "./alarms.js";
 import { actorGrant, itemCommands, itemProposals, itemReplies, mergeReadiness, needsYouCommands, projectCaps, readSession, waitingSpec } from "./commands.js";
@@ -45,9 +45,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const HEALTH_SLEEPS = 10;
 /** Host sleeps on an item's detail: those of its runs, newest first, at most this many. */
 const ITEM_SLEEPS = 100;
-/** The failing tests an item's last failed merge check names: the first five, each cut (the overview brief's cap). */
-const CHECK_TESTS_MAX = 5;
-const CHECK_TEST_CHARS = 140;
 
 /** Status and JSON value; server.ts adds the headers. */
 export interface ApiResult {
@@ -428,8 +425,7 @@ async function item(c: ApiCtx, token: WorkItemId) {
       version: it.version,
       created_at: it.created_at,
       updated_at: it.updated_at,
-      conflicts: conflictCounts(runs, changes),
-      conflicts_note: conflictCountsLine(conflictCounts(runs, changes)), // "so far": past counts, not a conflict that waits
+      conflicts: conflictCounts(runs, changes), conflicts_note: conflictCountsLine(conflictCounts(runs, changes)), // "so far": past, not a wait
       last_failed_check: await lastFailedCheck(changes, (v) => c.text(v)),
       merge_check: merge_check && { ...merge_check, ...(recheck && { recheck }) }, has_changes: c.d.changes !== undefined && changesHead(it, check) !== null, // the Changes tab
       merge: await mergeReadiness(c.d, it, merge_check, actorGrant(c.d, "approve_merge"), st.pending),
@@ -456,18 +452,6 @@ async function item(c: ApiCtx, token: WorkItemId) {
     ...(await screenshotFields(runs, (v, ch) => c.text(v, ch))), // the Changes tab (design 04-screenshots)
   };
   return { as_of: c.now.toISOString(), ...detail, decision: itemDecision(detail) }; // what the owner is asked to do
-}
-
-/** The latest failed merge check in an item's history (reason merge_check_failed, or max_loops with an entry_id) with its failing tests through the Withholder; null when none. */
-async function lastFailedCheck(changes: readonly StateChange[], text: (v: string) => Promise<string | null>) {
-  const last = changes.filter((x) => x.reason === "merge_check_failed" || (x.reason === "max_loops" && typeof x.detail?.entry_id === "string")).at(-1);
-  if (!last?.detail) return null;
-  const d = last.detail;
-  let raw: unknown = d.failing_tests;
-  if (typeof raw === "string") { try { raw = JSON.parse(raw); } catch { raw = []; } }
-  const tests: string[] = [];
-  for (const t of (Array.isArray(raw) ? raw : []).slice(0, CHECK_TESTS_MAX)) tests.push((await text(String(t).slice(0, CHECK_TEST_CHARS))) ?? "");
-  return { command: String(d.command ?? ""), how: String(d.how ?? ""), failing_tests: tests };
 }
 
 /** A split parent's phases in phase order, each with its title through the Withholder; empty for any other item. */
