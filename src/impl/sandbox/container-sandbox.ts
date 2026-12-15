@@ -24,6 +24,7 @@ import { errorText, type Logger } from "../../shared/log.js";
 import { isUnder, normalize } from "../../shared/tools/paths.js";
 import { GATE_HOOKS_DIR, HOOK_SPEC } from "../../plugin-api.js";
 import { NoOpSandbox, type ProcessRunner } from "./noop-sandbox.js";
+import { deniedHosts, networkFlags, networkSetup, networkTeardown, proxyName, runIdOf } from "./container-network.js";
 
 /** The engine's CLI (owner decision 1, 2026-12-05). */
 export const ENGINE = "docker";
@@ -74,6 +75,8 @@ export interface ContainerOptions {
   readonly log?: Logger;
   /** The host user the container runs as, so files it writes in the run folder are the owner's. Absent: the image's user. */
   readonly user?: string;
+  /** The hosts the container may reach, as `host:port` (containerAllowlist: the network probe's targets). Empty or absent: no network. */
+  readonly allow?: readonly string[];
 }
 
 /** The engine client's own environment: the worker's LANG, PATH, HOME and TMPDIR, nothing else (as `noop` runs git). */
@@ -135,11 +138,12 @@ export async function mountRefusal(mounts: readonly Mount[], rules: MountRules, 
 const projectKey = (cwd: string): string => cwd.replace(/[^a-zA-Z0-9]/g, "-");
 
 /** The engine argv that starts run folder `id`'s container: long-lived, labelled, every mount explicit. */
-export function runArgv(name: string, label: string, image: string, mounts: readonly Mount[], user?: string): string[] {
+export function runArgv(name: string, label: string, image: string, mounts: readonly Mount[], network: readonly string[], user?: string): string[] {
   return [
     ENGINE, "run", "--detach", "--rm", "--init", "--name", name, "--label", label,
     "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--tmpfs", "/tmp",
     ...(user ? ["--user", user] : []),
+    ...network,
     ...mounts.flatMap((m) => ["--mount", `type=bind,source=${m.host},target=${m.target}${m.readonly ? ",readonly" : ""}`]),
     image, "sleep", "infinity",
   ];
@@ -263,6 +267,7 @@ export class ContainerSandbox extends NoOpSandbox {
   /** Removes the run's container (owner decision 2b), its own home folder, then the run folder as `noop` does. Idempotent. */
   override async destroy(handle: SandboxHandle, end?: FolderEnd): Promise<void> {
     await this.engine([ENGINE, "rm", "--force", containerName(handle.id)], { cwd: this.worktreesDir, env: clientEnv() }).catch(() => null);
+    if ((this.o.allow ?? []).length > 0) await this.removeNetwork(handle.id, true);
     await rm(join(this.worktreesDir, CONTAINER_DIR, handle.id), { recursive: true, force: true });
     await super.destroy(handle, end);
   }
@@ -275,7 +280,7 @@ export class ContainerSandbox extends NoOpSandbox {
     const env = clientEnv();
     const listed = await this.engine([ENGINE, "ps", "--all", "--filter", `label=${this.label}`, "--format", "{{.Names}}"], { cwd: this.worktreesDir, env });
     for (const name of listed.exit_code === 0 ? listed.stdout.split("\n").map((l) => l.trim()).filter(Boolean) : []) {
-      const id = name.replace(/^sf-/, "");
+      const id = runIdOf(name);
       if (!(await stat(join(this.worktreesDir, id)).catch(() => null))) await this.engine([ENGINE, "rm", "--force", name], { cwd: this.worktreesDir, env });
     }
     for (const what of ["image", "volume", "network"]) await this.engine([ENGINE, what, "prune", "--force", "--filter", `label=${LABEL}`], { cwd: this.worktreesDir, env });
@@ -302,6 +307,20 @@ export class ContainerSandbox extends NoOpSandbox {
       if (id === this.imageId || used + size <= IMAGE_DISK_CAP_BYTES) used += size;
       else await this.engine([ENGINE, "image", "rm", id], { cwd: this.worktreesDir, env });
     }
+  }
+
+  /**
+   * Removes run folder `id`'s egress proxy and internal network; each step may fail when it is already gone. With
+   * `report`, first logs the hosts the proxy refused, so a run that tried another host shows it in the run log.
+   */
+  private async removeNetwork(id: string, report = false): Promise<void> {
+    const env = clientEnv();
+    if (report) {
+      const logs = await this.engine([ENGINE, "container", "logs", proxyName(id)], { cwd: this.worktreesDir, env }).catch(() => null);
+      const denied = logs?.exit_code === 0 ? deniedHosts(logs.stdout) : [];
+      if (denied.length > 0) this.o.log?.warn("container sandbox: the egress proxy refused hosts not on the allowlist", { sandbox_id: id, hosts: denied.join(", ") });
+    }
+    for (const step of networkTeardown(id)) await this.engine([ENGINE, ...step], { cwd: this.worktreesDir, env }).catch(() => null);
   }
 
   private async pruneIfDue(): Promise<void> {
@@ -368,7 +387,10 @@ export class ContainerSandbox extends NoOpSandbox {
     ];
     const why = await mountRefusal(mounts, this.rules, [handle.workdir, objects]);
     if (why) throw new Error(why);
-    const r = await this.engine(runArgv(containerName(handle.id), this.label, this.image, mounts, this.o.user), { cwd: this.worktreesDir, env: clientEnv() });
+    const allow = this.o.allow ?? [];
+    if (allow.length > 0) await this.removeNetwork(handle.id); // a reattach's leftovers
+    for (const step of networkSetup(handle.id, this.label, this.image, allow, this.o.user)) await this.engineOk([ENGINE, ...step]);
+    const r = await this.engine(runArgv(containerName(handle.id), this.label, this.image, mounts, networkFlags(handle.id, allow), this.o.user), { cwd: this.worktreesDir, env: clientEnv() });
     if (r.exit_code !== 0) throw new Error(`${ENGINE} run failed: ${r.stderr.trim().slice(0, 300)}`);
   }
 
