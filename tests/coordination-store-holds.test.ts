@@ -3,8 +3,8 @@ import { DEFAULT_COORDINATION } from "../src/core/coordination.js";
 import type { CoordinationSettings } from "../src/shared/stores/coordination.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { FakeClock } from "../src/impl/clock/fake-clock.js";
-import { WORKER, item, claim, ok, runOf } from "./helpers/coordination-store.js";
-import { BACKENDS, human, issue, system, w1, w2 } from "./helpers/store.js";
+import { WORKER, item, claim, runOf } from "./helpers/coordination-store.js";
+import { BACKENDS, human, system, w1, w2 } from "./helpers/store.js";
 describe.each(BACKENDS)("coordination in the store: $name", ({ make }) => {
   describe("/approve on a cost hold", () => {
     it("records the approval with the approver's user ID; the next claim takes the run", async () => {
