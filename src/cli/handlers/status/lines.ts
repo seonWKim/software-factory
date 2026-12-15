@@ -50,19 +50,29 @@ interface TrailInput {
   title: string | null;
   id: string;
   verdicts?: readonly { state_change_id: string; verdict: string }[];
+  /** The item's token cost; a last "Tokens used" line shows when it is above 0. */
+  token_cost?: number;
+}
+
+/** The dashboard's rule for a token count (`tokens` in web/src/lib/format.ts): 1.2M, 29.3k, or the whole number below 1000. */
+function tokenCount(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
+  return String(Math.round(n));
 }
 
 const TIME = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 /** The heading, then one line per state change of one item: local time, stage in words (new / from → to / no change) and the reason in words. */
-export function trailLines(changes: readonly TrailChange[], { title, id, verdicts = [] }: TrailInput): string[] {
+export function trailLines(changes: readonly TrailChange[], { title, id, verdicts = [], token_cost = 0 }: TrailInput): string[] {
+  const tail = token_cost > 0 ? [`Tokens used: ${tokenCount(token_cost)}`] : [];
   const heading = `${title || "(no title)"} (${shortId(id)})`;
-  if (changes.length === 0) return [heading, "no state changes"];
+  if (changes.length === 0) return [heading, "no state changes", ...tail];
   const rows = changes.map(({ id: cid, at, actor, reason, changes: c }) => {
     const verdict = verdicts.find((v) => v.state_change_id === cid)?.verdict;
     const words = changeReasonWords(reason, actor);
     return [TIME.format(new Date(at)), stageWords(c.stage), verdict ? `${words}: ${verdict}` : words];
   });
   const widths = [0, 1].map((col) => Math.max(...rows.map((r) => r[col]!.length)));
-  return [heading, ...rows.map(([t, s, r]) => `${t!.padEnd(widths[0]!)}  ${s!.padEnd(widths[1]!)}  ${r}`)];
+  return [heading, ...rows.map(([t, s, r]) => `${t!.padEnd(widths[0]!)}  ${s!.padEnd(widths[1]!)}  ${r}`), ...tail];
 }
