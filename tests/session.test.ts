@@ -156,6 +156,10 @@ describe("the idle-session alarm", () => {
     // Its Needs-you row: the sentence, and the item its Release posts to session.release.
     const rows = await systemActions({ store: h.store, factory: null, deps: {}, now: h.clock.now(), dashboardRev: null });
     expect(rows).toContainEqual(expect.objectContaining({ code: "alarm", alert_id: a!.id, pattern: "session_idle", release_item: h.it0.id }));
+    // Released: the session run is no longer running, so its row leaves Needs you.
+    await h.sessions.abandon({ id: h.it0.id });
+    const after = await systemActions({ store: h.store, factory: null, deps: {}, now: h.clock.now(), dashboardRev: null });
+    expect(after.filter((r) => r.alert_id === a!.id)).toEqual([]);
   });
 
   it("counts from the last commit when one is read", async () => {

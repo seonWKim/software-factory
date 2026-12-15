@@ -257,10 +257,11 @@ export function alarmsFor(open: readonly Alert[], it: WorkItem, runs: readonly R
   });
 }
 
-/** An idle-session alarm's item, looked up from the session run its key names: the work_item_id its Release posts (session.release). Null for any other alarm or a run not stored. */
+/** An idle-session alarm's item, looked up from the session run its key names: the work_item_id its Release posts (session.release). Null for any other alarm, or a session run not stored or no longer running (released or ended: the alarm leaves Needs you). */
 export async function releaseItem(store: Pick<FactoryStore, "getRun">, a: Pick<Alert, "pattern" | "pattern_key">): Promise<WorkItemId | null> {
   if (a.pattern !== "session_idle") return null;
-  return (await store.getRun(a.pattern_key.slice("session_idle:".length) as RunId))?.work_item_id ?? null;
+  const run = await store.getRun(a.pattern_key.slice("session_idle:".length) as RunId);
+  return run?.status === "running" ? run.work_item_id : null;
 }
 
 /** alarmsFor with the item's runs read from the store, only while some alarm is open. */

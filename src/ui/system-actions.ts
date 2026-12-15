@@ -238,6 +238,8 @@ export async function systemActions(x: SystemInput): Promise<SystemAction[]> {
 
   const stop = await lastAutoStop(x.store);
   for (const a of await openAlarms(x.store, x.now)) {
+    const release = await releaseItem(x.store, a);
+    if (a.pattern === "session_idle" && release === null) continue; // the session has ended: nothing left to release
     add("alarm", alarmFullText(a), alarmCommand(a), alarmUntil(a));
     const row = Object.assign(out.at(-1)!, { alert_id: a.id, pattern: a.pattern, error_code: a.error_code });
     const detail = alarmDetail(a);
@@ -249,7 +251,6 @@ export async function systemActions(x: SystemInput): Promise<SystemAction[]> {
       Object.assign(row, { failing_tests: output?.failing_tests ?? [], output_tail: output?.output_tail ?? null });
     }
     if (stop?.alert_id === a.id) row.auto_stop = stop;
-    const release = await releaseItem(x.store, a);
     if (release !== null) row.release_item = release;
   }
 
