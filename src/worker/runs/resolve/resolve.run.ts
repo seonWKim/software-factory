@@ -157,7 +157,7 @@ async function mergeAndResolve(
       // Every try after a failed one (automatic or a person's `/resolve`) gets that run's failing tests and output tail (design 05-merge-conflict).
       const earlier = lastResolveFailure(await w.d.store.listRuns(item.id), run.id);
       const result = await w.agent(run, item, handle, signal, {
-        prompt: await w.withIndex(renderResolvePrompt(item, baseRef, files, notes, earlier), specQuery(item)),
+        prompt: await w.withIndex(renderResolvePrompt(item, baseRef, files, notes, earlier), specQuery(item), { kind: "resolve", allowed_paths: item.allowed_paths }),
         model_class: model,
         output_schema: IMPLEMENT_SCHEMA,
         writable_paths: [gitDir],

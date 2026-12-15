@@ -66,8 +66,8 @@ export class LearnedRules implements GuidanceSource {
 /** Several guidance sections as one, in order; each empty one is left out. */
 export function joinGuidance(sources: readonly GuidanceSource[]): GuidanceSource {
   return {
-    async read(log) {
-      return (await Promise.all(sources.map((s) => s.read(log)))).filter((t) => t !== "").join("\n\n");
+    async read(log, scope) {
+      return (await Promise.all(sources.map((s) => s.read(log, scope)))).filter((t) => t !== "").join("\n\n");
     },
   };
 }
