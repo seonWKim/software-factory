@@ -15,7 +15,9 @@ export default defineCommand({
                github:<host>:<repo id>): --status lists the state and pending steps,
                --dry-run prints what would run and each row it would change, --rehearse runs them on a
                copy and checks no row was lost, no flag applies them (back up first) and then runs VACUUM,
-               printing the bytes it freed. The other commands
+               printing the bytes it freed. Last, the passport key step copies passport.key or
+               SF_PASSPORT_KEY to the side that lacks it and reads it back; when they differ it refuses
+               (exit 1) and changes neither. The other commands
                refuse to start while steps or owner/name rows remain. --contract is your approval (the
                capability migrate.contract): it copies each legacy_* row missing from its current table,
                archives their rows to db/backups, then drops the legacy_* tables, at any age once the
@@ -39,9 +41,12 @@ export default defineCommand({
     }
     const loaded = await ctx.load();
     const file = join(loaded.stateDir, "db", "factory.db");
+    // The passport key step (design 08-permissions): passport.key and SF_PASSPORT_KEY in step; off with no secret file.
+    const passportKey = ctx.wiring.passportKeyStep(loaded);
     if (json) {
       // SQLite applies additive migrations on open: only breaking migrations and the data step are pending.
-      console.log(JSON.stringify({ pending: await sqlitePendingSteps(file) }));
+      const key = (await passportKey.pending()) ? [passportKey.name] : [];
+      console.log(JSON.stringify({ pending: [...(await sqlitePendingSteps(file)), ...key] }));
       return 0;
     }
     const print = (line: string) => console.log(line);
@@ -58,10 +63,11 @@ export default defineCommand({
       if (mode === "rehearse") return rehearseSqlite(file, print);
       print(SQLITE_MIGRATE_MESSAGE);
       await mkdir(join(loaded.stateDir, "db"), { recursive: true, mode: 0o700 });
-      return migrateSqlite(file, mode, {
+      const store = await migrateSqlite(file, mode, {
         topicTables: (driver) => ensureDiscoveredTopicTables("sqlite", driver),
         projectKeys: (driver, m) => runProjectKeyStep(driver, resolveRepo, m, print),
       }, print);
+      return Math.max(store, await passportKey.run(mode, print));
     };
     if (mode !== "apply" || noDrain) return run();
     const clock = await new ctx.wiring.Plugins(loaded).clock();

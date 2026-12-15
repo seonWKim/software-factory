@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 // floor in the checked factory.config.json, or is on EXEMPT below with a reason. A change to a credential
 // reader then always needs the owner's merge. The floors come from the checked config, never from a fake.
 
-const ROOT = join(import.meta.dirname, "..");
+const ROOT = join(import.meta.dirname, "..", "..");
 const SRC = join(ROOT, "src");
 const CREDENTIAL_TIER = 4;
 
@@ -32,6 +32,8 @@ const EXEMPT: Record<string, string> = {
   "src/impl/source/slack-api.ts": "follow-up: reads the Slack bot and app tokens",
   "src/cli/handlers/setup/setup.command.ts": "follow-up: names the secrets to rotate (moved from src/main.ts)",
   "src/setup.ts": "follow-up: writes and checks secrets during setup",
+  "src/cli-wiring.ts": "wiring only: hands the passport key's secret name and the env-file parser to the migrate step; reads no value",
+  "src/identity/plugins/local/local-key.ts": "follow-up: reads and writes the passport key; its tier-4 floor lands with the phase that moves identity to the secret store (wi_ce2f882e)",
 };
 
 type SourceFile = { path: string; text: string };

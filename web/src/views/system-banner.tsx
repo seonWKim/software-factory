@@ -11,6 +11,7 @@ import { Dialog, announceStatus } from "../components/ui/dialog.js";
 import { Disclosure } from "../components/ui/disclosure.js";
 import { BANNER_LINK_CLASS, LINK_CLASS } from "../components/ui/link-style.js";
 import type { MessageKey } from "../i18n/en.js";
+import { plainError, plainStatus } from "../api/item-commands.js";
 import { t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
 import { Link } from "../nav.js";
@@ -258,7 +259,7 @@ function ContractRow({ action }: { action: SystemAction }) {
       setConfirming(false);
       await client.invalidateQueries({ queryKey: [API.overview] });
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(plainError(err));
     } finally {
       setBusy(false);
     }
@@ -358,12 +359,12 @@ export function StopAgentsDialog({ token, onClose }: { token: string; onClose: (
     setError(null);
     try {
       const r = await postJson<{ error?: string }>(STOP_PATH, token, {});
-      if (!r.ok) return setError(r.value.error ?? t("api.http", { status: r.status }));
+      if (!r.ok) return setError(plainStatus(r.status, r.value.error));
       announceStatus(t("stop.stopped"));
       await Promise.all([client.invalidateQueries({ queryKey: [API.pauses] }), client.invalidateQueries({ queryKey: [API.overview] })]);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(plainError(err));
     } finally {
       setBusy(false);
     }
@@ -393,7 +394,7 @@ function useResume(name: string, token: string | null, look: ButtonLook = {}): {
       if (!r.ok) setError(r.error);
       else await Promise.all([client.invalidateQueries({ queryKey: [API.pauses] }), client.invalidateQueries({ queryKey: [API.overview] })]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(plainError(err));
     } finally {
       setBusy(false);
     }
@@ -458,7 +459,7 @@ function MigrateDialog({ token, onClose }: { token: string; onClose: () => void 
     let live = true;
     void postMigrate(token, false).then(
       (r) => live && (r.ok ? setDry(r.dry_run) : setError(r.error)),
-      (err: unknown) => live && setError(err instanceof Error ? err.message : String(err)),
+      (err: unknown) => live && setError(plainError(err)),
     );
     return () => {
       live = false;
@@ -474,7 +475,7 @@ function MigrateDialog({ token, onClose }: { token: string; onClose: () => void 
       await reload();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(plainError(err));
     } finally {
       setBusy(false);
     }
@@ -512,7 +513,7 @@ function SupervisorDialog({ action, token, onClose }: { action: "start" | "resta
       await reload();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(plainError(err));
     } finally {
       setBusy(false);
     }
@@ -620,7 +621,7 @@ function useDismissAlarm(alertId: string | null): { button: ReactNode; error: Re
       if (!r.ok) setError(r.error);
       else await client.invalidateQueries({ queryKey: [API.overview] });
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(plainError(err));
     } finally {
       setBusy(false);
     }

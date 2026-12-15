@@ -37,6 +37,7 @@ function deps(over: Partial<GrantBrokerDeps> = {}) {
     mkdir: async (p) => void made.push(p),
     exec: async (file, args) => (ran.push({ file, args }), "1|ok\n"),
     tools: GRANT_TOOLS,
+    read: async () => ({ status: 200, value: {} }),
     ...over,
   };
   return { d, made, ran };
@@ -279,7 +280,7 @@ describe.skipIf(!sqlite3OnPath())("the shell grant on the real sqlite3 binary", 
       const db = join(dir, "app.db");
       execFileSync("sqlite3", [db, "create table t (a); insert into t values (7);"]);
       const exec: GrantBrokerDeps["exec"] = async (file, args) => (await promisify(execFile)(file, [...args])).stdout;
-      const broker = new ScheduleGrantBroker("s1", [{ kind: "shell", command: SCHEDULE_SHELL_COMMAND, db }], { exists: existsSync, mkdir: async () => {}, exec, tools: GRANT_TOOLS });
+      const broker = new ScheduleGrantBroker("s1", [{ kind: "shell", command: SCHEDULE_SHELL_COMMAND, db }], { exists: existsSync, mkdir: async () => {}, exec, tools: GRANT_TOOLS, read: async () => ({ status: 200, value: {} }) });
       expect(await broker.call(ctxCall, SQLITE_TOOL, { sql: "select a from t" })).toEqual({ ok: true, content: "7\n" });
       const out = join(dir, "out.db");
       expect(await broker.call(ctxCall, SQLITE_TOOL, { sql: "select name, data from fsdir('/etc/hosts')" })).toMatchObject({ ok: false });

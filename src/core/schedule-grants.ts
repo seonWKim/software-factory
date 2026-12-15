@@ -8,6 +8,8 @@
 // before any agent starts, and the browser and shell grants' tools are broker tools (`tool_grants`), served through the
 // runner's tool bridge on any runner by scheduleGrantTools, which calls the run's schedule's broker, inside the G2 guard: each call
 // is checked against the schedule run's passport (withSchedulePassports) and audited like every broker tool.
+// Every schedule agent run, granted or not, also gets the status read FACTORY_READ_TOOL: one of FACTORY_READS through the
+// `read` port (compose binds the API registry's callCapability, whose Withholder scans each answer); no write, shell, secret or folder.
 
 import type { AgentRunner } from "../shared/agent-runner.js";
 import type { ToolCallContext, ToolDescriptor, ToolBroker, ToolResult as BrokerResult } from "../shared/tool-broker.js";
@@ -25,6 +27,13 @@ export const SQLITE_TOOL = "schedule.sqlite_readonly";
 export const BROWSE_TOOL = "schedule.browse";
 /** The most characters of a page the browser grant's tool answers. */
 const BROWSE_CHARS = 100_000;
+/** The status read tool every schedule agent run gets, with no grant: one of FACTORY_READS, answered by the API registry. */
+export const FACTORY_READ_TOOL = "schedule.factory_read";
+/** The only capabilities FACTORY_READ_TOOL answers: the factory's status reads, the same the chat reads (design 08-schedules-actions). */
+export const FACTORY_READS = ["overview.brief", "items.list", "items.merged", "schedules.today"] as const;
+/** The tool's name and its reads as types, so an adapter names them by a type import (tests/architecture/kinds.test.ts). */
+export type FactoryReadTool = typeof FACTORY_READ_TOOL;
+export type FactoryReads = typeof FACTORY_READS;
 
 type ScheduleGrant =
   | { kind: "browser"; url: string }
@@ -188,6 +197,8 @@ export interface GrantBrokerDeps {
   fetch?: (url: string, init: RequestInit) => Promise<Response>;
   /** The notes grant's Write and Edit and the browser grant's GET, from src/worker/tools (compose binds them). */
   tools: GrantTools;
+  /** FACTORY_READ_TOOL's read: a GET capability by its id, its answer withheld (compose binds callCapability); core imports no api code. */
+  read(id: string, input: Record<string, unknown>): Promise<{ status: number; value: unknown }>;
 }
 
 /** The one statement the read-only shell runs: a SELECT, WITH, EXPLAIN or PRAGMA table_info, with at most a trailing `;`. */
@@ -212,7 +223,17 @@ const BROWSE_DESCRIPTOR: ToolDescriptor = {
   read_only: true,
 };
 
-const GRANT_TOOLS: readonly ToolDescriptor[] = [BROWSE_DESCRIPTOR, SQLITE_DESCRIPTOR];
+const FACTORY_READ_DESCRIPTOR: ToolDescriptor = {
+  name: FACTORY_READ_TOOL,
+  description: `Read the factory's status: one of ${FACTORY_READS.join(", ")}, with its input; returns that read's answer. Any other id is refused.`,
+  input_schema: {
+    type: "object", properties: { id: { type: "string", enum: [...FACTORY_READS] }, input: { type: "object", description: "The read's input; may be left out" } },
+    required: ["id"], additionalProperties: false,
+  },
+  read_only: true,
+};
+
+const GRANT_TOOLS: readonly ToolDescriptor[] = [BROWSE_DESCRIPTOR, SQLITE_DESCRIPTOR, FACTORY_READ_DESCRIPTOR];
 
 /**
  * The ToolBroker of one feedback run's grants: `handOut` checks every grant and returns what the run gets; `call` serves
@@ -231,7 +252,7 @@ export class ScheduleGrantBroker implements ToolBroker {
   }
 
   allTools(): readonly ToolDescriptor[] {
-    return [...(this.grant("browser") ? [BROWSE_DESCRIPTOR] : []), ...(this.grant("shell") ? [SQLITE_DESCRIPTOR] : [])];
+    return [...(this.grant("browser") ? [BROWSE_DESCRIPTOR] : []), ...(this.grant("shell") ? [SQLITE_DESCRIPTOR] : []), FACTORY_READ_DESCRIPTOR];
   }
 
   listTools(grants: readonly string[]): ToolDescriptor[] {
@@ -239,6 +260,7 @@ export class ScheduleGrantBroker implements ToolBroker {
   }
 
   async call(_ctx: ToolCallContext, name: string, args: unknown): Promise<BrokerResult> {
+    if (name === FACTORY_READ_TOOL) return this.factoryRead(args);
     const browser = this.grant("browser");
     if (name === BROWSE_TOOL && browser) return this.browse(browser.url, args);
     const shell = this.grant("shell");
@@ -250,6 +272,19 @@ export class ScheduleGrantBroker implements ToolBroker {
     try {
       // -safe turns off the CLI's commands and functions that touch files; fsdir is still refused above.
       return { ok: true, content: await this.deps.exec("sqlite3", ["-safe", "-readonly", shell.db, sql]) };
+    } catch (e) {
+      return { ok: false, error_code: "failed", message: e instanceof Error ? e.message : String(e) };
+    }
+  }
+
+  /** One of FACTORY_READS through the read port, answered as the capability answers; any other id is refused before any read. */
+  private async factoryRead(args: unknown): Promise<BrokerResult> {
+    const { id, input } = (args ?? {}) as { id?: unknown; input?: unknown };
+    if (typeof id !== "string" || !(FACTORY_READS as readonly string[]).includes(id)) return { ok: false, error_code: "refused", message: `${FACTORY_READ_TOOL} reads only ${FACTORY_READS.join(", ")}` };
+    if (input !== undefined && (typeof input !== "object" || input === null || Array.isArray(input))) return { ok: false, error_code: "bad_args", message: "input must be an object" };
+    try {
+      const r = await this.deps.read(id, (input ?? {}) as Record<string, unknown>);
+      return r.status === 200 ? { ok: true, content: JSON.stringify(r.value) } : { ok: false, error_code: "failed", message: `${id} answered ${r.status}: ${JSON.stringify(r.value)}` };
     } catch (e) {
       return { ok: false, error_code: "failed", message: e instanceof Error ? e.message : String(e) };
     }
@@ -310,7 +345,7 @@ export const storedScheduleGrants = (store: Pick<ScheduleStore, "listSchedules">
 const SCHEDULE_ITEM = "schedule:";
 
 /**
- * The runner's broker `inner` with the browser and shell grants' tools: each listed when a run is granted it, and each call served by
+ * The runner's broker `inner` with the browser and shell grants' tools and FACTORY_READ_TOOL: each listed when a run is granted it, and each call served by
  * the ScheduleGrantBroker of the run's schedule (work item `schedule:<id>`) over its stored grants, read per call by
  * `grantsOf`. Any other run, or a schedule without that grant, gets not_granted. Every other tool goes to `inner`.
  * Compose wraps the result in the G2 guard (PassportToolBroker), so each call is checked against the run's passport
@@ -322,9 +357,9 @@ export function scheduleGrantTools(inner: ToolBroker, grantsOf: (schedule_id: st
     allTools: () => [...inner.allTools(), ...GRANT_TOOLS],
     call: async (ctx, name, args) => {
       if (!GRANT_TOOLS.some((t) => t.name === name)) return inner.call(ctx, name, args);
-      const id = ctx.work_item_id.startsWith(SCHEDULE_ITEM) ? ctx.work_item_id.slice(SCHEDULE_ITEM.length) : null;
-      const grants = id === null ? [] : await grantsOf(id).catch(() => []);
-      return new ScheduleGrantBroker(id ?? ctx.work_item_id, grants, deps).call(ctx, name, args);
+      if (!ctx.work_item_id.startsWith(SCHEDULE_ITEM)) return { ok: false, error_code: "not_granted", message: `${name} is a schedule run's tool` };
+      const id = ctx.work_item_id.slice(SCHEDULE_ITEM.length);
+      return new ScheduleGrantBroker(id, await grantsOf(id).catch(() => []), deps).call(ctx, name, args);
     },
   };
 }
@@ -345,6 +380,7 @@ interface SchedulePassports {
  */
 export function withSchedulePassports(runner: AgentRunner, passports: SchedulePassports, project: string): AgentRunner {
   return {
+    ...(runner.exposes_tools === true ? { exposes_tools: true } : {}), // the schedule action grants FACTORY_READ_TOOL only on a runner that exposes broker tools
     run: async (spec) => {
       if (!spec.work_item_id.startsWith(SCHEDULE_ITEM) || spec.tool_grants.length === 0) return runner.run(spec);
       const held = { run: spec.run_id, lease_token: spec.lease_token };
