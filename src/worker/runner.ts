@@ -10,7 +10,7 @@ import { storeSql, storeSqlOrNull } from "../impl/store/sql/store-sql.js";
 import { TestSlots, isFullSuite } from "./test-slot.js"; import { BusClaim } from "./claim.js"; import type { WorkerBus } from "./bus.js";
 import { PACK_TOOL_REFUSED, type PackRefusal as PackGrantRefusal, checkPackGrants, packRefusalMessage } from "../packs/pack-grants.js";
 import { STALL_DEFAULTS, grantsFor, readOnlyOverlaps, readOnlyRunFields, runContexts } from "../core/config.js"; import { type FactoryConfig, type Prompts } from "../shared/config-types.js"; import { type GateEntry } from "../shared/checks.js";
-import { testSlotCap } from "./settings/test-slots.setting.js"; import { LiveSettings } from "../core/settings.js"; import { contextsSentence } from "./runs/run-contexts.js";
+import { testSlotCap } from "./settings/test-slots.setting.js"; import { LiveSettings } from "../core/settings.js"; import { contextsSentence } from "./runs/run-contexts.js"; import type { GuidanceScope } from "../core/worker-deps.js";
 import { DEFAULT_MODEL_TABLE, type ModelClass, type ModelNames, type ModelRunKind, type ModelTable, isModelRunKind, modelClassFor } from "../shared/model-choice.js";
 import { errorText, type LogFields } from "../shared/log.js";
 import { selectedChecks } from "../core/checks.js"; import { runChecks } from "../shared/run-checks.js"; import { checkCommands, failingTestFiles, installStep, withTestFiles } from "../shared/checks.js"; import { commandText, ranEntry } from "../shared/checks.js"; import { type CheckRound } from "../shared/checks.js";
@@ -832,8 +832,8 @@ export class Worker {
    * Appends the packs' rules and learnings (design 07-self-improvement.md), then the top INDEX_SIZE docs for `query`
    * as an index (path, name, snippet) the agent Reads in full. No search, no results, or a failed search: no index.
    */
-  async withIndex(prompt: string, query: string): Promise<string> {
-    prompt = [prompt, (await this.d.guidance?.read(this.d.log)) ?? ""].filter((part) => part !== "").join("\n\n");
+  async withIndex(prompt: string, query: string, scope?: GuidanceScope): Promise<string> {
+    prompt = [prompt, (await this.d.guidance?.read(this.d.log, scope)) ?? ""].filter((part) => part !== "").join("\n\n");
     const found = (await this.d.capability?.search(query, INDEX_SIZE).catch((err: unknown) => {
       this.d.log.warn("capability search failed; no doc index", { error: errorText(err) });
       return [];
