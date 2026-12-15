@@ -1,18 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_COORDINATION } from "../src/core/coordination.js";
-import { Sessions } from "../src/core/session.js";
+import { Sessions, sessionLastCommit } from "../src/core/session.js";
+import { alarmStep } from "../src/core/alarms.js";
+import { ALARM_DEFAULTS, STALL_DEFAULTS } from "../src/core/config.js";
+import { alarmCommand, alarmText } from "../src/ui/alarms.js";
+import { systemActions } from "../src/ui/system-actions.js";
 import { SIZE_CAP_APPROVED } from "../src/shared/size-caps.js";
 import type { SplitLimits } from "../src/shared/split-rule.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
-import { FakeAuth, FakeIssues, FakeSandbox, MemorySessionFiles } from "./helpers/fakes/runner.js";
+import { FakeAuth, FakeIssues, FakeSandbox, FakeSessionPassports, MemorySessionFiles } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { alice, cleanScanner, config, silent } from "./helpers/fakes/config.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { join } from "node:path";
 import { DECLARATIONS } from "../src/api/index.js";
 import { FileSessionFiles } from "../src/session-cmd.js";
-import { SESSION_ABANDONED } from "../src/shared/policy.js";
-import type { UserId, WorkItemId } from "../src/shared/types.js";
+import { INTERACTIVE, SESSION_ABANDONED } from "../src/shared/policy.js";
+import type { RunId, Timestamp, UserId, WorkItemId } from "../src/shared/types.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import type { UiPauses } from "../src/ui/pause-api.js";
 import { type ServerDeps, respond } from "../src/ui/server.js";
@@ -32,7 +36,7 @@ async function openSession(cap: SplitLimits | null) {
   const sessions = new Sessions({
     store, sandbox, broker: new FakeBroker(), scanner: cleanScanner, auth: new FakeAuth(), clock: new FakeClock(),
     config: { ...config, repo: { ...config.repo, install_command: ["sh", "-c", "exit 0"] }, coordination: DEFAULT_COORDINATION }, log: silent, files: new MemorySessionFiles(), issues: new FakeIssues({}),
-    toolEnv: {}, owner: "session:host:1",
+    toolEnv: {}, owner: "session:host:1", passports: new FakeSessionPassports(),
   });
   const { item } = await store.createWorkItem({ ...issue(1), title: "Item 1" }, system);
   const record = cap && { actor: "local:me", sizes: { lines: 1, files: 1 }, project_cap: { max_diff_lines: 1500, max_diff_files: 40 }, one_time_cap: cap, note: "why" };
@@ -59,19 +63,20 @@ describe("session finish: the item's size caps", () => {
 
 // A session hold is a stored claim decision (design 05-interactive-sessions, 2026-12-11): held, holder_kind session,
 // naming the session's item; hold_policy never applies; it holds back no other run; it goes when the session ends.
-describe("a run an open session holds", () => {
-  const ALL = ["triage", "implement", "review", "update", "resolve", "interactive"] as const;
-  async function held(coordination = STRICT) {
-    const h = await harness({ coordination });
-    const it0 = await h.running(1, ["src/a/"]);
-    expect((await h.start(it0.id)).ok).toBe(true);
-    const it2 = await h.running(2, ["src/a/y.ts", "src/c/"]);
-    await h.enqueue(it2, "implement", "i2");
-    const claim = () => claimNext(h.store, h.clock, W1, ALL, { coordination });
-    const decision = async (id: WorkItemId) => (await h.store.listClaimDecisions(id)).at(-1) ?? null;
-    return { ...h, it0, it2, claim, decision };
-  }
+const ALL = ["triage", "implement", "review", "update", "resolve", "interactive"] as const;
+/** An open session on item 1 and item 2's queued implement run, which it holds once a claim looks. */
+async function held(coordination = STRICT) {
+  const h = await harness({ coordination });
+  const it0 = await h.running(1, ["src/a/"]);
+  expect((await h.start(it0.id)).ok).toBe(true);
+  const it2 = await h.running(2, ["src/a/y.ts", "src/c/"]);
+  await h.enqueue(it2, "implement", "i2");
+  const claim = () => claimNext(h.store, h.clock, W1, ALL, { coordination });
+  const decision = async (id: WorkItemId) => (await h.store.listClaimDecisions(id)).at(-1) ?? null;
+  return { ...h, it0, it2, claim, decision };
+}
 
+describe("a run an open session holds", () => {
   it("stores a held decision with holder_kind session naming the session's item", async () => {
     const h = await held();
     expect(await h.claim()).toBeNull();
@@ -110,6 +115,84 @@ describe("a run an open session holds", () => {
     await h.enqueue(it2, "implement", "i2");
     expect((await claimNext(h.store, h.clock, W1, ALL, { coordination: STRICT }))?.work_item_id).toBe(it2.id);
     expect(await h.store.listClaimDecisions(it2.id)).toEqual([]);
+  });
+});
+
+// The idle-session alarm (design 05-alarms): a session that holds queued runs with no new commit for session_idle_hours
+// stores one session_idle alert per session run, whose Needs-you row releases the session's item.
+describe("the idle-session alarm", () => {
+  const HOUR = 60 * 60_000;
+  const settings = { ...ALARM_DEFAULTS, probe_interval_ms: STALL_DEFAULTS.probe_interval_ms, session_idle_hours: 2 };
+  async function idle() {
+    const h = await held();
+    expect(await h.claim()).toBeNull(); // the claim stores the session hold on it2's run
+    const [s] = await h.store.listSessionHolds();
+    const own = async () => (await h.store.listAlerts({ limit: 50 })).filter((a) => a.pattern === "session_idle");
+    const step = (lastCommit?: () => Promise<Timestamp | null>) =>
+      alarmStep({ store: h.store, scanner: cleanScanner, clock: h.clock, log: silent, project: "p", ...(lastCommit ? { lastCommit } : {}) }, settings);
+    return { ...h, s: s!, own, step };
+  }
+
+  it("listSessionHolds names the open session's own run and item, and nothing once the session ends", async () => {
+    const h = await idle();
+    const [run] = (await h.store.listRuns(h.it0.id)).filter((r) => r.kind === INTERACTIVE);
+    expect(h.s).toEqual({ run_id: run!.id, work_item_id: h.it0.id, started_at: run!.started_at });
+    await h.sessions.abandon({ id: h.it0.id });
+    expect(await h.store.listSessionHolds()).toEqual([]);
+  });
+
+  it("past the setting with no commit: one alert keyed on the session run, and a second poll stores none", async () => {
+    const h = await idle();
+    h.clock.advance(HOUR);
+    expect(await h.step()).toEqual([]);
+    h.clock.advance(HOUR + 30 * 60_000);
+    const [a] = await h.step();
+    expect(a).toMatchObject({ pattern: "session_idle", pattern_key: `session_idle:${h.s.run_id}`, error_code: "session_idle", count: 2 });
+    h.clock.advance(HOUR);
+    expect(await h.step()).toEqual([]);
+    expect(await h.own()).toHaveLength(1);
+    expect(alarmText(a!)).toContain("release it");
+    expect(alarmCommand(a!)).toContain("Release");
+    // Its Needs-you row: the sentence, and the item its Release posts to session.release.
+    const rows = await systemActions({ store: h.store, factory: null, deps: {}, now: h.clock.now(), dashboardRev: null });
+    expect(rows).toContainEqual(expect.objectContaining({ code: "alarm", alert_id: a!.id, pattern: "session_idle", release_item: h.it0.id }));
+    // Released: the session run is no longer running, so its row leaves Needs you.
+    await h.sessions.abandon({ id: h.it0.id });
+    const after = await systemActions({ store: h.store, factory: null, deps: {}, now: h.clock.now(), dashboardRev: null });
+    expect(after.filter((r) => r.alert_id === a!.id)).toEqual([]);
+  });
+
+  it("counts from the last commit when one is read", async () => {
+    const h = await idle();
+    h.clock.advance(3 * HOUR);
+    const commit = new Date(h.clock.now().getTime() - HOUR).toISOString() as Timestamp;
+    expect(await h.step(async () => commit)).toEqual([]);
+    h.clock.advance(HOUR);
+    expect((await h.step(async () => commit))[0]?.count).toBe(2);
+  });
+
+  it("a commit older than the session (the base its folder sits on) counts from the session start", async () => {
+    const h = await idle();
+    const base = new Date(Date.parse(h.s.started_at) - 3 * HOUR).toISOString() as Timestamp;
+    expect(await h.step(async () => base)).toEqual([]);
+    h.clock.advance(HOUR);
+    expect(await h.step(async () => base)).toEqual([]);
+    h.clock.advance(HOUR);
+    expect((await h.step(async () => base))[0]?.count).toBe(2);
+  });
+
+  it("sessionLastCommit reads git in this host's run folder of that session run, and null otherwise", async () => {
+    const files = new MemorySessionFiles();
+    const s = { run_id: "run_1" as RunId, work_item_id: "wi_1" as WorkItemId };
+    const calls: { cmd: readonly string[]; cwd: string }[] = [];
+    const run = async (cmd: readonly string[], cwd: string) => { calls.push({ cmd, cwd }); return { exit_code: 0, stdout: "2026-12-14T09:00:00+09:00\n" }; };
+    expect(await sessionLastCommit(files, run, s)).toBeNull();
+    await files.write({ work_item_id: s.work_item_id, run_id: s.run_id, token: 1, branch: "b", folder: { id: "f", workdir: "/w", base_sha: null } });
+    expect(await sessionLastCommit(files, run, s)).toBe("2026-12-14T00:00:00.000Z");
+    expect(calls).toEqual([{ cmd: ["git", "log", "-1", "--format=%cI"], cwd: "/w" }]);
+    expect(await sessionLastCommit(files, run, { ...s, run_id: "run_2" as RunId })).toBeNull();
+    expect(await sessionLastCommit(files, async () => ({ exit_code: 128, stdout: "" }), s)).toBeNull();
+    expect(await sessionLastCommit(files, async () => { throw new Error("no folder"); }, s)).toBeNull();
   });
 });
 

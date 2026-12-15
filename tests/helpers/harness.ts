@@ -22,7 +22,7 @@ import { issue, newStore, system } from "./store.js";
 import { FakeBroker } from "./fakes/broker.js";
 import { alice, cleanScanner, config, issueRef, mallory, prompts, recordingLog, silent, triageSpec } from "./fakes/config.js";
 import { FakeForge } from "./fakes/forge.js";
-import { FakeAuth, FakeRunner, FakeSandbox, FakeIssues, MemoryStorage, MemorySessionFiles } from "./fakes/runner.js";
+import { FakeAuth, FakeRunner, FakeSandbox, FakeSessionPassports, FakeIssues, MemoryStorage, MemorySessionFiles } from "./fakes/runner.js";
 import { FakeSlackPollSource, FakeSource, FakeStreamSource } from "./fakes/source.js";
 
 /** REGISTRY plus the test-only `fake-slack-poll` source. */
@@ -119,7 +119,7 @@ export async function harness(
   const files = new MemorySessionFiles();
   const issues = new FakeIssues({ 7: { source: issueRef(7), title: "Session issue", body: "the body", author: mallory } });
   const deps = {
-    store, sandbox, broker, scanner: cleanScanner, auth: new FakeAuth(), clock, config: cfg, log: silent, files, issues, toolEnv: {}, owner: "session:host:1", ...o,
+    store, sandbox, broker, scanner: cleanScanner, auth: new FakeAuth(), clock, config: cfg, log: silent, files, issues, toolEnv: {}, owner: "session:host:1", passports: new FakeSessionPassports(), ...o,
   };
   const sessions = new Sessions(deps);
   const source = new FakeSource();

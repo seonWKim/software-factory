@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { PrePushSelection, selectedChecks } from "../src/core/checks.js";
+import { selectedChecks } from "../src/core/checks.js";
+import { PrePushSelection } from "../src/core/pre-push-selection.js";
 import { DEFAULT_FULL, importersOf, matchesFull, readersOf, testSelectionConfig } from "../src/core/test-selection.js";
 import { branch } from "./helpers/test-selection-fixture.js";
 
