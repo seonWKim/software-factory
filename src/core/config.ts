@@ -268,7 +268,7 @@ export const AGENT_STOP_CHECK_MS_DEFAULT = agentStopCheck.default!;
 export const STALL_DEFAULTS = { stall_ms: stallMs.default!, first_output_ms: 180_000, probe_interval_ms: 600_000 } as const;
 
 /** The coordination keys of factory.config.json (design §5, 2026-11-03). */
-export const COORDINATION_KEYS = ["max_coordination_cost", "hotspot_paths", "hotspot_weight", "mechanical_paths", "mechanical_weight", "hold_policy", "hotspot_mode", "conflict_window_days"] as const;
+export const COORDINATION_KEYS = ["max_coordination_cost", "hotspot_paths", "hotspot_weight", "mechanical_paths", "mechanical_weight", "generated", "hold_policy", "hotspot_mode", "conflict_window_days"] as const;
 
 /**
  * The coordination settings from the top level of factory.config.json, or why they are invalid. Each key is
@@ -294,7 +294,7 @@ export function coordinationProblems(raw: unknown): string[] {
   if (mw !== undefined && (typeof mw !== "number" || !Number.isFinite(mw) || mw <= 0 || mw >= 1)) {
     problems.push(`mechanical_weight must be a number above 0 and below 1.0 (got ${JSON.stringify(mw) ?? String(mw)})`);
   }
-  for (const key of ["hotspot_paths", "mechanical_paths"] as const) {
+  for (const key of ["hotspot_paths", "mechanical_paths", "generated"] as const) {
     const h = r[key];
     if (h !== undefined && (!Array.isArray(h) || !h.every((p) => typeof p === "string" && p.trim() !== ""))) {
       problems.push(`${key} must be a list of non-empty paths`);
@@ -328,6 +328,7 @@ export function coordinationConfig(raw: unknown): CoordinationSettings {
     hotspot_weight: (r.hotspot_weight as number | undefined) ?? DEFAULT_COORDINATION.hotspot_weight,
     mechanical: (r.mechanical_paths as string[] | undefined) ?? DEFAULT_COORDINATION.mechanical,
     mechanical_weight: (r.mechanical_weight as number | undefined) ?? DEFAULT_COORDINATION.mechanical_weight,
+    ...(r.generated === undefined ? {} : { generated: r.generated as string[] }),
     hold_policy: r.hold_policy === undefined ? DEFAULT_COORDINATION.hold_policy : parseHoldPolicy(r.hold_policy),
     hotspot_mode: (r.hotspot_mode as HotspotMode | undefined) ?? DEFAULT_COORDINATION.hotspot_mode,
     conflict_window_days: (r.conflict_window_days as number | undefined) ?? DEFAULT_COORDINATION.conflict_window_days,
