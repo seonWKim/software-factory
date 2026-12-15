@@ -31,7 +31,7 @@ async function setup() {
       await db.run("INSERT INTO ext_skill_versions (ref_id, version, folder_hash, text, source, created_at) VALUES (?, ?, 'f', ?, 'claude', ?)", [id, i + 1, text, AT]);
     }
   };
-  return { source: new ImportedSkills(store), skill };
+  return { source: new ImportedSkills(storeSql(store)), skill };
 }
 
 describe("imported skills in a run's prompt", () => {

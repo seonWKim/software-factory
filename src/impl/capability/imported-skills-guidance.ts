@@ -1,8 +1,8 @@
 import type { GuidanceScope, GuidanceSource } from "../../core/worker-deps.js";
-import type { FactoryStore } from "../../interfaces/factory-store.js";
+/** The store's SQL read, as the store plugin hands it out. */
+type SqlDriver = { all(sql: string, params?: readonly string[]): Promise<Record<string, unknown>[]> };
 import { type Logger, errorText } from "../../shared/log.js";
 import { globToRegExp } from "../../shared/tools/glob.js";
-import { storeSql } from "../store/sql/store-sql.js";
 
 /**
  * The `## Imported skills` section (design 11-plugin-import.md, phase 3 of 4): the latest stored SKILL.md text of each
@@ -31,7 +31,7 @@ function list(raw: unknown): string[] {
 }
 
 export class ImportedSkills implements GuidanceSource {
-  constructor(private readonly store: FactoryStore) {}
+  constructor(private readonly db: SqlDriver) {}
 
   async read(log: Logger, scope?: GuidanceScope): Promise<string> {
     if (scope?.kind === undefined) return "";
@@ -44,14 +44,13 @@ export class ImportedSkills implements GuidanceSource {
   }
 
   private async section(log: Logger, kind: string, paths: readonly string[]): Promise<string> {
-    const db = storeSql(this.store);
-    const rows = await db.all("SELECT id, source, name, run_kinds, file_patterns FROM ext_skill_refs WHERE kind = 'skill' AND run_kinds IS NOT NULL ORDER BY source, name, path");
+    const rows = await this.db.all("SELECT id, source, name, run_kinds, file_patterns FROM ext_skill_refs WHERE kind = 'skill' AND run_kinds IS NOT NULL ORDER BY source, name, path");
     const blocks: string[] = [];
     for (const r of rows) {
       if (!list(r.run_kinds).includes(kind)) continue;
       const patterns = list(r.file_patterns);
       if (patterns.length > 0 && !patterns.some((p) => paths.some((f) => globToRegExp(p).test(f)))) continue;
-      const [latest] = await db.all("SELECT text FROM ext_skill_versions WHERE ref_id = ? ORDER BY version DESC LIMIT 1", [String(r.id)]);
+      const [latest] = await this.db.all("SELECT text FROM ext_skill_versions WHERE ref_id = ? ORDER BY version DESC LIMIT 1", [String(r.id)]);
       if (latest === undefined) continue;
       blocks.push(`### ${String(r.name)} (from ${String(r.source)})\n\n${String(latest.text).trim()}`);
     }
