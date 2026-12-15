@@ -14,7 +14,7 @@
 
 import { phaseOf } from "../shared/phase.js"; import { itemDecision } from "../shared/item-decision.js";
 import { PHASE_HOLD, type SplitLimits } from "../shared/split-rule.js";
-import { readProjectLabel } from "../core/project-labels.js"; import { conflictCounts } from "../shared/resolve.js";
+import { readProjectLabel } from "../core/project-labels.js"; import { lastFailedCheck } from "../core/chat-system.js"; import { conflictCounts, conflictCountsLine } from "../shared/resolve.js";
 import type { HostSleep, Run, RunAttempt, Stage, StateChange, Timestamp, WorkItem, WorkItemId } from "../shared/types.js";
 import { itemAlarms, openAlarms } from "./alarms.js";
 import { actorGrant, itemCommands, itemProposals, itemReplies, mergeReadiness, needsYouCommands, projectCaps, readSession, waitingSpec } from "./commands.js";
@@ -45,7 +45,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const HEALTH_SLEEPS = 10;
 /** Host sleeps on an item's detail: those of its runs, newest first, at most this many. */
 const ITEM_SLEEPS = 100;
-
 /** Status and JSON value; server.ts adds the headers. */
 export interface ApiResult {
   status: number;
@@ -169,7 +168,6 @@ class ApiCtx {
   data(): DataCtx {
     return { store: this.d.store, text: (v) => this.text(v), now: this.now, askToken: this.d.settings?.ask ? this.d.settings.csrfToken : null };
   }
-
   private readonly labels = new Map<string, Promise<string>>();
 
   /** The stored label of a project key; the unknown-project text when none is stored. */
@@ -415,6 +413,7 @@ async function item(c: ApiCtx, token: WorkItemId) {
       tier: it.tier,
       loop_count: it.loop_count,
       restart_count: it.restart_count,
+      loop_limit: (await effectiveGlobal(c.d, "max_loops")).value, restart_limit: (await effectiveGlobal(c.d, "max_restart")).value,
       token_cost: it.token_cost,
       ...(await c.change(it)),
       spec_comment_url: await c.text(it.spec_comment_url),
@@ -425,7 +424,8 @@ async function item(c: ApiCtx, token: WorkItemId) {
       version: it.version,
       created_at: it.created_at,
       updated_at: it.updated_at,
-      conflicts: conflictCounts(runs, changes),
+      conflicts: conflictCounts(runs, changes), conflicts_note: conflictCountsLine(conflictCounts(runs, changes)), // "so far": past, not a wait
+      last_failed_check: await lastFailedCheck(changes, (v) => c.text(v)),
       merge_check: merge_check && { ...merge_check, ...(recheck && { recheck }) }, has_changes: c.d.changes !== undefined && changesHead(it, check) !== null, // the Changes tab
       merge: await mergeReadiness(c.d, it, merge_check, actorGrant(c.d, "approve_merge"), st.pending),
       item_phase: st.level,
