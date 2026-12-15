@@ -287,6 +287,9 @@ export function ItemPage({ id }: { id: string }) {
               <dd className="min-w-0"><CopyText value={item.id} what="item ID" /></dd>
               <dt className="text-xs text-text-2">{t("ids.source")}</dt>
               <dd className="min-w-0"><CopyText value={item.source.id} what="source ID" /></dd>
+              {item.tier !== null && <><dt className="text-xs text-text-2">{t("ids.tier")}</dt><dd className="min-w-0">{item.tier}</dd></>}
+              {item.loop_limit !== undefined && <><dt className="text-xs text-text-2">{t("ids.loopLimit")}</dt><dd className="min-w-0">{item.loop_limit}</dd></>}
+              {item.restart_limit !== undefined && <><dt className="text-xs text-text-2">{t("ids.restartLimit")}</dt><dd className="min-w-0">{item.restart_limit}</dd></>}
             </dl>
           </Disclosure>
         </Card>

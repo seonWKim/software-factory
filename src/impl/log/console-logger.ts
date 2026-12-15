@@ -1,9 +1,11 @@
 import { mkdirSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
-import type { LogFields, Logger } from "../../shared/log.js";
-import type { Clock } from "../../interfaces/clock.js";
+import { sendLogLinesTo } from "../../shared/log.js";
 import { appendRotating } from "./log-rotation.js";
+
+// ConsoleLogger lives in the kernel (src/shared/log.ts) so adapters may use it; re-exported here for its callers.
+export { ConsoleLogger } from "../../shared/log.js";
 
 /** The state folder's log folder (design 04-chat-agent): one `<source>.log` per source, appended by every ConsoleLogger once logToFiles names it. */
 export const LOGS_DIR = "logs";
@@ -14,13 +16,11 @@ export type LogSource = (typeof LOG_SOURCES)[number];
 /** The source a component's lines go to: controller and worker by name, every other component (outbound, schedule, forge…) to loop. */
 export const logSourceOf = (component: string): LogSource => (component === "controller" || component === "worker" ? component : "loop");
 
-/** The folder this process appends its log lines to (compose.ts build sets it); null: stderr only. */
-let filesDir: string | null = null;
-
 /** From now on every ConsoleLogger of this process also appends its lines to `<dir>/<source>.log`; null stops it. */
 export function logToFiles(dir: string | null): void {
-  if (dir !== null) mkdirSync(dir, { recursive: true, mode: 0o700 });
-  filesDir = dir;
+  if (dir === null) return sendLogLinesTo(null);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  sendLogLinesTo((line, component, nowMs) => appendRotating(join(dir, `${logSourceOf(component)}.log`), line, nowMs));
 }
 
 /** The last `maxBytes` of one file as text from a whole line; `whole` when nothing older was left out; null when it does not exist. */
@@ -51,33 +51,4 @@ export async function readLogTail(dir: string, source: LogSource, maxBytes: numb
   const old = curBytes < maxBytes ? await readFileTail(`${path}.1`, maxBytes - curBytes) : null;
   if (cur === null && old === null) return null;
   return { text: (old?.text ?? "") + (cur?.text ?? ""), cut: old !== null && !old.whole };
-}
-
-/** One JSON line per event on stderr, and in the source's log file once logToFiles names a folder. */
-export class ConsoleLogger implements Logger {
-  constructor(
-    private readonly clock: Clock,
-    private readonly component: string,
-  ) {}
-
-  info(msg: string, fields?: LogFields): void {
-    this.write("info", msg, fields);
-  }
-  warn(msg: string, fields?: LogFields): void {
-    this.write("warn", msg, fields);
-  }
-  error(msg: string, fields?: LogFields): void {
-    this.write("error", msg, fields);
-  }
-
-  private write(level: string, msg: string, fields?: LogFields): void {
-    const line = `${JSON.stringify({ at: this.clock.now().toISOString(), level, component: this.component, msg, ...fields })}\n`;
-    process.stderr.write(line);
-    if (filesDir === null) return;
-    try {
-      appendRotating(join(filesDir, `${logSourceOf(this.component)}.log`), line, this.clock.now().getTime());
-    } catch {
-      // A full disk or a removed folder never stops the process: stderr still has the line.
-    }
-  }
 }

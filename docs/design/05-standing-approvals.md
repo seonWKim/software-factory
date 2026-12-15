@@ -62,7 +62,7 @@
     `kind` and `owner_id` (the rule's `set_by`), implement run queued. The spec comment names the rule, who turned it
     on, and how to turn it off. `standing_approved` is not a human decision, so the run check does not read it.
   - **Protected paths.** A rule never approves a spec whose allowed paths touch, by the floor touch rule (under the
-    prefix, or covering it): gates (`src/controller/` since RFC 0015 M5, before it `src/core/controller.ts`; `policy.ts`, `diff-gate.ts`, `pre-push.ts`, `checks.ts`,
+    prefix, or covering it): gates (`src/controller/` since RFC 0015 M5, before it `src/core/controller.ts`; `policy.ts`, `diff-gate.ts`, `pre-push.ts`, `checks.ts`, `pre-push-selection.ts`,
     `merge-check.ts`, `standing.ts`; since 2026-11-09 also `src/compose.ts` and `src/outbound/outbound.ts`, which wire
     G1, the run passport check and G5, and the architecture ratchets `tests/architecture/`, design 03-risk), prompts
     (`prompts/`), permissions (`src/core/authorize.ts`, `src/impl/auth/`, `src/impl/grant/`, `.claude/`, `src/identity/`

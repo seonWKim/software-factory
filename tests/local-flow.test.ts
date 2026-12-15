@@ -13,10 +13,11 @@ import { Worker } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { LocalToolBroker } from "../src/impl/broker/local-tool-broker.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
 import { STORE_BRANCH } from "../src/shared/tool-broker.js";
-import { FakeAuth, FakeIssues, FakeRunner, FakeSandbox, MemorySessionFiles, MemoryStorage } from "./helpers/fakes/runner.js";
+import { FakeAuth, FakeIssues, FakeRunner, FakeSandbox, FakeSessionPassports, MemorySessionFiles, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
@@ -70,7 +71,7 @@ async function factory(opts: { sync?: boolean } = {}) {
   });
   const step = async () => {
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   let n = 0;
@@ -163,7 +164,7 @@ async function gitFactory(o: { github: boolean }) {
   });
   const step = async () => {
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   let n = 0;
@@ -323,7 +324,7 @@ describe("factory session on a local item, with the GitHub broker selected", () 
     localBroker.toForge = false;
     const s = new Sessions({
       store, sandbox, broker: ghBroker, scanner: cleanScanner, auth: new FakeAuth(), clock, config, log: silent, files: new MemorySessionFiles(),
-      issues: new FakeIssues({}), toolEnv: {}, owner: "session:host:1", ...(o.local ? { local: { broker: localBroker, sandbox } } : {}),
+      issues: new FakeIssues({}), toolEnv: {}, owner: "session:host:1", passports: new FakeSessionPassports(), ...(o.local ? { local: { broker: localBroker, sandbox } } : {}),
     });
     const controller = new ControllerRole({ store, source: new FakeSource(), auth: new FakeAuth(), clock, config, log: silent, scanner: cleanScanner });
     const { item } = await store.createWorkItem({ ...issue(1), source: { type: "local", id: "local:1", link: "" } }, system);

@@ -14,6 +14,7 @@ import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { SourceAdapter } from "../src/shared/source-adapter.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { GitHubIssueSource } from "../src/impl/github/github-issue-source.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
@@ -123,7 +124,7 @@ async function setup(sourcesOf: (store: FactoryStore) => SourceAdapter[], authOf
   const improve = async (window: ImproveWindow = DAY): Promise<ImproveReport> => {
     while (await claimNext(store, clock, "parked", ["triage"], { lease_ms: 1e12 }));
     const { run } = await store.enqueueRun({ work_item_id: sys.id, kind: "improve", idempotency_key: `improve-test-${++k}`, input: { improve: window } });
-    expect(await worker.tick()).toBe(true);
+    expect(await requestThenTick(store, clock, () => worker.tick())).toBe(true);
     await controller.applyRun((await store.getRun(run.id))!);
     expect((await store.getRun(run.id))!.acknowledged_at).not.toBeNull();
     return (await store.getImproveReport(run.id))!;

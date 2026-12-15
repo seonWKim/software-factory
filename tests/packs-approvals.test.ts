@@ -30,6 +30,7 @@ import type { AgentRunner } from "../src/shared/agent-runner.js";
 import type { UserId, WorkerId } from "../src/shared/types.js";
 import { fixture, load, loadError, temp, write } from "./helpers/git-fixture.js";
 import { buildCliWiring } from "../src/cli-wiring.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // Every way to start a process, as pass-through spies: the pack add must call none of them (the fake process runner).
 vi.mock("node:child_process", async (original) => {
@@ -112,7 +113,7 @@ describe("packs: approvals, the pin and the grant check", () => {
       id: "w1" as WorkerId, store: s.store, sandbox: new FakeSandbox(), runner, broker, storage: new MemoryStorage(), clock: s.clock,
       config: { ...fakeConfig, tool_grants: { triage: grants }, ...extra }, prompts: fakePrompts, log: silent, scanner: cleanScanner, toolEnv: {}, awake: new NoKeepAwake(),
     });
-    await worker.tick();
+    await requestThenTick(s.store, s.clock, () => worker.tick());
     const [run] = await s.store.listRuns(item.id);
     return { run: run!, runner, broker };
   }

@@ -16,7 +16,6 @@
   "impl/github/github-client.ts": 2,
   "impl/github/github-issue-source.ts": 1,
   "impl/github/github-tool-broker.ts": 1,
-  "impl/log/console-logger.ts": 1,
   "impl/process/run-process.ts": 1,
   "impl/runner/claude-code-runner.ts": 2,
   "impl/runner/openai-compatible-runner.ts": 1,

@@ -14,6 +14,7 @@ import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, config as fakeConfig, issueRef, prompts, silent } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
 import { KEY, MODELS, MapSecrets, body, final, serve, toolCall, toolMessages, useFakeServers } from "./helpers/openai-compatible-runner-fixtures.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 useFakeServers();
 
@@ -51,7 +52,7 @@ async function factoryWith(script: ScriptedResponse[]) {
   });
   const step = async () => {
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   source.queue.push({ kind: "item_requested", source: issueRef(1), requester: alice, title: "CI gate", body: "please" });

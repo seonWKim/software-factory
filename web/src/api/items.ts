@@ -234,6 +234,9 @@ export interface ItemDetail {
     tier: number | null;
     loop_count: number;
     restart_count: number;
+    /** The review loops and restarts the factory allows (settings max_loops, max_restart). */
+    loop_limit?: number;
+    restart_limit?: number;
     token_cost: number;
     change_ref: string | null;
     change_url: string | null;

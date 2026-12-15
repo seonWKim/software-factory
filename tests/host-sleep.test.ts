@@ -5,6 +5,7 @@ import type { RunId, WorkerId } from "../src/shared/types.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
@@ -41,7 +42,7 @@ describe("host sleep: worker", () => {
       clock, config, prompts, log, scanner: new PatternEgressScanner(async () => []), toolEnv: {}, awake: new NoKeepAwake(),
     });
 
-    expect(await worker.tick()).toBe(true);
+    expect(await requestThenTick(store, clock, () => worker.tick())).toBe(true);
     const [run] = await store.listRuns(item.id);
     expect(run).toMatchObject({ status: "succeeded", attempt: 1 });
     expect(run!.outcome).toMatchObject({ status: "succeeded", data: { spec: triageSpec } });
@@ -203,7 +204,7 @@ describe("host sleep: recorded by the worker (issue #218)", () => {
         return { output: triageSpec };
       },
     });
-    expect(await worker(runner).tick()).toBe(true);
+    expect(await requestThenTick(store, clock, () => worker(runner).tick())).toBe(true);
     const [run] = await store.listRuns(item.id);
     expect(run).toMatchObject({ status: "succeeded" });
     // The heartbeat asked for heartbeat_ms and woke `jump` after it started: late by jump - heartbeat_ms.
@@ -230,7 +231,7 @@ describe("host sleep: recorded by the worker (issue #218)", () => {
         return { output: { summary: "s", next_steps: "n" } };
       },
     });
-    await worker(runner).tick();
+    await requestThenTick(store, clock, () => worker(runner).tick());
     const [run] = await store.listRuns(item.id);
     const rows = await sleeps();
     expect(rows).toHaveLength(1);
@@ -258,7 +259,7 @@ describe("host sleep: recorded by the worker (issue #218)", () => {
       id: "w1" as WorkerId, store: failing, sandbox: new FakeSandbox(), runner, broker: new FakeBroker(), storage: new MemoryStorage(),
       clock, config, prompts, log, scanner: cleanScanner, toolEnv: {}, awake: new NoKeepAwake(),
     });
-    expect(await w.tick()).toBe(true);
+    expect(await requestThenTick(store, clock, () => w.tick())).toBe(true);
     expect((await store.listRuns(item.id))[0]).toMatchObject({ status: "succeeded" });
     expect(await sleeps()).toEqual([]);
   });

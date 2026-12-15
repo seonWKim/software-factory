@@ -1,3 +1,4 @@
 # History: 4. Agents: scope gate, size gate and sync before push
 
 - **Sync only after the builder exits** (decision changed 2026-12-13, "The base is merged before the builder starts"). Before: the implement run merged the base (`syncBase`) only after the builder exited, so a builder on a branch behind the base ran `git merge` itself and stopped on a base change under the read-only `.claude/`. Now the factory merges the base before the builder starts and `syncBase` is the check after it.
+- **A clash with main cost a run** (decision changed 2026-12-15, wi_3cb8465c; adds to the sync). Before: triage freed the minute against main at triage time and the merge queue removed a clashing entry with a manual rename ask, so the implementer ran again. Now the sync renames it before the base merge; the queue check stays as the backstop.

@@ -226,6 +226,11 @@ export class PassportService implements Authorization, PassportChecker {
     });
   }
 
+  /** A request refused with no passport to check (PassportChecker.refuse): audited as passport `none`, principal `unknown`. */
+  async refuse(action: Action, resource: ResourceRef, reason: string): Promise<void> {
+    await this.record({ passport_id: null, principal: "unknown", action, resource, allow: false, reason });
+  }
+
   /** Puts a passport, and so every passport narrowed from it, on the deny list. */
   async revoke(passport: PassportId, by: string, reason: string): Promise<void> {
     const row = await this.store.get(passport);

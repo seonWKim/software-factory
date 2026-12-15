@@ -10,12 +10,13 @@ afterEach(() => {
 });
 
 describe("the secret set is the union of the selected plugins' declarations", () => {
-  it("checked-in config: the model credential, GITHUB_APP_ID and the two Slack tokens", async () => {
+  it("checked-in config: the model credential, GITHUB_APP_ID, the two Slack tokens and the passport key", async () => {
     const loaded = await loadConfig(root(REAL, ""), { platform: "linux" });
     expect(sorted(declaredSecretNames(loaded.registry, loaded.plugins))).toEqual([
       "ANTHROPIC_API_KEY",
       "CLAUDE_CODE_OAUTH_TOKEN",
       "GITHUB_APP_ID",
+      "SF_PASSPORT_KEY",
       "SLACK_APP_TOKEN",
       "SLACK_BOT_TOKEN",
     ]);
