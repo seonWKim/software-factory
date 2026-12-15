@@ -11085,6 +11085,12 @@
                   "token_cap": {
                     "type": "number"
                   },
+                  "grants": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
                   "run_cap_usd": {
                     "anyOf": [
                       {
@@ -11342,6 +11348,12 @@
                   "token_cap": {
                     "type": "number"
                   },
+                  "grants": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
                   "run_cap_usd": {
                     "anyOf": [
                       {
@@ -11578,142 +11590,6 @@
                   },
                   "required": [
                     "schedules"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Refused",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/schedules/pause": {
-      "post": {
-        "operationId": "schedules.pause",
-        "summary": "Pause a schedule: none of its slots fire.",
-        "tags": [
-          "schedules"
-        ],
-        "x-permission": "owner",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "id"
-                ],
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "schedule": {
-                      "type": "object"
-                    }
-                  },
-                  "required": [
-                    "schedule"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Refused",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/schedules/resume": {
-      "post": {
-        "operationId": "schedules.resume",
-        "summary": "Resume a paused schedule at its first slot after now.",
-        "tags": [
-          "schedules"
-        ],
-        "x-permission": "owner",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "id"
-                ],
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "schedule": {
-                      "type": "object"
-                    }
-                  },
-                  "required": [
-                    "schedule"
                   ],
                   "additionalProperties": false
                 }

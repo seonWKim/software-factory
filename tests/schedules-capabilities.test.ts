@@ -46,23 +46,26 @@ describe("schedules.enable", () => {
     expect(c.input.parse({ enabled: true }).ok).toBe(false);
   });
 
-  it("answers as pause does for false and as resume does for true", async () => {
-    const off = await setup(), pause = await setup();
-    const a = await off.call("schedules.enable", { id: "sch_1", enabled: false });
-    expect(a).toEqual(await pause.call("schedules.pause", { id: "sch_1" }));
-    expect(a.status).toBe(200);
-    const on = await setup(), resume = await setup();
-    await on.call("schedules.pause", { id: "sch_1" });
-    await resume.call("schedules.pause", { id: "sch_1" });
-    expect(await on.call("schedules.enable", { id: "sch_1", enabled: true })).toEqual(await resume.call("schedules.resume", { id: "sch_1" }));
+  it("pauses for false and resumes for true", async () => {
+    const s = await setup();
+    const off = await s.call("schedules.enable", { id: "sch_1", enabled: false });
+    expect(off.status).toBe(200);
+    expect((await s.store.listSchedules({ check_pages: true })).find((x) => x.id === "sch_1")?.next_due_at).toBeNull();
+    const on = await s.call("schedules.enable", { id: "sch_1", enabled: true });
+    expect(on.status).toBe(200);
+    expect((await s.store.listSchedules({ check_pages: true })).find((x) => x.id === "sch_1")?.next_due_at).not.toBeNull();
   });
 
-  it("answers a refusal of the core as 409, as pause does", async () => {
+  it("answers a refusal of the core as 409", async () => {
     const s = await setup();
-    await s.call("schedules.pause", { id: "sch_1" });
+    await s.call("schedules.enable", { id: "sch_1", enabled: false });
     const r = await s.call("schedules.enable", { id: "sch_1", enabled: false });
     expect(r.status).toBe(409);
-    expect(r).toEqual(await s.call("schedules.pause", { id: "sch_1" }));
+  });
+
+  it("is the only on/off write: pause and resume are not declared", () => {
+    expect(SCHEDULES.map((c) => c.id)).not.toContain("schedules.pause");
+    expect(SCHEDULES.map((c) => c.id)).not.toContain("schedules.resume");
   });
 });
 
