@@ -2,6 +2,7 @@
 
 import { execFile } from "node:child_process";
 import { userInfo } from "node:os";
+import { rename, writeFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import type { Loaded } from "./command.js";
 import { cliUserConfig } from "../shared/cli-user-config.js";
@@ -53,11 +54,32 @@ export function gitUserName(root: string): Promise<string | null> {
   return gitConfig(root, "user.name");
 }
 
+/** The origin remote's URL in the repo, or null: the default of setup's repository question. */
+export function gitOriginUrl(root: string): Promise<string | null> {
+  return gitConfig(root, "remote.origin.url");
+}
+
 async function gitConfig(root: string, key: string): Promise<string | null> {
   try {
     const r = await promisify(execFile)("git", ["config", key], { cwd: root, timeout: 5000 });
     return r.stdout.trim() || null;
   } catch {
     return null;
+  }
+}
+
+/** Writes the new text atomically and loads it; on a config the loader refuses, puts the old text back and returns why. */
+export async function writeConfigFile(load: () => Promise<Loaded>, file: string, before: string, after: string): Promise<Loaded | string> {
+  const save = async (t: string) => {
+    const tmp = `${file}.tmp-${process.pid}`;
+    await writeFile(tmp, t);
+    await rename(tmp, file);
+  };
+  await save(after);
+  try {
+    return await load();
+  } catch (err) {
+    await save(before);
+    return err instanceof Error ? err.message : String(err);
   }
 }

@@ -28,6 +28,10 @@ import { MAX_FILE_BODY, PROJECT_FILE_ROUTES, PROJECT_FILE_WRITE_PATH } from "./p
 import { ATTACH_PATH, MAX_ATTACH_BODY } from "./attachments-api.js";
 import { ingest, isSourcePath } from "./activity-ingest.js";
 import { registryOf } from "../api/index.js";
+import { DRAIN_MARGIN_MS } from "../shared/updater.js";
+
+/** How long a drain lets the last responses reach their clients before it closes every connection. */
+const FLUSH_MS = 2_000;
 import { registryMaxBody } from "../api/registry.js";
 import { readApi } from "./read-routes.js";
 
@@ -227,11 +231,23 @@ export async function startUi(d: ServerDeps, port: number): Promise<UiServer> {
   return {
     address: addr.address,
     port: addr.port,
-    close: () =>
-      new Promise<void>((resolve, reject) => {
-        server.closeAllConnections();
-        server.close((err) => (err ? reject(err) : resolve()));
-      }),
+    // A drain (design 04-chat-agent): stop listening, give this process's running chat turns up to DRAIN_MARGIN_MS to
+    // answer, end the rest (failed, restarted), let their responses reach the clients, then close what is left.
+    close: async () => {
+      const closed = new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+      closed.catch(() => undefined);
+      const { drainChatTurns } = await import("../api/index.js");
+      await drainChatTurns(d.clock, DRAIN_MARGIN_MS);
+      const quit = new AbortController();
+      const sweep = (async () => { for (;;) { server.closeIdleConnections(); await d.clock.sleep(50, quit.signal); } })().catch(() => undefined);
+      const last = d.clock.sleep(FLUSH_MS, quit.signal).then(() => server.closeAllConnections(), () => undefined);
+      try {
+        await closed;
+      } finally {
+        quit.abort();
+        await Promise.all([sweep, last]);
+      }
+    },
   };
 }
 

@@ -421,6 +421,20 @@ describe("implement run: sync with base before push", { timeout: 60_000 }, () =>
     expect(section).toMatch(/```text\n[^`]*AssertionError: expected a\n+```$/);
   });
 
+  it("a failed resolution stores its failing tests and check tail, and the comment lists them with the tail fenced", async () => {
+    const cmd = ["sh", "-c", "if grep -q merged src/a.txt; then echo ' FAIL  src/b.test.ts > keeps a'; echo 'ARCHITECTURE.md is stale: run npm run gen:architecture'; exit 1; fi"];
+    const f = await setup({ moveMain: MAIN_EDITS_A, resolve: resolveA, retry: retryA, testCommand: cmd });
+    const item = await f.approveAndImplement();
+    const run = (await f.implementRuns(item.id))[0]!;
+    expect(run.outcome).toMatchObject({ status: "failed", error_code: "merge_conflict", failing_tests: ["src/b.test.ts > keeps a"] });
+    const o = run.outcome as unknown as { detail: string; check_output_tail: string };
+    expect(o.detail).toContain("failing tests: src/b.test.ts > keeps a; a generated file is stale or missing: regenerate it with `npm run gen:architecture`");
+    expect(o.check_output_tail).toContain("run npm run gen:architecture");
+    const body = (await gateComments(f, item.id)).find((c) => c.marker.includes("merge-conflict"))!.body;
+    expect(body).toContain("Failing tests:\n- `src/b.test.ts > keeps a`");
+    expect(body).toMatch(/The check's output, last lines:\n\n```text\n[\s\S]*run npm run gen:architecture\n+```/);
+  });
+
   it("a resolution failing on a test file covered by allowed_paths, or on a gate-list file, still fails with merge_conflict", async () => {
     for (const file of ["src/b.test.ts", "tests/architecture/settings-monotonic.test.ts"]) {
       const cmd = ["sh", "-c", `if grep -q merged src/a.txt; then echo ' FAIL  ${file} > keeps a'; exit 1; fi`];
@@ -429,7 +443,10 @@ describe("implement run: sync with base before push", { timeout: 60_000 }, () =>
       const run = (await f.implementRuns(item.id))[0]!;
       expect(run.outcome, file).toMatchObject({ status: "failed", error_code: "merge_conflict", infra: false });
       if (run.outcome?.status === "failed") {
-        expect(run.outcome.detail).toBe("tests failed after the resolution (`" + cmd.join(" ") + "` exited 1); the retry as a resolve step failed too: tests failed after the resolution (`" + cmd.join(" ") + "` exited 1); conflicting files: src/a.txt");
+        const sentence = "tests failed after the resolution (`" + cmd.join(" ") + "` exited 1); failing tests: " + file + " > keeps a";
+        // The detail is cut at 500 characters (the check command here is long): the sentence names the tests first.
+        expect(run.outcome.detail, file).toBe((sentence + "; the retry as a resolve step failed too: " + sentence + "; conflicting files: src/a.txt").slice(0, 500));
+        expect(run.outcome).toMatchObject({ failing_tests: [file + " > keeps a"], check_output_tail: expect.stringContaining("FAIL  " + file) });
       }
       expect(f.broker.pushed()).toEqual([wipOf(run)!.branch]);
     }

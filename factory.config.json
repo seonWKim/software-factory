@@ -96,6 +96,7 @@
   "hotspot_paths": ["src/impl/store/sqlite/schema.ts", "SET_UP.md"],
   "mechanical_weight": 0.25,
   "mechanical_paths": ["docs/design/", "docs/design.md", "docs/plugins.md", "docs/plugins/"],
+  "generated": ["docs/api/openapi.json", "web/src/api/generated.ts"],
   "path_companions": [
     { "when": "docs/design.md", "also": ["docs/design/"], "reason": "a design decision lives in a topic file beside the index" },
     { "when": "docs/plugins.md", "also": ["docs/plugins/"], "reason": "a plugin page lives in a topic file beside the index" },

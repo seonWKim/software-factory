@@ -7,6 +7,7 @@ import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { Worker, reviewComment } from "../src/worker/index.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
@@ -126,7 +127,7 @@ async function factory(reviews: Answer[]) {
   });
   const step = async () => {
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   const src = issueRef(530);

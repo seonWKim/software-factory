@@ -216,6 +216,20 @@ describe("+slug on the dashboard's add, edit and sub routes (design 02-tasks, ta
     expect(await links(s)).toEqual([{ task_id: ID, project_id: "pj_home" }]);
   });
 
+  it("POST /api/v1/tasks/edit answers unread with the task, and refuses an unread day word with a time, writing nothing", async () => {
+    const s = await setup();
+    await s.post({ id: ID, words: "Dentist checkup" });
+    const before = await s.tasks();
+    const edit = (words: string) => s.post({ id: ID, words }, { url: TASK_EDIT_PATH });
+    const refused = await edit("friday 3pm");
+    expect(refused.status).toBe(400);
+    expect(JSON.parse(refused.body)).toEqual({ error: "Not understood: friday; nothing was changed" });
+    expect(await s.tasks()).toEqual(before);
+    const ok = await edit("Call mum friday");
+    expect(ok.status).toBe(200);
+    expect(JSON.parse(ok.body).unread).toEqual(["friday"]);
+  });
+
   it("POST /api/v1/tasks/sub answers 400 for an unknown project and stores no sub-task", async () => {
     const s = await withProjects();
     await s.post({ id: ID, words: "move house" });

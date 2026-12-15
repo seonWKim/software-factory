@@ -24,6 +24,7 @@ import { cleanScanner, config, prompts, silent, triageSpec } from "./helpers/fak
 import { newStore } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 import { tempDir } from "./helpers/temp-dir.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // A local task from create to merge with no GitHub plugin (design 05-sources, Local startup): the local source,
 // local auth, the local broker and the local sandbox over a real git repo. The branch stays local, the review
@@ -101,7 +102,7 @@ async function localFactory(opts: { resolve?: ConstructorParameters<typeof FakeR
   });
   const step = async () => {
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   let n = 0;

@@ -19,6 +19,9 @@ import { hostId } from "./runtime/host-id.js";
 import { localIdentity } from "./core/local-cli.js"; import { type CliEnvironment, type CliIdentity, cliIdentity } from "./shared/cli-identity.js";
 import { type IssueLookup, type SessionFile, type SessionFiles, type SessionResult, Sessions } from "./core/session.js";
 import { ConsoleLogger } from "./impl/log/console-logger.js";
+import { PassportToolBroker } from "./impl/broker/passport-broker.js";
+import type { ToolBroker } from "./shared/tool-broker.js";
+import { RunPassports } from "./worker/passports/run-passports.js";
 import { baseEnv } from "./impl/process/run-process.js";
 import type { UserId, WorkItemId } from "./shared/types.js";
 import type { ExternalIdentity } from "./shared/auth-provider.js";
@@ -217,13 +220,18 @@ export function finishSlot(p: Pick<SessionParts, "store" | "clock" | "config" | 
 
 /**
  * The command's deps from the built parts and `who` (the CLI supplies the environment); the learned layer as a run's (08-settings).
- * The lease owner is never a worker id, so `workers pause` skips it.
+ * The lease owner is never a worker id, so `workers pause` skips it. Both brokers sit behind G2: every call is checked
+ * against the session run's passport, which this process mints from the lease token (design 05-interactive-sessions).
  */
 export function sessionDeps(p: SessionParts, stateDir: string, stop: AbortSignal, who: SessionWho, awake: KeepAwake): SessionCmdDeps {
   const { owner, name } = p.config.repo;
   const log = new ConsoleLogger(p.clock, "session");
+  const passports = new RunPassports(p.identity);
+  const guard = (b: ToolBroker) => new PassportToolBroker(b, { checker: p.identity, passportOf: (run) => passports.passportOf(run) });
   const sessions = new Sessions({
-    store: p.store, sandbox: p.sandbox, broker: p.broker, local: p.local, scanner: p.scanner, auth: p.auth, clock: p.clock, config: p.config, learned: p.learned, slot: finishSlot(p, log), install_cache: p.install_cache,
+    store: p.store, sandbox: p.sandbox, broker: guard(p.broker), local: { ...p.local, broker: guard(p.local.broker) }, passports,
+    scanner: p.scanner, auth: p.auth, clock: p.clock, config: p.config, learned: p.learned,
+    slot: finishSlot(p, log), install_cache: p.install_cache,
     log, files: new FileSessionFiles(join(stateDir, "sessions")), issues: githubIssues(p.github, { owner, name }),
     // The host part is this machine's stable host id: a finished session's push and PR go to `git:<host id>:<branch>`.
     toolEnv: baseEnv(), owner: `session:${hostId(stateDir)}:${process.pid}`,

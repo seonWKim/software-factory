@@ -168,7 +168,6 @@ class ApiCtx {
   data(): DataCtx {
     return { store: this.d.store, text: (v) => this.text(v), now: this.now, askToken: this.d.settings?.ask ? this.d.settings.csrfToken : null };
   }
-
   private readonly labels = new Map<string, Promise<string>>();
 
   /** The stored label of a project key; the unknown-project text when none is stored. */
@@ -414,6 +413,7 @@ async function item(c: ApiCtx, token: WorkItemId) {
       tier: it.tier,
       loop_count: it.loop_count,
       restart_count: it.restart_count,
+      loop_limit: (await effectiveGlobal(c.d, "max_loops")).value, restart_limit: (await effectiveGlobal(c.d, "max_restart")).value,
       token_cost: it.token_cost,
       ...(await c.change(it)),
       spec_comment_url: await c.text(it.spec_comment_url),

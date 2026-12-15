@@ -8,7 +8,7 @@ import type { Loaded } from "./load-config.js";
 import { Plugins } from "./plugin-set.js";
 import { settingsBase } from "./core/settings-base.js";
 import { runCanary } from "./canary.js";
-import { type Check, type CheckStatus, TOKEN_FAIL_DAYS, TOKEN_WARN_DAYS, checkStatus } from "./core/health-check.js";
+import { type Check, type CheckStatus, TOKEN_FAIL_DAYS, TOKEN_WARN_DAYS, checkStatus, credentialPlain, sandboxChecks } from "./core/health-check.js";
 import { readOnlyOverlaps } from "./core/config.js"; import { type LoadedConfig } from "./shared/config-types.js";
 import { describeSettings, resolveSettings } from "./core/settings.js"; import { settingsFor } from "./shared/settings-values.js";
 import { llmCheckFromPlugins } from "./llm-check.js";
@@ -26,7 +26,6 @@ import type { Ask } from "./cli/handlers/setup/ask.js";
 import { PASSPORT_KEY } from "./identity/index.js";
 import { ensurePassportKey, passportKeyCheck } from "./identity/plugins/local/local-key.js";
 import { storeRunAttemptChecks } from "./worker/migrations/run-attempt-status.js";
-
 export const MAX_TOKEN_DAYS = 30;
 
 /**
@@ -35,10 +34,7 @@ export const MAX_TOKEN_DAYS = 30;
  * config diff leaves the file selecting it). Its credentials are built only for a GitHub plugin, so with GitHub off
  * GITHUB_TOKEN or GITHUB_APP_ID is never read, though `github_auth` stays selected for turning it back on.
  */
-export function neededSecrets(
-  loaded: Pick<Loaded, "registry" | "plugins" | "config">,
-  github = loaded.config.local_only !== true,
-): SecretDeclaration[] {
+export function neededSecrets(loaded: Pick<Loaded, "registry" | "plugins" | "config">, github = loaded.config.local_only !== true): SecretDeclaration[] {
   const declared = declaredSecrets(loaded.registry, loaded.plugins).filter((d) => d.name !== PASSPORT_KEY); // setup and migrate write it
   if (github) return declared;
   const unread = new Set((loaded.registry.github_auth.secrets[loaded.plugins.github_auth] ?? []).map((d) => d.name));
@@ -46,9 +42,7 @@ export function neededSecrets(
 }
 
 // doctor
-
 export { type Check, checkStatus } from "./core/health-check.js";
-import { credentialPlain, sandboxChecks } from "./core/health-check.js";
 
 const STATUS_WORD: Record<CheckStatus, string> = { ok: "ok  ", warn: "warn", fail: "FAIL" };
 const STATUS_MARK: Record<CheckStatus, string> = { ok: "✓", warn: "!", fail: "✗" };
@@ -68,6 +62,12 @@ export function markedLine(c: Check): string {
 /** Doctor's exit code: 1 only when a check is FAIL (not warn). */
 export function checksExitCode(checks: readonly Check[]): number {
   return checks.every((c) => checkStatus(c) !== "fail") ? 0 : 1;
+}
+
+/** Names the GitHub App grant lacks: write on contents, issues, pull_requests and actions; read or write on checks and statuses. */
+export function missingAppPermissions(permissions: Record<string, string | undefined>): string[] {
+  const need: Array<[string, readonly string[]]> = [["contents", ["write"]], ["issues", ["write"]], ["pull_requests", ["write"]], ["checks", ["read", "write"]], ["statuses", ["read", "write"]], ["actions", ["write"]]];
+  return need.filter(([k, ok]) => !ok.includes(permissions[k] ?? "")).map(([k]) => k);
 }
 
 /**
@@ -124,9 +124,9 @@ export async function doctorChecks(loaded: Loaded, opts: { github?: boolean; san
     if (grant) {
       // A GitHub App token: GitHub's repo `permissions` field says nothing about it; the mint response does.
       const p = grant.permissions;
-      const missing = ["contents", "issues", "pull_requests"].filter((k) => p[k] !== "write");
+      const missing = missingAppPermissions(p);
       const why = missing.length > 0 ? ` (missing: ${missing.join(", ")}; set them in the App's settings and accept on the installation)` : "";
-      add(missing.length === 0, `GitHub App can write contents, issues and pull requests on ${repo.owner}/${repo.name}${why}`);
+      add(missing.length === 0, `GitHub App has the permissions the factory needs on ${repo.owner}/${repo.name}${why}`);
     } else {
       const push = r.permissions?.push === true;
       add(push, `GitHub token can push to ${repo.owner}/${repo.name}${push ? "" : " (give the token Contents: Read and write on it)"}`);

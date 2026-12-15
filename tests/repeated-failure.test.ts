@@ -9,6 +9,7 @@ import type { EgressScanner } from "../src/shared/egress-scanner.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { badgesOf, levelOf } from "../src/ui/priority.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { newStore } from "./helpers/store.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
@@ -48,7 +49,7 @@ async function factory(implement: (n: number) => Partial<AgentRunResult>, opts: 
   });
   const step = async () => {
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   let c = 0;

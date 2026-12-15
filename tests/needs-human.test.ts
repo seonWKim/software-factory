@@ -17,6 +17,7 @@ import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, config, gates, issueRef, prompts, silent, triageSpec } from "./helpers/fakes/config.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // The agent's needs_human answer and the repeated-failure rule (issue #167, decided 2026-11-07).
 
@@ -41,7 +42,7 @@ async function factory(runner: FakeRunner, opts: { repeated?: boolean } = {}) {
   });
   const step = async () => {
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   let n = 0;

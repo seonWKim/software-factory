@@ -8,6 +8,7 @@ import type { ExecResult } from "../src/shared/sandbox.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { Worker } from "../src/worker/index.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeSource } from "./helpers/fakes/source.js";
@@ -58,7 +59,7 @@ async function harness(o: { restart_command?: string[] | null; exec?: Exec } = {
   /** The controller applies the requests, the worker runs what is queued, the controller applies the results. */
   const cycle = async () => {
     await controller.tickCommands();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
     await controller.tickOutbox();
   };

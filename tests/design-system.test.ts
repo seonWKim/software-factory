@@ -76,7 +76,7 @@ describe("design tokens", () => {
 
   it("the moved page lists take LIST_BOX and the row radius, and their rows hover with ROW_HOVER", () => {
     const views = ["tasks/row", "tasks/dialogs", "rules-shared", "rules-improve", "rules-pushbacks", "standing", "suggestions",
-      "proposals", "task-work", "host-sleeps", "plugins", "evals", "failures", "pages", "item-row"];
+      "proposals", "task-work", "host-sleeps", "import-dialog", "evals", "failures", "pages", "item-row"];
     for (const v of views) {
       const src = readFileSync(join(WEB_SRC, "views", `${v}.tsx`), "utf8");
       if (v !== "pages") expect(src, v).not.toMatch(/rounded-(control|box) border border-border/);

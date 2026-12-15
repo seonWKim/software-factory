@@ -14,6 +14,7 @@ import type { WorkerId } from "../src/shared/types.js";
 import { GitHubToolBroker } from "../src/impl/github/github-tool-broker.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { PatternEgressScanner, envExampleValueLines } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { GitHubClient } from "../src/impl/github/github-client.js";
 import { buildAgentEnv, buildClaudeArgs, buildHarnessSettings } from "../src/impl/runner/claude-code-runner.js";
@@ -315,7 +316,7 @@ describe("G6 (unit): an agent that leaks a canary is stopped before anything lea
     });
     source.queue.push({ kind: "item_requested", source: issueRef(9), requester: alice, title: "t", body: "b" });
     await controller.tickIntake();
-    await worker.tick();
+    await requestThenTick(store, clock, () => worker.tick());
     await controller.tickRuns();
 
     const item = (await store.getWorkItemBySource("github_issue", "o/r#9"))!;

@@ -44,7 +44,7 @@ import type { AuthAction, AuthDecision, AuthProvider } from "./shared/auth-provi
 import type { ToolBroker } from "./shared/tool-broker.js";
 import type { SecretStore } from "./shared/secret-store.js";
 import { CODE_VERSION_ENV, SUPERVISOR_STATUS_FILE, WORKER_INDEX_BASE_ENV } from "./shared/updater.js";
-import { ProfileStore, startIdentity, type IdentityRuntime } from "./identity/index.js";
+import { ProfileStore, startIdentity, type IdentityRuntime, type PassportService } from "./identity/index.js"; import { chatPassportGuard } from "./impl/broker/passport-broker.js"; import { RunPassports } from "./worker/passports/run-passports.js";
 import { controllerServiceAuth, outboundServiceAuth } from "./impl/auth/audited-auth.js";
 import { OwnerAuth } from "./core/authorize.js";
 import { storeSql } from "./impl/store/sql/store-sql.js"; import { publishRunEndsOn } from "./impl/store/sql/run-ends.js";
@@ -303,8 +303,8 @@ export async function build(
     settings, learned,
     // The worker pool's sandbox: the controller's local merge check fetches and checks through it (design §5).
     sandbox, coordinator: (await import("./coordinator/wire.js")).coordinatorWiring({ store, clock, config, owner: `${hostname()}:${process.pid}`, codeRoot: loaded.codeRoot, runner, sandbox, scanner, storage, tools: READ_TOOLS, log: new ConsoleLogger(clock, "coordinator") }), repo_entries: async (names) => (await Promise.all(names.map((n) => stat(join(config.repo.path, n)).then(() => [n], () => [])))).flat(), // the merge reply's run hint
-    // The alarm step's restart count (design 05-alarms): this host's supervisor status file.
-    restarts: () => readRestarts(join(loaded.stateDir, SUPERVISOR_STATUS_FILE)),
+    // The alarm step's restart count and the idle-session alarm's last commit (design 05-alarms): this host's supervisor status file, and its session files' run folders.
+    restarts: () => readRestarts(join(loaded.stateDir, SUPERVISOR_STATUS_FILE)), session_last_commit: async (s) => (await import("./core/session.js")).sessionLastCommit(new (await import("./session-cmd.js")).FileSessionFiles(join(loaded.stateDir, "sessions")), async (cmd, cwd) => runProcess(cmd, { cwd, env: { ...baseEnv(), ...(await import("./core/worker-deps.js")).TRUSTED_GIT_ENV } }), s),
     // This process's GitHub budget, stored after each poll for the status page (design §5, GitHub call budget).
     // With no GitHub plugin selected (Local startup) there is no GitHub client and no budget to record.
     // The shared budget is read before each tick's optional reads, at most once per tick.
@@ -503,7 +503,7 @@ export async function buildUiParts(loaded: Loaded, opts: { identity: CliIdentity
   const starter = skillStarter({ llm, scanner, validate: validateCase, prompt: () => readFile(join(loaded.codeRoot, STARTER_PROMPT), "utf8").catch(() => null), readSkill: (ref) => readFile(join(skillFolderPath(ref, loaded.root), "SKILL.md"), "utf8").catch(() => null) });
   settings.contexts = await chatContexts(loaded); settings.logs = { dir: join(loaded.stateDir, LOGS_DIR) }; // the chat's context folders and the built-in factory one (design 08-contexts), and the log files logs.tail reads (04-chat-agent)
   settings.ask = { llm, log: new ConsoleLogger(clock, "ask") }; settings.computer = loaded.plugins.computer === undefined ? null : await createPlugin(loaded.registry, "computer", loaded.plugins.computer, p.base); settings.computer_banks = (await import("./computer/computer-run.js")).computerBanks(loaded.file); settings.path_chooser = loaded.plugins.path_chooser === undefined ? null : await createPlugin(loaded.registry, "path_chooser", loaded.plugins.path_chooser, p.base); // the Data page's Ask: the Model plugin, null when it cannot be built; wiring: Promote's re-run, none without capabilities.skill_folders; computer.run's desktop, null with plugins.computer left out, and computer.banks (design 05-computer-use); system.choose-path's chooser, null with plugins.path_chooser left out
-  const cliUser = cliUserConfig(loaded.file);
+  const cliUser = cliUserConfig(loaded.file); settings.chat_passport = chatPassportGuard({ checker: identity.passports, passports: new RunPassports(identity.passports), project: async () => (await settings.resolveProject())?.key ?? localProject(loaded.config.repo).key }); // G2 for the chat's broker: a passport per chat turn keyed by its session, no item (design 04-chat-agent)
   const pauses: UiPauses = {
     // A local account linked to a factory user first, else `cli_user`: an ID, never a display name.
     principal: async () => (await auth.resolve({ provider: "local", subject: opts.identity.user.replace(/^local:/, "") }))?.user_id ?? cliUser,
@@ -550,7 +550,7 @@ const runDepsDir = (stateDir: string): string => join(stateDir, "run-deps"); // 
 /** What `factory session` needs (design §5, 2026-11-01): no controller, worker, source or agent runner. `local` and `learned` as the worker pool's (Plugins.localRoute; 08-settings). */
 export interface SessionParts {
   clock: Clock; store: FactoryStore; scanner: EgressScanner; sandbox: Sandbox; broker: ToolBroker; auth: AuthProvider; github: GitHubApi; config: FactoryConfig;
-  local: LocalRoute; learned: LearnedSettingsSource; live: LiveSettings; install_cache: string; close(): Promise<void>;
+  local: LocalRoute; learned: LearnedSettingsSource; live: LiveSettings; install_cache: string; identity: PassportService; close(): Promise<void>; // identity: the session run's passports (design 05-interactive-sessions)
 }
 
 /** build()'s parts a session uses, through the same registry; the broker is its only push and PR path. Live settings. */
@@ -562,7 +562,7 @@ export async function buildSessionParts(loaded: Loaded): Promise<SessionParts> {
   const store = await p.store(secrets, clock);
   await store.migrate();
   const [scanner, { credentials, api: github }, sandbox] = [await p.scanner(secrets), await p.githubAccess({ secrets, clock }), await p.sandbox()];
-  const auth = new OwnerAuth(store);
+  const auth = new OwnerAuth(store), identity = await startProcessIdentity(loaded, store, clock);
   const brokerDeps: BrokerDeps = { github, credentials, secrets, store, scanner, clock };
   const broker = await createPlugin(registry, "broker", sel.broker, { ...base, ...brokerDeps });
   const local = await p.localRoute({ broker, sandbox }, brokerDeps);
@@ -573,7 +573,7 @@ export async function buildSessionParts(loaded: Loaded): Promise<SessionParts> {
   const log = new ConsoleLogger(clock, "settings"), learned = new StoredLearnedSettings(store, log);
   const settings = new LiveSettings({ config, base: { ...settingsBase(loaded), layers: config.settings }, source: store, learned, log });
   await settings.refresh();
-  return { clock, store, scanner, sandbox, broker, local, auth, github, learned, live: settings, install_cache: runDepsDir(stateDir), config: settings.config(), close: () => refreshed.then(() => store.close()) };
+  return { clock, store, scanner, sandbox, broker, local, auth, github, learned, identity: identity.passports, live: settings, install_cache: runDepsDir(stateDir), config: settings.config(), close: () => refreshed.then(() => identity.stop()).then(() => store.close()) };
 }
 
 /**
