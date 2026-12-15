@@ -7,7 +7,7 @@ import { Router, type ControllerUnits } from "../src/controller/index.js";
 import { Kernel } from "../src/controller/units/kernel.js";
 import autoWindowUnit from "../src/controller/units/auto-window/auto-window.unit.js";
 import { CHAT_DENIED, CHAT_WRITES, CHAT_WRITE_DENIED, OwnerAuth, permissionGate, readPermissionMode } from "../src/core/authorize.js";
-import { KEEP_GOING_MAX_HOURS, chatWritesInWindow, endKeepGoing, keepGoingCardOf, startAnswer } from "../src/core/chat-keep-going.js";
+import { KEEP_GOING_MAX_HOURS, chatWritesInWindow, endKeepGoing, keepGoingCardOf } from "../src/core/chat-keep-going.js";
 import type { ControllerDeps } from "../src/core/controller-deps.js";
 import { type LocalCliDeps, runLocalCli } from "../src/core/local-cli.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -286,42 +286,28 @@ describe("the window's end", () => {
     expect(await windows(store)).toEqual([]);
   });
 
-  it("after End now, a Start before the next tick keeps the ended window's id, so one report covers both parts", async () => {
-    const { clock, store, poll, reports, call } = await ending();
-    await call("POST", "/api/v1/chat/keep-going/start", { hours: 1 });
-    const [w] = await windows(store);
-    clock.advance(1_000);
-    await call("POST", "/api/v1/chat/keep-going/end", {});
-    expect((await call("POST", "/api/v1/chat/keep-going/start", { hours: 2 })).value).toMatchObject({ extended: false });
-    expect((await windows(store)).map((s) => s.value)).toEqual([{ id: w!.value.id, mode: "full", ends_at: new Date(clock.now().getTime() + 2 * HOUR).toISOString() }]);
-    await poll();
-    expect(await reports()).toEqual([]);
-    clock.advance(2 * HOUR);
-    await poll();
-    await poll();
-    expect(await reports()).toEqual([expect.stringContaining(`[window ${w!.value.id}]`)]);
-    expect(await windows(store)).toEqual([]);
-  });
-
-  it("gives at most one report per window id when the unit posts and clears around a start", async () => {
+  it("gives a Start after End now a new id, so a late report for the ended id leaves the new window in place", async () => {
     const { clock, store, k, poll, reports, call } = await ending();
     await call("POST", "/api/v1/chat/keep-going/start", { hours: 1 });
-    const [w] = await windows(store);
-    const mark = `[window ${w!.value.id}]`;
+    const [ended] = await windows(store);
     clock.advance(1_000);
-    await endKeepGoing(store, { actor: OWNER, now: clock.now() });
-    // The unit posts and clears between the start's read and its write.
-    const racing = { listSettingOverrides: () => store.listSettingOverrides(), setSettingOverride: async (i: Parameters<FactoryStore["setSettingOverride"]>[0]) => { await poll(); return store.setSettingOverride(i); } };
-    expect(await startAnswer(racing, { hours: 1, actor: OWNER, now: clock.now() })).toMatchObject({ window: { id: w!.value.id } });
-    // The unit decided on the ended window, then the start wrote, then the unit posts and clears that id.
     await call("POST", "/api/v1/chat/keep-going/end", {});
-    await poll();
-    await call("POST", "/api/v1/chat/keep-going/start", { hours: 1 });
-    await k.commit({ writes: [{ kind: "window_report", window_id: w!.value.id, text: "ended" }] });
+    // The stored setting still holds the ended window: the start gets a new id, not the ended one.
+    expect((await call("POST", "/api/v1/chat/keep-going/start", { hours: 2 })).value).toMatchObject({ extended: false });
+    const [started] = await windows(store);
+    expect(started!.value.id).not.toBe(ended!.value.id);
+    expect(started!.value).toEqual({ id: expect.stringMatching(/^win_/), mode: "full", ends_at: new Date(clock.now().getTime() + 2 * HOUR).toISOString() });
+    // The unit loaded the ended window before the Start and commits its report after it.
+    await k.commit({ writes: [{ kind: "window_report", window_id: ended!.value.id, text: `[window ${ended!.value.id}] ended` }] });
+    expect(await windows(store)).toEqual([started]);
+    expect((await call("GET", "/api/v1/chat/keep-going")).value.window).toEqual({ id: started!.value.id, ends_at: started!.value.ends_at });
+    expect(await readPermissionMode(store, clock.now())).toBe("full");
+    // The new window's own end posts its own report.
     clock.advance(2 * HOUR);
     await poll();
     await poll();
-    expect((await reports()).filter((r) => r.includes(mark))).toHaveLength(1);
+    expect(await reports()).toContainEqual(expect.stringContaining(`[window ${started!.value.id}]`));
+    expect(await windows(store)).toEqual([]);
   });
 });
 
