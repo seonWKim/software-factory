@@ -6,7 +6,7 @@
 import type { AlertDismissal } from "../../../shared/stores/alert-dismissals.js";
 import type { Timestamp, UserId } from "../../../shared/types.js";
 import type { Alert, NewAlert } from "../../../interfaces/factory-store.js";
-import type { Row, SqlDriver } from "../../../state/index.js";
+import type { Row, SqlDriver, SqlExecutor } from "../../../state/index.js";
 import { newId } from "./rows.js";
 import { insertOnce } from "./store-steps.js";
 
@@ -15,7 +15,12 @@ import { insertOnce } from "./store-steps.js";
  * lifts the window; the winner moves `last_alert_at` to `now`, past the dismissal, so only one write wins.
  */
 export async function recordAlert(db: SqlDriver, now: Timestamp, input: NewAlert, window_start: Timestamp): Promise<{ created: true; alert: Alert } | { created: false }> {
-  return db.transaction(async (tx) => {
+  return db.transaction((tx) => recordAlertIn(db, tx, now, input, window_start));
+}
+
+/** recordAlert inside the caller's transaction `tx`, so another write can commit with the alert. */
+export async function recordAlertIn(db: SqlDriver, tx: SqlExecutor, now: Timestamp, input: NewAlert, window_start: Timestamp): Promise<{ created: true; alert: Alert } | { created: false }> {
+  {
     const due =
       (await insertOnce(db, tx, "INSERT INTO controller_alert_patterns (pattern_key, last_alert_at) VALUES (?, ?)", [input.pattern_key, now])) ||
       (await tx.run(
@@ -29,7 +34,7 @@ export async function recordAlert(db: SqlDriver, now: Timestamp, input: NewAlert
       [alert.id, alert.pattern, alert.pattern_key, alert.error_code, alert.count, alert.detail, alert.created_at],
     );
     return { created: true as const, alert };
-  });
+  }
 }
 
 /** The newest alerts first (created_at, then id, both descending), each with its pattern's dismissal when it has one. */

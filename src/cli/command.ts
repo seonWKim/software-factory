@@ -217,6 +217,12 @@ export interface CliWiring {
   readonly uiPort: (ui: Loaded["file"]["ui"]) => number;
   /** The names of the selected intake sources. */
   readonly selectedSources: (plugins: Loaded["plugins"]) => readonly string[];
+  /** The migrate passport key step: passport.key and SF_PASSPORT_KEY in step (src/identity/plugins/local/local-key.ts). */
+  readonly passportKeyStep: (loaded: Loaded) => {
+    readonly name: string;
+    pending(): Promise<boolean>;
+    run(mode: "status" | "dry-run" | "apply", print: (line: string) => void): Promise<number>;
+  };
   /** The health checks of `factory doctor`, without a model call. */
   readonly doctorChecks: (loaded: Loaded) => Promise<Check[]>;
   /** Starts the status page. */

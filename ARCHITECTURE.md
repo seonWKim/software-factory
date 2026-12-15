@@ -208,12 +208,13 @@ The controller units, the plugins and the topics below are generated from the di
 <!-- @companion-of src/compose.ts: component wiring changes the generated blocks; run `npm run gen:architecture` -->
 
 <!-- generated:units -->
-40 controller units, one `src/controller/units/<unit>/<unit>.unit.ts` each.
+41 controller units, one `src/controller/units/<unit>/<unit>.unit.ts` each.
 
 | Unit | Event kinds | Bus messages | Steps (tick) |
 |---|---|---|---|
 | `alarms` | none | none | `alarms` (poll) |
 | `app-requests` | none | none | none |
+| `audit-sample` | none | none | `audit sample` (poll) |
 | `auth` | none | none | none |
 | `auto-window` | none | none | `auto window` (poll) |
 | `calendar` | none | none | `calendar` (poll) |

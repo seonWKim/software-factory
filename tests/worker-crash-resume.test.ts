@@ -132,7 +132,7 @@ describe.each(BACKENDS)("worker crash mid-implement on $name", { timeout: 60_000
     const item = (await store.getWorkItemBySource("github_issue", src.id))!;
     const implementRun = async () => (await store.listRuns(item.id as WorkItem["id"])).find((r) => r.kind === "implement")!;
 
-    const crashed = w1.tick();
+    const crashed = requestThenTick(store, clock, () => w1.tick());
     await waitUntil(() => dying.calls.some((c) => c.name === STORE_BRANCH));
     const steps = async () =>
       (await storeSql(store).all("SELECT step_id, attempt, status FROM worker_run_steps WHERE run_id = ? ORDER BY step_id", [(await implementRun()).id]))
@@ -231,7 +231,7 @@ describe.each(BACKENDS)("worker crash mid-resolve on $name", { timeout: 60_000 }
     const resolveRun = async () => (await store.listRuns(created.id)).find((r) => r.kind === "resolve")!;
     expect((await resolveRun()).status).toBe("queued");
 
-    const crashed = w1.tick();
+    const crashed = requestThenTick(store, clock, () => w1.tick());
     await waitUntil(() => dying.calls.some((c) => c.name === STORE_BRANCH));
     const steps = async () =>
       (await storeSql(store).all("SELECT step_id, attempt, status FROM worker_run_steps WHERE run_id = ?", [(await resolveRun()).id]))

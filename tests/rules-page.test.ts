@@ -320,6 +320,13 @@ describe("Rules page: GET /api/v1/rules", SPAWNS, () => {
     expect(v.applied.elsewhere[1]).not.toContain("sekret-token-value-0123456789");
   });
 
+  it("applied: left_out lists the rules past the prompt cap, [] when none, with the cap", async () => {
+    const s = stubHome(PENDING);
+    expect(await (await page(s.ledger)).get()).toMatchObject({ applied: { left_out: expect.any(Array), cap: 4000 } });
+    const big = Object.assign(Object.create(s.ledger) as TacitLedger, { rules: async () => [{ id: "C-1", name: "a", default: "x".repeat(4100), exceptions: "", scope: "" }, { id: "C-2", name: "b", default: "y", exceptions: "", scope: "" }] });
+    expect((await (await page(big)).get()).applied.left_out).toEqual(["C-1", "C-2"]);
+  });
+
   it("applied: no rules.md gives no applied rules and no error; the ledger off gives null", async () => {
     const s = stubHome(PENDING);
     rmSync(join(s.home, "private", "tacit", "rules.md"));
