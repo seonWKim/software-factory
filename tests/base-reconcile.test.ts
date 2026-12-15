@@ -24,6 +24,7 @@ import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, silent, triageSpec } from "./helpers/fakes/config.js";
 import { claimNext } from "./helpers/bus-claim.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { newStore, system, w1 } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 import { tempDir } from "./helpers/temp-dir.js";
@@ -264,10 +265,10 @@ describe("base reconcile with git (a bare origin)", { timeout: 60_000 }, () => {
     const originBefore = git(r.origin, "rev-parse", "main");
 
     // The resolve run, then the merge check and the landing.
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
     await controller.tickOutbox();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
     await controller.tickOutbox();
 

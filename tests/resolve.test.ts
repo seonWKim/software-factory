@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   AUTO_RESOLVE_LIMIT, autoResolveAttempts, autoResolveKey, nextAutoResolveAttempt, parseAutoResolveKey, runKey, scopeViolations,
 } from "../src/shared/policy.js";
-import { MERGE_CONFLICT_PENDING, conflictCounts, conflictCountsLine, lastResolveFailure, renderResolvePrompt, resolveScopeViolations } from "../src/shared/resolve.js";
+import { MERGE_CONFLICT_PENDING, conflictCounts, conflictCountsLine, lastResolveFailure, lastSyncFailure, regenerateCommand, renderResolvePrompt, resolveScopeViolations } from "../src/shared/resolve.js";
 import type { Run, StateChange, WorkItem } from "../src/shared/types.js";
 import type { EgressScanner } from "../src/shared/egress-scanner.js";
 import { pipeline } from "./helpers/harness.js";
@@ -196,6 +196,9 @@ describe("a resolve run whose checks fail", () => {
     await f.controller.tickRuns();
     const comment = (await runComments(f.store, item.id)).find((c) => c.marker === `<!-- factory:run-failed:${run.id} -->`);
     expect(comment?.body).toContain("failing tests: tests/a.test.ts > keeps both sides, tests/b.test.ts > counts");
+    expect(comment?.body).toContain("Failing tests:\n- `tests/a.test.ts > keeps both sides`\n- `tests/b.test.ts > counts`");
+    expect(comment?.body).toMatch(/The check's output, last lines:\n\n```text\n[\s\S]*```/);
+    expect(comment?.body).toContain(OUTPUT);
   });
 
   it("withholds a tail the egress scan flags, as the merge check does, and keeps the names", async () => {
@@ -224,6 +227,24 @@ describe("a resolve run whose checks fail", () => {
     expect(prompts[1]).toContain("## The last resolve attempt failed its checks");
     expect(prompts[1]).toContain("- `tests/a.test.ts > keeps both sides`");
     expect(prompts[1]).toContain("- `tests/b.test.ts > counts`");
+    expect(prompts[1]).toContain(OUTPUT);
+  });
+
+  it("a person's /resolve after a failed one gets the failing tests and the output tail in its prompt", async () => {
+    const f = await failing();
+    const item = await withResolve(f, ["src/", "tests/"], (id) => `${id}:resolve:l0:r1`);
+    await f.w1.tick();
+    await f.controller.tickRuns();
+    const cur = (await f.store.getWorkItem(item.id))!;
+    const moved = await f.store.transition({
+      id: cur.id, expected_version: cur.version, actor: system, reason: "test_setup", patch: { stage: "RUNNING", blocked_on: "none", blocked_reason: null },
+      enqueue: { kind: "resolve", idempotency_key: `${item.id}:resolve:l0:r2`, input: { notes: "" } },
+    });
+    expect(moved.ok).toBe(true);
+    await f.w1.tick();
+    const prompts = f.runner.specs.filter((s) => s.role === "resolve").map((s) => s.prompt);
+    expect(prompts).toHaveLength(2);
+    expect(prompts[1]).toContain("- `tests/a.test.ts > keeps both sides`");
     expect(prompts[1]).toContain(OUTPUT);
   });
 
@@ -260,5 +281,30 @@ describe("the last failed resolve run", () => {
       "origin/main", [], "", { failing_tests: ["tests/a.test.ts > b"], output_tail: null });
     expect(p).toContain("- `tests/a.test.ts > b`");
     expect(p).not.toContain("Its output, last lines");
+  });
+});
+
+describe("the regenerate command", () => {
+  it("is the first npm run in a failing test name, else in a stale or missing tail line; none otherwise", () => {
+    expect(regenerateCommand(["tests/a.test.ts > x", "tests/api.test.ts > stale: run npm run gen:api"], "")).toBe("npm run gen:api");
+    expect(regenerateCommand([], "ok\nARCHITECTURE.md is stale, run npm run gen:architecture\nnpm run other")).toBe("npm run gen:architecture");
+    expect(regenerateCommand([], "snapshot missing: run npm run schema:snapshot")).toBe("npm run schema:snapshot");
+    expect(regenerateCommand(["tests/a.test.ts > x"], "you could npm run lint")).toBeNull();
+    expect(regenerateCommand([], null)).toBeNull();
+  });
+
+  it("is named in the next resolve prompt", () => {
+    const p = renderResolvePrompt({ id: "wi_1" as never, problem: "p", done_criteria: [], scope: "", allowed_paths: [], change_ref: null, source: { type: "local", id: "l", link: "" } },
+      "origin/main", [], "", { failing_tests: ["tests/api-openapi.test.ts > stale: run npm run gen:api"], output_tail: null });
+    expect(p).toContain("regenerate it with `npm run gen:api`");
+  });
+
+  it("an implement run's merge_conflict failure gives its failing tests and check tail to a resumed run", () => {
+    const run = (id: string, kind: string, status: string, code: string, extra: Record<string, unknown>) =>
+      ({ id, kind, outcome: { status, error_code: code, detail: "", infra: false, ...extra } }) as unknown as Run;
+    const runs = [run("r1", "implement", "failed", "merge_conflict", { failing_tests: ["tests/a.test.ts > x"], check_output_tail: "boom", output_tail: "transcript" })];
+    expect(lastSyncFailure(runs, "r2" as never)).toEqual({ failing_tests: ["tests/a.test.ts > x"], output_tail: "boom" });
+    expect(lastSyncFailure(runs, "r1" as never)).toBeNull();
+    expect(lastSyncFailure([run("r1", "implement", "failed", "checks_failed", { failing_tests: ["t"] })], "r2" as never)).toBeNull();
   });
 });

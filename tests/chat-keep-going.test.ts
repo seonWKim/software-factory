@@ -211,10 +211,8 @@ describe("the card's words", () => {
     for (const area of areas) expect(lines[1]).toContain(area);
     for (const words of ["adding a to-do", "answering a suggestion", "remembering a rule", "changing the appearance"]) expect(lines[1]).toContain(words);
     expect(lines[2]).toMatch(/^Still asks: approve, merge, retry, removing a chat, /);
-    for (const words of ["desktop runs", "building a change", "importing plugins"]) {
-      expect(lines[2]).toContain(words);
-      expect(lines[1]).not.toContain(words);
-    }
+    expect(lines[2]).toContain("desktop runs");
+    expect(lines[1]).not.toContain("desktop runs");
     expect(lines.at(-1)).toMatch(/^Ends at /);
   });
 
@@ -222,7 +220,7 @@ describe("the card's words", () => {
     const { runs, asks } = chatWritesInWindow();
     const lines = keepGoingLines(1, { window: null, without_asking: [], chat_runs: runs, chat_asks: asks, max_hours: 4 }, Date.parse(START));
     expect(runs).toEqual(expect.arrayContaining(["add_task", "suggestion_answer", "remember_rule", "appearance_set"]));
-    expect(asks).toEqual(expect.arrayContaining(["build_change", "plugins_import", "computer_goal"]));
+    expect(asks).toEqual(expect.arrayContaining(["computer_goal"]));
     for (const w of CHAT_WRITES.filter((x) => x.tool !== "call_write")) {
       const outcome = permissionGate({ mode: "full", reversible: undefined, origin: "agent", in_chat_turn: true, command: w.command, chat_tool: w.tool }).outcome;
       expect([w.tool, outcome]).toEqual([w.tool, asks.includes(w.tool) ? "hold" : "run"]);

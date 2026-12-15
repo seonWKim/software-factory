@@ -27,9 +27,7 @@ import type { AgentStep } from "../../core/chat-steps.js";
 import type { AppearanceInput } from "../../core/chat-appearance.js";
 import type { SuggestionAnswerInput } from "../../core/chat-agent-tools.js";
 import { SETUP_MISSING, isSetupMissing } from "../../shared/policy.js";
-import { withoutContext } from "../../shared/chat-context.js";
-import { shown } from "../../core/chat-reply-words.js";
-import type { ItemDecisionFields } from "../../shared/item-decision.js";
+import { withoutContext } from "../../shared/chat-context.js"; import { shown } from "../../core/chat-reply-words.js"; import type { ItemDecisionFields } from "../../shared/item-decision.js";
 import { type Declared, type TextStream, callCapability, callWrite, declare, refuse, registryWrite, streamed } from "../registry.js";
 import { type ObjectSchema, array, boolean, bytes, integer, jsonObject, nullable, number, object, oneOf, optional, string } from "../schema.js";
 import { SUGGESTIONS } from "./suggestions.js";
@@ -158,9 +156,9 @@ type TurnOpts = { digest?: string; onText?: (piece: string) => void; onStep?: (s
  */
 async function turnRunner(
   c: Ctx, llm: NonNullable<NonNullable<NonNullable<Ctx["d"]["settings"]>["ask"]>["llm"]>, session_id: string, turn_id: string, begin: () => Promise<void>,
-  run: (deps: ChatDeps, opts: TurnOpts) => Promise<ChatTurnResult>, question?: string, withMemory = true,
+  run: (deps: ChatDeps, opts: TurnOpts) => Promise<ChatTurnResult>, question?: string, withMemory = true, keep = false,
 ) {
-  const [{ CHAT_DETAIL_MAX }, { ChatToolBroker, chatToolsOf }, { readFeatureMap }, { registryOf }, { Withholder }, { chatPluginImport }, { contextTools }, { effectiveContexts }, { isCredentialPath, redactText }, { readDigest, readFor }, { chatTimer }] = await Promise.all([
+  const [{ CHAT_DETAIL_MAX }, { ChatToolBroker, chatCallContext, chatToolsOf }, { readFeatureMap }, { registryOf, trackTurn }, { Withholder }, { chatPluginImport }, { contextTools }, { effectiveContexts }, { isCredentialPath, redactText }, { readDigest, readFor }, { chatTimer }] = await Promise.all([
     import("../../core/chat-agent.js"), import("../../core/chat-agent-tools.js"), import("../feature-map.js"), import("../index.js"),
     import("../../ui/withhold.js"), import("../../import/import-plugins.js"), import("../../core/contexts.js"), import("./contexts.js"),
     import("../../core/secret-guard.js"), import("../../core/chat-digest.js"), import("../../core/chat-timing.js"),
@@ -171,7 +169,7 @@ async function turnRunner(
   const contexts = c.d.settings?.contexts;
   const on = contexts ? (await effectiveContexts(c.d)).on : [];
   const read = rowsRead((id, input) => callCapability(registry, c.d, id, input, w));
-  const broker = new ChatToolBroker([
+  const served = new ChatToolBroker([
     ...chatToolsOf((p) => readFeatureMap(registry, p), read.call, () => c.d.clock.now()), ...(contexts ? contextTools(on, contexts.reader, c.d.scanner) : []),
   ]);
   const plugins = chatPluginImport((body) => registryWrite(registry, c.d, "/api/v1/plugins/import", body, w));
@@ -191,16 +189,17 @@ async function turnRunner(
   } : undefined;
   const remember = owner ? { owner, remember: (input: { pushback: string; turn_id: string }) => callWrite(registry, c.d, "rules.remember", input, owner) } : undefined;
   const memory = async () => (await import("../../core/chat-memory.js")).readChatMemory(() => read.call("rules.list", {}), (n) => store.recentDecisions(n));
-  return async (text?: TextStream, signal?: AbortSignal) => {
+  const turn = async (text: TextStream | undefined, signal: AbortSignal | undefined, drained: () => boolean) => {
     const started = c.d.clock.now().getTime();
     const timer = chatTimer(c.d.clock);
-    await begin();
     let result: ChatTurnResult | null = null;
     const finished: AgentStep[] = [];
     let thrown = "";
     let setupMissing = false;
+    let guarded: { broker: ChatDeps["broker"]; end(): void } | null = null; // each tool call passes the session's passport (design 04-chat-agent)
     try {
-      const deps: ChatDeps = { store, llm: timer.llm(llm), broker: timer.broker(broker), scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id, plugins, project: async () => (await c.d.settings?.resolveProject())?.key ?? null, ...(suggestions && { suggestions }), ...(appearance && { appearance }), ...(writes && { writes }), ...(remember && { remember }), ...(withMemory && { memory }) };
+      guarded = c.d.settings?.chat_passport ? await c.d.settings.chat_passport(chatCallContext(session_id).run_id, served) : null;
+      const deps: ChatDeps = { store, llm: timer.llm(llm), broker: timer.broker(guarded?.broker ?? served), scanner: c.d.scanner, clock: c.d.clock, newTurnId: () => turn_id, plugins, project: async () => (await c.d.settings?.resolveProject())?.key ?? null, ...(suggestions && { suggestions }), ...(appearance && { appearance }), ...(writes && { writes }), ...(remember && { remember }), ...(withMemory && { memory }) };
       const ask = question === undefined ? null : readFor(question);
       const digest = ask === null ? null : await timer.read(ask.id, () => readDigest(read.call, c.d.clock.now(), ask));
       result = await run(deps, { ...(digest !== null && { digest }), ...(text && { onText: timer.onText((piece) => text.write(piece)) }), onStep: (step: AgentStep) => {
@@ -213,14 +212,19 @@ async function turnRunner(
       // keeps as the error's cause) is its own reason, setup_missing, with no detail.
       setupMissing = causes(err).some(isSetupMissing);
       thrown = (err instanceof Error ? err.message : String(err)).trim();
-    }
+    } finally { guarded?.end(); }
     // A finding in the streamed text ends the turn as withheld, as a finding in the reply does.
     if (text && (await text.end()) && result !== null) result = { ok: false, reason: "withheld", ...(result.images_withheld && { images_withheld: result.images_withheld }) };
     // Scanned whole, then cut: a cut first could leave the part of a secret no scan knows.
     const thrownDetail = thrown !== "" && (await c.d.scanner.scan("ui", thrown)).clean ? { detail: (await redactText(c.d.scanner, thrown)).slice(0, CHAT_DETAIL_MAX) } : {};
-    const { outcome, reason, detail } = result === null
-      ? setupMissing ? { outcome: "failed" as const, reason: SETUP_MISSING } : { outcome: "failed" as const, reason: "error", ...thrownDetail }
-      : outcomeOf(result);
+    // A turn the drain aborted ends restarted, and its question is kept with no reply (chat.send only: chat.continue's is stored).
+    const cut = drained() && result !== null && !result.ok && result.reason === "stopped";
+    const seq = cut && question !== undefined && keep ? ((await store.listChatMessages(session_id)).at(-1)?.seq ?? -1) + 1 : -1;
+    if (seq >= 0) await store.appendChatMessages(session_id, [{ seq, role: "user", content: question! }], { once_from: seq });
+    const { outcome, reason, detail } = cut ? { outcome: "failed" as const, reason: "restarted", detail: undefined }
+      : result === null
+        ? setupMissing ? { outcome: "failed" as const, reason: SETUP_MISSING } : { outcome: "failed" as const, reason: "error", ...thrownDetail }
+        : outcomeOf(result);
     const trajectory = result !== null && !result.ok ? result.trajectory : undefined;
     const withheld = result?.images_withheld;
     const rows = result?.ok ? read.rows() : [];
@@ -241,6 +245,11 @@ async function turnRunner(
       timing: timer.timing,
     };
   };
+  return async (text?: TextStream, clientSignal?: AbortSignal) => {
+    await begin();
+    const drain = new AbortController(), release = trackTurn(() => drain.abort());
+    return turn(text, clientSignal ? AbortSignal.any([clientSignal, drain.signal]) : drain.signal, () => drain.signal.aborted).finally(release);
+  };
 }
 
 export const CHAT: readonly Declared[] = [
@@ -256,6 +265,7 @@ export const CHAT: readonly Declared[] = [
       + "With stream true it answers newline-delimited events (application/x-ndjson): text events with the reply as it is written, after the leak scan, "
       + "then one done event whose answer is this output; the refusals before the turn (503, 409, 400) stay plain JSON, and a scan finding ends the text and answers refused. "
       + "A streamed send whose client disconnects before the reply ends is stopped: no further model call, outcome failed, reason stopped, no message stored (its spend row is kept). "
+      + "A turn still running when the server drains (a deploy) gets up to the drain timeout to answer, then ends failed with reason restarted: a drained turn keeps the question in its session, with no reply. "
       + "A plain JSON send runs to its end whether or not the client stays. "
       + "target coordinator (or a message that starts with \"Coordinator,\" in the Factory thread, session_id cs_factory) stores the message in the Factory thread and runs no Ask model: "
       + "the coordinator answers it on its next controller tick, its reply, progress lines and questions (with their options as buttons) landing in the same thread (coordinator.answer answers a question); "
@@ -293,7 +303,7 @@ export const CHAT: readonly Declared[] = [
       const turn_id = `ct_${randomUUID()}`;
       const turn = await turnRunner(c, llm, session_id, turn_id, async () => {
         await store.startChatTurn(turn_id, session_id);
-      }, (deps, o) => chatTurn(deps, session_id, i.text, checked.images, { replace_last_turn: replace, ...o }), i.text, i.memory !== false);
+      }, (deps, o) => chatTurn(deps, session_id, i.text, checked.images, { replace_last_turn: replace, ...o }), i.text, i.memory !== false, !replace);
       return i.stream === true ? streamed(turn) : turn();
     },
   }),

@@ -111,8 +111,8 @@ export const AGENT_WRITE_IN_CHAT = "agent_write_in_chat";
  * write `suggestions answer` (suggestions.answer; no command table entry, so it counts as irreversible), and its
  * computer_goal tool, the write `computer run` (computer.goal), and its call_write tool, the write `call write` (any
  * POST capability by its id, its words the id and its input as JSON; reversible as the capability declares it, else
- * irreversible). Each goes through the mode like any agent write, but `computer run`, `chat build` and `plugins import`
- * are held in every mode, full too (ALWAYS_HELD, design 05-computer-use, 08-permissions), so is call_write of a schedules.* write (not draft or improve, which store
+ * irreversible). Each goes through the mode like any agent write, but `computer run` is held in every mode, full too
+ * (ALWAYS_HELD, design 05-computer-use), so is call_write of a schedules.* write (not draft or improve, which store
  * nothing and run in every mode), a call_write is held in `full` unless its capability declares `without_asking`
  * (design 08-permissions), and call_write of a capability on CHAT_DENIED is refused in every mode; every other write
  * from a chat turn is refused.
@@ -125,7 +125,7 @@ export const CHAT_COMPUTER_GOAL = { tool: "computer_goal", command: "computer ru
 export const CHAT_APPEARANCE = { tool: "appearance_set", command: "appearance set" } as const;
 /** The chat's remember_rule tool, the write `rules remember` (rules.remember files a rule candidate; the call passes capability rules.remember as reversible, so ask_irreversible runs it). */
 export const CHAT_REMEMBER = { tool: "remember_rule", command: "rules remember" } as const;
-/** The chat's build_change tool, the write `chat build` (tasks.chat-build; held in every mode: ALWAYS_HELD). Its work item's source ID is `local-chat-<turn id>`. */
+/** The chat's build_change tool, the write `chat build` (tasks.chat-build; no command table entry, so it counts as irreversible: held in ask_all and ask_irreversible). Its work item's source ID is `local-chat-<turn id>`. */
 export const CHAT_BUILD = { tool: "build_change", command: "chat build" } as const;
 export const CHAT_CALL_WRITE = { tool: "call_write", command: "call write" } as const;
 export const CHAT_WRITES: readonly { tool: string; command: string }[] = [CHAT_ADD_TASK, CHAT_PLUGINS_IMPORT, CHAT_SUGGESTION_ANSWER, CHAT_COMPUTER_GOAL, CHAT_APPEARANCE, CHAT_REMEMBER, CHAT_BUILD, CHAT_CALL_WRITE];
@@ -141,12 +141,8 @@ export const CHAT_DENIED: readonly string[] = [
 ];
 /** The gate's refusal: call_write of a capability on CHAT_DENIED, or of none. */
 export const CHAT_WRITE_DENIED = "chat_write_denied";
-/**
- * The agent writes held for the owner's confirm in every mode, full too: a goal run acts on the owner's desktop (owner
- * answer 2, 2026-12-05); a build stays held, as tasks.build does ("no, keep it held"), and so does a plugins import,
- * so a Keep going window (mode full) starts neither unasked (design 08-permissions).
- */
-const ALWAYS_HELD: readonly string[] = [CHAT_COMPUTER_GOAL.command, CHAT_BUILD.command, CHAT_PLUGINS_IMPORT.command];
+/** The agent writes held for the owner's confirm in every mode, full too: a goal run acts on the owner's desktop (owner answer 2, 2026-12-05). */
+const ALWAYS_HELD: readonly string[] = [CHAT_COMPUTER_GOAL.command];
 
 /** What the gate decides: run the write, hold it for the owner's confirm, or refuse it. */
 export type GateDecision = { outcome: "run" } | { outcome: "hold" } | { outcome: "refuse"; reason: typeof AGENT_WRITE_IN_CHAT | typeof CHAT_WRITE_DENIED };

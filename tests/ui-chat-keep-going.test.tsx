@@ -31,7 +31,7 @@ function server(window: { id: string; ends_at: string } | null) {
       if (String(url).endsWith("/keep-going/end")) current = null;
       return json(String(url).endsWith("/keep-going/end") ? { ended: true } : { state: "confirmed" });
     }
-    return json({ window: current, without_asking: ["tasks", "calendar"], chat_runs: ["add_task", "remember_rule"], chat_asks: ["computer_goal", "build_change", "plugins_import"], max_hours: 4 });
+    return json({ window: current, without_asking: ["tasks", "calendar"], chat_runs: ["add_task", "remember_rule", "build_change"], chat_asks: ["computer_goal"], max_hours: 4 });
   }));
   return posts;
 }
@@ -63,8 +63,8 @@ describe("the held Keep going card", () => {
     page(createElement(ChatHeld, { held: [{ id: "hw_1", tool: "call_write", keep_going: { hours: 2 } }], token: "tok", onAnswered: () => {} }));
     await screen.findByRole("button", { name: "Start" });
     const text = document.body.textContent ?? "";
-    expect(text).toContain("Runs without asking: adding a to-do, remembering a rule, ordinary changes to tasks, calendar.");
-    expect(text).toContain("Still asks: approve, merge, retry, removing a chat, desktop runs, building a change, importing plugins.");
+    expect(text).toContain("Runs without asking: adding a to-do, remembering a rule, building a change, ordinary changes to tasks, calendar.");
+    expect(text).toContain("Still asks: approve, merge, retry, removing a chat, desktop runs.");
     expect(text).toMatch(/Ends at /);
   });
 

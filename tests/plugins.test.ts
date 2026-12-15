@@ -214,7 +214,7 @@ describe("plugin registry: unknown names fail at startup", () => {
   it("build() refuses a bad selection too", async () => {
     const loaded = await loadConfig(root({ ...REAL, store: { type: "sqlite" } }));
     const bad = { ...loaded, plugins: { ...loaded.plugins, sandbox: "docker" } };
-    await expect(build(bad, { clock: new FakeClock(), repoLookup: fakeRepoLookup })).rejects.toThrow(/unknown Sandbox plugin "docker".*available: noop/);
+    await expect(build(bad, { clock: new FakeClock(), repoLookup: fakeRepoLookup })).rejects.toThrow(/unknown Sandbox plugin "docker".*available: .*\bnoop\b/);
   });
 
   it("unknown keys in the plugins object fail, and store points to its own key", async () => {
@@ -263,7 +263,7 @@ describe("plugin registry: unknown names fail at startup", () => {
       () => null,
       (e: Error) => e.message,
     );
-    expect(sandbox).toMatch(/unknown Sandbox plugin "nop".*available: noop, pool; did you mean "noop"\?/);
+    expect(sandbox).toMatch(/unknown Sandbox plugin "nop".*available: [^;]*\bnoop, pool\b[^;]*; did you mean "noop"\?/);
     const guard = await loadConfig(root({ ...REAL, plugins: { ...(REAL.plugins as object), egress: "patern" } })).then(
       () => null,
       (e: Error) => e.message,

@@ -1,6 +1,6 @@
 // The chat starts a build, not a to-do (design 04-chat-agent): "update the README to say X" makes the model call
 // build_change, which makes one local work item with source `local-chat-<turn id>` (a retry adds none), held for the
-// owner's Build in every mode, full too (so a Keep going window starts none). With no stored project key it answers
+// owner's Build in ask_all and ask_irreversible and run at once in full. With no stored project key it answers
 // NO_PROJECT_KEY and writes nothing. No live model: a scripted one.
 
 import { describe, expect, it } from "vitest";
@@ -43,14 +43,6 @@ function scripted(tool: string, input: unknown, reply: string): LLMProvider & { 
 }
 const builder = (reply: string) => scripted(CHAT_BUILD.tool, { title: TITLE, body: BODY }, reply);
 
-/** The owner's Build on the first held `chat build`: its held capability runs it as the owner; answers the work item. */
-async function confirmBuild(store: Awaited<ReturnType<typeof newStore>>["store"]) {
-  const held = (await store.listHeldWrites(10)).find((h) => h.command === CHAT_BUILD.command)!;
-  const d = { store, commands: { actor: OWNER }, settings: { resolveProject: async () => ({ key: "github:github.com:1" }) } } as unknown as Parameters<typeof writeChatBuild>[0];
-  expect(await HELD_CAPABILITIES[CHAT_BUILD.command]!.run((async (input: unknown) => writeChatBuild(d, input)) as never, held as never)).toBeNull();
-  return (await store.getWorkItemBySource("local", "local-chat-ct_1"))!;
-}
-
 async function setup(mode: Mode | null, project: string | null = "github:github.com:1", turnId = "ct_1") {
   const { store } = await newStore(new FakeClock("2026-12-13T09:00:00.000Z"));
   if (mode) await store.setSettingOverride({ key: "permission_mode", project: "", value: JSON.stringify(mode), actor: OWNER });
@@ -63,19 +55,21 @@ async function setup(mode: Mode | null, project: string | null = "github:github.
 describe("update the README to say X in the chat", () => {
   it("offers build_change and add_task, and a model that builds starts no plain to-do", async () => {
     const { store, deps } = await setup("full");
-    const llm = builder("It waits for your Build.");
-    await chatTurn(deps(llm), "s1", ASK);
+    const llm = builder("Started.");
+    const r = await chatTurn(deps(llm), "s1", ASK);
     const offered = llm.seen[0]!.tools!.map((t) => t.name);
     expect(offered).toContain("build_change");
     expect(offered).toContain("add_task");
     expect(await store.listTasks(100)).toEqual([]);
-    const item = await confirmBuild(store);
+    const item = await store.getWorkItemBySource("local", "local-chat-ct_1");
     expect(item).toMatchObject({ title: TITLE, project: "github:github.com:1" });
-    expect(item.problem).toContain(BODY);
+    expect(item!.problem).toContain(BODY);
+    expect(r.ok && r.built).toBe(item!.id);
+    if (r.ok) expect(r.reply).toContain(item!.id);
   });
 
-  it("is held in every mode, full too (a Keep going window starts no build): one card with the title and the body, no item yet", async () => {
-    for (const mode of [null, ...PERMISSION_MODES] as const) {
+  it("is held in ask_all and ask_irreversible: one card with the title and the body, no item yet", async () => {
+    for (const mode of [null, "ask_all", "ask_irreversible"] as const) {
       const { store, deps } = await setup(mode);
       const llm = builder("It waits for your Build.");
       const r = await chatTurn(deps(llm), "s1", ASK);
@@ -91,9 +85,13 @@ describe("update the README to say X in the chat", () => {
   it("Build (the held write's confirm) creates the one work item, and a second confirm adds none", async () => {
     const { store, deps } = await setup("ask_all");
     await chatTurn(deps(builder("Held.")), "s1", ASK);
-    expect(HELD_CAPABILITIES["chat build"]!.capability).toBe("tasks.chat-build");
-    await confirmBuild(store);
-    await confirmBuild(store);
+    const held = (await store.listHeldWrites(10))[0]!;
+    const entry = HELD_CAPABILITIES["chat build"]!;
+    expect(entry.capability).toBe("tasks.chat-build");
+    const d = { store, commands: { actor: OWNER }, settings: { resolveProject: async () => ({ key: "github:github.com:1" }) } } as unknown as Parameters<typeof writeChatBuild>[0];
+    const post = async (input: unknown) => writeChatBuild(d, input);
+    expect(await entry.run(post as never, held as never)).toBeNull();
+    expect(await entry.run(post as never, held as never)).toBeNull();
     const items = await store.listWorkItems(10);
     expect(items.map((i) => [i.source.id, i.title])).toEqual([["local-chat-ct_1", TITLE]]);
     expect(await store.listTasks(100)).toEqual([]);
@@ -101,10 +99,8 @@ describe("update the README to say X in the chat", () => {
 
   it("the same turn sent again adds no second item", async () => {
     const { store, deps } = await setup("full");
-    await chatTurn(deps(builder("Held.")), "s1", ASK);
-    await chatTurn(deps(builder("Held.")), "s2", ASK);
-    await confirmBuild(store);
-    await confirmBuild(store);
+    await chatTurn(deps(builder("Started.")), "s1", ASK);
+    await chatTurn(deps(builder("Started.")), "s2", ASK);
     expect((await store.listWorkItems(10)).map((i) => i.source.id)).toEqual(["local-chat-ct_1"]);
   });
 
@@ -152,14 +148,8 @@ describe("a follow-up to an open build is a revision of it", () => {
     const { store, deps } = await setup("full");
     const withWrites = (llm: LLMProvider, turn: string): ChatDeps => ({ ...deps(llm), writes, newTurnId: () => turn });
     await store.startChatTurn("ct_1", "s1");
-    await chatTurn(withWrites(builder("Held."), "ct_1"), "s1", ASK);
-    const item = await confirmBuild(store);
-    // A build is held in every mode, so the history's built result is seeded: the one openBuild reads.
-    const seq = Math.max(...(await store.listChatMessages("s1")).map((m) => m.seq)) + 1;
-    await store.appendChatMessages("s1", [
-      { seq, role: "assistant", content: "", tool_calls: [{ id: "c_built", name: CHAT_BUILD.tool, arguments: JSON.stringify({ title: TITLE, body: BODY }) }] },
-      { seq: seq + 1, role: "tool", tool_call_id: "c_built", content: JSON.stringify({ outcome: "built", mode: "full", work_item_id: item.id, title: TITLE, created: true }) },
-    ]);
+    await chatTurn(withWrites(builder("Started."), "ct_1"), "s1", ASK);
+    const item = (await store.getWorkItemBySource("local", "local-chat-ct_1"))!;
     await store.finishChatTurn("ct_1", "answered", null, undefined, ids === "item" ? [item.id] : undefined);
     await store.setSettingOverride({ key: "permission_mode", project: "", value: JSON.stringify(mode), actor: OWNER });
     return { store, item, withWrites };
@@ -172,7 +162,7 @@ describe("a follow-up to an open build is a revision of it", () => {
       const llm = revise("It waits for your click.");
       const r = await chatTurn(withWrites(llm, "ct_2"), "s1", "also fix the typo");
       expect(llm.seen[0]!.tools!.map((t) => t.name), mode).toContain("revise_build");
-      const pending = (await store.listHeldWrites(10)).filter((h) => h.status === "pending" && h.command !== CHAT_BUILD.command);
+      const pending = (await store.listHeldWrites(10)).filter((h) => h.status === "pending");
       expect(pending.map((h) => h.args), mode).toEqual([["items.command", JSON.stringify({ id: item.id, command: "revise", note: "Also fix the typo" })]]);
       expect(calls, mode).toEqual([]);
       expect(r.ok && r.reply, mode).toContain(`Revision of ${item.id} is waiting for your click.`);

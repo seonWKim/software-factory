@@ -110,6 +110,7 @@ export function reasonWords(reason: string | null | undefined, detail?: string):
     too_many_steps: () => t("chat.reason.too_many_steps"),
     seq_taken: () => t("chat.reason.seq_taken"),
     setup_missing: () => t("chat.reason.setup_missing"),
+    restarted: () => t("chat.reason.restarted"),
     error: () => (detail ? t("chat.reason.errorDetail", { detail }) : t("chat.reason.error")),
   };
   const word = words[reason ?? ""];

@@ -248,6 +248,7 @@ export function useChatConversation({ token, itemId, memory = true, onSend, onSw
         mine((c) => ({ ...c, sessionId: res.value.session_id }));
         const note = withheldNote(res.value.images_withheld);
         if (res.value.reason === "setup_missing" && note === undefined) fail(reasonWords(res.value.reason), true);
+        else if (res.value.reason === "restarted") fail(reasonWords(res.value.reason));
         else {
           const resumable = (res.value.reason === "too_many_steps" || res.value.reason === "model_cut_off") && images.length === 0;
           fail(note ?? t("chat.noReply", { reason: reasonWords(res.value.reason, res.value.detail) }), false, resumable ? res.value.turn_id : undefined);
