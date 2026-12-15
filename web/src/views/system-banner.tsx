@@ -571,7 +571,7 @@ function IdleSessionRow({ action, item }: { action: SystemAction; item: string }
       announceStatus(t("system.released"));
       await client.invalidateQueries({ queryKey: [API.overview] });
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(plainError(err));
     } finally {
       setBusy(false);
     }
