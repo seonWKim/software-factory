@@ -53,6 +53,11 @@ export function gitUserName(root: string): Promise<string | null> {
   return gitConfig(root, "user.name");
 }
 
+/** The origin remote's URL in the repo, or null: the default of setup's repository question. */
+export function gitOriginUrl(root: string): Promise<string | null> {
+  return gitConfig(root, "remote.origin.url");
+}
+
 async function gitConfig(root: string, key: string): Promise<string | null> {
   try {
     const r = await promisify(execFile)("git", ["config", key], { cwd: root, timeout: 5000 });

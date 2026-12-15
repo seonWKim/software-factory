@@ -34,9 +34,9 @@ import {
   teardownSaveDir,
 } from "../../../setup.js";
 import { type CommandCall, loadCommands } from "../../index.js";
-import { gitUserName, loadedIdentity } from "../../support.js";
+import { gitOriginUrl, gitUserName, loadedIdentity } from "../../support.js";
 import { type Ask, defaultsAsk, readHidden, terminalAsk } from "./ask.js";
-import { applyChoices, configDiffLines, currentChoices, editConfigText, parseSlackChannels } from "./config-edit.js";
+import { applyChoices, configDiffLines, currentChoices, currentRepo, editConfigText, parseGithubRepo, parseRepoAnswer, parseSlackChannels, repoChanges } from "./config-edit.js";
 import { clearProgress, readProgress, writeProgress } from "./progress.js";
 
 interface GuidedOptions {
@@ -151,6 +151,17 @@ const pluginsStep: SetupStep<GuidedState> = {
     const config = await readConfig(s.loaded);
     const current = currentOf(s, config.raw);
     const github = await io.ask.yesNo("   Sync with GitHub (issues, labels, pushes and PRs)?", current.github);
+    let repoAnswer: ReturnType<typeof parseRepoAnswer> = null;
+    if (github) {
+      const named = currentRepo(config.raw);
+      const dflt = parseGithubRepo(await gitOriginUrl(s.loaded.root)) ?? named;
+      const answer = await io.ask.text(
+        "   GitHub repository the factory works on (owner/name)",
+        dflt ? `${dflt.owner}/${dflt.name}` : "",
+        (a) => (parseRepoAnswer(a) ? null : "not owner/name (letters, digits, - . _)"),
+      );
+      repoAnswer = parseRepoAnswer(answer);
+    }
     const slack = await io.ask.yesNo("   Take work from Slack threads?", current.slack);
     let channels = current.slack_channels;
     if (slack && (io.ask.interactive || channels.length === 0)) {
@@ -166,7 +177,13 @@ const pluginsStep: SetupStep<GuidedState> = {
     // The answer counts even when the diff is declined: GitHub off means no GitHub secret is asked or checked.
     s.github = github;
     const changes = applyChoices(config.raw, { github, slack: slackOn, slack_channels: channels });
-    return writeChoices(s, io, config, changes, `GitHub ${github ? "on" : "off"}, Slack ${slackOn ? "on" : "off"}`);
+    if (repoAnswer) for (const [k, v] of repoChanges(config.raw, repoAnswer)) changes.set(k, v);
+    const what = `GitHub ${github ? "on" : "off"}, Slack ${slackOn ? "on" : "off"}`;
+    const file = currentRepo(config.raw);
+    const declined = github
+      ? `the GitHub steps use ${file ? `${file.owner}/${file.name}` : "the repo the file names"}`
+      : undefined;
+    return writeChoices(s, io, config, changes, what, declined);
   },
 };
 
