@@ -167,6 +167,16 @@ describe("the idle-session alarm", () => {
     expect((await h.step(async () => commit))[0]?.count).toBe(2);
   });
 
+  it("a commit older than the session (the base its folder sits on) counts from the session start", async () => {
+    const h = await idle();
+    const base = new Date(Date.parse(h.s.started_at) - 3 * HOUR).toISOString() as Timestamp;
+    expect(await h.step(async () => base)).toEqual([]);
+    h.clock.advance(HOUR);
+    expect(await h.step(async () => base)).toEqual([]);
+    h.clock.advance(HOUR);
+    expect((await h.step(async () => base))[0]?.count).toBe(2);
+  });
+
   it("sessionLastCommit reads git in this host's run folder of that session run, and null otherwise", async () => {
     const files = new MemorySessionFiles();
     const s = { run_id: "run_1" as RunId, work_item_id: "wi_1" as WorkItemId };

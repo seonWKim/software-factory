@@ -256,11 +256,14 @@ export async function alarmStep(d: AlarmDeps, settings: AlarmSettings & { probe_
   return stored;
 }
 
-/** Each open session holding queued runs, idle since its last commit (`lastCommit`) or else its start for `hours` or more: one `session_idle` alert per session run, counted in whole hours (design 05-alarms). */
+/** Each open session holding queued runs, idle since the later of its last commit (`lastCommit`) and its start for `hours` or more: one `session_idle` alert per session run, counted in whole hours (design 05-alarms). */
 async function sessionIdleStep(d: AlarmDeps, now: Date, hours: number): Promise<Alert[]> {
   const stored: Alert[] = [];
   for (const s of await d.store.listSessionHolds()) {
-    const idle = (now.getTime() - Date.parse((d.lastCommit ? await d.lastCommit(s) : null) ?? s.started_at)) / 3_600_000;
+    // The run folder starts on the base commit, older than the session: count from the later of the two.
+    const commit = d.lastCommit ? await d.lastCommit(s) : null;
+    const since = Math.max(Date.parse(s.started_at), commit ? Date.parse(commit) : -Infinity);
+    const idle = (now.getTime() - since) / 3_600_000;
     if (!(idle >= hours)) continue; // NaN (an unreadable time) alerts nothing
     const count = Math.floor(idle), detail = `the session on ${s.work_item_id} holds queued runs with no new commit for ${count} hour${count === 1 ? "" : "s"}`;
     const clean = (await d.scanner.scan("ui", detail)).clean;
