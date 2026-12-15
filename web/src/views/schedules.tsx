@@ -11,6 +11,7 @@ import { EmptyState, Notice, PageToolbar } from "../components/ui/notice.js";
 import { ErrorNote, Loading } from "../components/ui/parts.js";
 import { Switch } from "../components/ui/switch.js";
 import { LINK_CLASS } from "../components/ui/link-style.js";
+import { plainError } from "../api/item-commands.js";
 import { t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
 import { Link } from "../nav.js";
@@ -58,7 +59,7 @@ function useScheduleWrites() {
       await client.invalidateQueries({ predicate: (q) => typeof q.queryKey[0] === "string" && q.queryKey[0].startsWith(API.schedules) });
       return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(plainError(err));
       return false;
     } finally {
       setBusy(false);
