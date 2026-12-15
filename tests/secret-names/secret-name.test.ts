@@ -47,7 +47,7 @@ describe("registry: each plugin declares its secrets", () => {
     expect(names("runner", "claude-code")).toEqual(["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"]);
     expect(names("llm", "claude-cli")).toEqual(["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"]);
     expect(names("source", "github-issues")).toEqual([]);
-    expect(names("secrets", "env-file")).toEqual([]);
+    expect(names("secrets", "env-file")).toEqual(["SF_PASSPORT_KEY"]);
   });
 
   it("withPlugin without a secrets list still works and declares none", () => {
