@@ -7,6 +7,7 @@ import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { Worker } from "../src/worker/index.js";
 import { WORKER_KINDS } from "../src/core/settings.js";
 import { loadRunKinds } from "../src/worker/run-kind.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, silent } from "./helpers/fakes/config.js";
@@ -39,7 +40,7 @@ async function oneRestart(o: { repo?: Partial<FactoryConfig["repo"]>; exec?: Wor
   });
   // The health check waits on the injected clock: move it while the tick runs.
   let done = false;
-  const ticked = worker.tick().finally(() => { done = true; });
+  const ticked = requestThenTick(store, clock, () => worker.tick()).finally(() => { done = true; });
   while (!done) { await new Promise((r) => setImmediate(r)); clock.advance(1_000); }
   expect(await ticked).toBe(true);
   const [run] = await store.listRuns(item.id);
@@ -114,7 +115,7 @@ describe("the restart run", () => {
       clock, config: cfg, prompts, log: silent, scanner: cleanScanner, toolEnv: { PATH: "/bin" }, awake: new NoKeepAwake(), host_exec: r.exec,
     });
     let done = false;
-    const ticked = worker.tick().finally(() => { done = true; });
+    const ticked = requestThenTick(store, clock, () => worker.tick()).finally(() => { done = true; });
     while (!done) { await new Promise((res) => setImmediate(res)); clock.advance(1_000); }
     await ticked;
     const [run] = await store.listRuns(item.id);
@@ -161,7 +162,7 @@ describe("the restart run", () => {
       clock, config: cfg, prompts, log: silent, scanner: cleanScanner, toolEnv: {}, awake: new NoKeepAwake(),
       host_exec: async () => { ran = true; return { exit_code: 0, signal: null, stdout: "", stderr: "", timed_out: false }; },
     });
-    await worker.tick();
+    await requestThenTick(store, clock, () => worker.tick());
     const [run] = await store.listRuns(item.id);
     expect(ran).toBe(false);
     expect(run!.outcome?.status === "succeeded" && run!.outcome.data).toEqual(expect.objectContaining({ result: "not_set", command: null }));
