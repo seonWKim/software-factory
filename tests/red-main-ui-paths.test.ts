@@ -16,6 +16,7 @@ import { LocalToolBroker } from "../src/impl/broker/local-tool-broker.js";
 import { Worker } from "../src/worker/index.js";
 import type { Sandbox } from "../src/shared/sandbox.js";
 import type { WorkerId } from "../src/shared/types.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, silent } from "./helpers/fakes/config.js";
 import { issue, newStore, system } from "./helpers/store.js";
@@ -87,7 +88,7 @@ async function redMain(repo: string, root: string, wrap: (s: NoOpSandbox) => San
   const lm = await controller.unit("local-merge");
   await lm.noteMerge(item, git(repo, "rev-parse", "main"));
   await lm.fullSuiteStep();
-  while (await worker.tick()) await controller.tickRuns();
+  while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
   return readFileSync(log, "utf8").split("\n").filter((l) => l !== "");
 }
 
