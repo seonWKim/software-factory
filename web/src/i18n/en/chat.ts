@@ -23,6 +23,8 @@ export const chat = {
   "chat.held.failed": "The answer did not send. Try again.",
   "chat.run.steps": "What the desktop run did",
   "chat.run.waiting": "Waiting to start…",
+  "chat.run.queued": "waiting for the desktop ({ahead} ahead)",
+  "chat.run.cancelFailed": "The run was not cancelled. Try again.",
   "chat.run.running": "Working…",
   "chat.run.done": "Done: {result}",
   "chat.run.stopped": "Stopped: {result}",
