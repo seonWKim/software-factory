@@ -158,7 +158,7 @@ async function turnRunner(
   c: Ctx, llm: NonNullable<NonNullable<NonNullable<Ctx["d"]["settings"]>["ask"]>["llm"]>, session_id: string, turn_id: string, begin: () => Promise<void>,
   run: (deps: ChatDeps, opts: TurnOpts) => Promise<ChatTurnResult>, question?: string, withMemory = true, keep = false,
 ) {
-  const [{ CHAT_DETAIL_MAX }, { ChatToolBroker, chatToolsOf }, { readFeatureMap }, { registryOf }, { Withholder }, { chatPluginImport }, { contextTools }, { effectiveContexts }, { isCredentialPath, redactText }, { readDigest, readFor }, { chatTimer }] = await Promise.all([
+  const [{ CHAT_DETAIL_MAX }, { ChatToolBroker, chatToolsOf }, { readFeatureMap }, { registryOf, trackTurn }, { Withholder }, { chatPluginImport }, { contextTools }, { effectiveContexts }, { isCredentialPath, redactText }, { readDigest, readFor }, { chatTimer }] = await Promise.all([
     import("../../core/chat-agent.js"), import("../../core/chat-agent-tools.js"), import("../feature-map.js"), import("../index.js"),
     import("../../ui/withhold.js"), import("../../import/import-plugins.js"), import("../../core/contexts.js"), import("./contexts.js"),
     import("../../core/secret-guard.js"), import("../../core/chat-digest.js"), import("../../core/chat-timing.js"),
@@ -217,8 +217,9 @@ async function turnRunner(
     const thrownDetail = thrown !== "" && (await c.d.scanner.scan("ui", thrown)).clean ? { detail: (await redactText(c.d.scanner, thrown)).slice(0, CHAT_DETAIL_MAX) } : {};
     // A turn the drain aborted ends restarted, and its question is kept with no reply (chat.send only: chat.continue's is stored).
     const cut = drained() && result !== null && !result.ok && result.reason === "stopped";
-    if (cut && question !== undefined && keep) await keepQuestion(store, session_id, question);
-    const { outcome, reason, detail } = cut ? { outcome: "failed" as const, reason: RESTARTED, detail: undefined }
+    const seq = cut && question !== undefined && keep ? ((await store.listChatMessages(session_id)).at(-1)?.seq ?? -1) + 1 : -1;
+    if (seq >= 0) await store.appendChatMessages(session_id, [{ seq, role: "user", content: question! }], { once_from: seq });
+    const { outcome, reason, detail } = cut ? { outcome: "failed" as const, reason: "restarted", detail: undefined }
       : result === null
         ? setupMissing ? { outcome: "failed" as const, reason: SETUP_MISSING } : { outcome: "failed" as const, reason: "error", ...thrownDetail }
         : outcomeOf(result);
@@ -244,44 +245,9 @@ async function turnRunner(
   };
   return async (text?: TextStream, clientSignal?: AbortSignal) => {
     await begin();
-    // This process's own running turns (never shared): a drain waits for them, then aborts the rest (drainChatTurns).
-    const drain = new AbortController();
-    let ended!: () => void;
-    const mine = { abort: () => drain.abort(), done: new Promise<void>((resolve) => { ended = resolve; }) };
-    running.add(mine);
-    try {
-      return await turn(text, clientSignal ? AbortSignal.any([clientSignal, drain.signal]) : drain.signal, () => drain.signal.aborted);
-    } finally {
-      running.delete(mine);
-      ended();
-    }
+    const drain = new AbortController(), release = trackTurn(() => drain.abort());
+    return turn(text, clientSignal ? AbortSignal.any([clientSignal, drain.signal]) : drain.signal, () => drain.signal.aborted).finally(release);
   };
-}
-
-/** The reason of a turn a drain cut short (design 04-chat-agent): the question is kept, no reply is stored. */
-const RESTARTED = "restarted";
-
-/** The running chat turns of this process. */
-const running = new Set<{ abort: () => void; done: Promise<void> }>();
-
-/** Stores the owner's question as the newest message of its session, with no reply after it. */
-async function keepQuestion(store: Ctx["d"]["store"], session_id: string, question: string): Promise<void> {
-  const history = await store.listChatMessages(session_id);
-  const seq = (history.at(-1)?.seq ?? -1) + 1;
-  await store.appendChatMessages(session_id, [{ seq, role: "user", content: question }], { once_from: seq });
-}
-
-/**
- * A drain's wait for this process's running chat turns: until none runs, or `ms` passes (by `clock`); then each turn
- * still running is aborted and ends failed (restarted). Answers when every turn has ended its row.
- */
-export async function drainChatTurns(clock: Ctx["d"]["clock"], ms: number): Promise<void> {
-  const all = () => Promise.all([...running].map((t) => t.done));
-  const quit = new AbortController();
-  await Promise.race([all(), clock.sleep(ms, quit.signal).catch(() => undefined)]);
-  quit.abort();
-  for (const t of running) t.abort();
-  await all();
 }
 
 export const CHAT: readonly Declared[] = [

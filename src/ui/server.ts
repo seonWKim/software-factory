@@ -236,15 +236,16 @@ export async function startUi(d: ServerDeps, port: number): Promise<UiServer> {
     close: async () => {
       const closed = new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
       closed.catch(() => undefined);
-      const { drainChatTurns } = await import("../api/capabilities/chat.js");
+      const { drainChatTurns } = await import("../api/index.js");
       await drainChatTurns(d.clock, DRAIN_MARGIN_MS);
-      const idle = setInterval(() => server.closeIdleConnections(), 50);
-      const last = setTimeout(() => server.closeAllConnections(), FLUSH_MS);
+      const quit = new AbortController();
+      const sweep = (async () => { for (;;) { server.closeIdleConnections(); await d.clock.sleep(50, quit.signal); } })().catch(() => undefined);
+      const last = d.clock.sleep(FLUSH_MS, quit.signal).then(() => server.closeAllConnections(), () => undefined);
       try {
         await closed;
       } finally {
-        clearInterval(idle);
-        clearTimeout(last);
+        quit.abort();
+        await Promise.all([sweep, last]);
       }
     },
   };

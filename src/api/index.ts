@@ -44,3 +44,24 @@ export const REGISTRY: Registry = buildRegistry(DECLARATIONS);
 
 /** The registry a server answers from: a test's own (`api_registry`), else the declared one. */
 export const registryOf = (d: ServerDeps & RegistryDeps): Registry => d.api_registry ?? REGISTRY;
+
+// The running chat turns of this process (never shared between replicas): a drain waits for them, then aborts the rest.
+const running = new Set<{ abort: () => void; done: Promise<void> }>();
+
+/** Registers a running chat turn; the returned function ends it. */
+export function trackTurn(abort: () => void): () => void {
+  let end!: () => void;
+  const turn = { abort, done: new Promise<void>((resolve) => { end = resolve; }) };
+  running.add(turn);
+  return () => { running.delete(turn); end(); };
+}
+
+/** A drain's wait for this process's running chat turns: until none runs or `ms` passes (by `clock`), then the rest are aborted (they end failed, restarted). */
+export async function drainChatTurns(clock: ServerDeps["clock"], ms: number): Promise<void> {
+  const all = () => Promise.all([...running].map((t) => t.done));
+  const quit = new AbortController();
+  await Promise.race([all(), clock.sleep(ms, quit.signal).catch(() => undefined)]);
+  quit.abort();
+  for (const t of running) t.abort();
+  await all();
+}
