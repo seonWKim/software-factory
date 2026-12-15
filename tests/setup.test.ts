@@ -5,7 +5,7 @@ import { loadConfig } from "../src/load-config.js";
 import { GitHubClient, GitHubError } from "../src/impl/github/github-client.js";
 import { secretName } from "../src/shared/secret-store.js";
 import { createLabels } from "../src/impl/github/status-labels.js";
-import { checkStatus, ensureSecretFile, removeSecret, setSecret, statusLabelChecks, tokenExpiryCheck } from "../src/setup.js";
+import { checkStatus, missingAppPermissions, ensureSecretFile, removeSecret, setSecret, statusLabelChecks, tokenExpiryCheck } from "../src/setup.js";
 import type { GitHubCredentials } from "../src/interfaces/github-credentials.js";
 import { tempDir } from "./helpers/temp-dir.js";
 
@@ -164,5 +164,15 @@ describe("doctor: GitHub token expiry thresholds (design §9 Health)", () => {
     expect(c).toEqual({ ok: true, msg: "GitHub App token minted (renewed automatically)" });
     expect(c.token_days).toBeUndefined();
     expect(client.reads).toBe(0);
+  });
+});
+
+describe("missingAppPermissions", () => {
+  const full = { contents: "write", issues: "write", pull_requests: "write", checks: "read", statuses: "read", actions: "write" };
+  it("is empty when every needed permission is present", () => expect(missingAppPermissions(full)).toEqual([]));
+  it("accepts write on checks and statuses", () => expect(missingAppPermissions({ ...full, checks: "write", statuses: "write" })).toEqual([]));
+  it("names actions at read", () => expect(missingAppPermissions({ ...full, actions: "read" })).toEqual(["actions"]));
+  it("names contents at read, and absent checks and statuses, in order", () => {
+    expect(missingAppPermissions({ ...full, contents: "read", checks: undefined, statuses: "none" })).toEqual(["contents", "checks", "statuses"]);
   });
 });

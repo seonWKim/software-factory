@@ -8,6 +8,7 @@ import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import type { AgentRunResult } from "../src/shared/agent-runner.js";
 import type { SourceEvent } from "../src/shared/source-adapter.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { newStore, PROJECT_KEY } from "./helpers/store.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
@@ -64,7 +65,7 @@ async function factory(opts: {
   const src = issueRef(1);
   const step = async (c = controller) => {
     await c.tickIntake();
-    while (await worker.tick()) await c.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await c.tickRuns();
     await c.tickRuns();
   };
   const submit = async () => {
@@ -127,7 +128,7 @@ describe("the checkpoint", () => {
     f.source.queue.push({ kind: "item_requested", source: f.src, requester: alice, title: "t", body: "b" });
     await f.controller.tickIntake();
     let checked = false;
-    while (await f.worker.tick()) {
+    while (await requestThenTick(f.store, f.clock, () => f.worker.tick())) {
       const [run] = await f.store.listUnacknowledgedRuns(1);
       if (run?.kind !== "implement") {
         await f.controller.tickRuns();
@@ -212,9 +213,9 @@ describe("the checkpoint", () => {
     const f = await factory({ budgets: { 2: 1000 }, implement: () => used(900, done) });
     f.source.queue.push({ kind: "item_requested", source: f.src, requester: alice, title: "t", body: "b" });
     await f.controller.tickIntake();
-    await f.worker.tick();
+    await requestThenTick(f.store, f.clock, () => f.worker.tick());
     await f.controller.tickRuns();
-    await f.worker.tick();
+    await requestThenTick(f.store, f.clock, () => f.worker.tick());
     const [run] = await f.store.listUnacknowledgedRuns(1);
     await Promise.all([f.controller.applyRun(run!), f.controller.applyRun(run!)]);
     await f.controller.applyRun(run!);

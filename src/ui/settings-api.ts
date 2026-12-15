@@ -31,6 +31,7 @@ import { whenText } from "../shared/plain-words.js";
 import { storeSql } from "../impl/store/sql/store-sql.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { Sandbox } from "../shared/sandbox.js";
+import type { ToolBroker } from "../shared/tool-broker.js";
 import { loadSettingCatalog } from "../runtime/index.js";
 import { type ConfigEditRequest, type ConfigEditResult, FILE_ONLY_KEYS, editConfigFile } from "../core/config-writer.js";
 import { type SettingsAction, type SettingsDeps, runSettings } from "../settings-cmd.js";
@@ -60,6 +61,8 @@ export interface UiSettings {
   base: SettingsBase;
   /** The configured repo; a project write must name its `owner/name`. */
   repo: { owner: string; name: string };
+  /** G2 (compose.ts chatPassportGuard): `broker` behind PassportToolBroker under one turn's passport for chat run `run`, narrowed to its read-only tools; `end` drops it. Absent: unguarded. */
+  chat_passport?: (run: string, broker: ToolBroker) => Promise<{ broker: ToolBroker; end(): void }>;
   /** Who writes from this page, as an ID (`local:<OS login>`), never a display name. */
   actor: string;
   /** The configured repo's key and label from the store only, or null when no label is stored. Never asks the forge. */
@@ -259,6 +262,7 @@ const NUMBER_KEYS: ReadonlySet<string> = new Set([
   "max_coordination_cost", "hotspot_weight", "mechanical_weight", "spend.daily_budget_usd", "spend.weekly_budget_usd", "spend.coordinator_daily_usd",
   "conflict_hotspot_threshold", "agent_stop_check_ms", "suggestions_max_per_run", "suggestions_window_days",
   "host_swap_limit_pct", "host_swap_samples", "host_process_limit_gb", "host_process_growth_gb_per_day", "host_samples_retention_days",
+  "session_idle_hours",
 ]);
 /** A key's kind from its built-in default's type; a number box only for a listed numeric key, so an unmapped key reads as text. */
 const kindOf = (k: SettableKey): Kind => {

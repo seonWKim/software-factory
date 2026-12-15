@@ -70,21 +70,62 @@ export function applyChoices(raw: Obj, c: SharedChoices): Map<string, Json | und
   return out;
 }
 
-/** `text` with each top-level key set to its new value (`undefined`: removed); new keys go last. */
+/** `text` with each key (a dotted path such as `repo.owner`) set to its new value (`undefined`: removed); new keys go last. */
 export function editConfigText(text: string, changes: ReadonlyMap<string, Json | undefined>): string {
   let t = text;
-  for (const [key, value] of changes) t = value === undefined ? removeConfigKey(t, key) : setConfigKey(t, [key], value);
+  for (const [key, value] of changes) t = value === undefined ? removeConfigKey(t, key) : setConfigKey(t, key.split("."), value);
   return t;
 }
 
-/** The change as lines: `- "key": old` and `+ "key": new` per changed key. Empty when nothing changes. */
+const valueAt = (raw: Obj, key: string): Json | undefined =>
+  key.split(".").reduce<Json | undefined>((v, k) => (v !== undefined && isObj(v) ? v[k] : undefined), raw);
+
+/** The change as lines: `- "key": old` and `+ "key": new` per changed key (dotted paths read nested). Empty when nothing changes. */
 export function configDiffLines(raw: Obj, changes: ReadonlyMap<string, Json | undefined>): string[] {
   const lines: string[] = [];
   const show = (sign: string, key: string, v: Json) =>
     lines.push(...`${JSON.stringify(key)}: ${formatValue(v)}`.split("\n").map((l) => `${sign} ${l}`));
   for (const [key, value] of changes) {
-    if (raw[key] !== undefined) show("-", key, raw[key]);
+    const old = valueAt(raw, key);
+    if (old !== undefined) show("-", key, old);
     if (value !== undefined) show("+", key, value);
   }
   return lines;
+}
+
+/** A GitHub repository as `owner/name`. */
+export interface RepoRef {
+  owner: string;
+  name: string;
+}
+
+const GITHUB_OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]*)$/;
+const GITHUB_NAME = /^[A-Za-z0-9._-]+$/;
+
+/** `owner/name` with two non-empty names of GitHub's characters, else null. */
+export function parseRepoAnswer(answer: string): RepoRef | null {
+  const m = /^([^/\s]+)\/([^/\s]+)$/.exec(answer.trim());
+  if (!m || !GITHUB_OWNER.test(m[1]!) || !GITHUB_NAME.test(m[2]!) || /^\.+$/.test(m[2]!)) return null;
+  return { owner: m[1]!, name: m[2]! };
+}
+
+/** The owner and name in a GitHub https or ssh remote URL, else null (another host, or no URL). */
+export function parseGithubRepo(url: string | null): RepoRef | null {
+  const m = /^(?:https?:\/\/(?:[^@/]+@)?github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec((url ?? "").trim());
+  return m ? parseRepoAnswer(`${m[1]}/${m[2]}`) : null;
+}
+
+/** The repo the file names, or null when it names none. */
+export function currentRepo(raw: Obj): RepoRef | null {
+  const r = isObj(raw.repo) ? raw.repo : {};
+  return typeof r.owner === "string" && typeof r.name === "string" ? { owner: r.owner, name: r.name } : null;
+}
+
+/** The dotted-key changes that make the file name `repo`; a key already equal is left out. */
+export function repoChanges(raw: Obj, repo: RepoRef): Map<string, Json | undefined> {
+  const out = new Map<string, Json | undefined>();
+  const was = currentRepo(raw);
+  if (was?.owner !== repo.owner) out.set("repo.owner", repo.owner);
+  if (was?.name !== repo.name) out.set("repo.name", repo.name);
+  return out;
 }

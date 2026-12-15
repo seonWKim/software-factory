@@ -389,6 +389,21 @@ describe("settings: alarm keys (design 05-alarms)", () => {
   });
 });
 
+describe("settings: session_idle_hours (design 05-alarms, idle session)", () => {
+  it("is settable, defaults to 2 when no layer sets it, and a running view reads the default with no row stored", async () => {
+    expect(SETTABLE_KEYS).toContain("session_idle_hours");
+    expect(SETTABLE_DEFAULTS.session_idle_hours).toBe(2);
+    expect(resolveSettings({ file: {}, layers: { defaults: {}, projects: {} } }, []).values.session_idle_hours).toBe(2);
+    const { store } = await newStore();
+    const live = new LiveSettings({ config, base: baseFromConfig(config), source: store });
+    await live.refresh();
+    expect(live.values().session_idle_hours).toBe(2);
+    await store.setSettingOverride({ key: "session_idle_hours", project: "", value: "6", actor: "local:t" });
+    await live.refresh();
+    expect(live.values().session_idle_hours).toBe(6);
+  });
+});
+
 describe("settings: standing_approvals.threshold", () => {
   const KEY = "standing_approvals.threshold";
   const base = { file: {}, layers: { defaults: {}, projects: {} } };

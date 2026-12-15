@@ -28,6 +28,8 @@ export interface CoordinationSettings {
   mechanical: readonly string[];
   /** `mechanical_weight`: above 0, below 1.0. */
   mechanical_weight: number;
+  /** `generated`: files (or folders ending in `/`) a script writes; they weigh 0 and no hold names them. Absent: none. */
+  generated?: readonly string[];
   /** `hold_policy`: what a cost hold does (issue #314). */
   hold_policy: HoldPolicy;
   /** `hotspot_mode`: whether a hold on a hotspot follows `hold_policy` or always stays held. */

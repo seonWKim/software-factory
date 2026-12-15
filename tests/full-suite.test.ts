@@ -17,6 +17,7 @@ import { LocalToolBroker } from "../src/impl/broker/local-tool-broker.js";
 import { Worker } from "../src/worker/index.js";
 import type { UserId, WorkerId } from "../src/shared/types.js";
 import { FULL_SUITE_CURSOR, type UntestedMerge, batchText, fullSuiteDue, parseState } from "../src/controller/units/local-merge/full-suite.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, silent } from "./helpers/fakes/config.js";
 import { issue, newStore, system } from "./helpers/store.js";
@@ -114,7 +115,7 @@ async function factory(every: number, wait: number) {
   };
   /** The worker runs what is queued, and the controller applies each finished run. */
   const work = async () => {
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   const ran = () => readFileSync(log, "utf8").split("\n").filter((l) => l !== "");

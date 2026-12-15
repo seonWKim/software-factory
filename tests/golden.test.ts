@@ -45,6 +45,7 @@ import type { EgressChannel, EgressScanner, ScanResult } from "../src/shared/egr
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { SecretStore } from "../src/shared/secret-store.js";
 import type { Selection } from "../src/plugins.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { newStore } from "./helpers/store.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
@@ -410,7 +411,7 @@ describe("golden run", () => {
     });
     const step = async () => {
       await controller.tickIntake();
-      while (await worker.tick()) await controller.tickRuns();
+      while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
       await controller.tickRuns();
     };
     source.queue.push({ kind: "item_requested", source: issueRef(5), requester: alice, title: "t", body: "b" });
