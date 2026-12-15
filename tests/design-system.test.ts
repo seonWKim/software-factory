@@ -76,7 +76,7 @@ describe("design tokens", () => {
 
   it("the moved page lists take LIST_BOX and the row radius, and their rows hover with ROW_HOVER", () => {
     const views = ["tasks/row", "tasks/dialogs", "rules-shared", "rules-improve", "rules-pushbacks", "standing", "suggestions",
-      "proposals", "task-work", "host-sleeps", "plugins", "evals", "failures", "pages", "item-row"];
+      "proposals", "task-work", "host-sleeps", "import-dialog", "evals", "failures", "pages", "item-row"];
     for (const v of views) {
       const src = readFileSync(join(WEB_SRC, "views", `${v}.tsx`), "utf8");
       if (v !== "pages") expect(src, v).not.toMatch(/rounded-(control|box) border border-border/);
@@ -758,5 +758,17 @@ describe("every page says what it is for", () => {
   it("self-check: a header without one, or with an empty one, is found in any branch", () => {
     const page = 'export function P() { if (x) return <PageHeader title="a" />; return <><PageHeader title="a" description={undefined} /><PageHeader title="a" description={t("k")} /></>; }';
     expect(headersWithoutDescription("P", page)).toMatchObject({ headers: 3, bare: ['<PageHeader title="a" />', '<PageHeader title="a" description={undefined} />'] });
+  });
+
+  describe("plain errors (design 09-dashboard-components)", () => {
+    const read = (f: string) => readFileSync(join(WEB_SRC, f), "utf8");
+    const views = ["project-files", "system-banner", "rules", "schedules", "calendar-connect", "model-credential-dialog"];
+    const apis = ["alarms", "calendar", "rules", "schedules", "model-credential"];
+    it.each(views)("view %s shows no raw error message", (v) => {
+      expect(read(`views/${v}.tsx`)).not.toMatch(/err\.message|String\(err\)/);
+    });
+    it.each(apis)("api %s has no bare HTTP status fallback", (a) => {
+      expect(read(`api/${a}.ts`)).not.toContain('t("api.http"');
+    });
   });
 });

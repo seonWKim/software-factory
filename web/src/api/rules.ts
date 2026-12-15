@@ -3,8 +3,8 @@
 // (postPushbackDismiss) and POST /api/v1/improve/run (postImproveRun).
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { t } from "../i18n/index.js";
 import { getJson, postJson } from "./client.js";
+import { plainStatus } from "./item-commands.js";
 import { API } from "./routes.js";
 
 /** One standing rule of `/api/v1/standing` (design 05-standing-approvals): when it last fired (null: never) and the items it approved in the last 7 days. */
@@ -161,7 +161,7 @@ export interface RulesView {
   /** Each waiting proposal's first changed lines, by ID; a side the ledger did not give is absent (absent from an older server). */
   excerpts?: Record<string, { before?: string; after?: string }>;
   /** The rules file's blocks and encoded-elsewhere lines; null with the ledger off. */
-  applied: { rules: AppliedRule[]; elsewhere: string[] } | null;
+  applied: { rules: AppliedRule[]; elsewhere: string[]; /** IDs of approved rules past the prompt cap (absent from an older server). */ left_out?: string[]; /** The cap in characters (absent from an older server). */ cap?: number } | null;
   /** The retired classes, newest first; null with the ledger off (absent from an older server). */
   retired?: RetiredRule[] | null;
   /** The active unclustered pushbacks and a failed read's error; null (or absent) with the ledger off or a plugin without them. */
@@ -241,7 +241,7 @@ export async function postStanding(
 ): Promise<{ ok: true; changed: boolean } | { ok: false; error: string }> {
   const r = await postJson<{ changed?: boolean; error?: string }>(API.standing, token, body);
   if (r.ok) return { ok: true, changed: r.value.changed === true };
-  return { ok: false, error: r.value.error ?? t("api.http", { status: r.status }) };
+  return { ok: false, error: plainStatus(r.status, r.value.error) };
 }
 
 /**
@@ -271,12 +271,12 @@ export function postPushbackDismiss(token: string, body: { id: string }) {
 async function postRules(url: string, token: string, body: object): Promise<{ ok: true } | { ok: false; error: string }> {
   const r = await postJson<{ error?: string }>(url, token, body);
   if (r.ok) return { ok: true };
-  return { ok: false, error: r.value.error ?? t("api.http", { status: r.status }) };
+  return { ok: false, error: plainStatus(r.status, r.value.error) };
 }
 
 /** POST /api/v1/improve/run: the queued run's ID, or the refusal with the run already queued or running (409). */
 export async function postImproveRun(token: string): Promise<{ ok: true; run_id: string } | { ok: false; error: string; run_id: string | null }> {
   const r = await postJson<{ run_id?: string; error?: string }>(API.improveRun, token, {});
   if (r.ok && r.value.run_id) return { ok: true, run_id: r.value.run_id };
-  return { ok: false, error: r.value.error ?? t("api.http", { status: r.status }), run_id: r.value.run_id ?? null };
+  return { ok: false, error: plainStatus(r.status, r.value.error), run_id: r.value.run_id ?? null };
 }

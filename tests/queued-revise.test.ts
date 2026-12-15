@@ -7,6 +7,7 @@ import type { UserId, WorkerId } from "../src/shared/types.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { newStore } from "./helpers/store.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
@@ -50,10 +51,10 @@ async function newItem(n: number) {
   const refusals = () => source.comments.filter((x) => x.marker.startsWith("<!-- factory:refused:"));
   const step = async () => {
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
-  return { store, source, runner, controller, other, worker, id, revise, triageRuns, refusals, step };
+  return { store, clock, source, runner, controller, other, worker, id, revise, triageRuns, refusals, step };
 }
 
 describe("add context on a New or in-triage item (design 02-attachments)", () => {
@@ -73,7 +74,7 @@ describe("add context on a New or in-triage item (design 02-attachments)", () =>
     expect(pendingRevises(await f.store.listStateChanges(f.id), AT_TRIAGE)).toEqual([{ comment_id: cid, feedback: "ADDED: also cover the docs folder" }]);
 
     // The triage run ends: two controllers apply it, and exactly one more triage run is queued; the item stays New.
-    expect(await f.worker.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.worker.tick())).toBe(true);
     await Promise.all([f.controller.tickRuns(), f.other.tickRuns()]);
     expect(await f.store.getWorkItem(f.id)).toMatchObject({ stage: "NEW", blocked_on: "none" });
     const applied = (await f.store.listStateChanges(f.id)).filter((x) => x.reason === REVISE_APPLIED);

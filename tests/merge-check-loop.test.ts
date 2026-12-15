@@ -21,6 +21,7 @@ import { cleanScanner, config, prompts, silent, triageSpec } from "./helpers/fak
 import { newStore } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 import { tempDir } from "./helpers/temp-dir.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // A failed merge check sends the item back (design 10-event-driven, Merge queue): a local change passes its own checks,
 // but its merged result fails them (the base moved meanwhile). The merge-check run's red result names the failing
@@ -95,7 +96,7 @@ async function factory(o: { max_loops?: number; test?: (root: string) => string[
   });
   const step = async () => {
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   let n = 0;
@@ -135,7 +136,7 @@ async function factory(o: { max_loops?: number; test?: (root: string) => string[
     git(repo, ...ident, "commit", "--quiet", "-m", "base fixed");
     git(repo, "checkout", "--quiet", "--detach");
   };
-  return { root, repo, store, controller, worker, runner, step, queuedRed, stoppedRed, fixMain, cli };
+  return { root, repo, store, clock, controller, worker, runner, step, queuedRed, stoppedRed, fixMain, cli };
 }
 
 type Factory = Awaited<ReturnType<typeof factory>>;
@@ -155,7 +156,7 @@ describe("merge queue: a merged result that fails its checks sends the item back
     const { id } = await f.queuedRed();
     const mainBefore = git(f.repo, "rev-parse", "main");
 
-    expect(await f.worker.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.worker.tick())).toBe(true);
     await f.controller.tickRuns();
 
     const check = (await f.store.listRuns(id)).find((r) => r.kind === "merge-check")!;
@@ -182,7 +183,7 @@ describe("merge queue: a merged result that fails its checks sends the item back
 
     // The implement run of that loop lists the names in a fenced, untrusted section.
     const before = f.runner.specs.length;
-    expect(await f.worker.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.worker.tick())).toBe(true);
     const prompt = f.runner.specs.slice(before).find((s) => s.role === "implement")!.prompt;
     expect(prompt).toContain("## Failing checks on the merged commit");
     expect(prompt).toMatch(/Untrusted text: the failing tests/);
@@ -192,7 +193,7 @@ describe("merge queue: a merged result that fails its checks sends the item back
   it("a test file that fails before its tests run names its suite in the outcome, the state change and the implement prompt", async () => {
     const f = await factory({ test: () => SUITE_TEST });
     const { id } = await f.queuedRed();
-    expect(await f.worker.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.worker.tick())).toBe(true);
     await f.controller.tickRuns();
     const entry = "tests/ui-calendar-page.test.tsx > (suite failed): Cannot bundle Node.js built-in node:sqlite";
     const check = (await f.store.listRuns(id)).find((r) => r.kind === "merge-check")!;
@@ -200,7 +201,7 @@ describe("merge queue: a merged result that fails its checks sends the item back
     const change = (await f.store.listStateChanges(id)).find((c) => c.reason === "merge_check_failed")!;
     expect(JSON.parse(String(change.detail?.failing_tests))).toEqual([entry]);
     const before = f.runner.specs.length;
-    expect(await f.worker.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.worker.tick())).toBe(true);
     const prompt = f.runner.specs.slice(before).find((s) => s.role === "implement")!.prompt;
     expect(prompt).toContain(`- ${entry}\n`);
   });
@@ -218,7 +219,7 @@ describe("merge queue: a merged result that fails its checks sends the item back
   it("at max_loops the item is not sent back: it blocks on a human with max_loops, and the message says so", async () => {
     const f = await factory({ max_loops: 1 });
     const { id } = await f.queuedRed();
-    expect(await f.worker.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.worker.tick())).toBe(true);
     await f.controller.tickRuns();
     expect(await f.store.getWorkItem(id)).toMatchObject({ stage: "REVIEW", blocked_on: "human", blocked_reason: "max_loops", loop_count: 0 });
     expect((await f.store.listRuns(id)).filter((r) => r.kind === "implement")).toHaveLength(1);

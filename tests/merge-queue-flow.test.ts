@@ -22,6 +22,7 @@ import { cleanScanner, config, prompts, silent, triageSpec } from "./helpers/fak
 import { BACKENDS } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 import { tempDir } from "./helpers/temp-dir.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // The merge queue (RFC 0015 M8), end to end over a real git repo: a change whose merged result is red never lands.
 // Two local changes each pass their own checks (a.yml alone, b.yml alone), but together they break the test command
@@ -91,7 +92,7 @@ async function factory(backend: (typeof BACKENDS)[number], o: Options = {}) {
   });
   const step = async () => {
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   let n = 0;
@@ -276,7 +277,7 @@ for (const backend of BACKENDS) {
       expect(refused[0]).toContain("did not finish in time");
 
       // The worker runs the stale check later: green, but the entry left, so nothing lands.
-      while (await f.worker.tick()) await f.controller.tickRuns();
+      while (await requestThenTick(f.store, f.clock, () => f.worker.tick())) await f.controller.tickRuns();
       expect(await checks(f, a)).toEqual([{ branches: 1, result: "green" }]);
       expect(git(f.repo, "rev-parse", "main")).toBe(mainBefore);
       expect(await f.store.getWorkItem(a)).toMatchObject({ stage: "REVIEW", blocked_on: "human", blocked_reason: "merge_pending" });
@@ -410,7 +411,7 @@ for (const backend of BACKENDS) {
       const a = await f.toMergePending("Add a");
       await f.cli({ action: "command", command: "merge", id: a, text: "" });
       await f.controller.tickCommands();
-      expect(await f.worker.tick()).toBe(true);
+      expect(await requestThenTick(f.store, f.clock, () => f.worker.tick())).toBe(true);
       // The check ran on the branch as it was; a person commits c.yml on the branch before the result is decided.
       const branch = await branchOf(f, a);
       const wt = join(f.repo, "..", "person");

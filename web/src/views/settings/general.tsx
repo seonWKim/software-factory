@@ -15,6 +15,7 @@ import { Editor } from "./editor.js";
 import { ModeDialog } from "./mode-dialog.js";
 import { stringItems, stringOf } from "./values.js";
 import { Card } from "../../components/ui/card.js";
+import { ImportDialog } from "../import-dialog.js";
 import { AppearanceSection } from "./appearance.js";
 
 /** The kinds of wait on the owner that `notice_kinds` lists, in its order, each with its switch's label. */
@@ -181,12 +182,25 @@ function ModeSection({ view }: { view: SettingsView }) {
   );
 }
 
-/** The General tab: Auto mode and the risk level, then Notices, then Appearance (the theme). */
+/** Import setup (design 11-plugin-import): the four-step dialog that brings skills and MCP servers over from Claude Code and Codex. */
+function ImportSection({ view }: { view: SettingsView }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Card title={t("settings.importSetup")}>
+      <p className={SETTINGS_INTRO}>{t("settings.importSetupIntro")}</p>
+      <Button variant="secondary" onClick={() => setOpen(true)}>{t("settings.importSetupOpen")}</Button>
+      {open && <ImportDialog start="skills" token={view.csrf_token} onDone={() => undefined} onClose={() => setOpen(false)} />}
+    </Card>
+  );
+}
+
+/** The General tab: Auto mode and the risk level, then Notices, Import setup and Appearance (the theme). */
 export function GeneralTab({ view }: { view: SettingsView }) {
   return (
     <div>
       <ModeSection view={view} />
       <NoticesSection view={view} />
+      <ImportSection view={view} />
       <AppearanceSection />
     </div>
   );
