@@ -452,20 +452,12 @@ export const CHAT: readonly Declared[] = [
       return { mode: String(value), ...(project && { project }), ...(model && { model }) };
     },
   }),
-  declare({
-    id: "chat.keep-going", area: "chat", description: "The Keep going window that runs now (its id and end, an ISO time), or null; the areas of the POST features that declare without_asking (what runs without asking in it); the chat's own tools the gate runs in it (chat_runs) and holds in it (chat_asks), read from the gate in mode full; the longest a start may ask for, in hours. A read.",
-    permission: "owner", method: "GET", path: "/api/v1/chat/keep-going", input: object({}), output: object({ window: KEEP_GOING_WINDOW, without_asking: array(string()), chat_runs: array(string()), chat_asks: array(string()), max_hours: integer() }),
-    run: async (c) => (await keepGoing()).readKeepGoing(c.d.store, c.d.clock.now(), (await import("../index.js")).registryOf(c.d).capabilities),
-  }),
-  declare({
-    id: "chat.keep-going.start", area: "chat", description: "Start the Keep going window: for hours (default 1, above 0 and at most 4) the chat's ordinary writes run without asking, then the stored mode applies again. While one runs it is extended: the same id, its end now plus the hours. More than 4 hours is a 400 and nothing is written. From the chat it is held for the owner's Start on its card in every mode: the model can ask for the card, never start the window.",
-    permission: "owner", method: "POST", path: "/api/v1/chat/keep-going/start", input: object({ hours: optional(number()) }), output: object({ window: object({ id: string(), ends_at: string() }), extended: boolean() }),
-    run: async (c, i) => answered(await (await keepGoing()).startAnswer(c.d.store, { hours: i.hours, actor: c.d.commands?.actor, now: c.d.clock.now() })),
-  }),
-  declare({
-    id: "chat.keep-going.end", area: "chat", description: "End now: the running Keep going window ends at once (its end set to now), so the stored mode applies again and the one report is posted on the factory's next pass. Not held, never run from a chat turn; ended false when none runs.",
-    permission: "owner", method: "POST", path: "/api/v1/chat/keep-going/end", input: object({}), output: object({ ended: boolean() }), run: async (c) => answered(await (await keepGoing()).endAnswer(c.d.store, { actor: c.d.commands?.actor, now: c.d.clock.now() })),
-  }),
+  declare({ id: "chat.keep-going", area: "chat", description: "The Keep going window that runs now (its id and end, an ISO time), or null; the areas of the POST features that declare without_asking (what runs without asking in it); the chat's own tools the gate runs in it (chat_runs) and holds in it (chat_asks), read from the gate in mode full; the longest a start may ask for, in hours. A read.",
+    permission: "owner", method: "GET", path: "/api/v1/chat/keep-going", input: object({}), output: object({ window: KEEP_GOING_WINDOW, without_asking: array(string()), chat_runs: array(string()), chat_asks: array(string()), max_hours: integer() }), run: async (c) => (await keepGoing()).readKeepGoing(c.d.store, c.d.clock.now(), (await import("../index.js")).registryOf(c.d).capabilities) }),
+  declare({ id: "chat.keep-going.start", area: "chat", description: "Start the Keep going window: for hours (default 1, above 0 and at most 4) the chat's ordinary writes run without asking, then the stored mode applies again. While one runs it is extended: the same id, its end now plus the hours. More than 4 hours is a 400 and nothing is written. From the chat it is held for the owner's Start on its card in every mode: the model can ask for the card, never start the window.",
+    permission: "owner", method: "POST", path: "/api/v1/chat/keep-going/start", input: object({ hours: optional(number()) }), output: object({ window: object({ id: string(), ends_at: string() }), extended: boolean() }), run: async (c, i) => answered(await (await keepGoing()).startAnswer(c.d.store, { hours: i.hours, actor: c.d.commands?.actor, now: c.d.clock.now() })) }),
+  declare({ id: "chat.keep-going.end", area: "chat", description: "End now: the running Keep going window ends at once (its end set to now), so the stored mode applies again and the one report is posted on the factory's next pass. Not held, never run from a chat turn; ended false when none runs.",
+    permission: "owner", method: "POST", path: "/api/v1/chat/keep-going/end", input: object({}), output: object({ ended: boolean() }), run: async (c) => answered(await (await keepGoing()).endAnswer(c.d.store, { actor: c.d.commands?.actor, now: c.d.clock.now() })) }),
   declare({
     id: "chat.starters", area: "chat",
     description: "What the empty chat offers to start from, at most 6 rows in this order: up to 2 that need the owner (system needs first: the missing model credential, an open alarm, a pause, as the overview counts them, "
