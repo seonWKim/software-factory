@@ -186,7 +186,7 @@ export async function triggerImprove(
  */
 export const GATE_PATHS: readonly string[] = [...new Set([
   "prompts/", "src/impl/broker/", "src/impl/egress/", "src/impl/secrets/", "src/impl/sandbox/", "src/impl/auth/",
-  "src/core/checks.ts", "src/shared/policy.ts", ".claude/", "factory.config.json",
+  "src/core/checks.ts", "src/core/pre-push-selection.ts", "src/shared/policy.ts", ".claude/", "factory.config.json",
   ...Object.values(PROTECTED_PATHS).flat(),
 ])];
 

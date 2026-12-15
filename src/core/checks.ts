@@ -4,10 +4,12 @@
 
 import type { FactoryConfig } from "../shared/config-types.js";
 
-import { type SelectionRecord, type TestSelection, recordOf, selectTests } from "./test-selection.js";
+import { type TestSelection, selectTests } from "./test-selection.js";
 import type { TrustedGit } from "../shared/pre-push.js";
 
-import type { GateEntry } from "../shared/checks.js"; import { gateArgv, gateDir } from "../shared/checks.js"; import { copyEntry, withTestFiles } from "../shared/checks.js";
+import type { GateEntry } from "../shared/checks.js";
+import { gateArgv, gateDir } from "../shared/checks.js";
+import { copyEntry, withTestFiles } from "../shared/checks.js";
 
 /**
  * `commands` with the one whose argv equals `repo.test_command` run on the selected files only (appended as the base
@@ -43,25 +45,3 @@ export async function selectedChecks(
 function isTestCommand(test: readonly string[], c: GateEntry): boolean {
   return gateDir(c) === undefined && gateArgv(c).length === test.length && test.every((a, i) => gateArgv(c)[i] === a);
 }
-
-/**
- * One build's test selection (design §4), for the implement run's rounds and the interactive finish: each round's
- * commands (selectedChecks), and the last selection made, for the run's outcome.
- */
-export class PrePushSelection {
-  private last: TestSelection | null = null;
-
-  constructor(private readonly repo: Pick<FactoryConfig["repo"], "test_command" | "test_selection">, private readonly log: (line: string) => void) {}
-
-  async commands(commands: readonly GateEntry[], git: TrustedGit, baseSha: string): Promise<GateEntry[]> {
-    const s = await selectedChecks(this.repo, commands, git, baseSha, this.log);
-    this.last = s.selection ?? this.last;
-    return s.commands;
-  }
-
-  /** What the run records: the last selection. Null: none made. */
-  record(): SelectionRecord | null {
-    return this.last && recordOf(this.last);
-  }
-}
-
