@@ -20,6 +20,7 @@ import { newStore } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 import { git } from "./helpers/merge-record.js";
 import { tempDir } from "./helpers/temp-dir.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // End to end over a real git repo (as tests/merge-queue-flow.test.ts). A local change to web/ whose merged commit fails
 // the UI check while `main` alone passes it leaves the merge queue, `main` does not move, the item's thread names the
@@ -79,7 +80,7 @@ describe("merge queue: a failing UI check (real git)", { timeout: 120_000 }, () 
     });
     const step = async () => {
       await controller.tickIntake();
-      while (await worker.tick()) await controller.tickRuns();
+      while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
       await controller.tickRuns();
     };
     let n = 0;
