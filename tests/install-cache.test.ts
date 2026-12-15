@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { RUN_DEPS_KEEP, cacheKey, cachedInstall, cloneArgv, prune } from "../src/worker/install-cache.js";
 import type { ExecResult, Sandbox, SandboxHandle } from "../src/shared/sandbox.js";
+import type { WorkerDeps } from "../src/worker/support.js";
 import type { Logger } from "../src/shared/log.js";
 import type { ToolchainConfig } from "../src/shared/config-types.js";
 import { config } from "./helpers/fakes/config.js";
@@ -28,6 +29,7 @@ function world() {
   const fails: ((argv: readonly string[]) => boolean)[] = [];
   const warnings: string[] = [];
   const infos: string[] = [];
+  const nowMs = Date.now();
   const sandbox = {
     exec: async (h: SandboxHandle, argv: readonly string[]): Promise<ExecResult> => {
       calls.push([...argv]);
@@ -37,7 +39,8 @@ function world() {
     },
   } as unknown as Sandbox;
   const log = { info: (m: string) => infos.push(m), warn: (m: string) => warnings.push(m), error: () => {}, debug: () => {} } as unknown as Logger;
-  const w = { d: { install_cache: cache, sandbox, toolEnv: {}, log } };
+  const clock = { now: () => new Date(nowMs) } as unknown as WorkerDeps["clock"];
+  const w = { d: { install_cache: cache, sandbox, toolEnv: {}, log, clock } };
   /** A run folder with `lock` as its package-lock.json. */
   const folder = (name: string, lock: string): SandboxHandle => {
     const dir = join(root, name);
@@ -53,7 +56,7 @@ function world() {
     writeFileSync(join(h.workdir, "node_modules", "pkg", "index.js"), `installed ${installs}`);
     return { failed: ok ? null : { how: "exited 1" } };
   };
-  return { root, state, cache, calls, fails, warnings, infos, w, folder, install, installs: () => installs };
+  return { nowMs, root, state, cache, calls, fails, warnings, infos, w, folder, install, installs: () => installs };
 }
 
 const isCp = (argv: readonly string[]) => argv[0] === "cp";
@@ -252,12 +255,40 @@ describe("install cache: pruning", () => {
     expect(kept.filter((n) => !n.startsWith("."))).toHaveLength(RUN_DEPS_KEEP);
   });
 
+  it("removes a temporary folder 24 hours or more old, keeps a younger one, and a second prune is a no-op", async () => {
+    const x = world();
+    const hour = 3600 * 1000;
+    const tmp = (n: string, ageMs: number) => {
+      mkdirSync(join(x.cache, n, "node_modules"), { recursive: true });
+      const t = new Date(x.nowMs - ageMs);
+      utimesSync(join(x.cache, n), t, t);
+    };
+    tmp(".tmp-old", 24 * hour);
+    tmp(".tmp-young", 24 * hour - 60_000);
+    await prune(x.cache, x.nowMs);
+    expect(readdirSync(x.cache)).toEqual([".tmp-young"]);
+    await prune(x.cache, x.nowMs);
+    expect(readdirSync(x.cache)).toEqual([".tmp-young"]);
+    await prune(x.cache, x.nowMs + 2 * hour); // the age is read from the `now` passed in
+    expect(readdirSync(x.cache)).toEqual([]);
+  });
+
+  it("a store prunes leftovers by the injected Clock, and the kept entries stay", async () => {
+    const x = world();
+    mkdirSync(join(x.cache, ".tmp-dead-1"), { recursive: true });
+    const t = new Date(x.nowMs - 25 * 3600 * 1000);
+    utimesSync(join(x.cache, ".tmp-dead-1"), t, t);
+    const h = x.folder("f", "lock-1");
+    await cachedInstall(x.w, h, x.install(h));
+    expect(readdirSync(x.cache)).toEqual([hashOf("lock-1")]);
+  });
+
   it("never touches the updater's deps/ beside it", async () => {
     const x = world();
     const updater = join(x.state, "deps", "abc", "node_modules");
     mkdirSync(updater, { recursive: true });
     for (const n of ["a", "b", "c", "d", "e"]) mkdirSync(join(x.cache, n), { recursive: true });
-    await prune(x.cache);
+    await prune(x.cache, x.nowMs);
     expect(existsSync(updater)).toBe(true);
     expect(readdirSync(join(x.state, "deps"))).toEqual(["abc"]);
   });
