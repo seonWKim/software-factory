@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { renameClashingMigrations } from "../src/worker/runs/implement/implement-sync.js";
-import { clashReason } from "../src/controller/actors/merge-queue/merge-queue.clash.js";
+import { clashReason } from "../src/shared/migration-clash.js";
 
 // Real git in a temp repo; the worker is a thin fake over it.
 const MAIN = "src/state/migrations/20261201T1000-state-main-one.migration.ts";

@@ -2,6 +2,7 @@
 // timestamp main or an entry ahead already uses, found from file names before any check runs. Pure: the paths come
 // from the caller. The naming test (tests/architecture/migration-naming.test.ts) stays the final check.
 
+import { clashReason } from "../../../shared/migration-clash.js";
 import { nextMinute, takenStamps } from "../../../shared/migration-stamps.js";
 
 /** One live entry, as the clash check reads it. */
@@ -18,14 +19,6 @@ export interface ClashEntry {
 export interface Clash {
   readonly entry_id: string;
   readonly reason: string;
-}
-
-/**
- * The text of a clash that no check ran for, shared by the merge queue and the implement run's rename fallback.
- * `other` names who uses the timestamp (already quoted), `free` the next free minute.
- */
-export function clashReason(path: string, stamp: string, other: string, free: string): string {
-  return `its migration \`${path}\` uses the timestamp ${stamp}, which ${other} already uses, so no check ran and the change left the merge queue; rename the migration and its test to ${free} (the next free minute), then merge it again`;
 }
 
 /** The clashes among `entries` (in queue order) and the files on `base`: the earlier entry keeps a shared timestamp. */

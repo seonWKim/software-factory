@@ -9,7 +9,7 @@ import { installStep } from "../../../shared/checks.js";
 import { cachedInstall } from "../../install-cache.js";
 import { differs, unmerged } from "./implement-checks.js";
 import { freeMigrationStamps, nextMinute, takenStamps } from "../../../shared/migration-stamps.js";
-import { clashReason } from "../../../controller/actors/merge-queue/merge-queue.clash.js";
+import { clashReason } from "../../../shared/migration-clash.js";
 
 /**
  * Fetches origin/<base> into the clone from the factory repo (never the clone's own remote, design §5) and
