@@ -1,5 +1,6 @@
 ## History
 
+- **A turn running when the server drained stayed `running`** (until 2026-12-15, wi_99e0f287; the drain decision of 04-chat-agent.md). `close` called `closeAllConnections` at once; the turn's row was never ended, no message was stored, and only `CHAT_TURN_LOST_MS` (one hour) hid it.
 - **The cards were the items `show_cards` named, and nothing the reply said added one** (until 2026-12-15, wi_5a6fa161; the cards decision of 04-chat-agent.md). "No call, no card": "How's it going?" listed three items to merge with no Merge button when the model made no `show_cards` call.
 - **The cards were the first 8 items the turn read that need the owner** (until 2026-12-15, wi_7df51381; the cards decision of 04-chat-agent.md). `rowsRead` noted every item `overview.brief`, `items.list` and `items.get` returned and `itemCards` carded the first 8 that needed the owner, so "Is main green?" got five unrelated cards and a merge card, and "Why is 422dfbb5 stuck?" got none of its own.
 - **`add_task` stored the task at once** (until 2026-12-13, wi_0c135aeff09e433d8812d6f63077876c; the `add_task` decision of 04-chat-status.md). The chat did not read open work, and its prompt said only to call `add_task` and name the id and title.
