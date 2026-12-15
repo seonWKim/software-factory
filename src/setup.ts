@@ -70,6 +70,15 @@ export function checksExitCode(checks: readonly Check[]): number {
   return checks.every((c) => checkStatus(c) !== "fail") ? 0 : 1;
 }
 
+/** Names the GitHub App grant lacks: write on contents, issues, pull_requests and actions; read or write on checks and statuses. */
+export function missingAppPermissions(permissions: Record<string, string | undefined>): string[] {
+  const need: Array<[string, readonly string[]]> = [
+    ["contents", ["write"]], ["issues", ["write"]], ["pull_requests", ["write"]],
+    ["checks", ["read", "write"]], ["statuses", ["read", "write"]], ["actions", ["write"]],
+  ];
+  return need.filter(([k, ok]) => !ok.includes(permissions[k] ?? "")).map(([k]) => k);
+}
+
 /**
  * The health checks, the one implementation behind both `doctor` and the status page's Health panel.
  * Read-only: writes nothing to the store, makes no model call, and never puts a secret value in a message
@@ -124,9 +133,9 @@ export async function doctorChecks(loaded: Loaded, opts: { github?: boolean; san
     if (grant) {
       // A GitHub App token: GitHub's repo `permissions` field says nothing about it; the mint response does.
       const p = grant.permissions;
-      const missing = ["contents", "issues", "pull_requests"].filter((k) => p[k] !== "write");
+      const missing = missingAppPermissions(p);
       const why = missing.length > 0 ? ` (missing: ${missing.join(", ")}; set them in the App's settings and accept on the installation)` : "";
-      add(missing.length === 0, `GitHub App can write contents, issues and pull requests on ${repo.owner}/${repo.name}${why}`);
+      add(missing.length === 0, `GitHub App has the permissions the factory needs on ${repo.owner}/${repo.name}${why}`);
     } else {
       const push = r.permissions?.push === true;
       add(push, `GitHub token can push to ${repo.owner}/${repo.name}${push ? "" : " (give the token Contents: Read and write on it)"}`);
