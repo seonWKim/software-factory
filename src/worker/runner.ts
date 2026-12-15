@@ -23,13 +23,13 @@ import { STORE_BRANCH, type ToolCallContext } from "../shared/tool-broker.js";
 import { checkWrapperSource } from "./toolchain-seeds.js";
 // Git helpers live in runner-git.ts; Worker keeps one-line delegates because bundle.ts, runs/ and test stubs call w.git*.
 import { distrustAgentGit, git, gitDirs, gitRaw, gitWith, liveUntracked, mergeIO, trustedBase } from "./runner-git.js";
-
- import { sweepRunFilesEvery } from "./run-files.js";
-import { executeHeld } from "./runner-held.js"; import { HOOK_REFUSED, agent, type PackGrantRefusal, readOnlyOverlaps, storeSql, storeSqlOrNull, packChecks, packGate } from "./runner-agent.js";
-export { HOOK_REFUSED };
+import { sweepRunFilesEvery } from "./run-files.js";
+import { executeHeld } from "./runner-held.js";
+import { HOOK_REFUSED, agent, type PackGrantRefusal, readOnlyOverlaps, storeSql, storeSqlOrNull, packChecks, packGate } from "./runner-agent.js";
 import { cachedInstall } from "./install-cache.js";
 import { LOCK_FILE, depsKept } from "../shared/kept-deps.js";
 import { AGENT_FAILED, HOST_SLEEP_MS, INDEX_SIZE, LIVE_REPORT_PATHS, type LocalRoute, NETWORK_PAUSED_BY, PAUSABLE_KINDS, type ResumePlan, RunFailure, RunPaused, type RunScratch, TEST_WORKERS_ENV, WARM_FAILED, WARM_KINDS, WORKER_INDEX_ENV, type WorkerDeps, continues, fenced, prTitle, type PrText, routeFor, runPushIntents, threadDelivery, testWorkerShare, toolsNamed, claimableKinds } from "./support.js";
+export { HOOK_REFUSED };
 
 /** Agent plane host: claims runs, executes them in a Sandbox, reports outcomes. Never decides a transition; the controller does that from the outcome. Holds nothing between runs. */
 export class Worker {
@@ -70,7 +70,7 @@ export class Worker {
 
   /**
    * `plugins.engines`: the selected `engine` plugin; absent (a Worker a test builds): the journal over the store's
-   * database, the plugin's default. `plugins.ticks`: the selected `ticks` plugin; absent: `time-based`. Every wai
+   * database, the plugin's default. `plugins.ticks`: the selected `ticks` plugin; absent: `time-based`. Every wait
    * of the worker is a schedule on it over the injected clock, so tests move them with a FakeClock.
    */
   constructor(readonly d: WorkerDeps, readonly plugins: WorkerPlugins = {}) {
@@ -144,7 +144,7 @@ export class Worker {
   }
 
   /**
-   * One wait loop of this worker on its TickGenerator over the injected clock, until `stop` aborts: `onTick` a
+   * One wait loop of this worker on its TickGenerator over the injected clock, until `stop` aborts: `onTick` at
    * once, then each period after the previous tick ended. A failed tick is logged; the loop goes on.
    */
   every(name: string, period: Period, stop: AbortSignal, onTick: TickHandler): Promise<void> {
@@ -155,12 +155,12 @@ export class Worker {
   }
 
   /**
-   * The one late-wake check after a wait of the idle tick, the pause watch or the heartbeat (design §5 Hos
+   * The one late-wake check after a wait of the idle tick, the pause watch or the heartbeat (design §5 Host
    * sleep). A wait that ended more than HOST_SLEEP_MS after it was due records one host_slept row: this worker's
    * id, the wake time, how late it was, and the run it held (null when idle). Several loops of this worker wake
    * from the same sleep; a late wait whose span [due, woke] overlaps the last recorded one is that same sleep and
    * records nothing. The check and the mark are synchronous, so two loops cannot both pass it. In-process on
-   * purpose: it only dedupes this worker's own loops; the store row's key (worker_id, woke_at) makes a repea
+   * purpose: it only dedupes this worker's own loops; the store row's key (worker_id, woke_at) makes a repeat
    * write a no-op. A failed write is logged and never stops the loop or the run.
    */
   async checkWake(due: number, woke: number, run: Run | null): Promise<void> {
@@ -239,7 +239,7 @@ export class Worker {
   /**
    * A run that could not reach its host (design §5 Restarts, network pause): not a failure. Every claim pauses
    * (`network`) before the run goes back to the queue, first probe after 30 s; `started` comes from the store's
-   * conditional write, so one worker logs the warning. The run is requeued with no outcome and its attemp
+   * conditional write, so one worker logs the warning. The run is requeued with no outcome and its attempt
    * unchanged (pauseRun with nothing to resume), so no limit, retry or block ever sees it. Only the host is logged.
    */
   async requeueForNetwork(run: Run, token: number, detail: string, log: LogFields): Promise<void> {
@@ -373,8 +373,8 @@ export class Worker {
   }
 
   /**
-   * How a paused implement or review run picks up (design §5 Pause), or null for any other run. On the host tha
-   * paused it, with its folder still there: that folder, and the stored session when the runner still has i
+   * How a paused implement or review run picks up (design §5 Pause), or null for any other run. On the host that
+   * paused it, with its folder still there: that folder, and the stored session when the runner still has it
    * (`--resume`). Otherwise a new folder and a new session; an implement run restores its WIP commit from the
    * bundle. A review with no session to resume reviews afresh in a new folder. A gone or unreadable session takes the cross-host path and never fails the run.
    */
@@ -421,7 +421,7 @@ export class Worker {
   }
 
   /**
-   * The PR text an update or resolve run's push sends with it (issue #229): the PR body rebuilt from the las
+   * The PR text an update or resolve run's push sends with it (issue #229): the PR body rebuilt from the last
    * implement run's notes and this run's checks, so it describes the branch as it is now. No stored notes (older runs, adopted PRs): null, and the PR is left as it is.
    */
   async prRefresh(item: WorkItem, checks: readonly string[]): Promise<PrText | null> {
@@ -475,7 +475,7 @@ export class Worker {
 
   /**
    * One recorded conflict on each file a base merge conflicted in (design §5, 2026-11-03): it raises the file's
-   * coordination weight. Keyed on (item, base sha), so the update run, its automatic resolve and a sync step tha
+   * coordination weight. Keyed on (item, base sha), so the update run, its automatic resolve and a sync step that
    * hit the same merge count once. Best effort: a failure is a warning and never fails the run.
    */
   async recordConflicts(item: WorkItem, baseSha: string, paths: readonly string[]): Promise<void> {

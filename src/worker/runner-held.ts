@@ -62,7 +62,7 @@ export async function executeHeld(w: Worker, run: Run, token: number, engine: Ex
           throw stepFailure(err);
         });
     };
-    // Graded by judges independent of the producing call (design §7); then recorded next to the run's usage, so cos
+    // Graded by judges independent of the producing call (design §7); then recorded next to the run's usage, so cost
     // and failure rate can be compared per class. data.tokens: the full count, where readers from before usage existed look for it.
     const produced = await w.role({ run, item, ctx, signal, model: model ?? "cheap", step });
     const data = (await [...(await loadRunKinds()).values()].find((k) => k.grade)?.grade?.(w, run, item, model, produced, signal)) ?? produced;
