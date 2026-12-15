@@ -1,7 +1,7 @@
 import type { Worker } from "./runner.js";
+import { grantsFor } from "./runner-agent.js";
 import { type RunCall, loadRunKinds } from "./run-kind.js";
 import { type Adopted, type ExecutionEngine, LeaseLostError, RunDeadlineError, type RunRef, StepTimeoutError } from "./engine/index.js";
-import { grantsFor } from "../core/config.js";
 import { isModelRunKind } from "../shared/model-choice.js";
 import { FORGE_AUTH, GITHUB_RATE_LIMIT, GITHUB_RATE_LIMITED, PREFLIGHT_ACCESS, preflightCheck, RATE_LIMITED, branchFor, wipBranchFor, NETWORK_UNAVAILABLE, failureClass, SETUP_MISSING } from "../shared/policy.js"; import { githubRateLimitReset } from "../core/forge-rate-limit.js"; import { CODE_VERSION_RESTART } from "../core/policy.js";
 import { type Run, type RunOutcome, type RunUsage, usageTokens } from "../shared/types.js";

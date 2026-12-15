@@ -1,7 +1,10 @@
 import type { Worker } from "./runner.js";
-import { storeSql } from "../impl/store/sql/store-sql.js";
-import { PACK_TOOL_REFUSED, checkPackGrants, packRefusalMessage } from "../packs/pack-grants.js";
-import { STALL_DEFAULTS, grantsFor, readOnlyRunFields, runContexts } from "../core/config.js";
+import { storeSql, storeSqlOrNull } from "../impl/store/sql/store-sql.js";
+import { PACK_TOOL_REFUSED, type PackRefusal as PackGrantRefusal, checkPackGrants, packRefusalMessage } from "../packs/pack-grants.js";
+import { STALL_DEFAULTS, grantsFor, readOnlyOverlaps, readOnlyRunFields, runContexts } from "../core/config.js";
+/** The legacy-folder helpers the other runner-* files use, imported once here (design 04 dependency-direction ratchet). */
+export { grantsFor, readOnlyOverlaps, storeSql, storeSqlOrNull };
+export type { PackGrantRefusal };
 import { contextsSentence } from "./runs/run-contexts.js";
 import { RATE_LIMITED, NETWORK_UNAVAILABLE } from "../shared/policy.js";
 import { type Run, type Timestamp, type WorkItem } from "../shared/types.js";
