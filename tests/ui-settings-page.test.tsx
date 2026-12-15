@@ -518,7 +518,7 @@ describe("Settings page", () => {
     await show("");
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["General", "Integrations", "Advanced"]);
     expect(selectedTab()).toBe("General");
-    expect(regions()).toEqual(["Auto mode", "Appearance"]);
+    expect(regions()).toEqual(["Auto mode", "Import setup", "Appearance"]);
     expect(screen.queryByRole("region", { name: "Speed" })).toBeNull();
   });
 
@@ -575,7 +575,7 @@ describe("Settings page", () => {
     expect(location.search).toBe("?tab=integrations");
     expect(screen.queryByRole("region", { name: "Speed" })).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: "General" }));
-    expect(regions()).toEqual(["Auto mode", "Appearance"]);
+    expect(regions()).toEqual(["Auto mode", "Import setup", "Appearance"]);
     // A reload: a fresh page on the URL as it stands.
     fireEvent.click(screen.getByRole("tab", { name: "Advanced" }));
     cleanup();
