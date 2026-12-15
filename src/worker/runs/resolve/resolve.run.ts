@@ -3,6 +3,7 @@ import { runChecks } from "../../../shared/run-checks.js"; import { checkCommand
 import { type CheckResult } from "../../../shared/checks.js";
 import { IMPLEMENT_SCHEMA, NEEDS_HUMAN_MAX_CHARS, NEEDS_HUMAN_MAX_PATHS, type NeedsHuman, parseImplement } from "../../../shared/outputs.js";
 import { branchFor, isCovered } from "../../../shared/policy.js";
+import { rebuildGenerated, takeGenerated } from "../../generated.js";
 import { mergeAppendedConflicts } from "../../mechanical.js";
 import { type ConflictFile, RESOLVE_TESTS_FAILED, lastResolveFailure, regenerateHint, renderResolvePrompt, resolveScopeViolations } from "../../../shared/resolve.js";
 import type { Run, WorkItem } from "../../../shared/types.js";
@@ -133,8 +134,11 @@ async function mergeAndResolve(
   if (merge.exit_code !== 0 && conflicts.length === 0) throw new RunFailure("git_failed", `git merge: ${merge.stderr.trim()}`, true);
   // Only appended lines on both sides (issue #297): merged in code, no agent and no recorded conflict. The
   // scope gate has nothing to check (no agent changed the tree); markers, the commit and the gates still run.
-  const mechanical = conflicts.length > 0 && (await mergeAppendedConflicts(w.mergeIO(handle), conflicts));
-  if (conflicts.length > 0 && !mechanical) await w.recordConflicts(item, baseSha, conflicts);
+  // A generated file takes the branch side first (design 05-merge-conflict): `rest` is what is still merged by hand.
+  const { taken, rest } = await takeGenerated(w, handle, conflicts);
+  const mechanical = rest.length > 0 && (await mergeAppendedConflicts(w.mergeIO(handle), rest));
+  const byAgent = rest.length > 0 && !mechanical;
+  if (byAgent) await w.recordConflicts(item, baseSha, conflicts);
 
   // A failure from here on names the conflicting files as outcome `conflicts` (the improver's hotspot count, design §7).
   try {
@@ -143,9 +147,9 @@ async function mergeAndResolve(
     if (cp.exit_code !== 0) throw new RunFailure("git_failed", `copy index: ${cp.stderr.trim()}`, true);
     const before = await snapshot(w, handle, index);
     let tree = before;
-    if (conflicts.length > 0 && !mechanical) {
+    if (byAgent) {
       const files: ConflictFile[] = [];
-      for (const path of conflicts) {
+      for (const path of rest) {
         const r = await w.d.sandbox.exec(handle, ["cat", "--", path], { env: w.d.toolEnv });
         files.push({ path, text: r.exit_code === 0 ? r.stdout : "" });
       }
@@ -173,6 +177,11 @@ async function mergeAndResolve(
       if (outside.length > 0) {
         throw new RunFailure("out_of_scope", resolveScopeDetail(outside).slice(0, 500));
       }
+    }
+    // The generated files are rebuilt from the resolution, after the scope gate and before the commit; their output joins the tree.
+    if (taken.length > 0) {
+      await rebuildGenerated(w, handle, taken, signal);
+      tree = await snapshot(w, handle, index);
     }
     if (conflicts.length > 0) {
       const markers = await w.gitRaw(handle, ["grep", "-l", "-E", "^(<<<<<<<|>>>>>>>)( |$)", tree, "--", ...conflicts]);

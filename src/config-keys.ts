@@ -96,6 +96,7 @@ export const TOP_LEVEL_KEYS = [
   "conflict_hotspot_threshold",
   "mechanical_paths",
   "generated",
+  "generated_command",
   "mechanical_weight",
   "hold_policy",
   "hotspot_mode",

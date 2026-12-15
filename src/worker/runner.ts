@@ -24,6 +24,7 @@ import { BaseBehindOrigin, type SandboxHandle } from "../shared/sandbox.js";
 import { STORE_BRANCH, type ToolCallContext } from "../shared/tool-broker.js";
 import { checkWrapperSource, wrapperSeedFields } from "./toolchain-seeds.js";
 // Git helpers live in runner-git.ts; Worker keeps one-line delegates because bundle.ts, runs/ and test stubs call w.git*.
+import { withoutGenerated } from "./generated.js";
 import { distrustAgentGit, git, gitDirs, gitRaw, gitWith, liveUntracked, mergeIO, trustedBase } from "./runner-git.js";
 import { LiveTranscript } from "./live-transcript.js";
 import { storePause, watchPause } from "./pause-watch.js"; import { removeEndedRunFiles, sweepRunFilesEvery } from "./run-files.js";
@@ -628,7 +629,10 @@ export class Worker {
    * coordination weight. Keyed on (item, base sha), so the update run, its automatic resolve and a sync step that
    * hit the same merge count once. Best effort: a failure is a warning and never fails the run.
    */
-  async recordConflicts(item: WorkItem, baseSha: string, paths: readonly string[]): Promise<void> {
+  async recordConflicts(item: WorkItem, baseSha: string, all: readonly string[]): Promise<void> {
+    // A generated file is rebuilt, not merged by hand, so it is not a learned conflict (design 05-merge-conflict).
+    const paths = withoutGenerated(this, all);
+    if (paths.length === 0) return;
     try {
       await this.d.store.recordConflicts({ project: item.project, paths, event_key: `${item.id}:${baseSha}` });
     } catch (err) {
