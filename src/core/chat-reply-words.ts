@@ -1,7 +1,7 @@
 /** The reply wording the chat strips before the page shows a turn's reply: typed commands beside item cards, buttons where no card is. */
 
 /** A sentence that tells the owner to type a command ("Type `/approve` to start it."): a verb of sending, then the command. Never crosses a line. */
-const COMMAND_HINT = /(^|[.!?:][ \t]+)(?:you can |please |to [^.!?\n/]{1,60}, )?(?:type|reply|send|run|use|enter|write|comment)\b[^.!?\n/]{0,40}\/(?:approve|reject|retry|revise|resolve|merge|cancel|answer)\b[^.!?\n]*[.!?]?/gim;
+const COMMAND_HINT = /(^|[.!?:][ \t]+)(?:you can |please |to [^.!?\n/]{1,60}, )?(?:type|reply|send|run|use|enter|write|comment)\b[^.!?\n/]{0,40}(?:\/(?:approve|reject|retry|revise|resolve|merge|cancel|answer)\b|\bfactory merge\b)[^.!?\n]*[.!?]?/gim;
 
 /** The reply of a turn that answers item cards, without its "type /approve" sentences: the buttons replace them. Every other word stays, and a reply of nothing else stays whole. */
 export function withoutCommandHints(reply: string): string {
