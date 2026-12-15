@@ -6,6 +6,7 @@ import { Dialog } from "../components/ui/dialog.js";
 import { Field } from "../components/ui/field.js";
 import { Input, PASSWORD } from "../components/ui/input.js";
 import { BANNER_LINK_CLASS, LINK_CLASS } from "../components/ui/link-style.js";
+import { plainError } from "../api/item-commands.js";
 import { t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
 
@@ -46,7 +47,7 @@ export function useCalendarConnect(name: string, token: string | undefined) {
         window.open(r.consent_url, "_blank", "noopener,noreferrer");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(plainError(err));
     } finally {
       // The typed values never outlive the attempt.
       setValues({});
