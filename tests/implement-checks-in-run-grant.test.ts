@@ -9,6 +9,7 @@ import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { Worker } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import type { AgentRunResult, AgentRunSpec } from "../src/shared/agent-runner.js";
 import { STORE_BRANCH, type ToolBroker, type ToolCallContext, type ToolDescriptor, type ToolResult } from "../src/shared/tool-broker.js";
@@ -126,7 +127,7 @@ async function setup(opts: { fix?: () => Partial<AgentRunResult>; grant?: boolea
   await store.setSettingOverride({ key: "auto_grant_test_paths", project: "", value: String(opts.grant ?? true), actor: "local:owner" });
   const step = async () => {
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   const src = issueRef(7);

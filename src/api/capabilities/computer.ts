@@ -113,16 +113,22 @@ export const COMPUTER: readonly Declared[] = [
     id: "computer.progress", area: "computer",
     description: `What the desktop goal run of a held \`${GOAL_COMMAND}\` write (held_id) is doing: its status (waiting until it starts, running, done, failed or cancelled), `
       + "each step that ran in order with its time, the action in plain words (typed text the model marks sensitive is never shown) and whether a screenshot was saved with it, "
-      + "and once it ended the result or error in plain words. The chat polls it under the held write after Confirm. 404 for an unknown held write, 400 for one that is not a goal.",
+      + "and once it ended the result or error in plain words. While the goal waits in the desktop queue it also answers `queued` with its run id and the runs ahead of it. The chat polls it under the held write after Confirm. 404 for an unknown held write, 400 for one that is not a goal.",
     permission: "owner", method: "GET", path: "/api/v1/computer/progress",
     input: object({ held_id: string() }),
     output: object({
       status: oneOf(PROGRESS_STATUSES), steps: array(object({ step: integer(), at: string(), words: string(), screenshot: boolean() })),
       result: nullable(string()), end_screenshot: boolean(),
+      queued: optional(object({ run_id: string(), ahead: integer() })),
     }),
     run: async (c, i) => {
       const held = await goalHeld(c, i.held_id);
-      return "id" in held ? goalProgress(c.d.store, held) : held;
+      if (!("id" in held)) return held;
+      const progress = await goalProgress(c.d.store, held);
+      if (progress.status !== "waiting") return progress;
+      const run_id = goalRunId(held.id);
+      const ahead = (await c.d.store.listComputerQueue()).findIndex((q) => q.run_id === run_id);
+      return ahead < 0 ? progress : { ...progress, queued: { run_id, ahead } };
     },
   }),
   declare({

@@ -16,6 +16,7 @@ import type { ExternalIdentity } from "../src/shared/auth-provider.js";
 import type { ForgeEvent, PrLineComment } from "../src/shared/forge.js";
 import type { SourceEvent } from "../src/shared/source-adapter.js";
 import { Worker } from "../src/worker/index.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
@@ -395,7 +396,7 @@ async function slackItem(o: { gate?: boolean; scanner?: EgressScanner } = {}) {
   const step = async () => {
     await controller.tickIntake();
     await controller.tickCommands();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   /** Delivers one envelope to SlackSource: an event it maps goes to the poll queue; a chat command stores its row. */

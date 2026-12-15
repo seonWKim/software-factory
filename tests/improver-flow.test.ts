@@ -8,6 +8,7 @@ import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { LLMProvider, LLMRequest, LLMResponse } from "../src/shared/llm-provider.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { FakeAuth, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
@@ -124,7 +125,7 @@ describe("improve: drafts", () => {
   it("one model call per group of two or more runs, none for a one-run pattern; usage counts toward the run", async () => {
     const w = await world([3, 2]);
     const llm = new CountingLLM();
-    expect(await worker(w, llm).tick()).toBe(true);
+    expect(await requestThenTick(w.store, w.clock, () => worker(w, llm).tick())).toBe(true);
     expect(llm.requests).toHaveLength(2);
     const { run, report: r } = await report(w);
     expect(run.status).toBe("succeeded");
@@ -141,7 +142,7 @@ describe("improve: drafts", () => {
     const w = await world([2]);
     const llm = new CountingLLM();
     const broker = new FakeBroker();
-    await worker(w, llm, broker).tick();
+    await requestThenTick(w.store, w.clock, () => worker(w, llm, broker).tick());
     const [req] = llm.requests;
     expect(Object.keys(req!).sort()).toEqual(["data_env", "max_tokens", "messages", "model_class", "output_schema", "signal", "system"]);
     expect(req).toMatchObject({ model_class: "standard", data_env: "test", system: IMPROVE_PROMPT });
@@ -155,7 +156,7 @@ describe("improve: drafts", () => {
   it("a flagged tail is left out of the prompt and marked withheld with its rule; a run with no transcript is missing", async () => {
     const w = await world([3], (_, i) => (i === 0 ? `the log ends with ${TOKEN}` : i === 1 ? undefined : "clean tail text"));
     const llm = new CountingLLM();
-    await worker(w, llm).tick();
+    await requestThenTick(w.store, w.clock, () => worker(w, llm).tick());
     const prompt = llm.requests[0]!.messages[0]!.content;
     expect(prompt).not.toContain(TOKEN);
     expect(prompt).toContain("clean tail text");
@@ -179,7 +180,7 @@ describe("improve: drafts", () => {
   ])("%s marks the group's draft failed; the run still completes with its report", async (reason, answer) => {
     const w = await world([2, 2]);
     const llm = new CountingLLM((_req, n) => (n === 1 ? answer() : ok()));
-    await worker(w, llm).tick();
+    await requestThenTick(w.store, w.clock, () => worker(w, llm).tick());
     const { run, report: r } = await report(w);
     expect(run.status).toBe("succeeded");
     expect(r.groups.map((g) => g.draft)).toEqual([{ status: "failed", reason }, expect.objectContaining({ status: "drafted" })]);
@@ -188,7 +189,7 @@ describe("improve: drafts", () => {
   it("a flagged draft is stored withheld with its rule, never its text", async () => {
     const w = await world([2]);
     const llm = new CountingLLM(() => ok({ cause: `leaked ${TOKEN}`, fix: "edit prompts/implement.md", touches: ["prompts/implement.md"], needs_person: false }));
-    await worker(w, llm).tick();
+    await requestThenTick(w.store, w.clock, () => worker(w, llm).tick());
     const { report: r } = await report(w);
     expect(r.groups[0]!.draft).toEqual({ status: "withheld", rules: ["github_token"], touches_prompts_or_gate: true, needs_person: false });
     expect(JSON.stringify(r)).not.toContain(TOKEN);
@@ -200,7 +201,7 @@ describe("improve: drafts", () => {
       ok({ cause: "c", fix: "tighten the scan", touches: ["./src/impl/egress/pattern-egress-scanner.ts", "src/core/worker.ts"], needs_person: false }),
       ok({ cause: "c", fix: "retry", touches: ["src/core/worker.ts"], needs_person: true }),
     ];
-    await worker(w, new CountingLLM((_req, n) => answers[n - 1]!)).tick();
+    await requestThenTick(w.store, w.clock, () => worker(w, new CountingLLM((_req, n) => answers[n - 1]!)).tick());
     const { report: r } = await report(w);
     expect(r.groups.map((g) => g.draft?.status === "drafted" && g.draft.touches_prompts_or_gate)).toEqual([true, false]);
     // needs_person is the model's answer, kept as it gave it.
@@ -211,7 +212,7 @@ describe("improve: drafts", () => {
     const sizes = Array.from({ length: MAX_DRAFT_CALLS + 2 }, (_, i) => (i < 2 ? 3 : 2));
     const w = await world(sizes, () => undefined);
     const llm = new CountingLLM();
-    await worker(w, llm).tick();
+    await requestThenTick(w.store, w.clock, () => worker(w, llm).tick());
     expect(llm.requests).toHaveLength(MAX_DRAFT_CALLS);
     const { report: r } = await report(w);
     const drafted = r.groups.filter((g) => g.draft?.status === "drafted");
@@ -226,7 +227,7 @@ describe("improve: drafts", () => {
   it("a retry of a run whose report exists makes no model call and stores no second report", async () => {
     const w = await world([2]);
     const llm = new CountingLLM();
-    await worker(w, llm).tick();
+    await requestThenTick(w.store, w.clock, () => worker(w, llm).tick());
     const { run, report: first } = await report(w);
     const d = { store: w.store, storage: w.storage, scanner: cleanScanner, llm, prompt: IMPROVE_PROMPT };
     expect(await runImprove(d, run, { project: PROJECT.key })).toEqual(first);
@@ -249,7 +250,7 @@ describe("improve: drafts", () => {
     const forge = record("forge", new FakeForge());
     const c = new ControllerRole({ store: w.store, sources: [source, slack], forge, auth: new FakeAuth(), clock: w.clock, config, log: silent, scanner: cleanScanner });
     calls.length = 0;
-    await worker(w, new CountingLLM()).tick();
+    await requestThenTick(w.store, w.clock, () => worker(w, new CountingLLM()).tick());
     await c.tickRuns();
     expect((await w.store.getRun(w.run.id))!.acknowledged_at).not.toBeNull();
     expect(calls).toEqual([]);
@@ -263,7 +264,7 @@ describe("improve: flaky tests from merge checks", () => {
     const A = "tests/a.test.ts > merged > flaky", B = "tests/b.test.ts > other > case 2";
     const w = await world([], undefined, [[A], [A, B]]);
     const llm = new CountingLLM();
-    await worker(w, llm).tick();
+    await requestThenTick(w.store, w.clock, () => worker(w, llm).tick());
     const { run, report: r } = await report(w);
     expect(run.status).toBe("succeeded");
     expect(llm.requests).toEqual([]);

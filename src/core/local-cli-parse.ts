@@ -21,7 +21,7 @@ export type CliAction =
   | { action: "add"; task: TaskFields; unread?: string[] }
   | { action: "done"; id: string }
   | { action: "reopen"; id: string }
-  | { action: "edit"; id: string; edit: TaskEdit }
+  | { action: "edit"; id: string; edit: TaskEdit; unread?: string[] }
   | { action: "delete"; id: string }
   | { action: "sub"; parent: string; task: TaskFields }
   | { action: "build"; id: string }
@@ -91,7 +91,7 @@ export function parseLocalCliArgs(word: string, args: readonly string[]): CliAct
       const [id, ...words] = rest;
       if (!id || words.length === 0) return bad("task edit needs a task ID and quick-add words");
       const parsed = parseQuickEdit(words.join(" "));
-      return parsed.ok ? { action: "edit", id, edit: parsed.edit } : bad(`task edit: ${parsed.reason}`);
+      return parsed.ok ? { action: "edit", id, edit: parsed.edit, unread: parsed.unread } : bad(`task edit: ${parsed.reason}`);
     }
     if (sub === "sub") {
       const [parent, ...words] = rest;

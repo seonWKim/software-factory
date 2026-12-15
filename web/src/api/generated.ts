@@ -230,8 +230,8 @@ export type ComputerGoalOutput = { "run_id": string; "status": "done" | "stopped
 export const computerGoal = (token: string, input: ComputerGoalInput, signal?: AbortSignal) => postJson<ComputerGoalOutput & { error?: string }>("/api/v1/computer/goal", token, input, signal);
 
 export type ComputerProgressInput = { "held_id": string };
-export type ComputerProgressOutput = { "status": "waiting" | "running" | "done" | "failed" | "cancelled"; "steps": Array<{ "step": number; "at": string; "words": string; "screenshot": boolean }>; "result": string | null; "end_screenshot": boolean };
-/** What the desktop goal run of a held `computer run` write (held_id) is doing: its status (waiting until it starts, running, done, failed or cancelled), each step that ran in order with its time, the action in plain words (typed text the model marks sensitive is never shown) and whether a screenshot was saved with it, and once it ended the result or error in plain words. The chat polls it under the held write after Confirm. 404 for an unknown held write, 400 for one that is not a goal. (GET /api/v1/computer/progress, permission owner) */
+export type ComputerProgressOutput = { "status": "waiting" | "running" | "done" | "failed" | "cancelled"; "steps": Array<{ "step": number; "at": string; "words": string; "screenshot": boolean }>; "result": string | null; "end_screenshot": boolean; "queued"?: { "run_id": string; "ahead": number } };
+/** What the desktop goal run of a held `computer run` write (held_id) is doing: its status (waiting until it starts, running, done, failed or cancelled), each step that ran in order with its time, the action in plain words (typed text the model marks sensitive is never shown) and whether a screenshot was saved with it, and once it ended the result or error in plain words. While the goal waits in the desktop queue it also answers `queued` with its run id and the runs ahead of it. The chat polls it under the held write after Confirm. 404 for an unknown held write, 400 for one that is not a goal. (GET /api/v1/computer/progress, permission owner) */
 export const computerProgress = (input: ComputerProgressInput): Promise<ComputerProgressOutput> => getJson<ComputerProgressOutput>("/api/v1/computer/progress" + query(input));
 
 export type ComputerRunInput = { "actions": Array<{ "kind": "screenshot" | "click" | "type" | "key" | "scroll" | "move" | "list_apps" | "focus_app"; "x"?: number; "y"?: number; "dx"?: number; "dy"?: number; "button"?: "left" | "right"; "text"?: string; "keys"?: string; "app"?: string }>; "confirm"?: boolean };
@@ -800,8 +800,8 @@ export type TasksDoneOutput = { "task_id": string; "completed": boolean; "next_i
 export const tasksDone = (token: string, input: TasksDoneInput, signal?: AbortSignal) => postJson<TasksDoneOutput & { error?: string }>("/api/v1/tasks/done", token, input, signal);
 
 export type TasksEditInput = { "id": string; "words": string };
-export type TasksEditOutput = { "task": { [key: string]: unknown } };
-/** Edit a task with quick-add words, as `factory task edit`: the title and each of date, time, duration, priority and list the words name; +slug adds it to that project. 400 for words the parser refuses, a recurrence or an unknown or archived project; 404 for an unknown task; 409 for a done one. (POST /api/v1/tasks/edit, permission owner) */
+export type TasksEditOutput = { "task": { [key: string]: unknown }; "unread": Array<string> };
+/** Edit a task with quick-add words, as `factory task edit`: the title and each of date, time, duration, priority and list the words name; +slug adds it to that project. unread lists the day words kept in the title. 400 for words the parser refuses (an unread day word that would set a date or time, or be the whole title), a recurrence or an unknown or archived project; 404 for an unknown task; 409 for a done one. (POST /api/v1/tasks/edit, permission owner) */
 export const tasksEdit = (token: string, input: TasksEditInput, signal?: AbortSignal) => postJson<TasksEditOutput & { error?: string }>("/api/v1/tasks/edit", token, input, signal);
 
 export type TasksListInput = { "project"?: string };

@@ -175,7 +175,7 @@ export async function runLocalCli(d: LocalCliDeps, a: CliAction): Promise<CliRes
         const t = await resolveTask(d.store, a.id);
         if ("lines" in t) return t;
         const r = await d.store.updateTask(t.id, a.edit);
-        if (r.ok) return { code: 0, lines: [`edited ${taskLine(r.task)}`] };
+        if (r.ok) return { code: 0, lines: [`edited ${taskLine(r.task)}`, ...(a.unread?.length ? [`Not understood, kept in the title: ${a.unread.join(", ")}`] : [])] };
         if (r.reason === "needs_due_date") return fail(needsDueDate(r.recurrence));
         return fail(r.reason === "done" ? `${t.id} is done: a done task cannot be edited` : `no task ${t.id}`);
       });

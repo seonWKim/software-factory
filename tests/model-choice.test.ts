@@ -20,6 +20,7 @@ import { FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.j
 import { cleanScanner, config, prompts, silent, triageSpec } from "./helpers/fakes/config.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { tempDir } from "./helpers/temp-dir.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
 const REAL = JSON.parse(readFileSync(join(REPO_ROOT, "factory.config.json"), "utf8")) as Record<string, unknown>;
@@ -199,7 +200,7 @@ describe("the worker", () => {
       clock, config, prompts, log: silent, scanner: cleanScanner, toolEnv: {}, awake: new NoKeepAwake(),
       ...(models ? { models } : {}),
     });
-    expect(await worker.tick()).toBe(true);
+    expect(await requestThenTick(store, clock, () => worker.tick())).toBe(true);
     const [run] = await store.listRuns(item.id);
     return { run: run!, runner };
   }
@@ -215,9 +216,9 @@ describe("the worker", () => {
       id: "w1" as WorkerId, store, sandbox: new FakeSandbox(), runner, broker: new FakeBroker(), storage: new MemoryStorage(),
       clock, config, prompts, log: silent, scanner: cleanScanner, toolEnv: {}, awake: new NoKeepAwake(), models: { table },
     });
-    expect(await worker.tick()).toBe(true);
+    expect(await requestThenTick(store, clock, () => worker.tick())).toBe(true);
     await store.enqueueRun({ work_item_id: item.id, kind: "triage", idempotency_key: "t2" });
-    expect(await worker.tick()).toBe(true);
+    expect(await requestThenTick(store, clock, () => worker.tick())).toBe(true);
     const runs = await store.listRuns(item.id);
     return { runs, classes: runner.specs.map((s) => s.model_class) };
   }

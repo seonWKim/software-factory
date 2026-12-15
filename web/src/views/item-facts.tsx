@@ -7,6 +7,7 @@ import { type MessageKey, en } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
 import { isHttpUrl, isWorkerId, termLabel, tokens, workerName } from "../lib/format.js";
 import { stateLabel } from "../../../src/shared/states.js";
+import { Tooltip } from "../components/ui/menu.js";
 import { SourceLink, When } from "./common.js";
 
 // The item page's status and facts (design 09-dashboard-item): the closed status line, the facts grid, and the
@@ -76,24 +77,38 @@ function UrlOrText({ url, text }: { url: string | null | undefined; text: string
  */
 export function ItemFacts({ item, now }: { item: Item; now: number }) {
   const level = item.item_phase;
-  const facts: [string, ReactNode, boolean][] = [
+  const atLimit = item.loop_limit !== undefined && item.loop_count >= item.loop_limit;
+  const tier = item.tier;
+  // [label, value, shown, tooltip, warning]. The risk, review and retry facts are one sentence in the label, with a tooltip.
+  const facts: [string, ReactNode, boolean, string?, boolean?][] = [
     [t("col.state"), <StatusBadge state={level}>{stateLabel(level)}{level === "closed" && item.close_reason ? ` (${termLabel(item.close_reason)})` : ""}</StatusBadge>, true],
     [t("item.source"), <SourceLink source={item.source} className="inline-block align-bottom" />, isHttpUrl(item.source.link)],
-    [t("item.tier"), item.tier ?? "–", item.tier !== null],
+    [tier === null ? "" : t(tier <= 2 ? "item.tierLow" : tier === 3 ? "item.tierMid" : "item.tierHigh"), null, tier !== null, t("item.tierHelp")],
     [t("col.pr"), item.change_ref === null ? "–" : <UrlOrText url={item.change_url} text={`#${item.change_ref}`} />, item.change_ref !== null],
     [t("item.specComment"), item.spec_comment_url ? <UrlOrText url={item.spec_comment_url} text={t("item.specCommentLink")} /> : "–", !!item.spec_comment_url],
-    [t("item.reviewLoops"), item.loop_count, item.loop_count > 0],
-    [t("item.restarts"), item.restart_count, item.restart_count > 0],
+    [
+      atLimit ? t("item.reviewedLimit", { count: item.loop_count, limit: item.loop_limit! }) : item.loop_count === 1 ? t("item.reviewedOne") : t("item.reviewedMany", { count: item.loop_count }),
+      null, item.loop_count > 0, t(atLimit ? "item.reviewedHelpLimit" : "item.reviewedHelp", { count: item.loop_count }), atLimit,
+    ],
+    [item.restart_count === 1 ? t("item.retriedOne") : t("item.retriedMany", { count: item.restart_count }), null, item.restart_count > 0, t("item.retriedHelp")],
     [termLabel("token_cost"), tokens(item.token_cost), item.token_cost > 0],
     [t("item.updated"), <When at={item.updated_at} now={now} />, true],
   ];
   const shown = facts.filter(([, , has]) => has);
   return (
     <dl data-item-facts className="grid grid-cols-1 gap-y-1 text-sm">
-      {shown.map(([k, v]) => (
+      {shown.map(([k, v, , help, warn]) => (
         <div key={k} className="min-w-0">
-          <dt className="text-xs text-text-2">{k}</dt>
-          <dd className="truncate tabular-nums">{typeof v === "object" ? v : String(v)}</dd>
+          {v === null ? (
+            <dt className={warn ? "text-sm text-pill-warn-fg" : "text-sm"} data-fact-sentence data-tone={warn ? "warning" : undefined}>
+              <Tooltip text={help} align="start"><span tabIndex={0}>{k}</span></Tooltip>
+            </dt>
+          ) : (
+            <>
+              <dt className="text-xs text-text-2">{k}</dt>
+              <dd className="truncate tabular-nums">{typeof v === "object" ? v : String(v)}</dd>
+            </>
+          )}
         </div>
       ))}
     </dl>
