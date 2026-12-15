@@ -48,7 +48,7 @@ export function useTaskAction(token: string | null) {
         setError(r.error);
         return false;
       }
-      setUnread(r.unread);
+      setUnread(r.unread ?? []);
       await client.invalidateQueries({ queryKey: [API.tasks] });
       return true;
     } catch (err) {
