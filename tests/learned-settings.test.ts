@@ -7,6 +7,7 @@ import type { FactoryConfig } from "../src/shared/config-types.js";
 import type { RunId, Timestamp, WorkerId } from "../src/shared/types.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import type { AgentRunner } from "../src/shared/agent-runner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { type SettingsDeps, parseSettingsArgs, runSettings } from "../src/settings-cmd.js";
@@ -64,7 +65,7 @@ describe("the learner in the daily improve run", () => {
   it(`${LEARN_MIN_FAILURES} diff_too_large failures: one learned max_diff_lines, 80% of the value in force, with one audit row`, async () => {
     const w = await world(3);
     const before = settingsFor(PROJECT.key, w.cfg.settings, await learned(w.store)).max_diff_lines;
-    expect(await w.worker.tick()).toBe(true);
+    expect(await requestThenTick(w.store, w.clock, () => w.worker.tick())).toBe(true);
     const value = (await w.store.getLearnedSetting(PROJECT.key, KEY))!.value;
     expect(JSON.parse(value)).toBe(Math.floor(before.value * 0.8));
     expect(JSON.parse(value)).toBeLessThan(before.value);
@@ -77,7 +78,7 @@ describe("the learner in the daily improve run", () => {
 
   it("then settingsFor reports max_diff_lines from the learned layer, with the stored value", async () => {
     const w = await world(3);
-    await w.worker.tick();
+    await requestThenTick(w.store, w.clock, () => w.worker.tick());
     const value = JSON.parse((await w.store.getLearnedSetting(PROJECT.key, KEY))!.value) as number;
     expect(settingsFor(PROJECT.key, w.cfg.settings, await learned(w.store)).max_diff_lines).toEqual({ value, layer: "learned" });
   });
@@ -88,14 +89,14 @@ describe("the learner in the daily improve run", () => {
     const live = new LiveSettings({ config: w.cfg, base: baseFromConfig(w.cfg), source: w.store, learned: source });
     await live.refresh();
     expect(source.get(PROJECT.key, KEY)).toBeUndefined();
-    await w.worker.tick();
+    await requestThenTick(w.store, w.clock, () => w.worker.tick());
     await live.refresh();
     expect(source.get(PROJECT.key, KEY)).toBe(tighterLimit(1500));
   });
 
   it("fewer than 3 diff_too_large failures: no learned write and no audit row", async () => {
     const w = await world(2);
-    await w.worker.tick();
+    await requestThenTick(w.store, w.clock, () => w.worker.tick());
     expect((await w.store.getRun(w.run.id))!.status).toBe("succeeded");
     expect(await w.store.listLearnedSettings()).toEqual([]);
     expect(await w.store.listLearnedSettingChanges(10)).toEqual([]);
@@ -103,7 +104,7 @@ describe("the learner in the daily improve run", () => {
 
   it("the improve run again on the same window writes no second value and no second audit row", async () => {
     const w = await world(3);
-    await w.worker.tick();
+    await requestThenTick(w.store, w.clock, () => w.worker.tick());
     const run = (await w.store.getRun(w.run.id))!;
     const report = (await w.store.getImproveReport(run.id))!;
     expect(await learnFromReport({ store: w.store, layers: w.cfg.settings }, run, report)).toBeNull();
@@ -113,7 +114,7 @@ describe("the learner in the daily improve run", () => {
 
   it("only the daily run learns, and only after its report is stored", async () => {
     const manual = await world(3, { trigger: "manual" });
-    await manual.worker.tick();
+    await requestThenTick(manual.store, manual.clock, () => manual.worker.tick());
     expect(await manual.store.getImproveReport(manual.run.id)).not.toBeNull();
     expect(await manual.store.listLearnedSettingChanges(10)).toEqual([]);
 
@@ -124,13 +125,13 @@ describe("the learner in the daily improve run", () => {
       reportStored = (await daily.store.getImproveReport(daily.run.id)) !== null;
       return write(input);
     };
-    await daily.worker.tick();
+    await requestThenTick(daily.store, daily.clock, () => daily.worker.tick());
     expect(reportStored).toBe(true);
   });
 
   it("each report counts only runs of its own project", async () => {
     const w = await world(2, { other: 5 });
-    await w.worker.tick();
+    await requestThenTick(w.store, w.clock, () => w.worker.tick());
     const report = (await w.store.getImproveReport(w.run.id))!;
     expect([...report.groups, ...report.patterns].flatMap((g) => g.run_ids).sort()).toEqual([...w.ids].sort());
     expect(await w.store.listLearnedSettingChanges(10)).toEqual([]);
@@ -144,7 +145,7 @@ describe("the learner never loosens", () => {
 
   it("learns from the project override when it is set, not the global value", async () => {
     const w = await world(3, { settings: layers(1500, 100) });
-    await w.worker.tick();
+    await requestThenTick(w.store, w.clock, () => w.worker.tick());
     expect((await w.store.getLearnedSetting(PROJECT.key, KEY))?.value).toBe("80");
   });
 
@@ -153,13 +154,13 @@ describe("the learner never loosens", () => {
     await w.store.setLearnedSetting({
       project: PROJECT.key, key: KEY, expected: null, value: "1000", evidence_run_ids: [], window_end: "2026-03-01T00:00:00.000Z" as Timestamp, actor: "system:test",
     });
-    await w.worker.tick();
+    await requestThenTick(w.store, w.clock, () => w.worker.tick());
     expect((await w.store.listLearnedSettingChanges(1))[0]).toMatchObject({ old_value: "1000", new_value: "80" });
   });
 
   it("no write when the value in force cannot get tighter (1)", async () => {
     const w = await world(3, { settings: layers(1) });
-    await w.worker.tick();
+    await requestThenTick(w.store, w.clock, () => w.worker.tick());
     expect(await w.store.listLearnedSettingChanges(10)).toEqual([]);
   });
 
@@ -174,7 +175,7 @@ describe("the pre-push size gate with a learned limit", () => {
 
   it("fails a branch diff over the learned limit and passes one at or under it", async () => {
     const w = await world(3);
-    await w.worker.tick();
+    await requestThenTick(w.store, w.clock, () => w.worker.tick());
     const limits = settingValues(PROJECT.key, w.cfg.settings, await learned(w.store));
     expect(limits.max_diff_lines).toBe(1200);
     expect((await diffGates(git(1201), "base", { tier: 1 }, limits)).size).toContain("limit max_diff_lines = 1200");
@@ -198,7 +199,7 @@ describe("factory settings reset --learned", () => {
 
   it("is refused without approve_merge, with no row written", async () => {
     const w = await world(3);
-    await w.worker.tick();
+    await requestThenTick(w.store, w.clock, () => w.worker.tick());
     const r = await reset(deps(w.store, "the requester role cannot approve_merge"));
     expect(r.ok).toBe(false);
     expect(r.lines[0]).toContain("approve_merge");
@@ -208,7 +209,7 @@ describe("factory settings reset --learned", () => {
 
   it("with approve_merge it clears the value and writes one audit row", async () => {
     const w = await world(3);
-    await w.worker.tick();
+    await requestThenTick(w.store, w.clock, () => w.worker.tick());
     const r = await reset(deps(w.store, null));
     expect(r.ok).toBe(true);
     expect(await w.store.getLearnedSetting(PROJECT.key, KEY)).toBeNull();
