@@ -114,6 +114,8 @@ export const claudeDirs = (c: BaseContext) => ({
 
 /** The folder under the harness config dir that holds one sub-folder per run with gate hooks (re-exported by src/impl/runner/gate-hooks.ts). */
 export const GATE_HOOKS_DIR = "gate-hooks";
+/** The spec file in a run's gate hook folder, naming the hook host's socket (re-exported by src/impl/runner/gate-hooks.ts). */
+export const HOOK_SPEC = "spec.json";
 
 /** The typed context each interface's factories get: only the dependencies that interface needs. */
 export interface Contexts {

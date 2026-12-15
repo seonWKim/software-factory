@@ -6,7 +6,8 @@
 // Mounts, and nothing else from the host: the run folder read-write; each `toolchain.caches` folder read-only; the
 // factory repo's `.git/objects` read-only at its host path (the clone's alternates file names it); and the run's own
 // home and Claude config folders, made fresh per run beside the run folders and mounted at the paths the runner
-// names (its `homesDir` and `claudeConfigDir`, under the state folder, which is never mounted). The run-deps cache
+// names (its `homesDir` and `claudeConfigDir`, under the state folder, which is never mounted), plus a read-only
+// relay folder beside them holding hard links to the gate hook and tool bridge sockets (relay). The run-deps cache
 // (src/worker/install-cache.ts) is never mounted either: its steps (clone the entry in, touch it, store a new one)
 // name a path under `<state>/run-deps` and run on the host in the run folder, which is the same path inside the
 // container, so node_modules comes from the lock file's entry, never from the host checkout. Create refuses a mount
@@ -15,13 +16,13 @@
 // cache or the container's own folders, all compared as real paths (mountRefusal). A missing engine stops create;
 // nothing falls back to `noop`.
 
-import { cp, lstat, mkdir, readFile, realpath, rm, stat } from "node:fs/promises";
+import { cp, link, lstat, mkdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { sha256Hex } from "../../shared/hash.js";
 import type { ExecOptions, ExecResult, FolderEnd, SandboxHandle, SandboxSpec } from "../../shared/sandbox.js";
 import { errorText, type Logger } from "../../shared/log.js";
 import { isUnder, normalize } from "../../shared/tools/paths.js";
-import { GATE_HOOKS_DIR } from "../../plugin-api.js";
+import { GATE_HOOKS_DIR, HOOK_SPEC } from "../../plugin-api.js";
 import { NoOpSandbox, type ProcessRunner } from "./noop-sandbox.js";
 
 /** The engine's CLI (owner decision 1, 2026-12-05). */
@@ -34,6 +35,10 @@ export const LABEL = "software-factory.sandbox";
 export const PRUNE_EVERY_MS = 60 * 60 * 1000;
 /** The folder under the worktrees dir holding each run container's own home and Claude config, beside the run folders. */
 export const CONTAINER_DIR = ".container";
+/** The folder under a container's own folder holding the runner's relayed sockets and bridge script, mounted read-only. */
+export const RELAY_DIR = "relay";
+/** Where the relay folder is mounted in the container: short, so a socket path stays under the 108-byte limit. */
+export const RELAY_TARGET = "/run/sf-relay";
 /** The run-deps folder name under the state dir (src/compose.ts, runDepsDir). */
 const RUN_DEPS = "run-deps";
 /** The most disk the plugin's labelled images may use together (owner decision 2b: a cap with no setting). */
@@ -231,7 +236,8 @@ export class ContainerSandbox extends NoOpSandbox {
     if (this.cacheStep(cmd)) return super.exec(handle, cmd, opts);
     const cwd = opts.cwd ? join(handle.workdir, opts.cwd) : handle.workdir;
     const run = await this.syncRunHome(handle, opts.env, cwd);
-    const { argv, env } = execArgv(containerName(handle.id), cwd, cmd, opts.env, opts.stdin !== undefined);
+    const inner = run ? await this.relay(handle, cmd, opts.env.HOME!) : cmd;
+    const { argv, env } = execArgv(containerName(handle.id), cwd, inner, opts.env, opts.stdin !== undefined);
     try {
       return await this.engine(argv, {
         cwd: this.worktreesDir,
@@ -349,6 +355,8 @@ export class ContainerSandbox extends NoOpSandbox {
     const config = join(own, "claude-config");
     await mkdir(homes, { recursive: true });
     await mkdir(config, { recursive: true });
+    const relay = join(own, RELAY_DIR);
+    await mkdir(relay, { recursive: true, mode: 0o700 });
     const objects = await this.objectsOf(handle.workdir);
     const mounts: Mount[] = [
       { host: handle.workdir, target: handle.workdir, readonly: false },
@@ -356,6 +364,7 @@ export class ContainerSandbox extends NoOpSandbox {
       { host: objects, target: objects, readonly: true },
       { host: homes, target: this.o.homes_dir, readonly: false },
       { host: config, target: this.o.claude_config_dir, readonly: false },
+      { host: relay, target: RELAY_TARGET, readonly: true },
     ];
     const why = await mountRefusal(mounts, this.rules, [handle.workdir, objects]);
     if (why) throw new Error(why);
@@ -395,12 +404,71 @@ export class ContainerSandbox extends NoOpSandbox {
     return true;
   }
 
+  /**
+   * Makes the runner's host sockets reachable in the container (reviewer finding on wi_29af7bc5): the gate hook host
+   * and the tool bridge listen under the worker's temp folder, which the container never mounts, and an unreachable
+   * hook socket lets the action through. Each socket the run's hook spec or its `--mcp-config` names is hard-linked
+   * into `<own>/relay`, mounted read-only at RELAY_TARGET; a file the bridge runs from outside the mounts (its
+   * script) is copied there; the host node binary becomes the image's `node`. The copied hook spec names the relayed
+   * socket and fails closed, and every relayed socket is probed from inside the container first: one that cannot be
+   * reached stops the command with an error, never a hook that quietly allows. Returns `cmd` with those paths mapped.
+   */
+  private async relay(handle: SandboxHandle, cmd: readonly string[], home: string): Promise<string[]> {
+    const dir = join(this.worktreesDir, CONTAINER_DIR, handle.id, RELAY_DIR);
+    const map = new Map<string, string>([[process.execPath, "node"]]);
+    const sockets: string[] = [];
+    const reach = async (p: string): Promise<string | null> => {
+      if (map.has(p)) return map.get(p)!;
+      const s = await lstat(p).catch(() => null);
+      if (!s || (!s.isSocket() && !(s.isFile() && !isUnder(normalize(p), normalize(handle.workdir))))) return null;
+      const name = `${sha256Hex(p, 12)}${s.isSocket() ? ".sock" : `-${basename(p)}`}`;
+      const to = join(dir, name);
+      await rm(to, { force: true });
+      if (s.isSocket()) {
+        await link(p, to).catch((err: unknown) => { throw new Error(`container sandbox: the runner's socket ${p} cannot be reached in the container: ${errorText(err)}`); });
+        sockets.push(join(RELAY_TARGET, name));
+      } else await cp(p, to);
+      map.set(p, join(RELAY_TARGET, name));
+      return join(RELAY_TARGET, name);
+    };
+    const specPath = join(this.worktreesDir, CONTAINER_DIR, handle.id, "claude-config", GATE_HOOKS_DIR, relative(this.o.homes_dir, home), HOOK_SPEC);
+    const spec = await readFile(specPath, "utf8").then((t) => JSON.parse(t) as Record<string, unknown>).catch(() => null);
+    if (spec && typeof spec.socket === "string") {
+      const socket = await reach(spec.socket);
+      if (!socket) throw new Error(`container sandbox: the gate hook socket ${spec.socket} is not there`);
+      await writeFile(specPath, `${JSON.stringify({ ...spec, socket, fail_closed: true }, null, 2)}\n`, { mode: 0o600 });
+    }
+    const at = cmd.indexOf("--mcp-config");
+    const servers = at >= 0 ? mcpArgs(cmd[at + 1] ?? "") : [];
+    for (const a of servers) if (isAbsolute(a)) await reach(a);
+    for (const s of sockets) {
+      const probe = await this.engine([ENGINE, "exec", containerName(handle.id), "node", "-e", PROBE, s], { cwd: this.worktreesDir, env: clientEnv(), timeout_ms: PROBE_TIMEOUT_MS });
+      if (probe.exit_code !== 0) throw new Error(`container sandbox: the runner's socket ${s} cannot be reached in the container, so its gate checks would not run (on Docker Desktop, host unix sockets do not pass into the VM): set "plugins": { "sandbox": "noop" }`);
+    }
+    return cmd.map((a) => [...map].reduce((s, [from, to]) => s.split(from).join(to), a));
+  }
+
   /** After such a command: its Claude sessions back to the host's `projects/<key>`, where the runner looks for them (hasSession). */
   private async syncSessionsBack(handle: SandboxHandle, cwd: string): Promise<void> {
     const key = projectKey(cwd);
     await copyPlain(join(this.worktreesDir, CONTAINER_DIR, handle.id, "claude-config", "projects", key), join(this.o.claude_config_dir, "projects", key));
   }
 }
+
+/** Every server's `args` in an `--mcp-config` JSON (the tool bridge's script and socket); none for other text. */
+function mcpArgs(config: string): string[] {
+  try {
+    const servers = (JSON.parse(config) as { mcpServers?: Record<string, { args?: unknown }> }).mcpServers ?? {};
+    return Object.values(servers).flatMap((s) => (Array.isArray(s.args) ? s.args.filter((a): a is string => typeof a === "string") : []));
+  } catch {
+    return [];
+  }
+}
+
+/** Run inside the container as `node -e PROBE <socket>`: exits 0 once the socket accepts a connection, 1 otherwise. */
+const PROBE = "const s=require('node:net').connect(process.argv[1]);s.on('connect',()=>{s.end();process.exit(0)});s.on('error',()=>process.exit(1))";
+/** The longest a socket probe may take; a probe past it fails. */
+const PROBE_TIMEOUT_MS = 10_000;
 
 /** The container's name for run folder `id`. */
 export const containerName = (id: string): string => `sf-${id}`;

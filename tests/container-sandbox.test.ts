@@ -1,14 +1,18 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { type Server, createServer } from "node:net";
+import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
+import { GATE_HOOKS_DIR, HOOK_SPEC } from "../src/plugin-api.js";
 import { REGISTRY } from "../src/plugins.js";
 import type { ExecResult } from "../src/shared/sandbox.js";
 import type { ProcessRunner } from "../src/impl/sandbox/noop-sandbox.js";
 import { cacheKey, cachedInstall } from "../src/worker/install-cache.js";
 import {
-  CONTAINER_DIR, ContainerEngineMissing, ContainerSandbox, type ContainerOptions, IMAGE_DISK_CAP_BYTES, LABEL, type Mount, PRUNE_EVERY_MS, execArgv, innerSandboxOff, mountRefusal,
+  CONTAINER_DIR, ContainerEngineMissing, ContainerSandbox, type ContainerOptions, IMAGE_DISK_CAP_BYTES, LABEL, type Mount, PRUNE_EVERY_MS, RELAY_DIR, RELAY_TARGET, execArgv, innerSandboxOff, mountRefusal,
 } from "../src/impl/sandbox/container-sandbox.js";
+import { canListen } from "./helpers/gate-hooks-fixture.js";
 import { tempDir } from "./helpers/temp-dir.js";
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" } });
@@ -82,6 +86,7 @@ describe("ContainerSandbox", { timeout: 30_000 }, () => {
       { host: objects, target: objects, readonly: true },
       { host: join(own, "homes"), target: w.o.homes_dir, readonly: false },
       { host: join(own, "claude-config"), target: w.o.claude_config_dir, readonly: false },
+      { host: join(own, RELAY_DIR), target: RELAY_TARGET, readonly: true },
     ]);
     expect(readFileSync(join(h.workdir, ".git", "objects", "info", "alternates"), "utf8").trim()).toBe(objects);
     expect(run![run!.indexOf("--label") + 1]).toMatch(new RegExp(`^${LABEL.replace(/\./g, "\\.")}=[0-9a-f]{12}$`));
@@ -231,6 +236,81 @@ describe("ContainerSandbox", { timeout: 30_000 }, () => {
     expect(readFileSync(join(w.worktrees, CONTAINER_DIR, h.id, "homes", "run_1", "tmp", "prompt.md"), "utf8")).toBe("p");
     expect(execArgv("c", "/w", ["git", "status"], {}, false).argv).toEqual(["docker", "exec", "-w", "/w", "c", "git", "status"]);
     expect(innerSandboxOff("not json")).toBe("not json");
+  });
+
+  it("refuses to run a command whose gate hook spec names a socket that is not there, so no hook allows unchecked", async () => {
+    const w = world();
+    const e = engine();
+    const sbx = new ContainerSandbox(w.worktrees, w.o, e.run);
+    const h = await sbx.create({ repo: w.repo, branch: null, base_ref: "main" });
+    const runHome = join(w.o.homes_dir, "run_1");
+    mkdirSync(runHome, { recursive: true });
+    const hookDir = join(w.o.claude_config_dir, GATE_HOOKS_DIR, "run_1");
+    mkdirSync(hookDir, { recursive: true });
+    writeFileSync(join(hookDir, HOOK_SPEC), JSON.stringify({ socket: join(w.root, "gone", "s") }));
+    await expect(sbx.exec(h, ["claude", "-p"], { env: { HOME: runHome } })).rejects.toThrow(/gate hook socket .* is not there/);
+    expect(e.sub("exec").some((a) => a.includes("claude"))).toBe(false);
+  });
+
+  it.skipIf(!canListen)("makes the gate hook and tool bridge sockets reachable: the socket each names lies in a container mount, and an unreachable one stops the command", async () => {
+    const w = world();
+    const sockDir = mkdtempSync(join(tmpdir(), "sf-ctr-s-")); // as the runner's socket host: the worker's temp folder, never mounted
+    const servers: Server[] = [];
+    const listen = async (name: string) => {
+      const p = join(sockDir, name);
+      const srv = createServer((c) => c.end());
+      servers.push(srv);
+      await new Promise<void>((res) => srv.listen(p, res));
+      return p;
+    };
+    try {
+      const hookSock = await listen("h");
+      const bridgeSock = await listen("b");
+      const script = join(sockDir, "tool-bridge-mcp.ts");
+      writeFileSync(script, "// bridge");
+      let probe = ok();
+      const e = engine({ exec: async (argv) => (argv.includes("-e") && argv.includes("node") ? probe : ok()) });
+      const sbx = new ContainerSandbox(w.worktrees, w.o, e.run);
+      const h = await sbx.create({ repo: w.repo, branch: null, base_ref: "main" });
+      const mounts = mountsOf(e.sub("run")[0]!);
+      const runHome = join(w.o.homes_dir, "run_1");
+      mkdirSync(runHome, { recursive: true });
+      const hookDir = join(w.o.claude_config_dir, GATE_HOOKS_DIR, "run_1");
+      mkdirSync(hookDir, { recursive: true });
+      writeFileSync(join(hookDir, HOOK_SPEC), JSON.stringify({ socket: hookSock, run_id: "run_1" }));
+      const hookCmd = `'${process.execPath}' '${join(hookDir, "hook.mjs")}' stop`;
+      const settings = JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: "command", command: hookCmd }] }] } });
+      const mcp = JSON.stringify({ mcpServers: { factory: { type: "stdio", command: process.execPath, args: [script, bridgeSock], env: {} } } });
+      await sbx.exec(h, ["claude", "-p", "--settings", settings, "--mcp-config", mcp], { env: { HOME: runHome } });
+      const argv = e.sub("exec").find((a) => a.includes("claude"))!;
+      const inMount = (p: string) => mounts.some((m) => p === m.target || p.startsWith(`${m.target}/`));
+      const own = join(w.worktrees, CONTAINER_DIR, h.id);
+      // The spec file the hook reads in the container names a socket inside a mount, linked to the host's, and fails closed.
+      const spec = JSON.parse(readFileSync(join(own, "claude-config", GATE_HOOKS_DIR, "run_1", HOOK_SPEC), "utf8")) as { socket: string; fail_closed: boolean; run_id: string };
+      expect(inMount(spec.socket)).toBe(true);
+      // A container path under RELAY_TARGET is the host file of the same name in the relay folder.
+      const onHost = (p: string) => join(own, RELAY_DIR, relative(RELAY_TARGET, p));
+      expect(spec.socket.startsWith(`${RELAY_TARGET}/`)).toBe(true);
+      expect(statSync(onHost(spec.socket)).ino).toBe(statSync(hookSock).ino);
+      expect(spec).toMatchObject({ fail_closed: true, run_id: "run_1" });
+      // The bridge's socket and script are in the relay too, and the host node is the image's.
+      const server = JSON.parse(argv[argv.indexOf("--mcp-config") + 1]!).mcpServers.factory as { command: string; args: string[] };
+      expect(server.command).toBe("node");
+      expect(server.args.every(inMount)).toBe(true);
+      expect(statSync(onHost(server.args[1]!)).ino).toBe(statSync(bridgeSock).ino);
+      expect(readFileSync(onHost(server.args[0]!), "utf8")).toBe("// bridge");
+      expect(argv.join(" ")).not.toContain(sockDir);
+      expect(argv.join(" ")).not.toContain(process.execPath);
+      // Each relayed socket is probed from inside the container; one that does not answer stops the command.
+      expect(e.sub("exec").filter((a) => a.includes("-e") && a.includes("node")).map((a) => a.at(-1))).toEqual(expect.arrayContaining([spec.socket, server.args[1]]));
+      probe = fail("ECONNREFUSED");
+      const before = e.sub("exec").filter((a) => a.includes("claude")).length;
+      await expect(sbx.exec(h, ["claude", "-p", "--settings", settings], { env: { HOME: runHome } })).rejects.toThrow(/cannot be reached in the container/);
+      expect(e.sub("exec").filter((a) => a.includes("claude")).length).toBe(before);
+    } finally {
+      for (const s of servers) s.close();
+      rmSync(sockDir, { recursive: true, force: true });
+    }
   });
 
   it("gives a run its stored Claude sessions and copies them back to the host's config, so a paused run can resume", async () => {
