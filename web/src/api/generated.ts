@@ -810,8 +810,8 @@ export type TasksDoneOutput = { "task_id": string; "completed": boolean; "next_i
 export const tasksDone = (token: string, input: TasksDoneInput, signal?: AbortSignal) => postJson<TasksDoneOutput & { error?: string }>("/api/v1/tasks/done", token, input, signal);
 
 export type TasksEditInput = { "id": string; "words": string };
-export type TasksEditOutput = { "task": { [key: string]: unknown } };
-/** Edit a task with quick-add words, as `factory task edit`: the title and each of date, time, duration, priority and list the words name; +slug adds it to that project. 400 for words the parser refuses, a recurrence or an unknown or archived project; 404 for an unknown task; 409 for a done one. (POST /api/v1/tasks/edit, permission owner) */
+export type TasksEditOutput = { "task": { [key: string]: unknown }; "unread": Array<string> };
+/** Edit a task with quick-add words, as `factory task edit`: the title and each of date, time, duration, priority and list the words name; +slug adds it to that project. unread lists the day words kept in the title. 400 for words the parser refuses (an unread day word that would set a date or time, or be the whole title), a recurrence or an unknown or archived project; 404 for an unknown task; 409 for a done one. (POST /api/v1/tasks/edit, permission owner) */
 export const tasksEdit = (token: string, input: TasksEditInput, signal?: AbortSignal) => postJson<TasksEditOutput & { error?: string }>("/api/v1/tasks/edit", token, input, signal);
 
 export type TasksListInput = { "project"?: string };

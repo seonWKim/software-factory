@@ -14154,7 +14154,7 @@
     "/api/v1/tasks/edit": {
       "post": {
         "operationId": "tasks.edit",
-        "summary": "Edit a task with quick-add words, as `factory task edit`: the title and each of date, time, duration, priority and list the words name; +slug adds it to that project. 400 for words the parser refuses, a recurrence or an unknown or archived project; 404 for an unknown task; 409 for a done one.",
+        "summary": "Edit a task with quick-add words, as `factory task edit`: the title and each of date, time, duration, priority and list the words name; +slug adds it to that project. unread lists the day words kept in the title. 400 for words the parser refuses (an unread day word that would set a date or time, or be the whole title), a recurrence or an unknown or archived project; 404 for an unknown task; 409 for a done one.",
         "tags": [
           "tasks"
         ],
@@ -14192,10 +14192,17 @@
                   "properties": {
                     "task": {
                       "type": "object"
+                    },
+                    "unread": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     }
                   },
                   "required": [
-                    "task"
+                    "task",
+                    "unread"
                   ],
                   "additionalProperties": false
                 }

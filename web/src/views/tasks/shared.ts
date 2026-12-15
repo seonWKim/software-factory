@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useState } from "react";
-import { API, type ProjectChoice, type TaskAction, type TaskRow, postProject, postTaskAction } from "../../api.js";
+import { API, type ProjectChoice, type TaskAction, type TaskRow, postJson, postProject } from "../../api.js";
+import { t } from "../../i18n/index.js";
 
 export const muted = "text-xs text-pretty text-text-2";
 
@@ -35,16 +36,20 @@ export function useTaskAction(token: string | null) {
   const client = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The words an edit kept in the title because the parser did not read them.
+  const [unread, setUnread] = useState<string[]>([]);
   const run = async (action: TaskAction, body: Record<string, string | boolean>): Promise<boolean> => {
     if (token === null || busy) return false;
     setBusy(true);
     setError(null);
+    setUnread([]);
     try {
-      const r = await postTaskAction(token, action, body);
+      const r = await postJson<{ error?: string; unread?: string[] }>(API.taskAction(action), token, body);
       if (!r.ok) {
-        setError(r.error);
+        setError(r.value.error ?? t("api.http", { status: r.status }));
         return false;
       }
+      setUnread(r.value.unread ?? []);
       await client.invalidateQueries({ queryKey: [API.tasks] });
       return true;
     } catch (err) {
@@ -54,5 +59,5 @@ export function useTaskAction(token: string | null) {
       setBusy(false);
     }
   };
-  return { busy, error, setError, run };
+  return { busy, error, setError, unread, run };
 }
