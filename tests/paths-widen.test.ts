@@ -14,7 +14,7 @@ import type { UserId, WorkItem, WorkItemId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
 import type { SourceEvent } from "../src/shared/source-adapter.js";
-import { FakeAuth, FakeIssues, FakeSandbox, MemorySessionFiles } from "./helpers/fakes/runner.js";
+import { FakeAuth, FakeIssues, FakeSandbox, FakeSessionPassports, MemorySessionFiles } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, mallory, silent } from "./helpers/fakes/config.js";
@@ -130,7 +130,7 @@ describe("/paths during an interactive session", () => {
     sandbox.changedFiles = ["src/a/x.ts", "tests/y.test.ts"];
     const sessions = new Sessions({
       store, sandbox, broker: new FakeBroker(), scanner: cleanScanner, auth: new FakeAuth(), clock, config: { ...config, repo: { ...config.repo, install_command: ["sh", "-c", "exit 0"] } }, log: silent, files: new MemorySessionFiles(),
-      issues: new FakeIssues({}), toolEnv: {}, owner: "session:host:1",
+      issues: new FakeIssues({}), toolEnv: {}, owner: "session:host:1", passports: new FakeSessionPassports(),
     });
     const source = new FakeSource();
     const controller = new ControllerRole({ store, source, auth: new FakeAuth(), clock, config, log: silent, scanner: cleanScanner, repeated_failure_rule: false });

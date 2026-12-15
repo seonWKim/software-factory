@@ -147,6 +147,7 @@ export const chat = {
   "chat.reason.error": "Something went wrong while answering.",
   "chat.reason.errorDetail": "Something went wrong while answering: {detail}",
   "chat.reason.setup_missing": "Chat needs a model credential to answer.",
+  "chat.reason.restarted": "The answer was cut short by a deploy. Your question is kept.",
   "chat.reason.other": "No reason was given.",
   "chat.colTitle": "First question",
   "chat.colWhen": "Started",

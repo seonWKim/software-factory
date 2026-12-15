@@ -46,6 +46,7 @@ Direction: `tighten-only` keys may only be tightened by a lower level (owner →
 | `retry_base_ms` | controller | runtime | global | free |  | `60000` | Wait before the first automatic retry; each next retry waits twice as long. |
 | `retry_max_ms` | controller | runtime | global | free |  | `1800000` | Longest wait between retries, and the pause after a rate limit with no reset time. |
 | `review_time` | controller | runtime | global | free |  | `"09:00"` | Local time, HH:MM, until which asks that are no merge and block nothing are held; empty is off. |
+| `session_idle_hours` | controller | runtime | global | free |  | `2` | Hours an interactive session may hold queued runs with no new commit before the idle-session alarm. |
 | `spend.coordinator_daily_usd` | controller | runtime | global | free |  | `5` | Dollars per UTC day the coordinator's cycles may spend on model calls. |
 | `spend.daily_budget_usd` | controller | runtime | global | free |  |  | Dollars per UTC day; spend at 80% and 100% of it alerts once each in Needs you. None: no budget. |
 | `spend.weekly_budget_usd` | controller | runtime | global | free |  |  | Dollars per week from Monday UTC; spend at 80% and 100% of it alerts once each. None: no budget. |
