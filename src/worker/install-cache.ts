@@ -20,13 +20,15 @@ import type { WorkerDeps } from "./support.js";
 export const RUN_DEPS_KEEP = 3;
 const MODULES = "node_modules";
 const TMP = ".tmp-";
+/** A temporary folder this old is a leftover of a store that died partway, and prune removes it. */
+export const TMP_GRACE_MS = 24 * 60 * 60 * 1000;
 
 /** A copy-on-write clone of a folder: `cp -c -R` on macOS (APFS), `cp --reflink=auto -R` elsewhere (Linux). */
 export function cloneArgv(platform: NodeJS.Platform, from: string, to: string): string[] {
   return platform === "darwin" ? ["cp", "-c", "-R", "--", from, to] : ["cp", "--reflink=auto", "-R", "--", from, to];
 }
 
-type CacheDeps = Pick<WorkerDeps, "install_cache" | "sandbox" | "toolEnv" | "log">;
+type CacheDeps = Pick<WorkerDeps, "install_cache" | "sandbox" | "toolEnv" | "log" | "clock">;
 type SandboxHandle = Parameters<WorkerDeps["sandbox"]["exec"]>[0];
 
 /**
@@ -91,12 +93,20 @@ async function store(d: CacheDeps, exec: (argv: string[]) => Promise<{ exit_code
     await rm(tmp, { recursive: true, force: true });
   }
   d.log.info("install cache: stored", { lock_hash: hash });
-  await prune(root);
+  await prune(root, d.clock.now().getTime());
 }
 
-/** Removes every entry beyond the RUN_DEPS_KEEP most recently used (by folder mtime); temporary folders are left. */
-export async function prune(root: string, keep = RUN_DEPS_KEEP): Promise<void> {
-  const names = (await readdir(root)).filter((n) => !n.startsWith(TMP));
+/**
+ * Removes every entry beyond the RUN_DEPS_KEEP most recently used (by folder mtime), and every temporary folder whose
+ * mtime is TMP_GRACE_MS or more before `now` (ms, from the Clock). Removal is idempotent: a folder already gone is fine.
+ */
+export async function prune(root: string, now: number, keep = RUN_DEPS_KEEP): Promise<void> {
+  const all = await readdir(root);
+  for (const n of all.filter((n) => n.startsWith(TMP))) {
+    const t = (await stat(join(root, n)).catch(() => null))?.mtimeMs;
+    if (t !== undefined && now - t >= TMP_GRACE_MS) await rm(join(root, n), { recursive: true, force: true });
+  }
+  const names = all.filter((n) => !n.startsWith(TMP));
   const dated = await Promise.all(names.map(async (n) => ({ n, t: (await stat(join(root, n)).catch(() => null))?.mtimeMs ?? 0 })));
   dated.sort((a, b) => b.t - a.t);
   for (const { n } of dated.slice(keep)) await rm(join(root, n), { recursive: true, force: true });
