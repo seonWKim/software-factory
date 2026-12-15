@@ -19,6 +19,7 @@ import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { MIGRATIONS_TABLE } from "../src/state/index.js";
 import { Worker } from "../src/worker/index.js";
 import { claimNext } from "./helpers/bus-claim.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
@@ -157,7 +158,7 @@ describe("a transition's Activity row (auto-grant)", () => {
       id: "w1" as WorkerId, store, sandbox: new FakeSandbox(), runner, broker, storage: new MemoryStorage(), clock, config, prompts, log: silent, scanner,
       toolEnv: { PATH: "/usr/bin" }, awake: new NoKeepAwake(),
     });
-    const step = async () => { await c.tickIntake(); while (await worker.tick()) await c.tickRuns(); await c.tickRuns(); };
+    const step = async () => { await c.tickIntake(); while (await requestThenTick(store, clock, () => worker.tick())) await c.tickRuns(); await c.tickRuns(); };
     const src = issueRef(1);
     source.queue.push({ kind: "item_requested", source: src, requester: alice, title: "t", body: "b" });
     await step();
