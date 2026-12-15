@@ -414,6 +414,7 @@ async function item(c: ApiCtx, token: WorkItemId) {
       tier: it.tier,
       loop_count: it.loop_count,
       restart_count: it.restart_count,
+      loop_limit: (await effectiveGlobal(c.d, "max_loops")).value, restart_limit: (await effectiveGlobal(c.d, "max_restart")).value,
       token_cost: it.token_cost,
       ...(await c.change(it)),
       spec_comment_url: await c.text(it.spec_comment_url),
