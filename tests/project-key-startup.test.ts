@@ -45,7 +45,7 @@ describe("startup resolution", () => {
     for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
     const file = { ...real, store: { type: "sqlite" }, plugins: { ...(real.plugins as object), awake: "none" }, state_dir: "state", worktrees_dir: "wt" };
     writeFileSync(join(dir, "factory.config.json"), JSON.stringify(file));
-    writeFileSync(join(dir, "secrets.env"), "GITHUB_TOKEN=gh\n");
+    writeFileSync(join(dir, "secrets.env"), "GITHUB_TOKEN=gh\nSF_PASSPORT_KEY=abababababababababababababababababababababababababababababababab\n");
     vi.stubEnv("SOFTWARE_FACTORY_SECRETS_FILE", join(dir, "secrets.env"));
     return dir;
   }
