@@ -128,6 +128,8 @@ export interface LoadedConfig {
    * this long of the start ends `stalled`. Settable live. Absent: STALL_DEFAULTS.first_output_ms (180000).
    */
   first_output_ms?: number;
+  /** Minutes with no model output before the alarm check counts a run as stalled. Settable live. Absent: STALL_DEFAULTS.stall_minutes (20). */
+  stall_minutes?: number;
   /** How often a stall pause probes the cheap model; a failed probe moves the pause this much later. Absent: 600000. */
   probe_interval_ms?: number;
   /**

@@ -12,7 +12,7 @@ import { storeSql } from "../impl/store/sql/store-sql.js";
 import { type AgentDeps, COORDINATOR_PROMPT, coordinatorAgent } from "./agent.js";
 import { readOnlyTools } from "../impl/schedule-action/routed-action.js";
 import { createLocalItem } from "../core/task-build.js";
-import { type CliResult, resolveItem } from "../core/local-cli-run.js";
+import type { CliResult } from "../core/local-cli-run.js"; import { resolveItem } from "../core/local-cli-refs.js";
 import type { RunId, UserId, WorkItem, WorkItemId } from "../shared/types.js";
 import type { CoordinatorPorts } from "../core/controller-deps.js";
 import { COORDINATOR_COMMANDS, COORDINATOR_LEASE, type ChatAnswer, type ChatCommand, Coordinator, type CoordinatorChatParts } from "./cycle.js";

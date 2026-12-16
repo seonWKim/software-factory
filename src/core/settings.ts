@@ -178,6 +178,7 @@ export const SETTABLE_DEFAULTS: Readonly<Record<SettableKey, unknown>> = Object.
   max_diff_files: BUILT_IN_SETTINGS.max_diff_files,
   run_timeout_ms: runTimeout.default, lease_ms: lease.default,
   first_output_ms: STALL_DEFAULTS.first_output_ms,
+  stall_minutes: STALL_DEFAULTS.stall_minutes,
   models: { cheap: "haiku", standard: "sonnet", strong: "opus" },
   model_by: DEFAULT_MODEL_BY,
   poll_interval_ms: 30_000,
@@ -473,7 +474,7 @@ export function baseFromConfig(config: FactoryConfig, models?: { table: ModelTab
 
 /** The settable keys a FactoryConfig holds under their own name: baseFromConfig reads them, the live view writes them. */
 const CONFIG_KEYS = [
-  "max_loops", "max_restart", "retry_base_ms", "retry_max_ms", "run_timeout_ms", "first_output_ms", "poll_interval_ms", "tick_ms", "heartbeat_ms",
+  "max_loops", "max_restart", "retry_base_ms", "retry_max_ms", "run_timeout_ms", "first_output_ms", "stall_minutes", "poll_interval_ms", "tick_ms", "heartbeat_ms",
   "lease_ms", "workers", "phases_auto_approve", "alarm_repeat_count", "alarm_window_minutes", "alarm_restart_count", "stall_ms", "probe_interval_ms", "auth_pause_ms",
 ] as const satisfies readonly (GlobalSettableKey & keyof FactoryConfig)[];
 

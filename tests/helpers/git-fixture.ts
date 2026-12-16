@@ -209,7 +209,7 @@ export function fixture(config: Record<string, unknown> = {}, repo = temp("sf-pa
   for (const p of ["implement", "review"]) write(join(codeRoot, "prompts", `${p}.md`), `${p} base\n`);
   const file = { ...SQLITE, repo: { ...(REAL.repo as object), path: repo }, state_dir: "state", worktrees_dir: "wt", ...config };
   write(join(codeRoot, "factory.config.json"), JSON.stringify(file));
-  write(join(codeRoot, "secrets", ".env"), "GITHUB_TOKEN=gh\n");
+  write(join(codeRoot, "secrets", ".env"), `GITHUB_TOKEN=gh\nSF_PASSPORT_KEY=${"ab".repeat(32)}\n`);
   vi.stubEnv("SOFTWARE_FACTORY_SECRETS_FILE", join(codeRoot, "secrets", ".env"));
   return { codeRoot, repo, project: join(repo, PROJECT_PACK_DIR), learned: join(codeRoot, "state", LEARNED_PACK_DIR) };
 }

@@ -29,7 +29,7 @@ describe("health: one implementation behind doctor and the page", () => {
     expect(report.checks).toEqual(reportRows(expected));
     // Every doctor line is still in the report, in order: as the row's text, or behind its Details (of the labels, the missing ones).
     const raw = report.checks.flatMap((c) => (c.detail ?? c.msg).split("\n"));
-    expect(raw).toEqual(expected.filter((c) => !(c.label && c.ok)).map((c) => c.msg));
+    expect(raw).toEqual(expected.filter((c) => !(c.label && c.ok)).flatMap((c) => (c.plain !== undefined && c.fix !== undefined ? [c.msg, c.fix] : [c.msg])));
   });
 
   it("the report says each changed check in plain words, with no file path outside Details (design 09-health, 2026-11-20)", async () => {

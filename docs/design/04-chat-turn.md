@@ -22,4 +22,4 @@ Split from [04-chat-agent.md](04-chat-agent.md) on 2026-12-15, with no decision 
 - **Storing the session: an answered turn is never lost to another writer** (decision changed 2026-12-13, wi_b1e9c8e6, see History). A finished turn's messages go in one `appendChatMessages` batch at the session's next free seqs, found inside the write (`ChatAppendNext`), so a notice, another tab or worker never refuses or splits it. The same message stored since the turn began is the same turn sent twice: `seq_taken`, stored once. Only the coordinator's `[run]` claim names its seq. Tests: `tests/chat-lost-turn.test.ts`.
 - **Spend, kind `chat`.** Every turn that called the model, withheld and failed ones too, stores one `controller_chat_spend` row (migration `20261126T1300-state-chat-spend`) keyed by its own `turn_id` (`newTurnId`), never a message seq, which a failed turn does not take: session, UTC day, summed `cost_usd` (null when any call reported none) and tokens. `readSpend` adds a `chat` total and `GET /api/v1/spend` answers it (design 06-spend).
 
-History: [history/04-chat-agent.md](history/04-chat-agent.md).
+History: [history/04-chat-turn.md](history/04-chat-turn.md).
