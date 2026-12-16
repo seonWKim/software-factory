@@ -37,6 +37,7 @@ import { type CommandCall, loadCommands } from "../../index.js";
 import { gitOriginUrl, gitUserName, loadedIdentity, writeConfigFile } from "../../support.js";
 import { type Ask, defaultsAsk, readHidden, terminalAsk } from "./ask.js";
 import { applyChoices, configDiffLines, currentChoices, currentRepo, editConfigText, parseGithubRepo, parseRepoAnswer, parseSlackChannels, repoChanges } from "./config-edit.js";
+import { MERGE_DRIVER, ensureMergeDriver } from "./merge-driver.js";
 import { clearProgress, readProgress, writeProgress } from "./progress.js";
 
 interface GuidedOptions {
@@ -474,6 +475,19 @@ const summaryScheduleStep = scheduleStep(
   "   Check the summary schedules now?", addSummarySchedules,
 );
 
+/** Writes the `regen-api` merge driver into this repository's git config (design 05-dependencies). */
+const mergeDriverStep: SetupStep<GuidedState> = {
+  name: "merge-driver", title: "Merge driver", why: "Two items that both change the generated API files stop conflicting when their sources merge cleanly.",
+  async run({ loaded }, io) {
+    if (!(await io.ask.yesNo(`   Write the ${MERGE_DRIVER.name} merge driver into this repository's git config?`, true))) return { ok: true, line: "not written" };
+    try {
+      return { ok: true, line: (await ensureMergeDriver(loaded.root)) ? `${MERGE_DRIVER.name} written` : `${MERGE_DRIVER.name} already set` };
+    } catch (err) {
+      return { ok: false, line: `not written: ${err instanceof Error ? err.message.slice(0, 200) : String(err)}` };
+    }
+  },
+};
+
 /** Every step of `npm run setup`, in order. A step's number is its place here, so it is the same on every run. */
 export const SETUP_STEPS: readonly SetupStep<GuidedState>[] = [
   pluginsStep,
@@ -488,6 +502,7 @@ export const SETUP_STEPS: readonly SetupStep<GuidedState>[] = [
   pluginSetupStep,
   checksStep,
   canaryStep,
+  mergeDriverStep,
 ];
 
 /** The store, opened and migrated; null (with the reason printed) when it is not ready yet. */
