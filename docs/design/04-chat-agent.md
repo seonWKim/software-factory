@@ -15,8 +15,10 @@
 
 Chat writes (the write tools, held writes and cards, their gate): [04-chat-writes.md](04-chat-writes.md).
 
-**The chat turn's parts are one file each, and `src/core/chat-agent.ts` holds the turn and its step loop only** (decision changed 2026-12-14; current; replaces one file for all of it, see History). No behaviour changed. A change edits its part:
+**The chat turn's parts are one file each, and `src/core/chat-agent.ts` holds the turn's entry points only; `src/core/chat-turn-loop.ts` holds the step loop** (decision changed 2026-12-16; current; replaces "the turn and its step loop" in one file, see History). No behaviour changed. A change edits its part:
 
+- **`chat-turn-loop.ts`**: `runSteps`, the step loop of a turn, with `CHAT_MAX_STEPS`, `CHAT_MODEL_CLASS` and `chatTools`; `chat-agent.ts` re-exports them.
+- **`chat-turn-types.ts`**: `ChatDeps`, `ChatTurnResult`, `ChatFailure`, `ChatStopped` and `CHAT_DETAIL_MAX`; `chat-agent.ts` re-exports them.
 - **`chat-system.ts`**: `CHAT_SYSTEM`; a new rule for the model is a line there.
 - **`chat-build.ts`**: the build tools (`build_change`, `build_now`, `revise_build`) and `openBuild`.
 - **`chat-reply.ts`**: the lines added to the model's reply (what was added, refusals, sources), the readers of the turn's results and the check for invented ids.

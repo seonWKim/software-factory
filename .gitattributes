@@ -1,2 +1,2 @@
-docs/api/openapi.json linguist-generated
-web/src/api/generated.ts linguist-generated
+docs/api/openapi.json linguist-generated merge=regen-api
+web/src/api/generated.ts linguist-generated merge=regen-api

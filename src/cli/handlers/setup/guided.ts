@@ -37,6 +37,7 @@ import { type CommandCall, loadCommands } from "../../index.js";
 import { gitOriginUrl, gitUserName, loadedIdentity, writeConfigFile } from "../../support.js";
 import { type Ask, defaultsAsk, readHidden, terminalAsk } from "./ask.js";
 import { applyChoices, configDiffLines, currentChoices, currentRepo, editConfigText, parseGithubRepo, parseRepoAnswer, parseSlackChannels, repoChanges } from "./config-edit.js";
+import { mergeDriverStep } from "./merge-driver.js";
 import { clearProgress, readProgress, writeProgress } from "./progress.js";
 
 interface GuidedOptions {
@@ -488,6 +489,7 @@ export const SETUP_STEPS: readonly SetupStep<GuidedState>[] = [
   pluginSetupStep,
   checksStep,
   canaryStep,
+  mergeDriverStep,
 ];
 
 /** The store, opened and migrated; null (with the reason printed) when it is not ready yet. */
