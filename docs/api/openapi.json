@@ -14645,7 +14645,7 @@
     "/api/v1/tasks/sub": {
       "post": {
         "operationId": "tasks.sub",
-        "summary": "Add a sub-task from quick-add words under a parent task, as `factory task sub`, under the caller's id, so a retry adds one. 400 for words the parser refuses or an unknown or archived project; 404 for an unknown parent; 409 when the parent is itself a sub-task.",
+        "summary": "Add a sub-task from quick-add words under a parent task, as `factory task sub`, under the caller's id, so a retry adds one. unread lists the day words kept in the title. 400 for words the parser refuses or an unknown or archived project; 404 for an unknown parent; 409 when the parent is itself a sub-task.",
         "tags": [
           "tasks"
         ],
@@ -14687,10 +14687,17 @@
                   "properties": {
                     "task": {
                       "type": "object"
+                    },
+                    "unread": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     }
                   },
                   "required": [
-                    "task"
+                    "task",
+                    "unread"
                   ],
                   "additionalProperties": false
                 }
