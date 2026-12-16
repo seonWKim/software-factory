@@ -12,6 +12,7 @@ import { type AgentRunResult, type AgentRunSpec, type PackCheckPoint, type PackG
 import { type SandboxHandle } from "../shared/sandbox.js";
 import { wrapperSeedFields } from "./toolchain-seeds.js";
 import { LiveTranscript } from "./live-transcript.js";
+import { stepProgress } from "./runner-git.js";
 import { outputRecorder, RunFailure, RunPaused, addUsage, tail } from "./support.js";
 
 /** The agent step and the pack checks around it, moved out of Worker; Worker keeps one-line delegates. */
@@ -51,8 +52,8 @@ export async function agent(w: Worker,
   const contexts = runContexts(role.role ?? run.kind, w.cfg, w.live.values().contexts, w.live.values().contexts_enabled, (c, denied) => w.d.log.warn("context not mounted: it overlaps a denied path", { run_id: run.id, context: c.name, path: c.path, denied })), declared = await w.roleSpec(role.role ?? run.kind).then((r) => ({ ...r, system_prompt: r.system_prompt + contextsSentence(contexts) }));
   await packChecks(w, "before_agent", run, item, handle, signal);
   const on_tool_call = role.gate_hooks && packGate(w, "on_tool_call", run, item, handle);
-  const liveBefore = await w.liveUntracked(handle);
-  const live = new LiveTranscript(w.d, { item: item.id, run: run.id, step }); // the output so far, while the step runs
+  const liveBefore = await w.liveUntracked(handle), seeds = await wrapperSeedFields(w.cfg, w.d, handle, w.slotEnv()); // the seeds before the watchers start, so a failed seed leaves none running
+  const live = new LiveTranscript(w.d, { item: item.id, run: run.id, step }), progress = stepProgress(w, run, handle, signal, outputRecorder(w.d, run, w.cfg.stall_ms ?? STALL_DEFAULTS.stall_ms)); // the output so far, while the step runs; its last output and progress (design 05-restarts)
   const result = await w.d.runner.run({
     run_id: run.id, work_item_id: item.id, role: run.kind,
     sandbox: handle,
@@ -66,14 +67,14 @@ export async function agent(w: Worker,
     first_output_ms: w.cfg.first_output_ms ?? STALL_DEFAULTS.first_output_ms,
     signal: AbortSignal.any([signal, live.stop.signal, ...(pause ? [pause] : [])]),
     live: live.push,
-    on_output: outputRecorder(w.d, run, w.cfg.stall_ms ?? STALL_DEFAULTS.stall_ms),
+    on_output: progress.on_output,
     ...declared,
     ...role,
     ...(role.gate_hooks ? { gate_hooks: { ...role.gate_hooks, ...(on_tool_call ? { on_tool_call } : {}), results: stopCheckResults(w.d.store, run) }, test_slot: w.testSlots.slot(run).forRound("stop") } : {}), // the Stop check's full test runs under the slot; its finished results are stored per head
     env_allowlist: { ...role.env_allowlist, ...w.slotEnv() },
-    ...readOnlyRunFields(w.cfg, contexts.map((c) => c.path)), ...(await wrapperSeedFields(w.cfg, w.d, handle, w.slotEnv())), // design 05-sandbox.md: read-only fields, wrapper seeds
+    ...readOnlyRunFields(w.cfg, contexts.map((c) => c.path)), ...seeds, // design 05-sandbox.md: read-only fields, wrapper seeds
     ...(session ? { session } : {}),
-  }).finally(() => live.close());
+  }).finally(() => { live.close(); progress.stop(); });
   // Counted before anything below can fail the run, so a failed run keeps what this call used.
   const meter = w.meters.get(run);
   if (meter) addUsage(meter, result.usage);
