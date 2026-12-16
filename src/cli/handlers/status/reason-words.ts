@@ -71,7 +71,7 @@ export const TIMELINE_WORDS: Record<string, string> = {
   standing_approved: "Approved by a standing rule",
   delivery_failed: "Delivering the change failed",
   empty_diff: "The step changed nothing",
-  lease_expired: "The run's lease expired: the worker stopped without a heartbeat",
+  lease_expired: "The step stopped responding, so the factory took it back and will try again",
   revise_queued: "Feedback queued for the next run",
   human_verdict: "{who} recorded a verdict",
 };

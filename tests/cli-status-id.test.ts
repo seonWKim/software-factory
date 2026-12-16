@@ -60,7 +60,7 @@ describe("factory status <id>", () => {
       { title: null, id: "wi_adb576cd1111", verdicts: [{ state_change_id: "c2", verdict: "accept" }] },
     );
     expect(lines[0]).toBe("(no title) (adb576cd)");
-    expect(lines[1]).toMatch(/\(no change\) {2}The run's lease expired: the worker stopped without a heartbeat$/);
+    expect(lines[1]).toMatch(/\(no change\) {2}The step stopped responding, so the factory took it back and will try again$/);
     expect(lines[2]).toMatch(/\(no change\) {2}You recorded a verdict: accept$/);
   });
 
