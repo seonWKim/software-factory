@@ -11,6 +11,11 @@ import { PROJECT_KEY, newStore, w1 } from "./helpers/store.js";
 import { latestSpec } from "../src/shared/commands.js";
 import { storedAnswers } from "../src/shared/command-notes.js";
 import { answers } from "./helpers/local-cli.js";
+import { REGISTRY } from "../src/api/index.js";
+import { callCapability } from "../src/api/registry.js";
+import { waitingSpec } from "../src/ui/commands.js";
+import { Withholder } from "../src/ui/withhold.js";
+import type { ServerDeps } from "../src/ui/server.js";
 
 const ME = "local:me@example.com" as UserId;
 const D1 = { question: "Fail the job, or only warn?", reason: "r", options: ["Fail the job", "Only warn"], default: "Fail the job", owner_only: false };
@@ -58,21 +63,37 @@ describe("a re-plan that adds a decision (CLI and item API)", () => {
     expect(storedAnswers(approval?.detail ?? null).map((a) => a.answer)).toEqual(["Only warn", "lint"]);
   });
 
-  it("a re-plan requested while the first plan is unapplied: the plan shown and the list checked agree", async () => {
+  it("a later triage run the controller ignored does not replace the plan the comment shows", async () => {
     const h = await harness();
     const id = (await h.run({ action: "create", title: "t", bodyFile: "b" })).lines[0] as WorkItemId;
-    await h.finish([D1]);
-    await h.run({ action: "command", command: "revise", id, text: "also name the step" });
-    await h.controller.tickCommands();
-    await h.controller.tickRuns();
     await h.triage([D1, D2]);
-    await h.controller.tickRuns();
-    const it = await h.store.getWorkItem(id);
-    const n = latestSpec(await h.store.listRuns(id))?.decision_items?.length ?? 0;
-    const shown = (await h.store.listRuns(id)).filter((r) => r.kind === "triage").map((r) => `${r.status}/${r.acknowledged_at !== null}`);
-    throw new Error(JSON.stringify([shown, (await h.store.listStateChanges(id)).map((c) => c.reason)]));
-    expect({ stage: it?.stage, n, shown }).toEqual({ stage: "READY", n: 2, shown: expect.anything() });
+    expect(await h.store.getWorkItem(id)).toMatchObject({ stage: "READY", blocked_reason: "spec_pending" });
+    // A second triage run (a re-plan that raced the first) finishes with one decision, after the item left NEW.
+    await h.store.enqueueRun({ work_item_id: id, kind: "triage", idempotency_key: `${id}:triage:late` });
+    await h.triage([D1]);
+    expect(await h.store.getWorkItem(id)).toMatchObject({ stage: "READY", blocked_reason: "spec_pending" });
+    const runs = await h.store.listRuns(id);
+    const changes = await h.store.listStateChanges(id);
+    expect(latestSpec(runs, changes)?.decision_items).toHaveLength(2);
     const r = await h.run({ action: "command", command: "approve", id, text: "1: Only warn\n2: lint" });
     expect(r.code).toBe(0);
+    await h.controller.tickCommands();
+    const approval = (await h.store.listStateChanges(id)).find((c) => c.reason === "spec_approved");
+    expect(storedAnswers(approval?.detail ?? null).map((a) => a.answer)).toEqual(["Only warn", "lint"]);
+  });
+
+  it("the item page's plan and `task show`'s spec list exactly the decisions `/approve` checks", async () => {
+    const h = await harness();
+    const id = (await h.run({ action: "create", title: "t", bodyFile: "b" })).lines[0] as WorkItemId;
+    await h.triage([D1, D2]);
+    await h.store.enqueueRun({ work_item_id: id, kind: "triage", idempotency_key: `${id}:triage:late` });
+    await h.triage([D1]); // finishes after the plan was commented: ignored
+    const runs = await h.store.listRuns(id), changes = await h.store.listStateChanges(id), item = (await h.store.getWorkItem(id))!;
+    const stored = latestSpec(runs, changes)?.decision_items?.map((d) => d.text);
+    expect(stored).toEqual([D1.question, D2.question]);
+    const page = await callCapability(REGISTRY, { clock: new FakeClock(), store: h.store, scanner: cleanScanner } as unknown as ServerDeps, "items.plan", { id }, new Withholder(cleanScanner));
+    expect((page.value as { decisions: { question: string }[] }).decisions.map((d) => d.question)).toEqual(stored);
+    const show = await waitingSpec(item, runs, async (v) => v, changes);
+    expect(show?.decisions.map((d) => d.question)).toEqual(stored);
   });
 });

@@ -224,7 +224,8 @@ async function applyNow(d: UiDeps, r: AppCommandRequest, item: WorkItem): Promis
  */
 async function overCapApprove(d: UiDeps, item: WorkItem): Promise<boolean> {
   const it = (await d.store.getWorkItem(item.id)) ?? item, runs = await d.store.listRuns(it.id);
-  return overCap(it, runs, await d.store.listStateChanges(it.id), latestSpec(runs), await projectCaps(d, it.project)) !== null;
+  const changes = await d.store.listStateChanges(it.id);
+  return overCap(it, runs, changes, latestSpec(runs, changes), await projectCaps(d, it.project)) !== null;
 }
 
 /** A project's size caps as the controller reads them (storedProjectCaps): the over-cap checks of the request path and the item API. */
@@ -406,7 +407,7 @@ export async function itemCommands(
 
 /** The over-cap figures of an Approve on `it` (overCap): its size, the caps in force and the one-time cap; null when not over or no size was recorded. */
 function overCapRow(it: WorkItem, runs: readonly Run[], changes: readonly StateChange[], caps: SplitLimits): OverCapSizes | null {
-  const over = overCap(it, runs, changes, latestSpec(runs), caps);
+  const over = overCap(it, runs, changes, latestSpec(runs, changes), caps);
   return over && "at" in over ? { sizes: over.sizes, caps: over.caps, one_time_cap: over.one_time_cap } : null;
 }
 
@@ -432,12 +433,12 @@ export async function needsYouCommands(
 /**
  * The item API's `spec` (issue #526): the In short and the decisions of a spec waiting for approval (or at the
  * revision limit), from the latest applied triage run's stored output; null for any other item. Every text passes
- * `text` (the Withholder). Store reads only: the caller passes the item's runs.
+ * `text` (the Withholder). Store reads only: the caller passes the item's runs and state changes (an ignored run is no plan).
  */
-export async function waitingSpec(it: WorkItem, runs: readonly Run[], text: (v: string | null) => Promise<string | null>) {
+export async function waitingSpec(it: WorkItem, runs: readonly Run[], text: (v: string | null) => Promise<string | null>, changes: readonly StateChange[] = []) {
   const phase = phaseOf(it);
   if (phase !== "spec_pending" && phase !== "max_revisions") return null;
-  const spec = latestSpec(runs);
+  const spec = latestSpec(runs, changes);
   if (!spec) return null;
   const decisions = [];
   for (const d of spec.decision_items ?? []) {

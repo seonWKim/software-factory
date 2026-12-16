@@ -441,8 +441,15 @@ export function approveRefusal(it: ItemState): string | null {
  * from the run's stored output; null when there is none or it no longer parses. Store reads only: the caller passes
  * the item's runs.
  */
-export function latestSpec(runs: readonly Run[]): TriageOutput | null {
-  const run = runs.filter((r) => r.kind === "triage" && r.outcome?.status === "succeeded" && r.acknowledged_at !== null).at(-1);
+export const IGNORED = "run_ignored";
+
+/**
+ * The plan the item shows and `/approve` checks: the newest succeeded, acknowledged triage run, unless the controller acked it as
+ * ignored (it finished after the item left NEW, so its spec was never commented). Pass the item's state changes to see those.
+ */
+export function latestSpec(runs: readonly Run[], changes: readonly StateChange[] = []): TriageOutput | null {
+  const skipped = new Set(changes.filter((c) => c.reason === IGNORED).map((c) => c.detail?.run_id));
+  const run = runs.filter((r) => r.kind === "triage" && r.outcome?.status === "succeeded" && r.acknowledged_at !== null && !skipped.has(r.id)).at(-1);
   if (run?.outcome?.status !== "succeeded") return null;
   const parsed = parseTriage(run.outcome.data.spec);
   return parsed.ok ? parsed.value : null;

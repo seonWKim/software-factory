@@ -46,7 +46,7 @@ export const ITEMS_DETAIL: readonly Declared[] = [
     run: async (c, i) => {
       const w = await c.d.store.getWorkItem(i.id as never);
       if (w === null) return refuse(404, "Not found.");
-      const spec = latestSpec(await c.d.store.listRuns(w.id));
+      const spec = latestSpec(await c.d.store.listRuns(w.id), await c.d.store.listStateChanges(w.id));
       // waiting is items.get's own why.next_actor; a detail that cannot be read leaves it false, the plan still answers.
       const detail = await viaApi(c, "/api/v1/items/:id", i).catch(() => null);
       const waiting = detail !== null && !("status" in detail) && (detail.item as { why?: { next_actor?: unknown } } | undefined)?.why?.next_actor === "human";
