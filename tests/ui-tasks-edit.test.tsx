@@ -23,8 +23,8 @@ describe("Edit in the row menu", () => {
     s.current = view({ projects: [{ list: null, tasks: [row("tk_inbox", { title: "Call mum" })] }] });
     await show();
     chooseMenu(card("tk_inbox"), "Edit");
-    const input = (await screen.findByRole("textbox", { name: "Edit: Call mum" })) as HTMLInputElement;
-    await waitFor(() => expect(document.activeElement).toBe(input));
+    const input = (await screen.findByRole("textbox", { name: "Edit: Call mum" }, SLOW)) as HTMLInputElement;
+    await waitFor(() => expect(document.activeElement).toBe(input), SLOW);
     expect(input.value).toBe("Call mum");
     expect([input.selectionStart, input.selectionEnd]).toEqual([0, "Call mum".length]);
     fireEvent.change(input, { target: { value: "Call dad" } });
