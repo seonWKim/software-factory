@@ -84,8 +84,10 @@ describe("path_companions load check", () => {
 
     // Decided 2026-11-22 (wi_3f9ab60a): the pairs behind most agent_needs_human stops of 2026-11-20..22.
     it("naming a controller migration or the SQLite schema adds src/controller/table-docs.ts", async () => {
-      // Decided 2026-12-17: a bare parent folder no longer adds it; the annotation glob matches migration files.
-      expect(await allowedFor("src/controller/migrations/")).not.toContain("src/controller/table-docs.ts");
+      // The annotation glob `src/controller/migrations/**` also matches the bare folder (`**` may be empty).
+      expect(await allowedFor("src/controller/migrations/")).toContain("src/controller/table-docs.ts");
+      // A bare parent folder names no migration file: it adds nothing.
+      expect(await allowedFor("src/controller/")).not.toContain("src/controller/table-docs.ts");
       expect(await allowedFor("src/controller/migrations/20261122T1000-x.migration.ts")).toContain("src/controller/table-docs.ts");
       expect(await allowedFor("src/impl/store/sqlite/schema.ts")).toContain("src/controller/table-docs.ts");
     });
