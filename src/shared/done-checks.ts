@@ -23,7 +23,7 @@ export const DONE_CHECKS_SCHEMA = {
     properties: {
       line: { type: "string", description: "The done-when line, exactly as written in done_criteria: never split, merged or reworded." },
       command: { type: "string", description: "One of the repo's check commands, as its text, when it checks the line." },
-      test_file: { type: "string", description: "A test file under tests/ that checks the line; never a `<stamp>` name (use a command)." },
+      test_file: { type: "string", description: "A *.test.ts or *.test.tsx file under tests/ that checks the line (never a helper); never a `<stamp>` name (use a command)." },
       new: { const: true, description: "With test_file: the file does not exist on the base and the change creates it; list it in allowed_paths." },
       manual: { const: true, description: "Only when no command or test file can check the line: a person checks it." },
       reason: { type: "string", description: "With manual: why a person checks the line." },
@@ -32,10 +32,13 @@ export const DONE_CHECKS_SCHEMA = {
 };
 
 /** A safe repo-relative path under `tests/`: no absolute path, no empty, `.` or `..` segment. */
-const isTestFile = (p: string): boolean => {
+const isTestsPath = (p: string): boolean => {
   const parts = p.split("/");
   return parts.length > 1 && parts[0] === "tests" && parts.every((s) => s !== "" && s !== "." && s !== "..");
 };
+
+/** A safe path under `tests/` that names a `*.test.ts` or `*.test.tsx` file: the only files vitest runs as tests. */
+const isTestFile = (p: string): boolean => isTestsPath(p) && /\.test\.tsx?$/.test(p);
 
 const FORMS = "must be {line, command}, {line, test_file}, {line, test_file, new: true} or {line, manual: true, reason}";
 const filled = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
@@ -74,7 +77,8 @@ function parseEntry(e: unknown, lines: readonly string[], i: number, at: string,
     return { line, command: o.command.trim() };
   }
   if (keys === "test_file" || (keys === "new,test_file" && o.new === true)) {
-    if (typeof o.test_file !== "string" || !isTestFile(o.test_file)) return `${at}.test_file: must be a repo-relative path under tests/`;
+    if (typeof o.test_file !== "string" || !isTestsPath(o.test_file)) return `${at}.test_file: must be a repo-relative path under tests/`;
+    if (!isTestFile(o.test_file)) return `${at}.test_file: \`${o.test_file}\` is not a test file; name a *.test.ts or *.test.tsx file under tests/ (a helper is checked by a repo command or the test files that import it)`;
     if (o.test_file.includes(STAMP_PLACEHOLDER)) return `${at}.test_file: a \`${STAMP_PLACEHOLDER}\` file has no name yet; check the line with a check command`;
     return { line, test_file: o.test_file, ...(o.new === true ? { new: true as const } : {}) };
   }

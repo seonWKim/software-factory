@@ -75,7 +75,7 @@ function stageLabel(stage: string): string {
 
 /** The bar tooltip's lines: what is known only; an unknown field is left out, never shown as 0. */
 export function runTipLines(run: WindowRun, now: number, attempt: WindowAttempt | null = null): string[] {
-  const lines = [titleOf(run.item_title), run.work_item_id, t("workers.tip.run", { kind: runKindLabel(run.kind), status: runStatusLabel(run.status) })];
+  const lines = [titleOf(run.item_title), t("workers.tip.run", { kind: runKindLabel(run.kind), status: runStatusLabel(run.status) })];
   const started = run.started_at === null ? NaN : Date.parse(run.started_at);
   if (!Number.isNaN(started)) lines.push(t("workers.tip.started", { time: localDateTime(run.started_at!) }));
   if (run.finished_at !== null) {
@@ -93,19 +93,19 @@ export function runTipLines(run: WindowRun, now: number, attempt: WindowAttempt 
   return lines;
 }
 
-/** The node tooltip's lines: title, id, stage, and the blocked reason when there is one. */
+/** The node tooltip's lines: title, stage, and the blocked reason when there is one. */
 export function nodeTipLines(node: GraphNode): string[] {
-  const lines = [titleOf(node.title), node.id, t("workers.tip.stage", { stage: stageLabel(node.stage) })];
+  const lines = [titleOf(node.title), t("workers.tip.stage", { stage: stageLabel(node.stage) })];
   if (node.blocked_reason) lines.push(t("workers.tip.blocked", { reason: termLabel(node.blocked_reason) }));
   return lines;
 }
 
-/** Tooltip text: the first line (the title) in bold, the id in mono, the rest plain. */
+/** Tooltip text: the first line (the title) in bold, the rest plain. */
 function TipText({ lines }: { lines: string[] }) {
   return (
     <span className="flex flex-col gap-0.5 text-left">
       {lines.map((l, i) => (
-        <span key={i} className={cn(i === 0 && "font-semibold", i === 1 && "font-mono break-all")}>{l}</span>
+        <span key={i} className={cn(i === 0 && "font-semibold")}>{l}</span>
       ))}
     </span>
   );
@@ -200,7 +200,7 @@ export function Timeline({ data, windowMs, highlight }: { data: WindowRuns; wind
                     {/* The link is the bar's hit area, centred on it and at least 24x24px (the small-target rule); the drawn bar keeps its time width. */}
                     <Link
                       href={itemPath(run.work_item_id)}
-                      aria-label={`${lines[0]}: ${lines[2]}`}
+                      aria-label={`${lines[0]}: ${lines[1]}`}
                       data-run={run.id}
                       data-highlight={lit ? "true" : undefined}
                       className={cn(TIMELINE_LINK, "absolute top-1/2 left-1/2 h-full min-h-6 w-full min-w-6 -translate-x-1/2 -translate-y-1/2", FOCUS)}

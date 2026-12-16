@@ -67,6 +67,7 @@ const storage = {
   },
 };
 const runs = new Map(detail.runs.map((r) => [r.id, r]));
+let transcriptWorker = "host:1:0";
 const fakeStore = {
   async listRuns() {
     return detail.runs.map((r) => ({
@@ -75,7 +76,7 @@ const fakeStore = {
     }));
   },
   async listRunAttempts() {
-    return [...runs.values()].map((r) => ({ run_id: r.id, attempt: 2, worker_id: "host:1:0" }));
+    return [...runs.values()].map((r) => ({ run_id: r.id, attempt: 2, worker_id: transcriptWorker }));
   },
 };
 const scanner = new PatternEgressScanner(async () => []);
@@ -83,6 +84,7 @@ let bodies: string[] = [];
 
 beforeEach(() => {
   bodies = [];
+  transcriptWorker = "host:1:0";
   storage.ranges = [];
   history.replaceState(null, "", "/app/");
   vi.spyOn(document, "visibilityState", "get").mockImplementation(() => "visible");
@@ -160,6 +162,25 @@ describe("transcript view", () => {
     expect(outcome.compareDocumentPosition(steps[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(steps.map((s) => s.getAttribute("data-step"))).toEqual(["system", "text", "tool_use", "tool_result", "tool_use", "tool_result", "tool_use", "tool_result", "text", "result"]);
     expect(steps[6]!.textContent).toContain("npm test");
+  });
+
+  it("the footer names the worker as plain 'worker N', never the raw ID, as the Runs row does", async () => {
+    transcriptWorker = "host:123:4";
+    mount(`/app/items/${ITEM}/runs/${FAILED}`);
+    const outcome = await screen.findByRole("status", { name: "Run outcome" });
+    expect(outcome.textContent).toContain("worker 4");
+    expect(outcome.textContent).not.toContain("host:123:4");
+    expect(document.body.textContent).not.toContain("host:123:4");
+  });
+
+  it("the Runs row and the transcript footer name the same worker the same way", async () => {
+    mount(`/app/items/${ITEM}`);
+    const table = await screen.findByRole("table", { name: "Runs" });
+    const row = table.querySelector(`tr[data-run="${FAILED}"]`)!;
+    expect(row.textContent).toContain("worker 0");
+    fireEvent.click(within(row as HTMLElement).getByRole("link", { name: "Open" }));
+    const outcome = await screen.findByRole("status", { name: "Run outcome" });
+    expect(outcome.textContent).toContain("worker 0");
   });
 
   it("collapses assistant text past five lines and tool results by default, and highlights errors", async () => {
