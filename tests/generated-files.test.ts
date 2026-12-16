@@ -1,5 +1,21 @@
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import type { FactoryConfig } from "../src/shared/config-types.js";
+import type { AgentRunSpec } from "../src/shared/agent-runner.js";
+import type { WorkItem, WorkerId } from "../src/shared/types.js";
+import { ControllerRole } from "../src/runtime/roles/controller-role.js";
+import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
+import { FakeClock } from "../src/impl/clock/fake-clock.js";
+import { FakeForge } from "./helpers/fakes/forge.js";
+import { FakeAuth, FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
+import { FakeSource } from "./helpers/fakes/source.js";
+import { alice, cleanScanner, config, issueRef, recordingLog } from "./helpers/fakes/config.js";
+import { git, gitTemplate } from "./helpers/git-fixture.js";
+import { GitPushBroker, RecordingSandbox, commitFile, spec as baseSpec } from "./helpers/pre-push-harness.js";
+import { issue, newStore, system } from "./helpers/store.js";
+import { pipeline } from "./helpers/harness.js";
 import { RunFailure } from "../src/worker/support.js";
 import { Worker } from "../src/worker/runner.js";
 import { bothChangedSources, isGeneratedPath, onlyGenerated, rebuildGenerated, takeGenerated, withoutGenerated } from "../src/worker/generated.js";
@@ -153,5 +169,169 @@ describe("generated conflicts are rebuilt, not merged by hand", () => {
     expect(() => checkConfigKeys({ generated_command: CMD })).not.toThrow();
     const cfg = JSON.parse(readFileSync(new URL("../factory.config.json", import.meta.url), "utf8"));
     expect(cfg.generated_command).toEqual(CMD);
+  });
+});
+
+// The merge paths on real git with fakes: a FakeRunner stands in for the model, and a shell script for
+// `npm run gen:api`: it writes both generated files from the sources (src/*.src).
+const GEN_SH = "mkdir -p docs/api web/src/api && cat src/*.src > docs/api/openapi.json && cat src/*.src > web/src/api/generated.ts";
+const GEN_CMD = ["sh", "-c", GEN_SH];
+const regen = (dir: string) => execFileSync("sh", ["-c", GEN_SH], { cwd: dir });
+
+/** Writes `files` (and regenerates when a source changed), then commits everything. */
+function commitAll(dir: string, files: Record<string, string>, msg: string): string {
+  for (const [path, text] of Object.entries(files)) writeFileSync(join(dir, path), text);
+  regen(dir);
+  git(dir, "add", "-A");
+  git(dir, "commit", "--quiet", "-m", msg);
+  return git(dir, "rev-parse", "HEAD").trim();
+}
+
+/** A bare origin whose main has src/a.txt, src/s.src and both generated files built from it, and the factory checkout. */
+const genRepos = gitTemplate((root) => {
+  const origin = join(root, "origin.git");
+  const dev = join(root, "dev");
+  git(root, "init", "--quiet", "--bare", "-b", "main", origin);
+  git(root, "clone", "--quiet", origin, dev);
+  commitFile(dev, "README.md", "hi\n", "init");
+  commitFile(dev, "src/a.txt", "a\n", "add a");
+  commitAll(dev, { "src/s.src": "s\n" }, "add the source and its generated files");
+  git(dev, "push", "--quiet", "origin", "main");
+  git(root, "clone", "--quiet", origin, join(root, "repo"));
+});
+
+/**
+ * One implement run: the implementer adds src/x.src (and edits src/a.txt with `editA`) and regenerates; while it
+ * works main adds src/y.src (and edits src/a.txt) and regenerates, so both generated files conflict. `merge` is the
+ * conflict step's agent, called only when the worker asks for one.
+ */
+async function syncRun(o: { command?: string[]; editA?: boolean; merge?: (wd: string, s: AgentRunSpec) => void }) {
+  const clock = new FakeClock();
+  const { store } = await newStore(clock);
+  const root = genRepos.copy();
+  const origin = join(root, "origin.git");
+  const dev = join(root, "dev");
+  const repo = join(root, "repo");
+  const cfg: FactoryConfig = {
+    ...config,
+    repo: { ...config.repo, path: repo, install_commands: [["sh", "-c", "true", "install"]], test_command: ["true"], check_commands: [["sh", "-c", "! grep -rqs '^<<<<<<<' src docs web", "markers"]] },
+    coordination: { ...S, ...(o.command ? { generated_command: o.command } : {}) },
+  };
+  const sandbox = new RecordingSandbox(join(repo, ".worktrees"));
+  const conflictSteps: { prompt: string; execsBefore: number }[] = [];
+  let mainSha = "";
+  const reply = { output: { summary: "changed it", next_steps: "none" } };
+  const runner = new FakeRunner({
+    triage: () => ({ output: { ...baseSpec, allowed_paths: ["src/", ...GEN] } }),
+    implement: (s) => {
+      if (s.prompt.includes("## Merge conflicts")) {
+        conflictSteps.push({ prompt: s.prompt, execsBefore: sandbox.execs.length });
+        o.merge?.(s.sandbox.workdir, s);
+        return reply;
+      }
+      commitAll(s.sandbox.workdir, { "src/x.src": "x\n", ...(o.editA ? { "src/a.txt": "a from the branch\n" } : {}) }, "branch adds x");
+      git(dev, "pull", "--quiet", "--ff-only", "origin", "main");
+      mainSha = commitAll(dev, { "src/y.src": "y\n", ...(o.editA ? { "src/a.txt": "a from main\n" } : {}) }, "main adds y");
+      git(dev, "push", "--quiet", "origin", "main");
+      return reply;
+    },
+    review: () => ({ output: { verdict: "pass", tier: 2, findings: [], summary: "s" } }),
+  });
+  const source = new FakeSource();
+  const broker = new GitPushBroker();
+  const log = recordingLog();
+  const toolEnv = { PATH: process.env.PATH ?? "", HOME: root, GIT_CONFIG_GLOBAL: "/dev/null" };
+  const controller = new ControllerRole({ store, source, forge: new FakeForge(null, broker.calls), auth: new FakeAuth(), clock, config: cfg, log, scanner: cleanScanner });
+  const worker = new Worker({
+    id: "w1" as WorkerId, store, sandbox, runner, broker, storage: new MemoryStorage(), clock, config: cfg,
+    prompts: { triage: "T", implement: "I", review: "R", resolve: "S" }, log, scanner: cleanScanner, toolEnv, awake: new NoKeepAwake(),
+  });
+  const step = async () => {
+    await controller.tickIntake();
+    while (await worker.tick()) await controller.tickRuns();
+    await controller.tickRuns();
+  };
+  const src = issueRef(5);
+  source.queue.push({ kind: "item_requested", source: src, requester: alice, title: "t", body: "b" });
+  await step();
+  source.queue.push({ kind: "spec_approved", source: src, comment_id: "500", approver: alice });
+  await step();
+  const item = (await store.getWorkItemBySource("github_issue", src.id))!;
+  const branch = `refs/heads/factory/${item.id}`;
+  /** A checkout of the pushed branch; `fresh` is whether running the command there changes nothing. */
+  const pushed = () => {
+    const out = join(root, "check");
+    git(root, "clone", "--quiet", "--branch", `factory/${item.id}`, origin, out);
+    regen(out);
+    return { dir: out, fresh: git(out, "status", "--porcelain").trim() === "" };
+  };
+  /** Whether any ref on origin other than main holds main's new commit, i.e. a merge was committed and stored. */
+  const mergeStored = () => git(origin, "for-each-ref", "--format=%(refname)").split("\n").filter((r) => r && r !== "refs/heads/main")
+    .some((r) => { try { git(origin, "merge-base", "--is-ancestor", mainSha, r); return true; } catch { return false; } });
+  const runs = (await store.listRuns(item.id as WorkItem["id"])).filter((r) => r.kind === "implement");
+  return { item, branch, origin, store, sandbox, runner, conflictSteps, pushed, mergeStored, runs, mainSha: () => mainSha };
+}
+
+const at = (execs: { cmd: string }[], p: (c: string) => boolean, from = 0) => execs.findIndex((e, i) => i >= from && p(e.cmd));
+const lastAt = (execs: { cmd: string }[], p: (c: string) => boolean) => execs.map((e) => p(e.cmd)).lastIndexOf(true);
+const isGen = (c: string) => c === GEN_CMD.join(" ");
+const isMergeCommit = (c: string) => c.includes("commit --no-edit");
+
+describe("the implement sync rebuilds generated files (real git, fake model and command)", { timeout: 60_000 }, () => {
+  it("a conflict only in the two generated files merges with no model call, and the result equals a fresh run of the command", async () => {
+    const f = await syncRun({ command: GEN_CMD });
+    expect(f.item.stage).toBe("REVIEW");
+    expect(f.conflictSteps).toEqual([]);
+    expect(f.runner.specs.map((s) => s.role).filter((r) => r === "resolve")).toEqual([]);
+    const out = f.pushed();
+    expect(out.fresh).toBe(true);
+    expect(readFileSync(join(out.dir, "docs/api/openapi.json"), "utf8")).toBe("s\nx\ny\n");
+    // install, then the command, then the merge commit
+    const ex = f.sandbox.execs;
+    const gen = at(ex, isGen);
+    expect(gen).toBeGreaterThan(at(ex, (c) => c.startsWith("sh -c true install")));
+    expect(at(ex, isMergeCommit, gen)).toBeGreaterThan(gen);
+    expect(await f.store.conflictCounts(f.item.project)).toEqual(new Map());
+  });
+
+  it("a failing command stops the merge with a message naming it, and no half-merged generated file is committed", async () => {
+    const failing = ["sh", "-c", "echo boom; exit 4"];
+    const f = await syncRun({ command: failing });
+    const run = f.runs[0]!;
+    expect(run.outcome?.status).toBe("failed");
+    expect(JSON.stringify(run.outcome)).toContain("echo boom; exit 4");
+    expect(JSON.stringify(run.outcome)).toMatch(/exit(ed)? (code )?4/);
+    expect(f.conflictSteps).toEqual([]);
+    expect(f.mergeStored()).toBe(false);
+  });
+
+  it("a generated file and another file conflict: only the other goes to the agent, and the command runs after its resolution, before the commit", async () => {
+    const f = await syncRun({
+      command: GEN_CMD, editA: true,
+      merge: (wd) => { writeFileSync(join(wd, "src/a.txt"), "a merged\n"); git(wd, "add", "--", "src/a.txt"); },
+    });
+    expect(f.item.stage).toBe("REVIEW");
+    expect(f.conflictSteps).toHaveLength(1);
+    const prompt = f.conflictSteps[0]!.prompt;
+    expect(prompt).toContain("- `src/a.txt`");
+    expect(prompt).not.toContain("- `docs/api/openapi.json`");
+    expect(prompt).not.toContain("- `web/src/api/generated.ts`");
+    const ex = f.sandbox.execs;
+    const gen = at(ex, isGen, f.conflictSteps[0]!.execsBefore);
+    expect(gen).toBeGreaterThanOrEqual(f.conflictSteps[0]!.execsBefore);
+    expect(lastAt(ex, isMergeCommit)).toBeGreaterThan(gen);
+    const out = f.pushed();
+    expect(out.fresh).toBe(true);
+    expect(readFileSync(join(out.dir, "src/a.txt"), "utf8")).toBe("a merged\n");
+    // Only the hand-merged file is a learned conflict.
+    expect([...(await f.store.conflictCounts(f.item.project)).keys()]).toEqual(["src/a.txt"]);
+  });
+
+  it("with no generated_command the generated files go to the agent as before, and the command never runs", async () => {
+    const f = await syncRun({ editA: true, merge: (wd) => { writeFileSync(join(wd, "src/a.txt"), "a merged\n"); regen(wd); git(wd, "add", "-A"); } });
+    expect(f.item.stage).toBe("REVIEW");
+    expect(f.conflictSteps).toHaveLength(1);
+    expect(f.conflictSteps[0]!.prompt).toContain("- `docs/api/openapi.json`");
+    expect(f.sandbox.execs.some((e) => isGen(e.cmd))).toBe(false);
   });
 });
