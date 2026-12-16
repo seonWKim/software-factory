@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../web/src/App.js";
+import { en } from "../web/src/i18n/en.js";
 
 // The Restart app button (design 09-dashboard-item-commands): on a merged item's page when the item API lists a
 // `restart` command (repo.restart_command set), it sends `restart` with no note, as `factory restart` does; the
@@ -81,10 +82,10 @@ describe("item page: Restart app", () => {
     await restartButton();
     expect(await screen.findByText("Restart queued; its result is posted in the thread")).not.toBeNull();
     first.unmount();
-    body = detail({ replies: [{ seq: 5, command: "restart", created_at: AT, handled_at: AT, refusal: "`restart` was not applied: the item is not merged into the base." }] });
+    body = detail({ replies: [{ seq: 5, command: "restart", created_at: AT, handled_at: AT, refusal: "`restart` was not applied: the item is not merged into the base.", refusal_code: null }] });
     mount();
     await restartButton();
-    expect(await screen.findByText(/the item is not merged into the base/)).not.toBeNull();
+    expect(await screen.findByText(en["refusal.none"])).not.toBeNull();
   });
 
   it("a viewer who may not send it sees it disabled with the reason", async () => {

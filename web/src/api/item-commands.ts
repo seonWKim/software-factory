@@ -1,6 +1,7 @@
 // An item's thread, transcript and spec, and its commands: GET /api/v1/items/:id/runs/:run/transcript and
 // POST /api/v1/items/:id/commands (postCommand).
 
+import { REFUSAL_CODES, type RefusalCode } from "../../../src/shared/commands.js";
 import { t } from "../i18n/index.js";
 import { HttpError, postJson } from "./client.js";
 import { API } from "./routes.js";
@@ -102,6 +103,8 @@ export interface ItemCommand {
   allowed: boolean;
   /** Why not, in the controller's refusal words; null when allowed. */
   reason: string | null;
+  /** The code of that refusal (always `not_allowed`); null when allowed. */
+  reason_code?: RefusalCode | null;
   /** The item stopped the same way three times or more: its main action is Revise or Reject, not Retry (primaryOf). */
   repeated_stop?: boolean;
   /** The plan at the gate changes no file here: there is no Approve, and the main action is Reject (primaryOf). */
@@ -134,25 +137,35 @@ export interface CommandReply {
   created_at: string;
   handled_at: string | null;
   refusal: string | null;
+  /** The refusal's code; null when the reply was stored before codes existed, or has no refusal. */
+  refusal_code?: RefusalCode | null;
 }
 
-/**
- * A refusal as the page shows it (issue #528): plain text, the controller's backticks dropped, and each item ID as
- * its 8-character short ID (design-system/writing.md: no raw IDs). The stored text keeps them, as GitHub, Slack and
- * the CLI show it. The refusal of a plan that changes no file here (NO_FILES_REFUSAL, src/shared/commands.ts) names
- * commands and a field, so the page says it in its own words.
- */
-export function plainRefusal(text: string): string {
-  if (/\bthe plan changes no file in this repo\b/.test(text)) return t("commands.changesNothing");
+/** Server text in plain words (issue #528): the controller's backticks dropped, and each item ID as its 8-character short ID (design-system/writing.md: no raw IDs). The stored text keeps them, as GitHub, Slack and the CLI show it. */
+export function plainText(text: string): string {
   return text.replace(/`/g, "").replace(/\bwi_([0-9a-z]{8})[0-9a-z]*\b/g, "$1");
+}
+
+/** The codes whose refusal keeps the controller's detail beside the wording: a merge refusal and a grant refusal. */
+const DETAIL_CODES: readonly string[] = ["merge", "not_allowed"];
+
+/**
+ * A refusal as the page shows it (design 09-dashboard-item-actions): the plain wording of its code, never the
+ * controller's words, which name commands and fields. A merge or grant refusal keeps its detail after ": ", cleaned
+ * as `plainText`. A null code, or one this page does not know (stored before codes existed), says `refusal.none`.
+ */
+export function plainRefusal(code: string | null | undefined, text?: string | null): string {
+  if (code == null || !(REFUSAL_CODES as readonly string[]).includes(code)) return t("refusal.none");
+  const wording = t(`refusal.${code as RefusalCode}`);
+  return DETAIL_CODES.includes(code) && text ? `${wording}: ${plainText(text)}` : wording;
 }
 
 /**
  * A failed request in plain words (design 09-dashboard-components): the server's text when it sent one, cleaned as
- * `plainRefusal` does; otherwise one sentence for the status, with a next step.
+ * `plainText` does; otherwise one sentence for the status, with a next step.
  */
 export function plainStatus(status: number, serverText?: string | null): string {
-  if (serverText) return plainRefusal(serverText);
+  if (serverText) return plainText(serverText);
   if (status === 400 || status === 422) return t("plain.rejected");
   if (status === 401 || status === 403) return t("plain.notAllowed");
   if (status === 404) return t("plain.notFound");
@@ -184,7 +197,7 @@ export interface RequestState {
  * controller), the item's `state` after it and the `refusal` in the controller's words.
  */
 type CommandResult =
-  | { ok: true; seq: number; outcome?: string; state?: RequestState; refusal?: string | null }
+  | { ok: true; seq: number; outcome?: string; state?: RequestState; refusal?: string | null; refusal_code?: RefusalCode | null }
   | { ok: false; error: string };
 
 /**
@@ -194,10 +207,10 @@ type CommandResult =
 export async function postCommand(token: string, id: string, command: string, note: string, proposal?: string): Promise<CommandResult> {
   const text = note.trim();
   const body = proposal !== undefined ? { command, proposal } : text ? { command, note: text } : { command };
-  const r = await postJson<{ seq?: number; error?: string; outcome?: string; state?: RequestState; refusal?: string | null }>(API.itemCommands(id), token, body);
+  const r = await postJson<{ seq?: number; error?: string; outcome?: string; state?: RequestState; refusal?: string | null; refusal_code?: RefusalCode | null }>(API.itemCommands(id), token, body);
   if (r.ok) {
-    const { outcome, state, refusal } = r.value;
-    return { ok: true, seq: r.value.seq ?? 0, ...(outcome ? { outcome } : {}), ...(state ? { state } : {}), ...(refusal ? { refusal } : {}) };
+    const { outcome, state, refusal, refusal_code } = r.value;
+    return { ok: true, seq: r.value.seq ?? 0, ...(outcome ? { outcome } : {}), ...(state ? { state } : {}), ...(refusal ? { refusal } : {}), ...(refusal_code ? { refusal_code } : {}) };
   }
   return { ok: false, error: r.value.error ?? t("api.http", { status: r.status }) };
 }

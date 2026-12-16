@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../web/src/App.js";
+import { en } from "../web/src/i18n/en.js";
 
 // The Run next button (design 05-coordination, 2026-11-22): on the item page of an item with a queued run, a secondary
 // button in the row with the "…" menu; it sends `run-next` with no note, as `factory run-next` does, and the
@@ -73,9 +74,9 @@ describe("item page: Run next", () => {
     const first = mount();
     expect(await screen.findByText("Moved to the front of the queue")).toBeTruthy();
     first.unmount();
-    body = detail({ replies: [{ seq: 5, command: "run-next", created_at: AT, handled_at: AT, refusal: "`run-next` was not applied: the item has no queued run, so nothing changed." }] });
+    body = detail({ replies: [{ seq: 5, command: "run-next", created_at: AT, handled_at: AT, refusal: "`run-next` was not applied: the item has no queued run, so nothing changed.", refusal_code: null }] });
     mount();
-    expect(await screen.findByText(/the item has no queued run, so nothing changed/)).toBeTruthy();
+    expect(await screen.findByText(en["refusal.none"])).toBeTruthy();
   });
 
   it("an item with no queued run has no Run next", async () => {

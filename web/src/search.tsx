@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
-import { API, type ItemDetail, type ItemRow, type Items, type PausesView, type Session, plainRefusal, postResume, postTaskAdd, useApi } from "./api.js";
+import { API, type ItemDetail, type ItemRow, type Items, type PausesView, type Session, plainRefusal, plainText, postResume, postTaskAdd, useApi } from "./api.js";
 import { commandsList } from "./api/generated.js";
 import { Button } from "./components/ui/button.js";
 import { SUB_TITLE } from "./components/ui/card.js";
@@ -116,7 +116,7 @@ function SearchApprove({ row, onClose }: { row: ItemRow; onClose: () => void }) 
   const title = row.title ?? row.id;
   const sent = useRef(false);
   const answer = local.approve;
-  const problem = !answer ? null : "error" in answer ? answer.error : answer.refusal ? plainRefusal(answer.refusal) : null;
+  const problem = !answer ? null : "error" in answer ? plainText(answer.error) : answer.refusal ? plainRefusal(answer.refusal_code, answer.refusal) : null;
   const command = approveOf(row);
   useEffect(() => {
     // Sent once, however often the effect runs; the session's token first.
