@@ -127,30 +127,19 @@ describe("the held-version alarm", () => {
     expect(currentVersion).toBe(4);
   });
 
-  it("Keep the current version opens a Dialog with an optional reason; confirming rejects the held version, and the alarm clears", async () => {
+  it("Keep the current version opens a Dialog with no reason field; confirming rejects the held version, and the alarm clears", async () => {
     const row = await heldAlarm();
     fireEvent.click(within(row).getByRole("button", { name: "Keep the current version" }));
     const dialog = document.querySelector<HTMLElement>("dialog[data-dialog]")!;
     expect(within(dialog).getByRole("heading", { name: "Keep the current version of review-plan?" })).toBeTruthy();
-    const reason = within(dialog).getByLabelText("Reason (optional)") as HTMLTextAreaElement;
-    expect(reason.required).toBe(false);
+    expect(dialog.querySelector("textarea, input")).toBeNull();
     // Nothing is sent until the Dialog is confirmed.
     expect(posts).toEqual([]);
-    fireEvent.change(reason, { target: { value: "The new wording drops the plan checks" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Keep the current version" }));
     await waitFor(() => expect(document.querySelector("[data-held-alarm]")).toBeNull());
-    // The reason stays in the Dialog: it is not stored (decision 1 of the spec).
     expect(posts).toEqual([{ body: { op: "version.settle", ref: "sref_1", version: 4, decision: "reject" }, token: "tok" }]);
     expect(document.querySelector("dialog[data-dialog]")).toBeNull();
     expect(currentVersion).toBe(3);
-  });
-
-  it("Keep the current version with an empty reason still rejects", async () => {
-    const row = await heldAlarm();
-    fireEvent.click(within(row).getByRole("button", { name: "Keep the current version" }));
-    const dialog = document.querySelector<HTMLElement>("dialog[data-dialog]")!;
-    fireEvent.click(within(dialog).getByRole("button", { name: "Keep the current version" }));
-    await waitFor(() => expect(posts.map((p) => p.body.decision)).toEqual(["reject"]));
   });
 
   it("a refusal shows in plain words and the alarm stays", async () => {
