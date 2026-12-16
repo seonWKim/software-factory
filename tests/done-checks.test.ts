@@ -87,6 +87,15 @@ describe("parseTriage and done_checks", () => {
     }
   });
 
+  it("refuses a helper under tests/ and accepts a .test.tsx file", () => {
+    const helper = "done_checks[0].test_file: `tests/helpers/x.ts` is not a test file; name a *.test.ts or *.test.tsx file under tests/ (a helper is checked by a repo command or the test files that import it)";
+    expect(error(strict(answer([{ line: LINES[0], test_file: "tests/helpers/x.ts" }, ...ALL_FORMS.slice(1)])))).toBe(helper);
+    expect(error(strict(answer([{ line: LINES[0], test_file: "tests/helpers/x.ts", new: true }, ...ALL_FORMS.slice(1)])))).toBe(helper);
+    const tsx = { line: LINES[0], test_file: "tests/x.test.tsx" };
+    const r = strict(answer([tsx, ...ALL_FORMS.slice(1)]));
+    expect(r.ok && r.value.done_checks?.[0]).toEqual(tsx);
+  });
+
   it("accepts a test file marked new: true and keeps the mark (design 04-triage)", () => {
     const marked = { line: LINES[0], test_file: "tests/brand-new.test.ts", new: true };
     const r = strict(answer([marked, ...ALL_FORMS.slice(1)]));
