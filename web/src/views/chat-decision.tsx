@@ -21,6 +21,7 @@ import { whyText } from "../lib/format.js";
 import { Link } from "../nav.js";
 import { BASE, itemPath } from "../pages.js";
 import { type Outcome, OutcomeText } from "./command-box.js";
+import { RawDetails } from "./display.js";
 import { closePlanWords } from "./common.js";
 import { AllowResolveDialog, CommandDialog, DIALOGS, type FormName, allowsResolve, pathsOf, primaryLabel, primaryOf, withPaths } from "./item-commands.js";
 import { answerTo, awaitsReply, useReplies } from "./command-send.js";
@@ -35,6 +36,18 @@ import { summaryOf } from "./thread.js";
 // are sent as a sentence the controller reads into pending proposals, and those proposals with Confirm all and Cancel.
 // What a press did stays on the card, also once the item no longer waits: a send the controller answers later is read
 // until its answer (useReplies), so a refusal shows and nothing ends at "sent". No item or proposal ID is shown. The verdict's Good, Bad and Feedback stay on the item page.
+
+/** The catalog key of a build stage's phrase; a stage not listed reads as "In progress", never as its code. */
+function stagePhaseKey(stage: string): MessageKey {
+  switch (stage) {
+    case "NEW": return "chat.build.stage.NEW";
+    case "READY": return "chat.build.stage.READY";
+    case "RUNNING": return "chat.build.stage.RUNNING";
+    case "REVIEW": return "chat.build.stage.REVIEW";
+    case "CLOSED": return "chat.build.stage.CLOSED";
+    default: return "chat.build.stage.other";
+  }
+}
 
 /** The commands whose note is the reply box's words: the reason or the feedback (src/ui/commands.ts NEEDS_TEXT). */
 const WITH_NOTE: readonly string[] = ["reject", "revise"];
@@ -151,7 +164,12 @@ export function ChatDecision({ item, token }: { item: string; token: string | un
       <div data-decision-question className="min-w-0 break-words">
         <Markdown text={questionOf(data)} />
       </div>
-      {data.stage ? <p data-build-state className="text-xs text-text-2">{ready ? t("chat.build.ready") : t("chat.build.state", { stage: data.stage })}</p> : null}
+      {data.stage ? (
+        <div className="space-y-1">
+          <p data-build-state className="text-xs text-text-2">{ready ? t("chat.build.ready") : t("chat.build.state", { phase: t(stagePhaseKey(data.stage)) })}</p>
+          <RawDetails><span data-raw>{data.stage}</span></RawDetails>
+        </div>
+      ) : null}
       <Evidence data={data} />
       {ready && data.has_changes ? <BuildChanges item={item} /> : null}
       {ordered.length > 0 ? (
