@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { selectedChecks } from "../src/core/checks.js";
 import { PrePushSelection } from "../src/core/pre-push-selection.js";
-import { DEFAULT_FULL, importersOf, matchesFull, readersOf, testSelectionConfig } from "../src/core/test-selection.js";
+import { importersOf } from "../src/core/test-selection-graph.js";
+import { readersOf } from "../src/core/test-selection-reads.js";
+import { DEFAULT_FULL, matchesFull, testSelectionConfig } from "../src/core/test-selection.js";
 import { branch } from "./helpers/test-selection-fixture.js";
 
 // Test selection (design 04-pre-push-gates, test tiers, 2026-12-05), on a fixture repository: which test files a

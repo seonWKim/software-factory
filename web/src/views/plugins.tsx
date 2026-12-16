@@ -1,10 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { RefreshCw, Trash2 } from "lucide-react";
+import { RefreshCw, SlidersHorizontal, Trash2 } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import {
   API, type ImportItem, type ImportResult, type ItemDetail, type McpStatus, type PluginsView, type SkillRef,
-  postPackAdd, postPackApproval, postSettings, postSkillRefresh, postSkillRemove, useApi,
+  postPackAdd, postPackApproval, postSettings, postSkillApply, postSkillRefresh, postSkillRemove, useApi,
 } from "../api.js";
+import { GRANT_RUN_KINDS } from "../../../src/shared/config-types.js";
+import { Checkbox } from "../components/ui/checkbox.js";
 import { Clamp } from "../components/ui/clamp.js";
 import { Button } from "../components/ui/button.js";
 import { CopyButton } from "../components/ui/copy.js";
@@ -339,11 +341,47 @@ const SKILL_STATE: Record<"missing" | "changed", { badge: MessageKey; why: Messa
   changed: { badge: "plugins.statusChanged", why: "plugins.stateChanged" },
 };
 
+/** The run kinds and file patterns an imported skill applies to; empty lists when none is stored. */
+type Applied = { run_kinds: readonly string[]; file_patterns: readonly string[] };
+
+/** Where an imported skill applies: one Checkbox per run kind and the file patterns (comma separated). Saves through plugins.skills.apply; a server error stays in the dialog. */
+function ApplyDialog({ token, name, skill, applied, report, onClose }: { token: string; name: string; skill: SkillRef; applied: Applied; report: (ok: boolean, lines: [string, ...string[]]) => void; onClose: () => void }) {
+  const [kinds, setKinds] = useState<ReadonlySet<string>>(new Set(applied.run_kinds));
+  const [patterns, setPatterns] = useState(applied.file_patterns.join(", "));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    const list = patterns.split(",").map((p) => p.trim()).filter((p) => p !== "");
+    const r = await postSkillApply(token, skill, GRANT_RUN_KINDS.filter((k) => kinds.has(k)), list);
+    setBusy(false);
+    if (!r.ok) return setError(r.error);
+    onClose();
+    report(true, [t(r.result.outcome === "absent" ? "plugins.skillAbsent" : "plugins.skillApplied", { name })]);
+  };
+  return (
+    <Dialog title={t("plugins.skillApplyTitle", { name })} consequence={t("plugins.skillApplyConsequence")} confirmLabel={t("plugins.skillApplySave")} confirmDisabled={busy} error={error} onConfirm={() => void save()} onClose={onClose}>
+      <Field label={t("plugins.skillApplyKinds")}>
+        <div className="flex flex-wrap gap-x-4">
+          {GRANT_RUN_KINDS.map((k) => (
+            <Checkbox key={k} checked={kinds.has(k)} onChange={(e) => setKinds((prev) => new Set(e.target.checked ? [...prev, k] : [...prev].filter((x) => x !== k)))}>{k}</Checkbox>
+          ))}
+        </div>
+      </Field>
+      <Field label={t("plugins.skillApplyFiles")} htmlFor="plugins-apply-files" help={t("plugins.skillApplyFilesHint")}>
+        <Input id="plugins-apply-files" className="font-mono" value={patterns} onChange={(e) => setPatterns(e.target.value)} />
+      </Field>
+    </Dialog>
+  );
+}
+
 /**
  * An imported skill's ⋯ menu: Refresh, only while its file differs from the stored one, and Remove, which asks first.
  * The outcome goes to the tab's notice, and to the status line too, since a row far down a long list is out of its sight.
  */
-function SkillMenu({ token, name, skill, changed, report }: { token: string | null; name: string; skill: SkillRef; changed: boolean; report: Reporter }) {
+function SkillMenu({ token, name, skill, changed, applied, report }: { token: string | null; name: string; skill: SkillRef; changed: boolean; applied: Applied; report: Reporter }) {
+  const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -372,6 +410,7 @@ function SkillMenu({ token, name, skill, changed, report }: { token: string | nu
   };
   const off = token === null || busy;
   const items: MenuItem[] = [
+    { label: t("plugins.skillApply"), icon: SlidersHorizontal, disabled: off, onSelect: () => setChoosing(true) },
     ...(changed ? [{ label: t("plugins.skillRefresh"), icon: RefreshCw, disabled: off, onSelect: () => void refresh() }] : []),
     { label: t("plugins.skillRemove"), icon: Trash2, danger: true, disabled: off, onSelect: () => (setError(null), setAsking(true)) },
   ];
@@ -380,6 +419,7 @@ function SkillMenu({ token, name, skill, changed, report }: { token: string | nu
     <>
       {/* An item that is off takes no hover or focus, so the reason is the menu button's tooltip. */}
       {token === null ? <Tooltip text={t("plugins.cannotWrite")} align="end">{menu}</Tooltip> : menu}
+      {choosing && <ApplyDialog token={token!} name={name} skill={skill} applied={applied} report={said} onClose={() => setChoosing(false)} />}
       {asking && (
         <Dialog
           title={t("plugins.skillRemoveTitle", { name })}
@@ -430,7 +470,7 @@ function SkillsTab({ view, query, now, report, fresh }: { view: PluginsView; que
             }}>
               {t("evals.open")}
             </Button>
-            {r.source !== undefined && r.path !== undefined && <SkillMenu token={view.csrf_token} name={r.name} skill={{ source: r.source, path: r.path }} changed={r.state === "changed"} report={report} />}
+            {r.source !== undefined && r.path !== undefined && <SkillMenu token={view.csrf_token} name={r.name} skill={{ source: r.source, path: r.path }} changed={r.state === "changed"} applied={{ run_kinds: r.run_kinds ?? [], file_patterns: r.file_patterns ?? [] }} report={report} />}
           </>
         }
       >
@@ -442,6 +482,11 @@ function SkillsTab({ view, query, now, report, fresh }: { view: PluginsView; que
           </span>
           <PathText value={r.path ?? r.folder} />
         </div>
+        {r.source !== undefined && (
+          <p data-skill-applies className="mt-1 text-xs text-text-2">
+            {t("plugins.skillAppliesLine", { kinds: (r.run_kinds ?? []).join(", ") || t("plugins.skillAppliesNone"), files: (r.file_patterns ?? []).join(", ") || t("plugins.skillAppliesNone") })}
+          </p>
+        )}
         {state && <p className="mt-1 text-xs text-pill-bad-fg">{t(state.why)}</p>}
       </Card>
     );

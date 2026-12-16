@@ -1,35 +1,35 @@
 import { type RunCall, type RunKindDescriptor, loadRunKinds } from "./run-kind.js";
 import type { MergeCheckTools } from "./runs/merge-check/merge-check.run.js";
-import { type Adopted, type ExecutionEngine, type ExecutionEngines, LeaseLostError, RunDeadlineError, type RunRef, StepTimeoutError } from "./engine/index.js";
+import { type Adopted, type ExecutionEngine, type ExecutionEngines, type RunRef } from "./engine/index.js";
 import { JournalEngines } from "./engine/plugins/journal/journal-engine.js";
 import { type Period, type TickHandler, type TickSource, tickAt } from "../shared/ticks/tick-generator.js";
 import { TimeBasedTicks } from "../shared/ticks/plugins/time-based/time-based-tick-generator.js";
 import type { HookDescriptor } from "../shared/hook.js";
 import { type RoleCatalog, SqlHookAudit, loadHooks, loadRoles, runHooks } from "../runtime/index.js";
-import { storeSql, storeSqlOrNull } from "../impl/store/sql/store-sql.js";
 import { TestSlots, isFullSuite } from "./test-slot.js"; import { BusClaim } from "./claim.js"; import type { WorkerBus } from "./bus.js";
-import { PACK_TOOL_REFUSED, type PackRefusal as PackGrantRefusal, checkPackGrants, packRefusalMessage } from "../packs/pack-grants.js";
-import { STALL_DEFAULTS, grantsFor, readOnlyOverlaps, readOnlyRunFields, runContexts } from "../core/config.js"; import { type FactoryConfig, type Prompts } from "../shared/config-types.js"; import { type GateEntry } from "../shared/checks.js";
-import { testSlotCap } from "./settings/test-slots.setting.js"; import { LiveSettings } from "../core/settings.js"; import { contextsSentence } from "./runs/run-contexts.js"; import type { GuidanceScope } from "../core/worker-deps.js";
-import { DEFAULT_MODEL_TABLE, type ModelClass, type ModelNames, type ModelRunKind, type ModelTable, isModelRunKind, modelClassFor } from "../shared/model-choice.js";
+import { type FactoryConfig, type Prompts } from "../shared/config-types.js"; import { type GateEntry } from "../shared/checks.js";
+import { testSlotCap } from "./settings/test-slots.setting.js"; import { LiveSettings } from "../core/settings.js"; import type { GuidanceScope } from "../core/worker-deps.js";
+import { DEFAULT_MODEL_TABLE, type ModelClass, type ModelNames, type ModelRunKind, type ModelTable, modelClassFor } from "../shared/model-choice.js";
 import { errorText, type LogFields } from "../shared/log.js";
 import { selectedChecks } from "../core/checks.js"; import { runChecks } from "../shared/run-checks.js"; import { checkCommands, failingTestFiles, installStep, withTestFiles } from "../shared/checks.js"; import { commandText, ranEntry } from "../shared/checks.js"; import { type CheckRound } from "../shared/checks.js";
-import { FORGE_AUTH, GITHUB_RATE_LIMIT, GITHUB_RATE_LIMITED, PREFLIGHT_ACCESS, preflightCheck, RATE_LIMITED, branchFor, wipBranchFor, canAutoMerge, NETWORK, NETWORK_PROBE_MS, NETWORK_UNAVAILABLE, failureClass, SETUP_MISSING } from "../shared/policy.js"; import { githubRateLimitReset } from "../core/forge-rate-limit.js"; import { CODE_VERSION_RESTART } from "../core/policy.js";
+import { branchFor, canAutoMerge, NETWORK, NETWORK_PROBE_MS } from "../shared/policy.js";
 import { incompleteLabel, lastPrNotes, prBody } from "../shared/pr-body.js";
 import type { MergeIO } from "./mechanical.js";
 import type { ToolSpec } from "../shared/tools/types.js";
-import { type Run, type RunKind, type RunOutcome, type RunUsage, type Timestamp, type WorkItem, type WorkerId, usageTokens } from "../shared/types.js";
-import { type AgentRunResult, type AgentRunSpec, type PackCheckPoint, type PackMcpServer, type PackChecks, type PackGate, type PackRefusal, PROVIDER_SETUP, SESSION_ROLES, STOP_CHECK_TIMED_OUT, TOOLS_NOT_EXPOSED, toolsNotExposedMessage } from "../shared/agent-runner.js"; import { runFailureDetail } from "./run-failure.js"; import { stopCheckResults } from "./stop-check-results.js";
+import { type Run, type RunKind, type RunUsage, type Timestamp, type WorkItem, type WorkerId } from "../shared/types.js";
+import { type AgentRunResult, type PackCheckPoint, type PackMcpServer, type PackChecks, type PackGate, type PackRefusal } from "../shared/agent-runner.js";
 import { BaseBehindOrigin, type SandboxHandle } from "../shared/sandbox.js";
 import { STORE_BRANCH, type ToolCallContext } from "../shared/tool-broker.js";
-import { checkWrapperSource, wrapperSeedFields } from "./toolchain-seeds.js";
+import { checkWrapperSource } from "./toolchain-seeds.js";
 // Git helpers live in runner-git.ts; Worker keeps one-line delegates because bundle.ts, runs/ and test stubs call w.git*.
-import { distrustAgentGit, git, gitDirs, gitRaw, gitWith, liveUntracked, mergeIO, stepProgress, trustedBase } from "./runner-git.js";
-import { LiveTranscript } from "./live-transcript.js";
-import { storePause, watchPause } from "./pause-watch.js"; import { removeEndedRunFiles, sweepRunFilesEvery } from "./run-files.js";
+import { distrustAgentGit, git, gitDirs, gitRaw, gitWith, liveUntracked, mergeIO, trustedBase } from "./runner-git.js";
+import { sweepRunFilesEvery } from "./run-files.js";
+import { executeHeld } from "./runner-held.js";
+import { HOOK_REFUSED, agent, type PackGrantRefusal, readOnlyOverlaps, storeSql, storeSqlOrNull, packChecks, packGate } from "./runner-agent.js";
 import { cachedInstall } from "./install-cache.js";
 import { LOCK_FILE, depsKept } from "../shared/kept-deps.js";
-import { AGENT_FAILED, HOST_SLEEP_MS, INDEX_SIZE, LIVE_REPORT_PATHS, type LocalRoute, NETWORK_PAUSED_BY, NO_USAGE, outputRecorder, PAUSABLE_KINDS, type ResumePlan, RunFailure, RunPaused, type RunScratch, TEST_WORKERS_ENV, WARM_FAILED, WARM_KINDS, WORKER_INDEX_ENV, type WorkerDeps, addUsage, continues, fenced, prTitle, type PrText, routeFor, runPushIntents, tail, threadDelivery, testWorkerShare, thrownFailure, toolsNamed, claimableKinds, requeueForCredential } from "./support.js";
+import { AGENT_FAILED, HOST_SLEEP_MS, INDEX_SIZE, LIVE_REPORT_PATHS, type LocalRoute, NETWORK_PAUSED_BY, PAUSABLE_KINDS, type ResumePlan, RunFailure, RunPaused, type RunScratch, TEST_WORKERS_ENV, WARM_FAILED, WARM_KINDS, WORKER_INDEX_ENV, type WorkerDeps, continues, fenced, prTitle, type PrText, routeFor, runPushIntents, threadDelivery, testWorkerShare, toolsNamed, claimableKinds } from "./support.js";
+export { HOOK_REFUSED };
 
 /** Agent plane host: claims runs, executes them in a Sandbox, reports outcomes. Never decides a transition; the controller does that from the outcome. Holds nothing between runs. */
 export class Worker {
@@ -132,7 +132,7 @@ export class Worker {
 
   /**
    * The system prompt and tools of a run role (`src/worker/roles/<role>.role.ts`): the prompt file it names under
-   * prompts/ (then the owner's live `message_style`, design 04-agents), and its tools by name. Every agent step takes them from here. A role with no prompt, or whose prompt file is missing, fails the run (`prompt_missing`).
+   * prompts/ (then the owner's live `message_style`, design 04-agents), and its tools by name (Browser only while a backend is selected, design 05-browser). Every agent step takes them from here. A role with no prompt, or whose prompt file is missing, fails the run (`prompt_missing`).
    */
   async roleSpec(name: string): Promise<{ system_prompt: string; tools: ToolSpec[] }> {
     this.rolesReady ??= loadRoles();
@@ -140,7 +140,7 @@ export class Worker {
     if (!role?.prompt) throw new RunFailure("prompt_missing", `run role "${name}" names no prompt`);
     const system_prompt = this.d.prompts[role.prompt.replace(/\.md$/, "") as keyof Prompts];
     if (!system_prompt) throw new RunFailure("prompt_missing", `prompts/${role.prompt} is missing`);
-    return { system_prompt: this.live.styled(system_prompt), tools: toolsNamed(role.tools) };
+    return { system_prompt: this.live.styled(system_prompt), tools: toolsNamed(role.tools, this.d.browser ?? null) };
   }
 
   /**
@@ -232,158 +232,8 @@ export class Worker {
     }
   }
 
-  async executeHeld(run: Run, token: number, engine: ExecutionEngine, ref: RunRef, adopted: Adopted, lease: AbortController): Promise<void> {
-    const log = { run_id: run.id, work_item_id: run.work_item_id, kind: run.kind, attempt: run.attempt, worker_id: this.d.id }, startedAt = this.d.clock.now().getTime();
-    const hold = run.kind === "implement" ? (await this.d.store.listClaimDecisions(run.work_item_id)).find((d) => d.run_id === run.id && d.decision !== "held") : undefined, p = this.live.values().hold_policy; // a run past a cost hold names its decision and, timed_out, the limit (design 05-dependencies)
-    this.d.log.info("run start", { ...log, hold_decision: hold?.decision, hold_limit_minutes: hold?.decision === "timed_out" && p.mode === "run_after_minutes" ? p.minutes : undefined });
-    const stopHeartbeat = new AbortController();
-    const heartbeat = this.heartbeat(run, engine, stopHeartbeat.signal);
-    // `workers pause` reaches a running implement or review run within one tick_ms (design §5 Pause).
-    const scratch: RunScratch = { pause: new AbortController(), paused_by: null, sessions: new Set(run.session_id ? [run.session_id] : []) };
-    this.scratch.set(run, scratch);
-    const stopWatch = new AbortController();
-    const watch = PAUSABLE_KINDS.includes(run.kind) ? watchPause(this, run, scratch, stopWatch.signal) : Promise.resolve();
-
-    // Every outcome carries what the run's agent calls used, failed or not (design §6 Measurement).
-    // A resumed pause starts from what the run used before it (design §5 Pause), so token_cost misses nothing.
-    const usage: RunUsage = { ...NO_USAGE, ...run.resume?.usage };
-    this.meters.set(run, usage);
-    let outcome: RunOutcome | null = null;
-    let paused: RunPaused | null = null;
-    try {
-      if (adopted === "lost") throw new RunFailure("lease_lost", "lease lost before the engine held the run", true);
-      if (adopted === "foreign_journal") throw new RunFailure(CODE_VERSION_RESTART, "the run was journaled by another code_version; its retry starts over", true);
-      const item = await this.d.store.getWorkItem(run.work_item_id);
-      if (!item) throw new RunFailure("work_item_missing", run.work_item_id);
-      const ctx: ToolCallContext = { run_id: run.id, work_item_id: item.id, lease_token: token };
-      // An implement run that stops or fails after its agent step keeps its commits on its wip branch: named too.
-      await this.d.passports?.begin({
-        run: run.id, lease_token: token, kind: run.kind, item: item.id, project: item.project, branch: branchFor(item, this.cfg.branch_prefix), grants: grantsFor(this.cfg.tool_grants, run.kind),
-        ...(run.kind === "implement" ? { wip_branch: wipBranchFor(item, this.cfg.branch_prefix, run.id) } : {}),
-      });
-      // The guards allowed the run (its claim and its passport); the owner's hooks may still refuse it.
-      await this.beforeRun(run, item);
-      // One class for every agent step of the run, the merge-conflict steps of an implement run included; the judge's is strong whatever the tier (design 04-split-specs).
-      const model = run.kind === "judge" ? "strong" : isModelRunKind(run.kind) ? await this.modelFor(run, run.kind, item) : null;
-      // An update run has no agent, so the class it is handed is never used.
-      // A step's timeout or the run's deadline aborts the run's signal too, so the step's work (the agent, checks)
-      // stops; and a failed step settles only once its work has, so the run's folder never goes under a running agent.
-      const stepStop = new AbortController();
-      const signal = AbortSignal.any([lease.signal, stepStop.signal]);
-      const step: RunCall["step"] = (id, fn) => {
-        let work: Promise<unknown> = Promise.resolve();
-        return engine
-          .step(ref, id, (s) => {
-            s.signal.addEventListener("abort", () => stepStop.abort(s.signal.reason), { once: true });
-            const p = fn(s);
-            work = p;
-            return p;
-          })
-          .catch(async (err: unknown) => {
-            await work.catch(() => undefined);
-            throw stepFailure(err);
-          });
-      };
-      // Graded by judges independent of the producing call (design §7); then recorded next to the run's usage, so cost
-      // and failure rate can be compared per class. data.tokens: the full count, where readers from before usage existed look for it.
-      const produced = await this.role({ run, item, ctx, signal, model: model ?? "cheap", step });
-      const data = (await [...(await loadRunKinds()).values()].find((k) => k.grade)?.grade?.(this, run, item, model, produced, signal)) ?? produced;
-      const withUsage = { ...data, tokens: usageTokens(usage), usage };
-      outcome = { status: "succeeded", summary: `${run.kind} done`, data: model ? { ...withUsage, ...this.modelRecord(model) } : withUsage };
-    } catch (err) {
-      if (err instanceof RunPaused) paused = err;
-      else {
-        // A DNS or connect error from git, the sandbox or the forge becomes network_unavailable (design §5 Restarts).
-        const failed = thrownFailure(err);
-        outcome = { status: "failed", error_code: failed.code, detail: failed.detail.slice(0, 500), infra: failed.infra, ...failed.extra, usage };
-      }
-    } finally {
-      this.d.passports?.end(run.id, token);
-      this.meters.delete(run);
-      this.scratch.delete(run); this.testSlots.end(run.id);
-      stopHeartbeat.abort();
-      stopWatch.abort();
-      await heartbeat;
-      await watch;
-    }
-    if (paused?.resume) paused.resume.usage = { ...usage };
-    if (paused && (await storePause(this, run, token, paused, log))) return;
-    // The run ended, whatever the outcome: its sessions go with its folder (design §5 Pause).
-    await this.dropSessions(scratch);
-    if (outcome === null) {
-      // A pause the store refused (the lease was lost meanwhile): the run is no longer ours to complete.
-      this.d.log.warn("lease lost before the pause was stored; nothing stored", log);
-      return;
-    }
-
-    // G5: the outcome is stored and later rendered on the source by the controller.
-    const scan = await this.d.scanner.scan("run_outcome", JSON.stringify(outcome));
-    if (!scan.clean) {
-      outcome = { status: "failed", error_code: "egress_blocked", detail: scan.findings.map((f) => f.rule).join(","), infra: false, usage };
-    }
-    if (outcome.status === "failed" && outcome.error_code === NETWORK_UNAVAILABLE) {
-      await this.requeueForNetwork(run, token, outcome.detail, log);
-      return;
-    }
-    // No model credential after the claim (design §5 Restarts, setup state): back in the queue, as for the network.
-    if (outcome.status === "failed" && outcome.error_code === SETUP_MISSING && isModelRunKind(run.kind) && this.d.modelCredential) return requeueForCredential(this.d, run, token, log);
-    if (outcome.status === "failed" && outcome.error_code === RATE_LIMITED) {
-      // Paused before the outcome is stored, so no worker anywhere claims in between (design §5 Restarts).
-      const resume = outcome.reset_at ?? this.after(this.cfg.retry_max_ms);
-      outcome = { ...outcome, reset_at: resume };
-      const pause = await this.d.store.pauseClaims(resume);
-      if (pause.extended) {
-        this.d.log.warn(`rate limited: all runs paused, work resumes at ${pause.resume_at}`, { ...log, resume_at: pause.resume_at });
-      }
-    }
-    if (outcome.status === "failed" && outcome.error_code === GITHUB_RATE_LIMITED) {
-      // The forge's rate limit (design §5 Restarts): implement, update and review claims and the forge poll wait for
-      // the reset the broker's message carries, set before the outcome is stored. Not the model's rate_limit pause.
-      const reset = outcome.reset_at ?? githubRateLimitReset(outcome.detail) ?? this.after(this.cfg.retry_max_ms);
-      const pause = await this.d.store.pauseClaims(reset, GITHUB_RATE_LIMIT);
-      outcome = { ...outcome, reset_at: pause.resume_at };
-      if (pause.started) {
-        this.d.log.warn(`forge rate limited: implement, update and review runs paused until ${pause.resume_at}`, { ...log, resume_at: pause.resume_at });
-      }
-    }
-    if (outcome.status === "failed" && outcome.error_code === FORGE_AUTH) {
-      // The forge refused the credentials: implement-type claims pause for every worker, also before the outcome
-      // is stored (design §5 Restarts). A pause that was not in effect starts here: one log line, and the
-      // controller posts one owner comment for it. Only the code goes in the line, never the forge's answer.
-      // `started` comes from the store's conditional write, never a read before it, so two workers refused at the same moment cannot both start the pause.
-      const pause = await this.d.store.pauseClaims(this.after(this.cfg.auth_pause_ms ?? this.cfg.retry_max_ms), "forge_auth");
-      const started = pause.started === true;
-      outcome = { ...outcome, reset_at: pause.resume_at, pause_started: started };
-      if (started) {
-        this.d.log.warn(`forge auth refused: implement and update runs paused until ${pause.resume_at}`, { ...log, resume_at: pause.resume_at });
-      }
-    }
-    if (outcome.status === "failed" && outcome.error_code === PREFLIGHT_ACCESS) {
-      // A push_access or pr_api check failed other than with a 401/403 (issue #216): the same pause as forge_auth,
-      // in its own row, set before the outcome is stored. `started` from the store's conditional write: one log
-      // line and one owner comment per pause. The line names the check only, never the forge's answer.
-      const pause = await this.d.store.pauseClaims(this.after(this.cfg.auth_pause_ms ?? this.cfg.retry_max_ms), PREFLIGHT_ACCESS);
-      const started = pause.started === true;
-      outcome = { ...outcome, reset_at: pause.resume_at, pause_started: started };
-      if (started) {
-        const check = preflightCheck(outcome.detail);
-        this.d.log.warn(`preflight access failed${check ? ` (${check})` : ""}: implement and update runs paused until ${pause.resume_at}`, {
-          ...log, resume_at: pause.resume_at,
-        });
-      }
-    }
-    const done = await this.d.store.completeRun(run.id, token, outcome);
-    // Codes and numbers only, never the outcome's detail text: a failed attempt reads from the log alone.
-    const result = {
-      error_code: outcome.status === "failed" ? outcome.error_code : null,
-      // failureClass reads a succeeded run as "task", so a succeeded run gets null here.
-      failure: outcome.status === "failed" ? failureClass(outcome) : null,
-      tokens: usageTokens(usage),
-      duration_ms: this.d.clock.now().getTime() - startedAt,
-    };
-    if (!done.ok) this.d.log.warn("lease lost before completion; outcome dropped", { ...log, ...result });
-    else this.d.log.info("run done", { ...log, status: outcome.status, ...result });
-    if (done.ok) await removeEndedRunFiles(this.d, done.run); // its home and hook folder, once the stored run is final
+  executeHeld(run: Run, token: number, engine: ExecutionEngine, ref: RunRef, adopted: Adopted, lease: AbortController): Promise<void> {
+    return executeHeld(this, run, token, engine, ref, adopted, lease);
   }
 
   /**
@@ -619,8 +469,8 @@ export class Worker {
     return round;
   }
 
-  mergeIO(handle: SandboxHandle): MergeIO {
-    return mergeIO(this, handle);
+  mergeIO(handle: SandboxHandle, paths: readonly string[] = this.cfg.coordination?.generated ?? []): MergeIO {
+    return { ...mergeIO(this, handle), ...(paths.length ? { regenerate: { paths, run: () => this.d.sandbox.exec(handle, ["npm", "run", "gen:api"], { env: { ...this.d.toolEnv, ...this.slotEnv() } }).then((r) => r.exit_code === 0 && gitRaw(this, handle, ["add", "-A", "--", ...paths]).then((a) => a.exit_code === 0)).catch(() => false) } } : {}) };
   }
 
   /**
@@ -655,125 +505,16 @@ export class Worker {
     s.warmed = true;
   }
 
-  async agent(
-    run: Run,
-    item: WorkItem,
-    handle: SandboxHandle,
-    signal: AbortSignal,
-    role: Pick<AgentRunSpec, "prompt" | "model_class" | "output_schema"> &
-      Partial<Pick<AgentRunSpec, "writable_paths" | "env_allowlist" | "role" | "gate_hooks" | "images" | "on_context">>,
-    /** Second agent step in one run (the conflict resolution): its own transcript, `<run>.<step>.json`. */
-    step?: string,
-    /**
-     * `pausable`: `workers pause` may stop this step (design §5 Pause); then RunPaused is thrown instead of a
-     * failure. `resume`: the stored session this step continues (`--resume`); null starts a new one.
-     */
-    opts: { pausable?: boolean; resume?: string | null } = {},
-  ): Promise<AgentRunResult> {
-    const s = this.scratch.get(run);
-    const pause = opts.pausable ? s?.pause.signal : undefined;
-    if (pause?.aborted) throw new RunPaused(s!.paused_by ?? "unknown", null, null);
-    // Implement, review and resolve steps keep a session (removed when the run ends); triage keeps none.
-    const session = SESSION_ROLES.includes(role.role ?? run.kind)
-      ? { id: opts.resume ?? globalThis.crypto.randomUUID(), resume: Boolean(opts.resume) }
-      : null;
-    // The run kind's broker tools and pack MCP servers from `tool_grants`; a refused pack entry fails the run before its agent (design 11-packs).
-    const { broker: tool_grants, mcp_servers, refused: packRefused } = await checkPackGrants(storeSql(this.d.store), grantsFor(this.cfg.tool_grants, run.kind), this.cfg.packs_auto_approve_read_only === true, this.d.runner.runs_mcp_servers === true);
-    const refused = [...packRefused, ...((await this.plugins.imported_mcp_refusals?.(mcp_servers)) ?? [])]; // imported MCP servers never start for a run (design 11-plugin-import, owner answer 1)
-    if (refused.length > 0) throw new RunFailure(PACK_TOOL_REFUSED, packRefusalMessage(refused));
-    if (tool_grants.length > 0 && !this.d.runner.exposes_tools) {
-      throw new RunFailure(TOOLS_NOT_EXPOSED, toolsNotExposedMessage(tool_grants));
-    }
-    await this.warmOnce(run, handle, signal);
-    if (session) s?.sessions.add(session.id);
-    if (s) s.step_session = session?.id ?? null;
-    // The system prompt and tools are the role's (src/worker/roles/<role>.role.ts), never the run kind's own choice; triage and implement add the contexts they mount (05-sandbox.md).
-    const contexts = runContexts(role.role ?? run.kind, this.cfg, this.live.values().contexts, this.live.values().contexts_enabled, (c, denied) => this.d.log.warn("context not mounted: it overlaps a denied path", { run_id: run.id, context: c.name, path: c.path, denied })), declared = await this.roleSpec(role.role ?? run.kind).then((r) => ({ ...r, system_prompt: r.system_prompt + contextsSentence(contexts) }));
-    await this.packChecks("before_agent", run, item, handle, signal);
-    const on_tool_call = role.gate_hooks && this.packGate("on_tool_call", run, item, handle);
-    const liveBefore = await this.liveUntracked(handle), seeds = await wrapperSeedFields(this.cfg, this.d, handle, this.slotEnv()); // the seeds before the watchers start, so a failed seed leaves none running
-    const live = new LiveTranscript(this.d, { item: item.id, run: run.id, step }), progress = stepProgress(this, run, handle, signal, outputRecorder(this.d, run, this.cfg.stall_ms ?? STALL_DEFAULTS.stall_ms)); // the output so far, while the step runs; its last output and progress (design 05-restarts)
-    const result = await this.d.runner.run({
-      run_id: run.id, work_item_id: item.id, role: run.kind,
-      sandbox: handle,
-      tool_grants,
-      mcp_servers,
-      lease_token: run.lease!.token,
-      deny_paths: this.cfg.deny_paths,
-      writable_paths: [],
-      timeout_ms: this.cfg.run_timeout_ms, stop_check_ms: this.live.values().agent_stop_check_ms, // the live Stop check limit, per run (design §4)
-      stall_ms: this.cfg.stall_ms ?? STALL_DEFAULTS.stall_ms,
-      first_output_ms: this.cfg.first_output_ms ?? STALL_DEFAULTS.first_output_ms,
-      signal: AbortSignal.any([signal, live.stop.signal, ...(pause ? [pause] : [])]),
-      live: live.push,
-      on_output: progress.on_output,
-      ...declared,
-      ...role,
-      ...(role.gate_hooks ? { gate_hooks: { ...role.gate_hooks, ...(on_tool_call ? { on_tool_call } : {}), results: stopCheckResults(this.d.store, run) }, test_slot: this.testSlots.slot(run).forRound("stop") } : {}), // the Stop check's full test runs under the slot; its finished results are stored per head
-      env_allowlist: { ...role.env_allowlist, ...this.slotEnv() },
-      ...readOnlyRunFields(this.cfg, contexts.map((c) => c.path)), ...seeds, // design 05-sandbox.md: read-only fields, wrapper seeds
-      ...(session ? { session } : {}),
-    }).finally(() => { live.close(); progress.stop(); });
-    // Counted before anything below can fail the run, so a failed run keeps what this call used.
-    const meter = this.meters.get(run);
-    if (meter) addUsage(meter, result.usage);
-    await this.reportLiveCheckout(run, handle, liveBefore, step);
-    // One line per time a gate hook sent the agent back (design §4, issue #302); the worker's gates still decide.
-    if (s) s.stop_blocks = (s.stop_blocks ?? 0) + (result.gate_blocks ?? []).filter((b) => b.hook === "stop").length;
-    for (const b of result.gate_blocks ?? []) this.d.log.info("gate hook sent the agent back", { run_id: run.id, step: step ?? "", hook: b.hook, check: b.check.slice(0, 200), attempt: b.attempt });
-    // The test selection each Stop check made (design §4), as the check before push logs its own: counted nowhere.
-    for (const line of result.stop_selections ?? []) this.d.log.info(line, { run_id: run.id, step: step ?? "" });
-
-    // G5 before the transcript is stored anywhere; a fail rule (also one a partial write found) fails the run with egress_blocked.
-    await live.finish(result.transcript);
-
-    // A fallback chain (design 2026-11-07): one line per member that gave the run to the next. The reason is a member's error text, scanned like any other before it reaches a log.
-    for (const f of result.fallbacks ?? []) {
-      const clean = (await this.d.scanner.scan("log", f.reason)).clean;
-      this.d.log.warn("runner fallback", { run_id: run.id, step: step ?? "", from: f.from, to: f.to, reason: clean ? f.reason.slice(0, 300) : "[withheld]" });
-    }
-
-    if (result.status === "aborted") {
-      // The lease wins over a pause that came at the same moment: the run is no longer ours to pause.
-      if (pause?.aborted && !signal.aborted) throw new RunPaused(s!.paused_by ?? "unknown", session?.id ?? null, result.last_note ?? null, result.output ?? null);
-      throw new RunFailure("lease_lost", "run aborted", true);
-    }
-    if (result.status === "rate_limited") {
-      const reset = result.reset_at && !Number.isNaN(Date.parse(result.reset_at)) ? (new Date(result.reset_at).toISOString() as Timestamp) : null;
-      throw new RunFailure(RATE_LIMITED, result.error ?? "usage or rate limit", false, { reset_at: reset, output_tail: tail(result.transcript) });
-    }
-    if (result.status === "failed" && result.code === PROVIDER_SETUP) {
-      // The provider's quota, key or model needs a person (design §5 Restarts). Its message can echo part of the
-      // key: a message the scan flags is dropped, with the output tail that holds it, and the code is kept.
-      const said = result.error ?? "";
-      const clean = said === "" || (await this.d.scanner.scan("run_outcome", said)).clean;
-      throw new RunFailure(PROVIDER_SETUP, clean ? said : "the provider's message is withheld: the egress scan flagged it", false,
-        clean ? { output_tail: tail(result.transcript) } : {});
-    }
-    // A run refused before its agent started: a model request that could not reach its host (`network_unavailable`, the network pause, retried), or `extra_deny_paths` set with no OS sandbox (`os_sandbox_required`, core/extra-deny-paths.ts, design 05-sandbox.md; spelled here as worker/ adds no core/ import; not retried).
-    const notStarted = [NETWORK_UNAVAILABLE, "os_sandbox_required"].find((code) => result.status === "failed" && result.error?.startsWith(`${code}: `));
-    if (notStarted) throw new RunFailure(notStarted, result.error!.slice(notStarted.length + 2), notStarted === NETWORK_UNAVAILABLE);
-    if (result.status !== "completed") { // `stalled` → `agent_stalled` (failureClass, design §5 Restarts); a Stop check past its limit is infra, retried with backoff (04-pre-push-gates); tail scanned on its own, null when flagged.
-      const out = tail(result.transcript), clean = out === "" || (await this.d.scanner.scan("run_outcome", out)).clean, stopTimedOut = result.error?.startsWith(`${STOP_CHECK_TIMED_OUT}: `) === true;
-      throw new RunFailure(stopTimedOut ? STOP_CHECK_TIMED_OUT : `agent_${result.status}`, await runFailureDetail(result, this.d.store), result.status === "timed_out" || stopTimedOut, { output_tail: clean ? out : null } as RunFailure["extra"]);
-    }
-    await this.packChecks("after_agent", run, item, handle, signal);
-    return result;
+  agent(run: Run, item: WorkItem, handle: SandboxHandle, signal: AbortSignal, role: Parameters<typeof agent>[5], step?: string, opts: { pausable?: boolean; resume?: string | null } = {}): Promise<AgentRunResult> {
+    return agent(this, run, item, handle, signal, role, step, opts);
   }
 
-  /** An implement step's pack checks at `point` (design §4, issue #494), on its sandbox with the tool env; null: none, or another run kind. */
   packGate(point: PackCheckPoint, run: Run, item: WorkItem, handle: SandboxHandle): PackGate | null {
-    const ctx = { subject: run.id, project_id: item.project, sandbox: handle, env: { ...this.d.toolEnv, ...this.slotEnv() } };
-    return run.kind === "implement" ? (this.plugins.pack_checks?.at(point, ctx) ?? null) : null;
+    return packGate(this, point, run, item, handle);
   }
 
-  /** Runs them; a refusal fails the run, naming the check. With `fix` (before_finish), each refusal first sends the agent back, up to the check's retries. */
-  async packChecks(point: PackCheckPoint, run: Run, item: WorkItem, handle: SandboxHandle, signal: AbortSignal, fix?: (r: PackRefusal) => Promise<void>): Promise<boolean> {
-    let sent = false;
-    const gate = this.packGate(point, run, item, handle);
-    const r = await (fix ? gate?.untilPassed((x) => ((sent = true), fix(x)), signal) : gate?.run([], signal));
-    if (r) throw new RunFailure(HOOK_REFUSED, `pack check ${r.check} refused at ${point}: ${r.reason}`.slice(0, 500), false);
-    return sent;
+  packChecks(point: PackCheckPoint, run: Run, item: WorkItem, handle: SandboxHandle, signal: AbortSignal, fix?: (r: PackRefusal) => Promise<void>): Promise<boolean> {
+    return packChecks(this, point, run, item, handle, signal, fix);
   }
 
   liveUntracked(handle: SandboxHandle): Promise<Set<string> | null> {
@@ -922,16 +663,5 @@ export interface WorkerPlugins {
   /** Refuses each imported MCP server a run is granted as `not_started` (design 11-plugin-import, owner answer 1); absent: none. */ imported_mcp_refusals?: (servers: readonly PackMcpServer[]) => Promise<readonly PackGrantRefusal[]>;
 }
 
-/** A run an enabled `before_run` hook or a pack check refused (a veto, a timeout or an error): a task failure, not retried as infra. */
-export const HOOK_REFUSED = "hook_refused";
-
 /** WorkerDeps.code_version when the process names none. */
 const DEV_CODE_VERSION = "dev";
-
-/** The engine's errors as run failures: a lost lease and a step timeout are infra; a passed deadline is not. */
-function stepFailure(err: unknown): unknown {
-  if (err instanceof LeaseLostError) return new RunFailure("lease_lost", err.message, true);
-  if (err instanceof StepTimeoutError) return new RunFailure(err.code, err.message, true);
-  if (err instanceof RunDeadlineError) return new RunFailure(err.code, err.message, false);
-  return err;
-}

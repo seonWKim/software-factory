@@ -85,7 +85,7 @@ describe("a plugin brings its own secret (TEST_GATEWAY_TOKEN)", () => {
 
   it("missing from the file does not fail startup; doctor reports it as FAIL with a hint to run setup", async () => {
     vi.spyOn(console, "log").mockImplementation(() => undefined);
-    const loaded = await loadConfig(root(config, "# nothing here yet\n"), { registry });
+    const loaded = await loadConfig(root(config, "# nothing here yet\nSF_PASSPORT_KEY=abababababababababababababababababababababababababababababababab\n"), { registry });
     const built = await build(loaded, { clock: new FakeClock(), repoLookup: fakeRepoLookup });
     await built.close();
 

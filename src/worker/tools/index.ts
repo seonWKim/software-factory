@@ -5,7 +5,8 @@
 // Guarantees: Read, Glob, Grep, Write and Edit never touch a path under deny_paths (or a `.env` file), in its
 // written or its symlink-resolved form, and never a path outside the workdir and writable_paths. Bash gets
 // only `policy.env` and refuses a secret-looking env_allowlist key; it is not path-checked. Browse GETs only
-// `policy.browse_url` and never reaches the sandbox.
+// `policy.browse_url` and never reaches the sandbox. Browser is not in TOOLS: it is built per run from the selected
+// backend (browserTool, through toolsNamed in src/worker/support.ts), and only while browser.backend selects one.
 
 import { Bash } from "./bash.js";
 import { Browse, fetchOwnerUrl } from "./browse.js";
@@ -15,6 +16,7 @@ import type { GrantTools, ToolSpec } from "../../shared/tools/types.js";
 
 export { Bash } from "./bash.js";
 export { Browse } from "./browse.js";
+export { BROWSER_TOOL, type ReadPage, browserTool } from "./browser.js";
 export { Edit, Read, Write } from "./file-tools.js";
 export { Glob, Grep } from "./search-tools.js";
 

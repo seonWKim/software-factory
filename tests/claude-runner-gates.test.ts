@@ -6,7 +6,9 @@ import { isCovered } from "../src/shared/policy.js";
 import { sizeDetail } from "../src/shared/diff-gate.js";
 import { NO_COMMITS_DETAIL } from "../src/worker/index.js";
 import { buildClaudeArgs } from "../src/impl/runner/claude-code-runner.js";
-import { GATE_HOOKS_DIR, HOOK_SCRIPT, HOOK_SPEC, PATH_REFUSAL, editCovered, hookScript, specFile } from "../src/impl/runner/gate-hooks.js";
+import { GATE_HOOKS_DIR, HOOK_SPEC, specFile } from "../src/impl/runner/gate-hooks.js";
+import { HOOK_SCRIPT, hookScript } from "../src/impl/runner/gate-hooks-script.js";
+import { PATH_REFUSAL, editCovered } from "../src/impl/runner/gate-hooks-answer.js";
 import {
   GATES, MODES, OTHER, canListen, drive, scanner, secrets, setup, stopper,
 } from "./helpers/gate-hooks-fixture.js";

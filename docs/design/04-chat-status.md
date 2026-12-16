@@ -31,4 +31,4 @@
 
 **"What will the factory look like once everything queued is merged" is sent with `items.plans`, which says each change in one plain sentence** (decision changed 2026-12-13, wi_29abca91; replaces 30-character summaries the model had to ask for, see History). `queueOutlook` (`src/core/queue-outlook.ts`) takes every open item in the queue's order: the TO-BE of its plan's In short, else of its request, else the request's first sentence marked "Asked for"; never the title. A phased plan is one change. Changes are grouped by subject (a word table), then `waiting` says how many items wait for what and names the owner's. A run in progress counts as running whatever the item's phase, and each open item falls in one bucket. It fits a tool result: sentences get shorter, then the last changes go and `cut` counts them. Tests: `tests/queue-outlook.test.ts`.
 
-- Replaced decisions are in [history/04-chat-agent.md](history/04-chat-agent.md), the history of the chat turn these decisions were split from on 2026-12-14.
+- Replaced decisions are in [history/04-chat-status.md](history/04-chat-status.md), the history of the chat turn these decisions were split from on 2026-12-14.

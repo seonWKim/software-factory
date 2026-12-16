@@ -206,11 +206,12 @@ export function retryConfig(file: Pick<FileConfig, "max_restart" | "retry_base_m
  * (STALL_DEFAULTS): positive integers, or startup fails.
  */
 export function stallConfig(
-  file: Pick<FileConfig, "stall_ms" | "first_output_ms" | "probe_interval_ms">,
-): { stall_ms: number; first_output_ms: number; probe_interval_ms: number } {
+  file: Pick<FileConfig, "stall_ms" | "first_output_ms" | "stall_minutes" | "probe_interval_ms">,
+): { stall_ms: number; first_output_ms: number; stall_minutes: number; probe_interval_ms: number } {
   const r = {
     stall_ms: file.stall_ms === undefined ? STALL_DEFAULTS.stall_ms : file.stall_ms,
     first_output_ms: file.first_output_ms === undefined ? STALL_DEFAULTS.first_output_ms : file.first_output_ms,
+    stall_minutes: file.stall_minutes === undefined ? STALL_DEFAULTS.stall_minutes : file.stall_minutes,
     probe_interval_ms: file.probe_interval_ms === undefined ? STALL_DEFAULTS.probe_interval_ms : file.probe_interval_ms,
   };
   for (const [k, v] of Object.entries(r)) {
