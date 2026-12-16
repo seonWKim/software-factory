@@ -129,7 +129,7 @@ describe("one step frame", () => {
       "3. Secret file",
       "   Holds every credential, outside the repository, readable only by you (folder 700, file 600).",
       `   Create or update ${file}? [Y/n] `,
-      "   made a new passport key in SF_PASSPORT_KEY and passport.key",
+      "   made a new passport key in SF_PASSPORT_KEY",
       `   ✓ ${file} is ready (folder 700, file 600, outside the repository)`,
     ]);
   });
