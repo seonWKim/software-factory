@@ -46,14 +46,14 @@ It never removes `factory.config.json`, the secret file (unless `ARGS=--secrets`
 - Node.js 22 (the major CI runs; `.nvmrc`), 22.13 or newer, and git
 - Claude Code installed (`claude --version`)
 - A Claude Pro / Max / Team / Enterprise plan
-- With GitHub sync on: write access to the GitHub repository the factory works on (set in `factory.config.json`, default `seonWKim/software-factory`)
+- With GitHub sync on: write access to the GitHub repository the factory works on (step 1 asks for it as `owner/name`, with your checkout's `origin` remote as the default, and writes `repo.owner` and `repo.name` to `factory.config.json`)
 - `ANTHROPIC_API_KEY` **not** set in your shell. If it is, it overrides the subscription token: `unset ANTHROPIC_API_KEY`
 
 ## What `npm run setup` does
 
 | Step | Automated | You do |
 |---|---|---|
-| 1. Plugins | Asks whether to sync with GitHub and whether to take work from Slack threads (then the channel IDs). Shows the change to `factory.config.json` as a `-`/`+` diff and writes it when you say yes; only the changed keys (`plugins`, `slack`) change. Local only (the default on a new file) selects no GitHub plugin. If you answer no to GitHub and decline the diff, setup still asks for no GitHub secret and checks none | Answer, then confirm the diff |
+| 1. Plugins | Asks whether to sync with GitHub (then the repository as `owner/name`, default: the `origin` remote, else the repo the file names) and whether to take work from Slack threads (then the channel IDs). Shows the change to `factory.config.json` as a `-`/`+` diff and writes it when you say yes; only the changed keys (`plugins`, `slack`, `repo.owner`, `repo.name`) change. Local only (the default on a new file) selects no GitHub plugin. If you answer no to GitHub and decline the diff, setup still asks for no GitHub secret and checks none. If you decline the diff with GitHub on, the GitHub steps use the repo the file names | Answer, then confirm the diff |
 | 2. Secret file | Creates `~/.config/software-factory/.env` (folder `700`, file `600`), outside the repository, with an empty line for each secret the selected plugins need | Press Enter |
 | 3. Secrets | Lists the secrets the selected plugins need, then asks for each missing one with hidden input and writes it to the secret file. The model credential is `CLAUDE_CODE_OAUTH_TOKEN`; with GitHub on, `GITHUB_APP_ID` (App) or `GITHUB_TOKEN` (token, with the settings below); with Slack on, its two tokens. With nothing missing it asks whether to replace one | For the model credential, run `claude setup-token` in a **separate, plain terminal**, sign in in the browser, copy the token it prints (shown once). Paste each at its prompt |
 | 4. Database | Creates or updates the SQLite store under the state folder (the only store) | Press Enter |

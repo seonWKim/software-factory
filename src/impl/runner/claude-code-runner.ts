@@ -463,7 +463,7 @@ const DEFAULT_FIRST_OUTPUT_MS = 180_000;
  * `task_notification` or a `task_updated` to an end status closes it, and a `background_tasks_changed` event sets the
  * list; a closed task restarts the clock, as a tool result does. Nor does the clock run while `held` (a gate Stop
  * check running its commands); the run timeout bounds tool calls and tasks, the Stop check's own limit bounds a check.
- * Out of time: `signal` aborts, `stalled` says why. `onModel` hears each model output.
+ * Out of time: `signal` aborts, `stalled` says why. `onModel` hears each model output, with the newest tool it started.
  */
 class StallWatch {
   private readonly ctl = new AbortController();
@@ -472,10 +472,10 @@ class StallWatch {
   private readonly tasks = new Set<string>();
   private partial = "";
   private done = false;
-  private seenModel = false;
+  private seenModel = false; private tool: string | undefined; // tool: the newest tool call this chunk started, for onModel
   stalled: false | "first_output" | "silence" = false;
 
-  constructor(private readonly ms: number, private readonly firstOutputMs: number, private readonly held = () => false, private readonly onModel?: () => void) {
+  constructor(private readonly ms: number, private readonly firstOutputMs: number, private readonly held = () => false, private readonly onModel?: (tool?: string) => void) {
     this.arm();
   }
 
@@ -490,10 +490,10 @@ class StallWatch {
     // A line longer than any event we care about is not kept whole: only its tool blocks matter, and an event
     // that large is mostly a tool result's content.
     if (this.partial.length > PARTIAL_LIMIT) this.partial = "";
-    let model = false;
+    let model = false; this.tool = undefined;
     for (const line of lines) if (this.track(line)) model = true;
     if (!model) return;
-    this.seenModel = true; this.onModel?.(); // onModel: the run's last output time (design 05-restarts)
+    this.seenModel = true; this.onModel?.(this.tool); // onModel: the run's last output and progress time (design 05-restarts)
     this.arm();
   }
 
@@ -511,8 +511,8 @@ class StallWatch {
     let model = event.type === "assistant" || (event.type === "system" && event.subtype === "thinking_tokens");
     const message = event.message as { content?: unknown } | undefined;
     if (!Array.isArray(message?.content)) return model;
-    for (const block of message.content as { type?: unknown; id?: unknown; tool_use_id?: unknown }[]) {
-      if (block?.type === "tool_use" && typeof block.id === "string") this.open.add(block.id);
+    for (const block of message.content as { type?: unknown; id?: unknown; name?: unknown; tool_use_id?: unknown }[]) {
+      if (block?.type === "tool_use") { if (typeof block.id === "string") this.open.add(block.id); if (typeof block.name === "string") this.tool = block.name; }
       if (block?.type === "tool_result") {
         model = true;
         if (typeof block.tool_use_id === "string") this.open.delete(block.tool_use_id);

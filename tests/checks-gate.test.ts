@@ -8,6 +8,7 @@ import { GitHubForge } from "../src/impl/github/github-forge.js";
 import type { BaseChecks, PrChecks } from "../src/shared/forge.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { Worker } from "../src/worker/index.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeForge } from "./helpers/fakes/forge.js";
@@ -78,7 +79,7 @@ async function factory(checks: PrChecks[], opts: { noPush?: boolean; rerun?: boo
   }
   const step = async () => {
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   /** Item `n` from its issue through triage, /approve, implement and review. */

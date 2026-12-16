@@ -64,6 +64,7 @@ import { packChecks, packSkills } from "./packs/packs.js";
 import { importedMcpRefusals, listRequestedMcpTools } from "./import/mcp-tool-lists.js";
 import { startPackMcpServer } from "./impl/runner/pack-mcp-client.js";
 import { PackGuidance } from "./impl/capability/project-guidance.js";
+import { ImportedSkills } from "./impl/capability/imported-skills-guidance.js";
 import { LearnedRules, joinGuidance } from "./core/learned-rules.js";
 import { checkToolchainEnv, codeVersion, expandHome, readRestarts, uiCommandsActor, uiPort, uiUserId, workerIndexBase } from "./config-values.js";
 import { type Loaded, extraDenyRunner, loadConfig, localProject, resolvedConfig, sandboxEnforcement } from "./load-config.js";
@@ -336,9 +337,8 @@ export async function build(
     models: { table: loaded.model_by, names: loaded.models },
     reviewReplay: reviewReplay({ sandbox, runner, scanner, clock, models: { table: loaded.model_by } }), // the improve run's golden replay (design 07)
     skillImprove: skillImproveWiring(store, loaded, { sandbox, runner, llm, scanner, tools: { broker: guarded, passports, project: project.key } }), tacit: tacitHandOff, // skill drafts, undefined without capabilities.skill_folders, and their hand-off to the owner's ledger (design 07)
-    awake, capability, guidance: joinGuidance([new PackGuidance(loaded.packs), new LearnedRules(tacit)]), // packs' rules, then promoted rules (design 07)
-    settings, learned,
-    engines, ticks,
+    awake, capability, guidance: joinGuidance([new PackGuidance(loaded.packs), new LearnedRules(tacit), new ImportedSkills(storeSql(store))]), // packs' rules, promoted rules (design 07), then imported skills (design 11-plugin-import)
+    settings, learned, engines, ticks,
     bus: await publishRunEndsOn(store, new WorkerBus({ db: storeSql(store), consumerId: id_prefix, plugin: bus, announce }), runEndMessage), // runs' intents announced on the worker's own bus with outbound's announce, so no worker file imports outbound (design 10-event-outbound); each run's end goes to its worker_outbox in the end's transaction (design 10-event-bus)
     pack_checks: new PackCheckRunner(checks, { sandbox, audit: new SqlHookAudit(storeSql(store)), now: () => clock.now().toISOString() }),
     // A run's PR comment is a thread entry on this ref; outbound posts it (RFC 0015 M7).

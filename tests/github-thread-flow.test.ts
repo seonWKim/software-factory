@@ -17,6 +17,7 @@ import { LocalSource } from "../src/impl/source/local-source.js";
 import { parseComment } from "../src/shared/commands.js";
 import type { AuthProvider } from "../src/shared/auth-provider.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeGitHubClient } from "./helpers/fakes/github.js";
 import { FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
@@ -144,7 +145,7 @@ async function factory(o: { store?: FactoryStore; clock?: FakeClock } = {}) {
   });
   const step = async () => {
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   let n = 0;
