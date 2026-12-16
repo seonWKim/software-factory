@@ -13,7 +13,10 @@ import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { GitHubAccess } from "../src/interfaces/github-credentials.js";
 import { PLUGIN_ROOT, defaultPlugins, findPluginFiles, PLUGIN_KINDS, PLUGINS_KEYS, type PluginKind, REGISTRY, createPlugin } from "../src/plugins.js";
 import { fakeRepoLookup } from "./helpers/fakes/config.js";
-import { REPO_ROOT, REAL, EXPECTED, DESCRIPTORS, withoutPlugins, pathWithFakeCaffeinate, root, context } from "./plugins/support.js";
+import { REPO_ROOT, REAL, EXPECTED, DESCRIPTORS, withoutPlugins, pathWithFakeCaffeinate, root as rootWith, context } from "./plugins/support.js";
+
+/** `root` with the passport key startup needs in the secret file. */
+const root = (config: Record<string, unknown>): string => rootWith(config, "GITHUB_TOKEN=gh\nSF_PASSPORT_KEY=abababababababababababababababababababababababababababababababab\n");
 
 // The macOS Computer checks its permissions with osascript when built, and refuses off macOS
 // (src/computer/plugins/macos/macos-build.ts, tested in tests/computer-macos.test.ts). Here, where every descriptor is

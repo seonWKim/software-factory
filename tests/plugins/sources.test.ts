@@ -9,7 +9,10 @@ import { REGISTRY, type Registry, declaredSecrets, selectPlugins, selectedSource
 import { FakeSlackPollSource } from ".././helpers/fakes/source.js";
 import { fakeSlackPollRegistry } from ".././helpers/harness.js";
 import { fakeRepoLookup } from ".././helpers/fakes/config.js";
-import { REAL, root } from "./support.js";
+import { REAL, root as rootWith } from "./support.js";
+
+/** `root` with the passport key startup needs in the secret file. */
+const root = (config: Record<string, unknown>): string => rootWith(config, "GITHUB_TOKEN=gh\nSF_PASSPORT_KEY=abababababababababababababababababababababababababababababababab\n");
 
 describe("plugin registry: plugins.source takes a list (design 2026-11-01)", () => {
   const registry = fakeSlackPollRegistry();

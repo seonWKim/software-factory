@@ -106,7 +106,7 @@ describe("workers config", () => {
     const plugins = { ...(real.plugins as object), awake: "none" };
     const file = { ...real, max_workers: undefined, store: { type: "sqlite" }, plugins, state_dir: "state", worktrees_dir: "wt", ...over };
     writeFileSync(join(dir, "factory.config.json"), JSON.stringify(file));
-    writeFileSync(join(dir, "secrets.env"), "GITHUB_TOKEN=gh\n");
+    writeFileSync(join(dir, "secrets.env"), "GITHUB_TOKEN=gh\nSF_PASSPORT_KEY=abababababababababababababababababababababababababababababababab\n");
     vi.stubEnv("SOFTWARE_FACTORY_SECRETS_FILE", join(dir, "secrets.env"));
     return dir;
   }
