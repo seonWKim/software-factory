@@ -22,11 +22,8 @@
 // chat.continue (design 04-chat-agent) resumes a turn that stopped on too_many_steps or model_cut_off from its stored trajectory,
 // under the same turn id and turn runner (turnRunner) as chat.send: its refusals (404, 409, 503) call no model and change no row.
 
-import { SETUP_MISSING, isSetupMissing } from "../../shared/policy.js";
-import { shown } from "../../core/chat-reply-words.js";
-import { type Declared, type TextStream, declare, refuse, streamed } from "../registry.js";
-import { type ObjectSchema, array, boolean, bytes, integer, jsonObject, nullable, number, object, oneOf, optional, string } from "../schema.js";
-import { SUGGESTIONS } from "./suggestions.js";
+import { type Declared, declare, refuse, streamed } from "../registry.js";
+import { array, boolean, bytes, integer, jsonObject, nullable, number, object, oneOf, optional, string } from "../schema.js";
 import { HELD, NO_MODEL, STARTERS_EACH, SUGGESTIONS_READ, type StarterItem, TURN_OUTPUT, askModel, sendToCoordinator, turnRunner } from "./chat-turn.js";
 import { CHAT_PREVIEW_MAX, decisionOf, itemDetail, previewOf, withItems } from "./chat-items.js";
 
