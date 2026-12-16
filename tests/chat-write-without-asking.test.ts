@@ -60,7 +60,7 @@ describe("call_write and without_asking", () => {
       expect(c?.without_asking, id).toBeUndefined();
     }
     const scheduleWrites = DECLARATIONS.filter((c) => c.id.startsWith("schedules.") && c.method === "POST");
-    expect(scheduleWrites.map((c) => c.id)).toContain("schedules.pause");
+    expect(scheduleWrites.map((c) => c.id)).toContain("schedules.enable");
     for (const c of scheduleWrites) expect(c.without_asking, c.id).toBeUndefined();
   });
 

@@ -624,7 +624,7 @@ export type RunsListOutput = { [key: string]: unknown };
 /** The runs of a window (1h, 6h, 24h or 7d; the default is the handler's), each with who holds it and until when, never its fencing token, and its attempts (host, slot, start, end, test-slot waits and holds); 400 for a window it does not take. (GET /api/v1/runs, permission read) */
 export const runsList = (input: RunsListInput): Promise<RunsListOutput> => getJson<RunsListOutput>("/api/v1/runs" + query(input));
 
-export type SchedulesAddInput = { "id": string; "title"?: string; "cadence"?: string; "spec"?: string; "zone"?: string; "action"?: string; "body"?: string; "instruction"?: string; "url"?: string; "skip_when_busy"?: boolean; "token_cap"?: number; "run_cap_usd"?: number | null; "daily_cap_usd"?: number | null; "run_now"?: boolean };
+export type SchedulesAddInput = { "id": string; "title"?: string; "cadence"?: string; "spec"?: string; "zone"?: string; "action"?: string; "body"?: string; "instruction"?: string; "url"?: string; "skip_when_busy"?: boolean; "token_cap"?: number; "grants"?: Array<string>; "run_cap_usd"?: number | null; "daily_cap_usd"?: number | null; "run_now"?: boolean };
 export type SchedulesAddOutput = { "schedule": { [key: string]: unknown } };
 /** Store a new schedule; run_now true stores it due now. (POST /api/v1/schedules/add, permission owner) */
 export const schedulesAdd = (token: string, input: SchedulesAddInput, signal?: AbortSignal) => postJson<SchedulesAddOutput & { error?: string }>("/api/v1/schedules/add", token, input, signal);
@@ -639,7 +639,7 @@ export type SchedulesDraftOutput = { "proposal": { [key: string]: unknown } };
 /** Draft a schedule from words with the Ask model; stores nothing. (POST /api/v1/schedules/draft, permission owner) */
 export const schedulesDraft = (token: string, input: SchedulesDraftInput, signal?: AbortSignal) => postJson<SchedulesDraftOutput & { error?: string }>("/api/v1/schedules/draft", token, input, signal);
 
-export type SchedulesEditInput = { "id": string; "title"?: string; "cadence"?: string; "spec"?: string; "zone"?: string; "action"?: string; "body"?: string; "instruction"?: string; "url"?: string; "skip_when_busy"?: boolean; "token_cap"?: number; "run_cap_usd"?: number | null; "daily_cap_usd"?: number | null };
+export type SchedulesEditInput = { "id": string; "title"?: string; "cadence"?: string; "spec"?: string; "zone"?: string; "action"?: string; "body"?: string; "instruction"?: string; "url"?: string; "skip_when_busy"?: boolean; "token_cap"?: number; "grants"?: Array<string>; "run_cap_usd"?: number | null; "daily_cap_usd"?: number | null };
 export type SchedulesEditOutput = { "schedule": { [key: string]: unknown } };
 /** Change only the fields given; null clears a USD cap. (POST /api/v1/schedules/edit, permission owner) */
 export const schedulesEdit = (token: string, input: SchedulesEditInput, signal?: AbortSignal) => postJson<SchedulesEditOutput & { error?: string }>("/api/v1/schedules/edit", token, input, signal);
@@ -658,16 +658,6 @@ export type SchedulesListInput = { [key: string]: never };
 export type SchedulesListOutput = { "schedules": Array<{ [key: string]: unknown }> };
 /** Every schedule, Check a page ones too, as stored, with skip_when_busy and repeats (its cadence in words). (GET /api/v1/schedules, permission read) */
 export const schedulesList = (input: SchedulesListInput): Promise<SchedulesListOutput> => getJson<SchedulesListOutput>("/api/v1/schedules" + query(input));
-
-export type SchedulesPauseInput = { "id": string };
-export type SchedulesPauseOutput = { "schedule": { [key: string]: unknown } };
-/** Pause a schedule: none of its slots fire. (POST /api/v1/schedules/pause, permission owner) */
-export const schedulesPause = (token: string, input: SchedulesPauseInput, signal?: AbortSignal) => postJson<SchedulesPauseOutput & { error?: string }>("/api/v1/schedules/pause", token, input, signal);
-
-export type SchedulesResumeInput = { "id": string };
-export type SchedulesResumeOutput = { "schedule": { [key: string]: unknown } };
-/** Resume a paused schedule at its first slot after now. (POST /api/v1/schedules/resume, permission owner) */
-export const schedulesResume = (token: string, input: SchedulesResumeInput, signal?: AbortSignal) => postJson<SchedulesResumeOutput & { error?: string }>("/api/v1/schedules/resume", token, input, signal);
 
 export type SchedulesRunInput = { "id": string };
 export type SchedulesRunOutput = { "schedule": { [key: string]: unknown } };
@@ -840,8 +830,8 @@ export type TasksReopenOutput = { "task_id": string; "reopened": boolean; "remov
 export const tasksReopen = (token: string, input: TasksReopenInput, signal?: AbortSignal) => postJson<TasksReopenOutput & { error?: string }>("/api/v1/tasks/reopen", token, input, signal);
 
 export type TasksSubInput = { "parent": string; "id": string; "words": string };
-export type TasksSubOutput = { "task": { [key: string]: unknown } };
-/** Add a sub-task from quick-add words under a parent task, as `factory task sub`, under the caller's id, so a retry adds one. 400 for words the parser refuses or an unknown or archived project; 404 for an unknown parent; 409 when the parent is itself a sub-task. (POST /api/v1/tasks/sub, permission owner) */
+export type TasksSubOutput = { "task": { [key: string]: unknown }; "unread": Array<string> };
+/** Add a sub-task from quick-add words under a parent task, as `factory task sub`, under the caller's id, so a retry adds one. unread lists the day words kept in the title. 400 for words the parser refuses or an unknown or archived project; 404 for an unknown parent; 409 when the parent is itself a sub-task. (POST /api/v1/tasks/sub, permission owner) */
 export const tasksSub = (token: string, input: TasksSubInput, signal?: AbortSignal) => postJson<TasksSubOutput & { error?: string }>("/api/v1/tasks/sub", token, input, signal);
 
 export type UnreviewedMergesListInput = { "limit"?: string };

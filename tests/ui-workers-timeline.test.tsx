@@ -162,11 +162,11 @@ describe("tooltips", () => {
   const now = Date.parse("2026-11-20T12:00:00.000Z");
   const base = { id: "r1", kind: "implement", work_item_id: "wi_1", attempt: 1, created_at: "2026-11-20T09:00:00.000Z", item_title: "Add the page", item_stage: "RUNNING", error_code: null, model: null, cost_usd: null };
 
-  it("a finished failed run: title, id, kind and status, started, finished, duration, error, model and cost", () => {
+  it("a finished failed run: title, kind and status, started, finished, duration, error, model and cost", () => {
     const lines = runTipLines({ ...base, status: "failed", started_at: "2026-11-20T10:00:00.000Z", finished_at: "2026-11-20T11:30:00.000Z", error_code: "checks_failed", model: "opus", cost_usd: 0.5 }, now);
     expect(lines[0]).toBe("Add the page");
-    expect(lines[1]).toBe("wi_1");
-    expect(lines[2]).toBe("Implement, Failed");
+    expect(lines[1]).toBe("Implement, Failed");
+    expect(lines).not.toContain("wi_1");
     expect(lines.some((l) => l.startsWith("Started "))).toBe(true);
     expect(lines.some((l) => l.startsWith("Finished "))).toBe(true);
     expect(lines).toContain("Took 1h 30m");
@@ -184,15 +184,15 @@ describe("tooltips", () => {
     expect(lines.join(" ")).not.toMatch(/\$0|\b0s\b/);
   });
 
-  it("a withheld title shows its marker and the item id still shows", () => {
+  it("a withheld title shows its marker and no id line", () => {
     const lines = runTipLines({ ...base, status: "succeeded", started_at: null, finished_at: "2026-11-20T11:00:00.000Z", item_title: "[withheld: github_token]" }, now);
-    expect(lines.slice(0, 2)).toEqual(["[withheld: github_token]", "wi_1"]);
+    expect(lines.slice(0, 2)).toEqual(["[withheld: github_token]", "Implement, Succeeded"]);
     expect(lines.some((l) => l.startsWith("Took"))).toBe(false);
   });
 
   it("a node: title, id, stage and blocked reason", () => {
-    expect(nodeTipLines({ id: "wi_2", title: "Base work", stage: "READY", blocked_reason: "spec_pending" })).toEqual(["Base work", "wi_2", "Stage: planned, not started", "Blocked: spec pending"]);
-    expect(nodeTipLines({ id: "wi_3", title: null, stage: "CLOSED", blocked_reason: null })).toEqual(["Untitled item", "wi_3", "Stage: closed"]);
+    expect(nodeTipLines({ id: "wi_2", title: "Base work", stage: "READY", blocked_reason: "spec_pending" })).toEqual(["Base work", "Stage: planned, not started", "Blocked: spec pending"]);
+    expect(nodeTipLines({ id: "wi_3", title: null, stage: "CLOSED", blocked_reason: null })).toEqual(["Untitled item", "Stage: closed"]);
   });
 });
 
@@ -334,7 +334,7 @@ describe("the Workers cards in Health's Runs tab", () => {
     fireEvent.mouseEnter(bar("r_fail").parentElement!);
     const tip = screen.getByRole("tooltip");
     expect(tip.textContent).toContain("Base work");
-    expect(tip.textContent).toContain("wi_base");
+    expect(tip.textContent).not.toContain("wi_base");
     expect(tip.textContent).toContain("Model: opus");
     expect(tip.textContent).toContain("Cost: $1.25");
     fireEvent.mouseLeave(bar("r_fail").parentElement!);
@@ -361,7 +361,7 @@ describe("the Workers cards in Health's Runs tab", () => {
     expect(bar("r_fail").getAttribute("data-highlight")).toBeNull();
     const tip = screen.getByRole("tooltip");
     expect(tip.textContent).toContain("Needs base");
-    expect(tip.textContent).toContain("wi_dep");
+    expect(tip.textContent).not.toContain("wi_dep");
     expect(tip.textContent).toContain("Stage: planned, not started");
     expect(tip.textContent).toContain("Blocked: dependency pending");
     fireEvent.mouseLeave(node("wi_dep"));
