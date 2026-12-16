@@ -33,7 +33,11 @@ import { SESSIONS } from "./capabilities/sessions.js";
 import { SETTINGS } from "./capabilities/settings.js";
 import { STATUS } from "./capabilities/status.js";
 import { SUGGESTIONS } from "./capabilities/suggestions.js";
-import { SYSTEM } from "./capabilities/system.js";
+import { MIGRATE } from "./capabilities/migrate.js";
+import { PACKS } from "./capabilities/packs.js";
+import { ROUTINES } from "./capabilities/routines.js";
+import { SYSTEM_LOAD } from "./capabilities/system-load.js";
+import { SYSTEM_PATH } from "./capabilities/system-path.js";
 import { TASKS } from "./capabilities/tasks.js";
 
 /** Every declared capability. */
@@ -66,7 +70,11 @@ export const DECLARATIONS: readonly Declared[] = [
   ...SETTINGS,
   ...STATUS,
   ...SUGGESTIONS,
-  ...SYSTEM,
+  ...SYSTEM_LOAD,
+  ...MIGRATE,
+  ...PACKS,
+  ...ROUTINES,
+  ...SYSTEM_PATH,
   ...TASKS,
 ];
 

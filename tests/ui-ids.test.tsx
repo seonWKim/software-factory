@@ -154,12 +154,6 @@ describe("raw IDs", () => {
   });
 });
 
-/** The expanded failure group lists its workers behind a closed Details: open it. */
-function openWorkers() {
-  const group = document.querySelector("main [data-testid=failure-group]:has(table)") as HTMLElement;
-  fireEvent.click(within(group).getAllByText("Details").at(-1)!);
-}
-
 describe("narrow windows (check:responsive at 390px)", () => {
   it("a name is a plain label with the full ID in a tooltip on hover, and a click copies it", async () => {
     const written: string[] = [];
@@ -167,7 +161,6 @@ describe("narrow windows (check:responsive at 390px)", () => {
     await mountAt("failures", "checks_failed");
     within(document.querySelector("main")!).getByRole("button", { expanded: false }).click();
     await screen.findByText("A local task");
-    openWorkers();
     // The Workers page lists each worker by name.
     const names = [...document.querySelectorAll("main [data-id]")];
     expect(names.length).toBeGreaterThan(0);
@@ -191,7 +184,6 @@ describe("narrow windows (check:responsive at 390px)", () => {
     await mountAt("failures", "checks_failed");
     within(document.querySelector("main")!).getByRole("button", { expanded: false }).click();
     await screen.findByText("A local task");
-    openWorkers();
     const label = document.querySelector("main [data-id]") as HTMLElement;
     fireEvent.click(label);
     await new Promise((r) => setTimeout(r, 0));
