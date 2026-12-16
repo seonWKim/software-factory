@@ -1,13 +1,11 @@
-// The solo passport key (RFC 0015 §8 "Solo vs enterprise"): one random key in the state folder, made on first use
-// with mode 0600 and denied to agents (compose's deny_paths). Every process on this machine (CLI, UI, controller,
-// worker) signs and verifies with it. Enterprise replicas take a shared key from the SecretStore instead.
-// Phase 1 of moving the key into the secret file (design 08-permissions): the passport key step keeps the secret
-// file's line and the key file in step; identity still reads the key file.
+// The solo passport key's files (RFC 0015 §8 "Solo vs enterprise"): identity signs with the SecretStore's
+// SF_PASSPORT_KEY (src/identity/runtime/start.ts) and reads no key file. Setup and `npm run migrate` still write
+// passport.key in the state folder (mode 0600, denied to agents by compose's deny_paths) in step with the secret
+// file's line, and doctor checks the two agree, until a follow-up removes the file (design 08-permissions).
 
 import { randomBytes } from "node:crypto";
 import { link, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { SecretProvider } from "../../passport/keys.js";
 import { type SecretName, secretName } from "../../../shared/secret-store.js";
 
 export const LOCAL_KEY_FILE = "passport.key";
@@ -77,25 +75,6 @@ async function linkKey(path: string, value: string): Promise<void> {
 async function writeKeyFile(path: string, value: string): Promise<void> {
   if ((await readOrNull(path)) === "") await unlink(path);
   await linkKey(path, value);
-}
-
-/** A SecretProvider for `name` backed by the key file at `path`, created once (an atomic link into place, so two processes agree). */
-export function localKeyFile(path: string, name: string): SecretProvider {
-  const read = async (): Promise<string> => (await readFile(path, "utf8")).trim();
-  return {
-    async get(asked) {
-      if (asked !== name) return null;
-      let material: string;
-      try {
-        material = await read();
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-        await linkKey(path, newPassportKey());
-        material = await read();
-      }
-      return { reveal: () => material };
-    },
-  };
 }
 
 /** The state folder and the secret file of a loaded config. */

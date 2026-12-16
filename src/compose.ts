@@ -220,7 +220,7 @@ export async function build(
   const selected = await p.forge(github, { store, clock, log: new ConsoleLogger(clock, "forge"), credentials });
   const { forge, links } = forgeRoles(selected, selected ?? (await createPlugin(registry, "forge", "local", { ...base, github })));
   // Identity (RFC 0015 §8, M9): service and run passports, and the audit of every authorize decision.
-  const identity = await startProcessIdentity(loaded, store, clock);
+  const identity = await startProcessIdentity(store, clock, secrets);
   // Every person's command, whatever its origin, by the one owner check, one authz_audit row per decision (passport `none`).
   const auth = new OwnerAuth(store);
   // Suggests a command for a plain-language comment; never changes state (design §4). The worker pool's improve
@@ -404,12 +404,12 @@ export function modelCredentialDialog(loaded: Pick<Loaded, "registry" | "plugins
 /** WorkerDeps.modelCredential from a modelCredentialCheck; none when it is null. */
 const credentialPresence = (check: (() => Promise<string | null>) | null) => (check ? { modelCredential: async () => (await check()) === null } : {});
 
-/** This process's Identity on the store's database, its key in the state folder (denied to agents). */
-export async function startProcessIdentity(loaded: Loaded, store: FactoryStore, clock: Clock): Promise<IdentityRuntime> {
+/** This process's Identity on the store's database, signed with the SecretStore's SF_PASSPORT_KEY. */
+export async function startProcessIdentity(store: FactoryStore, clock: Clock, secrets: SecretStore): Promise<IdentityRuntime> {
   const log = new ConsoleLogger(clock, "identity");
   return startIdentity({
     db: storeSql(store),
-    stateDir: loaded.stateDir,
+    secrets,
     onError: (schedule, err) => log.error("identity tick failed", { step: schedule, error: errorText(err) }),
   });
 }
@@ -474,7 +474,7 @@ export async function buildUiParts(loaded: Loaded, opts: { identity: CliIdentity
   };
   // The owner check for "Resume now", approve_tool and the page's command checks (approve_spec, approve_merge), with no
   // forge call. Each command decision is audited (passport `none`); a page's read-only check only when refused (`check`).
-  const identity = await startProcessIdentity(loaded, store, clock);
+  const identity = await startProcessIdentity(store, clock, secrets);
   const auth = new OwnerAuth(store);
   const onProject = async (user_id: UserId, action: AuthAction, readOnly = false): Promise<AuthDecision> => {
     const project = await settings.resolveProject();
@@ -562,7 +562,7 @@ export async function buildSessionParts(loaded: Loaded): Promise<SessionParts> {
   const store = await p.store(secrets, clock);
   await store.migrate();
   const [scanner, { credentials, api: github }, sandbox] = [await p.scanner(secrets), await p.githubAccess({ secrets, clock }), await p.sandbox()];
-  const auth = new OwnerAuth(store), identity = await startProcessIdentity(loaded, store, clock);
+  const auth = new OwnerAuth(store), identity = await startProcessIdentity(store, clock, secrets);
   const brokerDeps: BrokerDeps = { github, credentials, secrets, store, scanner, clock };
   const broker = await createPlugin(registry, "broker", sel.broker, { ...base, ...brokerDeps });
   const local = await p.localRoute({ broker, sandbox }, brokerDeps);

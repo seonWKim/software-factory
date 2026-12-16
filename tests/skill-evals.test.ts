@@ -506,7 +506,8 @@ describe("the eval wiring (runSkillEvalFor)", () => {
       const folder = join(tmp, "skills", "tests-first");
       await mkdir(folder, { recursive: true });
       await writeFile(join(folder, "SKILL.md"), text);
-      const identity = await startIdentity({ db: store.db, stateDir: tmp });
+      const secrets = { get: async (name: string) => (name === "SF_PASSPORT_KEY" ? { reveal: () => "k".repeat(40) } : null) };
+      const identity = await startIdentity({ db: store.db, secrets });
       const broker = new FakeNoteBroker({ k: "the note" });
       const loaded = { pack_tools: [], config: { packs_auto_approve_read_only: false } } as unknown as Loaded;
       const { guard, passports } = brokerGuard(loaded, { store, secrets: { get: async () => null } as never, identity: identity.passports, tool_grants: undefined });
