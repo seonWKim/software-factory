@@ -6,7 +6,7 @@ import { toolchainEnvKeyRefusal } from "../../shared/tools/policy.js";
 import { type AgentRunResult, type AgentRunSpec, type AgentRunner, SESSION_ROLES, toolsNotExposedMessage } from "../../shared/agent-runner.js";
 import type { Sandbox } from "../../shared/sandbox.js";
 import { type SecretStore, secretName } from "../../shared/secret-store.js";
-import { type After, GATE_HOOKS_DIR, type RunningGateHooks, startGateHooks, stopTimeoutDetail } from "./gate-hooks.js";
+import { GATE_HOOKS_DIR, type RunningGateHooks, startGateHooks } from "./gate-hooks.js"; import { stopTimeoutDetail } from "./gate-hooks-answer.js"; import type { After } from "./gate-hooks-deadline.js";
 import { type CheckoutDenial, checkoutDenial } from "./os-sandbox.js";
 import { copyToolchainSeeds } from "./toolchain-seeds.js"; import { listRunFiles, removeRunFiles } from "./run-files.js"; import { inputArgs } from "./image-input.js"; import { stdinFor } from "./prompt-file.js"; import { contextFeed, withOutputCaps } from "./context-feed.js";
 import { type BridgeArgs, type GrantedToolDeps, bridgedTools, harnessToolName, harnessTools, ownTools, withRunBridge } from "./tool-bridge.js";
