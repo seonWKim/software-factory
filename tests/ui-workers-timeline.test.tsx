@@ -186,7 +186,7 @@ describe("tooltips", () => {
 
   it("a withheld title shows its marker and no id line", () => {
     const lines = runTipLines({ ...base, status: "succeeded", started_at: null, finished_at: "2026-11-20T11:00:00.000Z", item_title: "[withheld: github_token]" }, now);
-    expect(lines.slice(0, 2)).toEqual(["[withheld: github_token]", "Succeeded"]);
+    expect(lines.slice(0, 2)).toEqual(["[withheld: github_token]", "Implement, Succeeded"]);
     expect(lines.some((l) => l.startsWith("Took"))).toBe(false);
   });
 
