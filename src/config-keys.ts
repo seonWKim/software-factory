@@ -66,6 +66,7 @@ export const TOP_LEVEL_KEYS = [
   "run_timeout_ms",
   "stall_ms",
   "first_output_ms",
+  "stall_minutes",
   "probe_interval_ms",
   "alarm_repeat_count",
   "alarm_window_minutes",

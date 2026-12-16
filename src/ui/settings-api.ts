@@ -257,7 +257,7 @@ type Kind = "number" | "boolean" | "models" | "json" | "mode" | "text" | "list";
 /** The keys with a number box. A key whose built-in default is null is named here too (the spend budgets, test_slots); `intake_label` is text. */
 const NUMBER_KEYS: ReadonlySet<string> = new Set([
   "max_attempts", "max_loops", "max_restart", "test_slots", "retry_base_ms", "retry_max_ms", "max_diff_lines", "max_diff_files", "run_timeout_ms",
-  "first_output_ms", "poll_interval_ms", "tick_ms", "heartbeat_ms", "lease_ms", "workers", "alarm_repeat_count", "alarm_window_minutes",
+  "first_output_ms", "stall_minutes", "poll_interval_ms", "tick_ms", "heartbeat_ms", "lease_ms", "workers", "alarm_repeat_count", "alarm_window_minutes",
   "alarm_restart_count", "standing_approvals.threshold", "auto_merge_max_tier", "stall_ms", "probe_interval_ms", "auth_pause_ms",
   "max_coordination_cost", "hotspot_weight", "mechanical_weight", "spend.daily_budget_usd", "spend.weekly_budget_usd", "spend.coordinator_daily_usd",
   "conflict_hotspot_threshold", "agent_stop_check_ms", "suggestions_max_per_run", "suggestions_window_days",

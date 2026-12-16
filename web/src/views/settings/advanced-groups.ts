@@ -34,7 +34,7 @@ export const GROUP_KEYS: Readonly<Record<AdvancedGroupId, readonly string[]>> = 
   recovery: [
     // Tries and waits, then the time limits of one run, then alarms.
     "max_attempts", "max_loops", "max_restart", "retry_base_ms", "retry_max_ms", "auth_pause_ms",
-    "run_timeout_ms", "first_output_ms", "stall_ms", "agent_stop_check_ms",
+    "run_timeout_ms", "first_output_ms", "stall_minutes", "stall_ms", "agent_stop_check_ms",
     "alarm_repeat_count", "alarm_window_minutes", "alarm_restart_count", "conflict_hotspot_threshold",
     "host_swap_limit_pct", "host_swap_samples", "host_process_limit_gb", "host_process_growth_gb_per_day", "host_samples_retention_days",
     "session_idle_hours",

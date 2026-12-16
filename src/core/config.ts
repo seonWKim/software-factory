@@ -265,7 +265,7 @@ export const ALARM_DEFAULTS = { alarm_repeat_count: 3, alarm_window_minutes: 60,
 export const AGENT_STOP_CHECK_MS_DEFAULT = agentStopCheck.default!;
 
 /** `stall_ms` (its setting file's default), `first_output_ms` and `probe_interval_ms` when factory.config.json gives none (design §5 Restarts). */
-export const STALL_DEFAULTS = { stall_ms: stallMs.default!, first_output_ms: 180_000, probe_interval_ms: 600_000 } as const;
+export const STALL_DEFAULTS = { stall_ms: stallMs.default!, first_output_ms: 180_000, stall_minutes: 20, probe_interval_ms: 600_000 } as const;
 
 /** The coordination keys of factory.config.json (design §5, 2026-11-03). */
 export const COORDINATION_KEYS = ["max_coordination_cost", "hotspot_paths", "hotspot_weight", "mechanical_paths", "mechanical_weight", "generated", "hold_policy", "hotspot_mode", "conflict_window_days"] as const;
