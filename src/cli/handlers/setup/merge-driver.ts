@@ -3,8 +3,7 @@
 
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import type { SetupStep } from "../../../setup.js";
-import type { GuidedState } from "./guided.js";
+import type { SETUP_STEPS } from "./guided.js";
 
 export const MERGE_DRIVER = {
   name: "regen-api",
@@ -37,7 +36,7 @@ export async function ensureMergeDriver(root: string): Promise<boolean> {
 }
 
 /** The setup step that writes the driver (design 05-dependencies). */
-export const mergeDriverStep: SetupStep<GuidedState> = {
+export const mergeDriverStep: (typeof SETUP_STEPS)[number] = {
   name: "merge-driver", title: "Merge driver", why: "Two items that both change the generated API files stop conflicting when their sources merge cleanly.",
   async run({ loaded }, io) {
     if (!(await io.ask.yesNo(`   Write the ${MERGE_DRIVER.name} merge driver into this repository's git config?`, true))) return { ok: true, line: "not written" };
