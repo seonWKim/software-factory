@@ -19,6 +19,7 @@ import { announce } from "../../src/outbound/index.js";
 import { NoKeepAwake } from "../../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
 import { issue, newStore, system } from "./store.js";
+import { requestThenTick } from "./request-then-tick.js";
 import { FakeBroker } from "./fakes/broker.js";
 import { alice, cleanScanner, config, issueRef, mallory, prompts, recordingLog, silent, triageSpec } from "./fakes/config.js";
 import { FakeForge } from "./fakes/forge.js";
@@ -83,7 +84,7 @@ export async function pipeline(opts: {
   };
   /** Workers take what they may claim now; the controller applies every outcome. */
   const step = async () => {
-    while ((await w1.tick()) || (await w2.tick())) await controller.tickRuns();
+    while ((await requestThenTick(store, clock, () => w1.tick())) || (await requestThenTick(store, clock, () => w2.tick()))) await controller.tickRuns();
     await controller.tickRuns();
   };
   const item = async (it: WorkItem) => (await store.getWorkItem(it.id))!;
