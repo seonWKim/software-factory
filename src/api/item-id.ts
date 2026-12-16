@@ -19,7 +19,7 @@ const itemField = (c: Declared): string | undefined =>
 export async function withFullItemId(c: Declared, d: Pick<ServerDeps, "store">, input: unknown): Promise<{ input: unknown } | { ambiguous: string }> {
   const field = itemField(c), token = field && (input as Record<string, unknown>)[field];
   if (field === undefined || typeof token !== "string" || !SHORT.test(token)) return { input };
-  const { resolveItem } = await import("../core/local-cli-run.js");
+  const { resolveItem } = await import("../core/local-cli-refs.js");
   const found = await resolveItem(d.store, token);
   if ("id" in found) return { input: { ...(input as object), [field]: found.id } };
   return found.lines.length > 1 ? { ambiguous: found.lines.join("\n") } : { input };
