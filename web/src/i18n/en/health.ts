@@ -14,7 +14,6 @@ export const health = {
   "failures.capped": "Showing the newest {cap} of {total} failed runs in this window.",
   "failures.groups": "Failure groups",
   "failures.runsFailed": "Failed runs: {title}",
-  "failures.workers": "Details",
   "failures.runOne": "{count} run",
   "failures.runMany": "{count} runs",
   "failures.itemOne": "{count} item",

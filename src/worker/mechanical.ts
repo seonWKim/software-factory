@@ -75,15 +75,26 @@ export interface MergeIO {
   stage(path: string, n: 0 | 1 | 2 | 3): Promise<string | null>;
   /** Stages `text` as `path` (replacing any conflict stages) and checks it out. */
   write(path: string, text: string): Promise<void>;
+  /**
+   * Regenerating the `generated` files (design 05-merge-conflict): `paths` is the `generated` list of the config;
+   * `run` executes the generator, stages what it wrote and says whether it succeeded. Absent: no regeneration.
+   */
+  regenerate?: { paths: readonly string[]; run(): Promise<boolean> };
 }
 
+const isGeneratedPath = (path: string, generated: readonly string[]) => generated.some((g) => path === g || path.startsWith(g.endsWith("/") ? g : `${g}/`));
+
 /**
- * Merges every conflicted file in code when each one only has appended lines on both sides, and stages them.
+ * When every conflicted file is a `generated` path, regenerates them with the project's generator and stages the
+ * output; a failed generator falls through to the rest. Otherwise merges every conflicted file in code when each
+ * one only has appended lines on both sides, and stages them.
  * All or nothing: when any file is not mechanical, nothing is written and the result is false, so the caller's
  * conflict path sees the merge exactly as git left it.
  */
 export async function mergeAppendedConflicts(io: MergeIO, conflicts: readonly string[]): Promise<boolean> {
   if (conflicts.length === 0) return false;
+  const gen = io.regenerate;
+  if (gen && conflicts.every((p) => isGeneratedPath(p, gen.paths)) && (await gen.run())) return true; // a failed generator keeps the append and resolve paths
   const merged: [string, string][] = [];
   for (const path of conflicts) {
     const [ancestor, branch, base] = [await io.stage(path, 1), await io.stage(path, 2), await io.stage(path, 3)];

@@ -21,7 +21,7 @@ function root(config: Record<string, unknown>): string {
   for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
   writeFileSync(join(dir, "factory.config.json"), JSON.stringify(config));
   mkdirSync(join(dir, "secrets"));
-  writeFileSync(join(dir, "secrets", ".env"), "GITHUB_TOKEN=gh\n");
+  writeFileSync(join(dir, "secrets", ".env"), "GITHUB_TOKEN=gh\nSF_PASSPORT_KEY=abababababababababababababababababababababababababababababababab\n");
   vi.stubEnv("SOFTWARE_FACTORY_SECRETS_FILE", join(dir, "secrets", ".env"));
   return dir;
 }

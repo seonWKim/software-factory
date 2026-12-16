@@ -5,7 +5,7 @@
 import type { FileConfig } from "./load-config.js";
 import { CLEANUP_KEYS, cleanupProblems } from "./cleanup/config.js";
 import { SANDBOX_POOL_KEYS, sandboxPoolProblems } from "./impl/sandbox/pool-config.js";
-import { CAPABILITIES_KEYS, COORDINATION_KEYS, SKILL_IMPROVE_KEYS, TOOLCHAIN_KEYS, capabilitiesProblems, coordinationProblems, goldenConfig, skillImproveProblems } from "./core/config.js";
+import { BROWSER_KEYS, CAPABILITIES_KEYS, COORDINATION_KEYS, SKILL_IMPROVE_KEYS, TOOLCHAIN_KEYS, browserProblems, capabilitiesProblems, coordinationProblems, goldenConfig, skillImproveProblems } from "./core/config.js";
 import { activityConfig } from "./activity/config.js";
 import { CHAT_EVAL_KEYS, chatEvalProblems } from "./core/chat-eval.js";
 import { pathCompanionProblems } from "./core/companions.js";
@@ -35,8 +35,10 @@ import { COMPUTER_KEYS, computerProblems } from "./computer/computer-run.js"; im
  * (`chatEvalProblems`), read by compose.ts (`chatEvalDaily`); absent, the run is off.
  * `computer` (design 05-computer-use): `banks`, the bank names whose window computer.run never acts on, checked here
  * (`computerProblems`), read by compose.ts (`computerBanks`); absent, no bank is listed.
+ * `browser` (design 05-browser): `backend` and `allow`, checked here (`browserProblems`), read by `browserConfig`; the
+ * backend name is selected by selectPlugins (src/plugins.ts); absent, no backend and no Browser tool.
  */
-type CoreOnlyKey = "chat_eval" | "computer" | "cli_user" | "capabilities" | "conflict_hotspot_threshold" | "golden" | "improver" | "distill" | "cleanup" | "sandbox_pool" | (typeof COORDINATION_KEYS)[number] | (typeof SKILL_IMPROVE_KEYS)[number];
+type CoreOnlyKey = "chat_eval" | "computer" | "browser" | "cli_user" | "capabilities" | "conflict_hotspot_threshold" | "golden" | "improver" | "distill" | "cleanup" | "sandbox_pool" | (typeof COORDINATION_KEYS)[number] | (typeof SKILL_IMPROVE_KEYS)[number];
 
 export const TOP_LEVEL_KEYS = [
   "env",
@@ -66,6 +68,7 @@ export const TOP_LEVEL_KEYS = [
   "run_timeout_ms",
   "stall_ms",
   "first_output_ms",
+  "stall_minutes",
   "probe_interval_ms",
   "alarm_repeat_count",
   "alarm_window_minutes",
@@ -127,6 +130,7 @@ export const TOP_LEVEL_KEYS = [
   "skill_draft_token_budget",
   "chat_eval",
   "computer",
+  "browser",
 ] as const satisfies readonly (keyof FileConfig | CoreOnlyKey)[];
 
 // Fails typecheck when FileConfig gains a key that is not listed above.
@@ -258,6 +262,7 @@ export function unknownConfigKeys(raw: unknown): string[] {
   check(raw.distill, "distill", "distill", DISTILL_KEYS);
   check(raw.chat_eval, "chat_eval", "chat_eval", CHAT_EVAL_KEYS);
   check(raw.computer, "computer", "computer", COMPUTER_KEYS);
+  check(raw.browser, "browser", "browser", BROWSER_KEYS);
   if (isRecord(raw.stats)) check(raw.stats.weights, "stats.weights", "stats.weights", VERDICT_SEVERITIES);
   // Per-project settings (design 2026-11-01): `defaults` and each project block take only the per-project
   // keys. Anything else in a project (dials, plugins, repo, budget_min_sample, a guard) is an unknown key.
@@ -295,6 +300,7 @@ export function checkConfigKeys(raw: unknown): void {
     ...sandboxPoolProblems(raw),
     ...chatEvalProblems(raw),
     ...computerProblems(raw),
+    ...browserProblems(raw),
   ];
   if (problems.length > 0) throw new ConfigKeyError(problems);
 }

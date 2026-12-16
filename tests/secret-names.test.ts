@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import migrate from "../src/cli/handlers/migrate/migrate.command.js";
 import type { CommandContext } from "../src/cli/command.js";
 import { PASSPORT_KEY } from "../src/identity/index.js";
-import { PASSPORT_KEY_STEP, passportKeyCheck } from "../src/identity/plugins/local/local-key.js";
+import { PASSPORT_KEY_PLAIN, PASSPORT_KEY_STEP, passportKeyCheck } from "../src/identity/plugins/local/local-key.js";
 import { parseEnvFile } from "../src/impl/secrets/env-file-secret-store.js";
 import { type Loaded, loadConfig } from "../src/load-config.js";
 import { Plugins } from "../src/plugin-set.js";
@@ -212,5 +212,24 @@ describe("the declared name, setup's prompt and doctor", () => {
     noKeyIn(checks.map((c) => c.msg), KEY_A, KEY_B);
     writeFileSync(f.loaded.secretsFile, `SF_PASSPORT_KEY=${KEY_A}\n`);
     expect(await passportKeyCheck(f.loaded, PASSPORT_KEY, parseEnvFile)).toMatchObject({ ok: true, msg: "SF_PASSPORT_KEY and passport.key hold the same key" });
+  });
+
+  it("a secret file with no SF_PASSPORT_KEY value is a Warning, not a failure; the key never shows", async () => {
+    const f = await fixture("", KEY_A);
+    const check = await passportKeyCheck(f.loaded, PASSPORT_KEY, parseEnvFile);
+    expect(check).toMatchObject({ ok: false, warn: true, fix: "run npm run migrate" });
+    expect(check.plain).toBeTruthy();
+    noKeyIn([check.msg, check.plain ?? ""], KEY_A, KEY_B);
+  });
+
+  it("a missing side is a Warning with its own sentence; only two keys that differ say the copies differ", async () => {
+    const noFile = await passportKeyCheck((await fixture(`SF_PASSPORT_KEY=${KEY_B}\n`)).loaded, PASSPORT_KEY, parseEnvFile);
+    expect(noFile).toMatchObject({ ok: false, warn: true, fix: "run npm run migrate", plain: PASSPORT_KEY_PLAIN.noFile });
+    noKeyIn([noFile.msg, noFile.plain ?? ""], KEY_A, KEY_B);
+    const none = await passportKeyCheck((await fixture("")).loaded, PASSPORT_KEY, parseEnvFile);
+    expect(none).toMatchObject({ ok: false, warn: true, fix: "run npm run migrate", plain: PASSPORT_KEY_PLAIN.none });
+    const differ = await passportKeyCheck((await fixture(`SF_PASSPORT_KEY=${KEY_B}\n`, KEY_A)).loaded, PASSPORT_KEY, parseEnvFile);
+    expect(differ).toMatchObject({ ok: false, fix: "run npm run migrate", plain: PASSPORT_KEY_PLAIN.differ });
+    expect(differ.warn).toBeFalsy();
   });
 });
