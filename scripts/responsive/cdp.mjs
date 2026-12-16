@@ -143,7 +143,8 @@ export async function launch(binary, { mouse = true, reports = DIAGNOSTIC_REPORT
 
 /** One launch with its own profile; on any failure Chrome's process group and profile are removed before it throws. */
 async function launchOnce(binary, mouse, reports) {
-  const attemptStart = Date.now();
+  // A second early: Linux stamps files from a coarse clock that can lag Date.now(), and an older report is a minute off.
+  const attemptStart = Date.now() - 1000;
   const profile = await mkdtemp(join(tmpdir(), PROFILE_PREFIX));
   const proc = spawn(
     binary,
