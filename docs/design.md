@@ -1,6 +1,6 @@
 # Software factory: design index
 
-Read only topics you touch. New topic: add a line. §5 = `05-*`.
+Read only topics you touch. New topic: add a line.
 
 ## 1. Shape
 - [shape](design/01-shape.md): shape.
