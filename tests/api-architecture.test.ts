@@ -20,7 +20,8 @@ describe("the schedules and items routes", () => {
       expect(REGISTRY.capabilities.find((c) => c.path === path), path).toMatchObject({ method: "GET", permission: "read" });
       expect(registryReads(REGISTRY, path), path).toBe(true);
     }
-    for (const path of MOVED_WRITES) {
+    // schedules.pause and schedules.resume are removed: schedules.enable is the on/off write (design 08-schedules-manage).
+    for (const path of [...MOVED_WRITES.filter((p) => !/\/(pause|resume)$/.test(p)), "/api/v1/schedules/enable"]) {
       expect(REGISTRY.capabilities.find((c) => c.path === path), path).toMatchObject({ method: "POST", permission: "owner", id: `schedules.${path.split("/").pop()}` });
       expect(registryWrites(REGISTRY, path), path).toBe(true);
     }
@@ -52,8 +53,8 @@ describe("the schedules and items pages", () => {
 
   it("call the generated typed client: the schedule reads and writes and the items list", () => {
     expect(calls("web/src/api/schedules.ts")).toEqual(expect.arrayContaining([
-      "schedulesList", "schedulesRuns", "schedulesSuggestions", "schedulesAdd", "schedulesEdit", "schedulesPause",
-      "schedulesResume", "schedulesRun", "schedulesDelete", "schedulesDraft", "schedulesImprove",
+      "schedulesList", "schedulesRuns", "schedulesSuggestions", "schedulesAdd", "schedulesEdit", "schedulesEnable",
+      "schedulesRun", "schedulesDelete", "schedulesDraft", "schedulesImprove",
     ]));
     expect(calls("web/src/api/items.ts")).toContain("itemsList");
   });

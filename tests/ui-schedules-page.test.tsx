@@ -150,16 +150,16 @@ describe("Schedules page", () => {
     expect(document.querySelectorAll("button.bg-accent")).toHaveLength(1);
   });
 
-  it("the Switch posts pause for a scheduled row and resume for a paused one, with the CSRF token", async () => {
+  it("the Switch posts enable false for a scheduled row and enable true for a paused one, with the CSRF token", async () => {
     show();
     await ready();
     fireEvent.click(within(await row("Nightly docs check")).getByRole("switch"));
     await waitFor(() => expect(posts).toHaveLength(1), SLOW);
-    expect(posts[0]).toEqual({ path: "pause", body: { id: "sch_aaaa1111" }, token: TOKEN });
+    expect(posts[0]).toEqual({ path: "enable", body: { id: "sch_aaaa1111", enabled: false }, token: TOKEN });
     await waitFor(() => expect((within(screen.getByRole("region", { name: "Schedules" })).getAllByRole("switch")[0] as HTMLButtonElement).disabled).toBe(false), SLOW);
     fireEvent.click(within(await row("Weekly review")).getByRole("switch"));
     await waitFor(() => expect(posts).toHaveLength(2), SLOW);
-    expect(posts[1]).toEqual({ path: "resume", body: { id: "sch_bbbb2222" }, token: TOKEN });
+    expect(posts[1]).toEqual({ path: "enable", body: { id: "sch_bbbb2222", enabled: true }, token: TOKEN });
   });
 
   it("the row menu holds Run now, Edit, Pause or Resume, a separator and Delete; Run now posts run, and is off while the schedule is paused", async () => {
@@ -822,7 +822,7 @@ describe("Schedules page, Check a page", () => {
     expect((screen.getByRole("menuitem", { name: "Run now" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.keyDown(window, { key: "Escape" });
     fireEvent.click(within(r).getByRole("switch"));
-    await waitFor(() => expect(posts).toEqual([{ path: "resume", body: { id: "cp_paused" }, token: TOKEN }]), SLOW);
+    await waitFor(() => expect(posts).toEqual([{ path: "enable", body: { id: "cp_paused", enabled: true }, token: TOKEN }]), SLOW);
   });
 
   it("Run now is off on an On each merge schedule, even while it is not paused", async () => {
