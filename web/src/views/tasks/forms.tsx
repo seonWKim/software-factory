@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { API, type TaskPreview, getTaskPreview, postTaskAdd } from "../../api.js";
+import { API, type ProjectChoice, type TaskPreview, getTaskPreview, postTaskAdd } from "../../api.js";
 import { Button } from "../../components/ui/button.js";
 import { Input } from "../../components/ui/input.js";
 import { t } from "../../i18n/index.js";
@@ -41,7 +41,7 @@ function usePreview(words: string): TaskPreview | null {
  * then the words it did not understand, which stay in the title; or its reason for refusing the words. A project tab's
  * project stands in when no `+slug` is typed, as the add does.
  */
-function Preview({ preview, project }: { preview: TaskPreview; project: string | null }) {
+function Preview({ preview, project, activeProjects }: { preview: TaskPreview; project: string | null; activeProjects: readonly ProjectChoice[] }) {
   if (!preview.ok) return <p className={muted}>{t("tasks.previewRefused", { reason: preview.reason })}</p>;
   const none = t("tasks.previewNone");
   const projects = preview.projects.length > 0 ? preview.projects : project === null ? [] : [project];
@@ -49,6 +49,7 @@ function Preview({ preview, project }: { preview: TaskPreview; project: string |
     t("tasks.previewDate", { value: preview.due_date === null ? none : previewDay(preview.due_date) }),
     t("tasks.previewTime", { value: preview.due_time === null ? none : previewClock(preview.due_time) }),
     t("tasks.previewRepeat", { value: preview.recurrence === null ? none : t("tasks.every", { recurrence: preview.recurrence }) }),
+    t("tasks.previewList", { value: preview.list === null ? none : `#${preview.list}` }),
     t("tasks.previewProject", { value: projects.length === 0 ? none : projects.map((p) => `+${p}`).join(" ") }),
     t("tasks.previewPriority", { value: preview.priority === null ? none : `!${preview.priority}` }),
   ];
@@ -61,6 +62,9 @@ function Preview({ preview, project }: { preview: TaskPreview; project: string |
           </span>
         ))}
       </p>
+      {preview.projects.length === 0 && preview.list !== null && activeProjects.some((p) => p.slug === preview.list) && (
+        <p className={muted}>{t("tasks.previewUseProject", { slug: preview.list })}</p>
+      )}
       {preview.unread.length > 0 && (
         <p className="text-xs text-pretty break-words text-pill-warn-fg">{t("tasks.previewUnread", { words: preview.unread.join(", ") })}</p>
       )}
@@ -74,7 +78,7 @@ function Preview({ preview, project }: { preview: TaskPreview; project: string |
  * succeeds, so a retry after an error stores one task. On a project tab the tab's slug goes with the words (a `+slug` in them replaces it). Esc clears the field. The placeholder names the submit key.
  * Under the field, a live preview of what the words set (usePreview) shows before the owner submits.
  */
-export function QuickAdd({ token, addKey, project }: { token: string | null; addKey: QuickAddKey; project: string | null }) {
+export function QuickAdd({ token, addKey, project, activeProjects }: { token: string | null; addKey: QuickAddKey; project: string | null; activeProjects: readonly ProjectChoice[] }) {
   const client = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
   const attempt = useRef<{ id: string; words: string } | null>(null);
@@ -134,7 +138,7 @@ export function QuickAdd({ token, addKey, project }: { token: string | null; add
       </div>
       {preview !== null && (
         <div data-quick-add-preview="" aria-label={t("tasks.previewLabel")} aria-live="polite" role="status" className="space-y-1">
-          <Preview preview={preview} project={project} />
+          <Preview preview={preview} project={project} activeProjects={activeProjects} />
         </div>
       )}
       {error !== null && (

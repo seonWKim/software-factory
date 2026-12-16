@@ -277,7 +277,7 @@ function TasksTab({ switcher }: { switcher: ReactNode }) {
         <OverlapNotes project={project} linked={linked} />
       </div>
       <div className="space-y-1">
-        <QuickAdd token={v?.csrf_token ?? null} addKey={v?.add_key ?? "enter"} project={project} />
+        <QuickAdd token={v?.csrf_token ?? null} addKey={v?.add_key ?? "enter"} project={project} activeProjects={known.current} />
         {undo.error !== null && (
           <p role="alert" className={ALERT}>
             {undo.error}
