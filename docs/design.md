@@ -17,7 +17,7 @@ Read this index, then only topics you touch. Add a line only for a new topic. "Â
 - [calendar](design/02-tasks-calendar.md): sync.
 
 ## 3. Risk
-- [risk](design/03-risk.md): tier, safety ratchet.
+- [risk](design/03-risk.md): tier, ratchet.
 - [main](design/03-main-checks.md): red main, suite.
 
 ## 4. Agents
@@ -29,6 +29,7 @@ Read this index, then only topics you touch. Add a line only for a new topic. "Â
 - [answers](design/04-spec-answers.md): `+paths`.
 - [commands](design/04-chat-commands.md): commands.
 - [chat](design/04-chat-agent.md): tools.
+- [writes](design/04-chat-writes.md): writes.
 - [turn](design/04-chat-turn.md): loop.
 - [memory](design/04-chat-memory.md): memory.
 - [status](design/04-chat-status.md): status.
@@ -37,14 +38,14 @@ Read this index, then only topics you touch. Add a line only for a new topic. "Â
 - [verdict](design/04-verdicts.md): `/verdict`.
 - [issue](design/04-closing-source-issue.md): closing.
 - [push](design/04-pre-push-gates.md): pre-push gates.
-- [step](design/04-pre-push-agent-gates.md): agent-step gates.
-- [merge](design/04-pre-push-merge-gates.md): at merge.
+- [step](design/04-pre-push-agent-gates.md): agent.
+- [merge](design/04-pre-push-merge-gates.md): merge.
 - [tests](design/04-pre-push-tests.md): and checks.
 - [triage](design/04-triage.md): answer checks.
 - [path](design/04-companions.md): companions.
 - [split](design/04-split-specs.md): size, phases.
 - [goals](design/04-goal-splits.md): judge.
-- [shots](design/04-screenshots.md): UI screenshots.
+- [shots](design/04-screenshots.md): UI.
 
 ## 5. Coordination
 - [claims](design/05-coordination.md): leases.
@@ -89,7 +90,7 @@ Read this index, then only topics you touch. Add a line only for a new topic. "Â
 - [UI](design/07-design-learnings.md): corrections.
 
 ## 8. Operations
-- [logs](design/08-log-files.md): size limit, rotation.
+- [logs](design/08-log-files.md): size, rotation.
 - [plugins](design/08-plugins.md): registry.
 - [update](design/08-self-update.md): drain.
 - [settings](design/08-settings.md): layered.
@@ -126,8 +127,8 @@ Read this index, then only topics you touch. Add a line only for a new topic. "Â
 - [Runners](design/09-dashboard-runners.md): page.
 - [Chat](design/09-dashboard-chat.md): page.
 - [composer](design/09-dashboard-chat-composer.md): images, Stop.
-- [replies](design/09-dashboard-chat-replies.md): Copy, Regenerate.
-- [decision](design/09-dashboard-chat-decision.md): Needs you, mode.
+- [replies](design/09-dashboard-chat-replies.md): Copy.
+- [decision](design/09-dashboard-chat-decision.md): Needs you.
 - [card](design/09-dashboard-chat-card.md): Chat Card.
 - [Tasks](design/09-dashboard-tasks.md): list.
 - [rows](design/09-dashboard-task-rows.md): `ItemRow`.
