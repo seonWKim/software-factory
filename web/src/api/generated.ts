@@ -840,8 +840,8 @@ export type TasksReopenOutput = { "task_id": string; "reopened": boolean; "remov
 export const tasksReopen = (token: string, input: TasksReopenInput, signal?: AbortSignal) => postJson<TasksReopenOutput & { error?: string }>("/api/v1/tasks/reopen", token, input, signal);
 
 export type TasksSubInput = { "parent": string; "id": string; "words": string };
-export type TasksSubOutput = { "task": { [key: string]: unknown } };
-/** Add a sub-task from quick-add words under a parent task, as `factory task sub`, under the caller's id, so a retry adds one. 400 for words the parser refuses or an unknown or archived project; 404 for an unknown parent; 409 when the parent is itself a sub-task. (POST /api/v1/tasks/sub, permission owner) */
+export type TasksSubOutput = { "task": { [key: string]: unknown }; "unread": Array<string> };
+/** Add a sub-task from quick-add words under a parent task, as `factory task sub`, under the caller's id, so a retry adds one. unread lists the day words kept in the title. 400 for words the parser refuses or an unknown or archived project; 404 for an unknown parent; 409 when the parent is itself a sub-task. (POST /api/v1/tasks/sub, permission owner) */
 export const tasksSub = (token: string, input: TasksSubInput, signal?: AbortSignal) => postJson<TasksSubOutput & { error?: string }>("/api/v1/tasks/sub", token, input, signal);
 
 export type UnreviewedMergesListInput = { "limit"?: string };

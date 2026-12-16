@@ -421,7 +421,7 @@ export async function writeTaskSub(d: UiDeps, body: unknown): Promise<ApiResult>
   if (!parsed.ok) return refused(400, parsed.reason);
   return orProjectRefused(async () => {
     const r = await d.store.addSubTask(b.parent, { ...parsed.task, id: b.id, created_by: actor });
-    if (r.ok) return { status: 200, value: { task: (await shown(new Withholder(d.scanner), [r.task]))[0] } };
+    if (r.ok) return { status: 200, value: { task: (await shown(new Withholder(d.scanner), [r.task]))[0], unread: parsed.unread } };
     return r.reason === "nested" ? refused(409, "the parent is a sub-task: a sub-task cannot have sub-tasks") : unknown(b.parent);
   });
 }

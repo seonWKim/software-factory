@@ -82,7 +82,7 @@ export async function runTaskCommand(d: LocalCliDeps, a: TaskAction, fail: (line
         const r = await d.store.addSubTask(parent.id, { ...a.task, id: newTaskId(d), created_by: user });
         if (r.ok) {
           await claim();
-          return { code: 0, lines: [taskLine(r.task)] };
+          return { code: 0, lines: [taskLine(r.task), ...(a.unread?.length ? [`Not understood, kept in the title: ${a.unread.join(", ")}`] : [])] };
         }
         return fail(r.reason === "nested" ? `${parent.id} is a sub-task: a sub-task cannot have sub-tasks` : `no task ${parent.id}`);
       });
