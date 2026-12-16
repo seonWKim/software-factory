@@ -79,6 +79,10 @@ export interface SkillRow {
   path?: string;
   /** An imported skill: `ok`, or `missing` or `changed` (not offered to agents). */
   state?: SkillState;
+  /** An imported skill the owner chose where it applies (plugins.skills.apply): the run kinds. Absent until chosen. */
+  run_kinds?: string[];
+  /** The same choice's file patterns. Absent until chosen. */
+  file_patterns?: string[];
 }
 
 interface ToolRow {
@@ -142,11 +146,28 @@ async function mcpToolRows(d: Pick<CapabilityDeps, "store">): Promise<ToolRow[]>
   return out;
 }
 
+/** A stored JSON list of strings; [] for a bad value. */
+function jsonList(raw: unknown): string[] {
+  try {
+    const v: unknown = JSON.parse(String(raw));
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The apply choice of each imported skill that has one, by `source\npath` (`run_kinds` is NULL until chosen). */
+async function appliedChoices(d: Pick<CapabilityDeps, "store">): Promise<Map<string, { run_kinds: string[]; file_patterns: string[] }>> {
+  const rows = await storeSql(d.store).all("SELECT source, path, run_kinds, file_patterns FROM ext_skill_refs WHERE kind = 'skill' AND run_kinds IS NOT NULL");
+  return new Map(rows.map((r) => [`${String(r.source)}\n${String(r.path)}`, { run_kinds: jsonList(r.run_kinds), file_patterns: jsonList(r.file_patterns) }]));
+}
+
 /** The three lists: MCP servers, skills and tools, every string through the Withholder. */
 export async function pluginRows(d: CapabilityDeps, base: SettingsBase, sources: UiCapabilitySources): Promise<PluginRows> {
   const w = new Withholder(d.scanner);
   const text = async (v: string) => (await w.plain(v)).text;
   const caps = await capabilityRows(d, base, sources);
+  const applied = await appliedChoices(d);
   const mcp: McpRow[] = [];
   for (const m of await entryRows(d, "mcp_server")) mcp.push({ ...m, name: await text(m.name), description: m.description === null ? null : await text(m.description) });
   const mcpTools: ToolRow[] = [];
@@ -155,7 +176,7 @@ export async function pluginRows(d: CapabilityDeps, base: SettingsBase, sources:
     mcp,
     skills: caps.filter((c) => c.kind === "skill").map((c): SkillRow => ({
       name: c.name, folder: c.detail ?? "", description: c.description ?? null, roles: c.roles, last_used: c.last_used,
-      ...(c.imported ? { source: c.imported.source, path: c.imported.path, state: c.imported.state } : {}),
+      ...(c.imported ? { source: c.imported.source, path: c.imported.path, state: c.imported.state, ...applied.get(`${c.imported.source}\n${c.imported.path}`) } : {}),
     })),
     tools: caps
       .filter((c) => c.kind === "tool")
