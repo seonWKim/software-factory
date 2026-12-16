@@ -171,10 +171,10 @@ describe("one computer run at a time", () => {
     expect(await store.claimComputerRun({ run_id: "cr_c", lease_ms: 60_000 })).toBe(true);
   });
 
-  it("refuses a run with 409 while another holds the slot, and runs nothing", async () => {
+  it("queues a run while another holds the slot, and runs nothing yet", async () => {
     const { d, store, computer } = await setup();
     expect(await store.claimComputerRun({ run_id: "cr_other", lease_ms: 60_000 })).toBe(true);
-    expect(await runComputer(d, [{ kind: "screenshot" }], true)).toMatchObject({ status: 409, refused: expect.stringMatching(/only one runs at a time/) });
+    expect(await runComputer(d, [{ kind: "screenshot" }], true)).toMatchObject({ status: "queued", run_id: "cr_1", position: 0, observations: [] });
     expect(computer!.calls).toEqual([]);
   });
 
@@ -362,12 +362,15 @@ describe("a goal run", () => {
     expect(JSON.stringify(r)).not.toContain(SECRET);
   });
 
-  it("runs under the one run slot: refused while another run holds it, and the slot is released when it ends", async () => {
+  it("runs under the one run slot: queued while another run holds it, and the slot is released when it ends", async () => {
     const { d, store, computer } = await goalSetup(new ScriptedModel([{ kind: "done" }]));
     expect(await store.claimComputerRun({ run_id: "cr_other", lease_ms: 60_000 })).toBe(true);
-    expect(await runComputerGoal(d, GOAL)).toMatchObject({ status: 409, refused: expect.stringMatching(/only one runs at a time/) });
+    expect(await runComputerGoal(d, GOAL)).toMatchObject({ status: "queued", position: 0 });
     expect(computer!.calls).toEqual([]);
     await store.releaseComputerRun("cr_other");
+    expect(goalDone(await runComputerGoal(d, { ...GOAL, run_id: "cg_hw_2" })).status).toBe("queued");
+    await store.dropQueuedComputerRun(GOAL.run_id);
+    await store.dropQueuedComputerRun("cg_hw_2");
     expect(goalDone(await runComputerGoal(d, GOAL)).status).toBe("done");
     expect(await store.claimComputerRun({ run_id: "cr_next", lease_ms: 60_000 })).toBe(true);
   });
@@ -496,6 +499,19 @@ describe("computer.progress and computer.screenshot", () => {
     expect(JSON.stringify(p.value)).not.toContain(PASSWORD);
     expect(JSON.stringify(await h.store.listComputerGoalSteps(`cg_${h.id}`))).not.toContain(PASSWORD);
     expect(stepWords({ kind: "type", text: PASSWORD }, { sensitive: true })).toBe("Typed hidden text");
+  });
+
+  it("answers `queued` with the run id and the runs ahead only while the goal waits in the desktop queue", async () => {
+    const h = await held([{ kind: "done" }]);
+    expect((await h.progress()).value).not.toHaveProperty("queued");
+    await h.store.answerHeldWrite({ id: h.id, from: "pending", to: "confirmed" });
+    await h.store.queueComputerRun({ run_id: "cr_ahead", kind: "run", request: {}, held_id: null });
+    await h.store.queueComputerRun({ run_id: `cg_${h.id}`, kind: "goal", request: {}, held_id: h.id });
+    expect((await h.progress()).value).toMatchObject({ status: "waiting", queued: { run_id: `cg_${h.id}`, ahead: 1 } });
+    await h.store.dropQueuedComputerRun("cr_ahead");
+    expect((await h.progress()).value).toMatchObject({ queued: { ahead: 0 } });
+    await h.store.dropQueuedComputerRun(`cg_${h.id}`);
+    expect((await h.progress()).value).not.toHaveProperty("queued");
   });
 
   it("a cancelled held write reads cancelled; an unknown or other held write is refused", async () => {

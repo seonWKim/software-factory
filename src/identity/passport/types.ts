@@ -133,4 +133,6 @@ export interface NarrowRequest extends Restrictions {
  */
 export interface PassportChecker {
   check(token: string, action: Action, resource: ResourceRef): Promise<AuthzResult>;
+  /** Audits a request refused before any token could be checked (the run holds no passport): a deny with `reason`. */
+  refuse(action: Action, resource: ResourceRef, reason: string): Promise<void>;
 }

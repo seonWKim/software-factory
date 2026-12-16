@@ -1,4 +1,4 @@
-import { withoutUiCheck, type ModelClass, requiredTier, CHECKS_FAILED_RUN, type CheckResult, type DoneCheckResult, TOOLCHAIN_MISSING, PrePushSelection, checkedLines, manualLines, IMPLEMENT_SCHEMA, type NeedsHuman, SPEC_CONFLICT, findingLine, parseImplement, parseReview, CHECKS_ENV, branchFor, wipBranchFor, type FloorHit, type Run, type WipRef, type WorkItem, type SandboxHandle, type ToolCallContext } from "./legacy-imports.js";
+import { withoutUiCheck, type ModelClass, requiredTier, CHECKS_FAILED_RUN, type CheckResult, type DoneCheckResult, TOOLCHAIN_MISSING, PrePushSelection, checkedLines, manualLines, IMPLEMENT_SCHEMA, type NeedsHuman, SPEC_CONFLICT, findingLine, isCovered, parseImplement, parseReview, CHECKS_ENV, branchFor, wipBranchFor, type FloorHit, type Run, type WipRef, type WorkItem, type SandboxHandle, type ToolCallContext } from "./legacy-imports.js";
 import { type ContinueWip, type FixContext, LOOP_STARTS, MAX_PR_FILES, NO_USAGE, NO_COMMITS_DETAIL, type ResumePlan, RunFailure, RunPaused, STOPPED_CODES, WIP_TEXT_CHARS, continues, fenced, gitIdentity, prTitle, renderBudget, renderContextContinue, renderContinueNewSession, renderMergeCheckFailure, renderNewSessionResume, renderRequest, renderSessionResume, renderWorkItem, runCommits, specQuery, tail } from "../../support.js";
 import type { Worker } from "../../runner.js";
 import type { AgentRunResult } from "../../../shared/agent-runner.js";
@@ -35,8 +35,20 @@ async function implement(
     if (!(held instanceof RunFailure) || held.code === "lease_lost") throw held;
     // The paths are read after the commits were kept; a failed read keeps the failure and stores no files.
     const found = point ? await outcomeFiles(w, run, item, handle, point.base, point.dirs) : { files: [], base_sha: null };
-    throw new RunFailure(held.code, held.message, held.infra, { ...held.extra, ...found });
+    throw new RunFailure(held.code, held.message, held.infra, { ...held.extra, ...found, ...(await askedPaths(w, run, item)) });
   }
+}
+
+/**
+ * The paths the item's last implement run asked for (its needs_human `paths`) that the item does not allow yet, as `{ asked_paths }`, or nothing. A run that then
+ * fails for another reason (a timeout) still shows them and the `/retry +paths` reply in its failure comment.
+ */
+async function askedPaths(w: Worker, run: Run, item: WorkItem): Promise<{ asked_paths?: string[] }> {
+  const last = (await w.d.store.listRuns(item.id)).filter((r) => r.kind === "implement" && r.id !== run.id).at(-1);
+  const ask = last?.outcome?.status === "succeeded" ? last.outcome.data.needs_human as { paths?: unknown } | null | undefined : undefined;
+  // A path the owner granted since the ask (`/retry +paths`) is no longer asked for.
+  const paths = Array.isArray(ask?.paths) ? ask.paths.filter((p): p is string => typeof p === "string" && !isCovered(p, item.allowed_paths)) : [];
+  return paths.length > 0 ? { asked_paths: paths } : {};
 }
 
 /** The prompt section after the factory merged the base before the builder started: merged, do not merge again, and what is left. */
@@ -107,7 +119,7 @@ async function implementSteps(
       // The full prompt of a new session; `more`: the section that says where it starts.
       const fullPrompt = async (more: string) => w.withIndex(
         [renderWorkItem(item, { includeSpec: true }), newCheckFiles(item), renderRequest(item), budget, notes, feedback, previous, premerge ? mergedBaseSection(w.cfg.repo.base_branch, left, premerge.merged) : "", more].filter(Boolean).join("\n\n"),
-        specQuery(item),
+        specQuery(item), { kind: "implement", allowed_paths: item.allowed_paths },
       );
       let prompt = plan?.session || kept
         ? [renderSessionResume(plan ? plan.state.head : continued?.head ?? null, plan ? null : "stopped"), budget].join("\n\n")

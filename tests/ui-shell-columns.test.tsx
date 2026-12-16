@@ -38,16 +38,33 @@ describe("the second column", () => {
     expect(screen.queryByRole("radiogroup", { name: "Page" })).toBeNull();
   });
 
-  it("lists the Settings page's tabs from the first frame, before the settings are read", () => {
+  it("lists the same groups beside Rules, Plugins and Settings, from the first frame, marking the open view", () => {
+    const hrefs = (page: string) => links(page).map((l) => l[1]);
+    const open = (page: string) => links(page).filter((l) => l[2] === "page").map((l) => l[0]);
     at("/app/settings");
-    expect(links("Settings")).toEqual([
-      ["General", "/app/settings?tab=general", "page"], ["Integrations", "/app/settings?tab=integrations", null], ["Advanced", "/app/settings?tab=advanced", null],
-    ]);
+    const all = hrefs("Settings");
+    expect(all).toContain("/app/settings?tab=advanced");
+    expect(open("Settings")).toEqual(["General"]);
     expect(screen.queryByRole("tablist", { name: "Settings section" })).toBeNull();
+    cleanup();
+    at("/app/rules");
+    expect(hrefs("Rules")).toEqual(all);
+    expect(open("Rules")).toEqual(["Rules"]);
+    cleanup();
+    at("/app/plugins?tab=tools");
+    expect(hrefs("Plugins")).toEqual(all);
+    expect(open("Plugins")).toEqual(["Tools"]);
+    expect(screen.getByRole("tablist", { name: "Kind" })).toBeTruthy();
+    // The groups are taller than 40% of a 768px window, so they scroll with the page: check:responsive fails a sticky
+    // box that tall (tall-fixed). A short tab list (Tasks) stays sticky.
+    expect(column("Plugins").querySelector(".sticky")).toBeNull();
+    cleanup();
+    at("/app/tasks");
+    expect(column("Tasks").querySelector(".sticky")).not.toBeNull();
   });
 
   it("a page with nothing to list has none", () => {
-    for (const page of ["chat", "calendar", "health", "rules", "plugins", "data", "proposals", "items/wi_1"]) {
+    for (const page of ["chat", "calendar", "health", "data", "proposals", "items/wi_1"]) {
       at(`/app/${page}`);
       expect(document.querySelector("[data-second-column]"), page).toBeNull();
       cleanup();
@@ -72,7 +89,7 @@ describe("the second column", () => {
     at("/app/settings");
     expect(toggle("Settings").getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(toggle("Settings"));
-    expect(links("Settings")).toHaveLength(3);
+    expect(links("Settings").length).toBeGreaterThan(3);
   });
 
   it("⌘B presses the toggle, from a field too; the focus of a hidden tab goes to the toggle; the shortcut list says so", async () => {

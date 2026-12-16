@@ -5,6 +5,7 @@
 // await), so a descriptor that imported src/plugins.ts back would wait on itself. Descriptors import this
 // module only.
 
+import { join } from "node:path";
 import type { Loaded } from "./load-config.js";
 import type { Logger } from "./shared/log.js";
 import type { ActivitySource } from "./activity/activity-source.js";
@@ -12,6 +13,7 @@ import type { AgentRunner } from "./shared/agent-runner.js";
 import type { AutomationChat, StepBrowser } from "./shared/step-browser.js";
 import type { CalendarSource } from "./interfaces/calendar-source.js";
 import type { Computer } from "./interfaces/computer.js";
+import type { PathChooser } from "./path-chooser/path-chooser.js";
 import type { Capability, CapabilitySearch } from "./interfaces/capability-search.js";
 import type { Clock } from "./interfaces/clock.js";
 import type { EgressScanner } from "./shared/egress-scanner.js";
@@ -80,6 +82,8 @@ export interface Instances {
   computer: Computer;
   /** Plays back an accepted suggestion's checked steps in the owner's own Chrome (docs/plugins/step-browser.md, design 08-schedules-actions); optional, no default. */
   step_browser: StepBrowser;
+  /** Opens the owner's OS folder or file chooser for system.choose_path (docs/plugins/path-chooser.md); optional, no default. */
+  path_chooser: PathChooser;
 }
 
 // @companion-of plugin-kind: add the new interface to Instances (and Contexts when its plugins need one).
@@ -89,7 +93,7 @@ export type PluginKind = keyof Instances;
  * Kinds config may leave unselected (issue #172): no plugin is their default, and an absent value or "none"
  * selects nothing. Never a guard. `calendar` is selected as a list (`calendars` in the Selection), never one name.
  */
-type OptionalKind = "forge" | "calendar" | "schedule_action" | "eval_source" | "activity_source" | "computer" | "step_browser";
+type OptionalKind = "forge" | "calendar" | "schedule_action" | "eval_source" | "activity_source" | "computer" | "step_browser" | "path_chooser";
 
 /** Everything a plugin may read: the loaded config, plus the extra values a canary run adds to the scan. */
 export interface BaseContext {
@@ -98,6 +102,20 @@ export interface BaseContext {
   /** Values that are not secrets of ours but must never leave (the G6 canary). */
   extraScanValues: readonly string[];
 }
+
+/**
+ * The claude CLI's config dir and the per-run home dirs, under the state dir. Here, in the kernel, so the runner,
+ * the claude-cli provider and the container sandbox share one definition (re-exported by src/impl/claude/claude-shared.ts).
+ */
+export const claudeDirs = (c: BaseContext) => ({
+  claudeConfigDir: join(c.loaded.stateDir, "agents", "claude-config"),
+  homesDir: join(c.loaded.stateDir, "agents", "homes"),
+});
+
+/** The folder under the harness config dir that holds one sub-folder per run with gate hooks (re-exported by src/impl/runner/gate-hooks.ts). */
+export const GATE_HOOKS_DIR = "gate-hooks";
+/** The spec file in a run's gate hook folder, naming the hook host's socket (re-exported by src/impl/runner/gate-hooks.ts). */
+export const HOOK_SPEC = "spec.json";
 
 /** The typed context each interface's factories get: only the dependencies that interface needs. */
 export interface Contexts {
@@ -159,6 +177,8 @@ export interface Contexts {
    * result of a run nothing claimed (compose passes NO_AUTOMATION_CHAT until the owner's chat exists).
    */
   step_browser: BaseContext & { store: FactoryStore; clock: Clock; chat: AutomationChat };
+  /** Only the config: the chooser opens a dialog on this host and holds nothing. */
+  path_chooser: BaseContext;
 }
 
 /** What a plugin's setup hook gets: the forge client (no credentials), and where to print its progress lines. */

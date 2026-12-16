@@ -46,14 +46,14 @@ It never removes `factory.config.json`, the secret file (unless `ARGS=--secrets`
 - Node.js 22 (the major CI runs; `.nvmrc`), 22.13 or newer, and git
 - Claude Code installed (`claude --version`)
 - A Claude Pro / Max / Team / Enterprise plan
-- With GitHub sync on: write access to the GitHub repository the factory works on (set in `factory.config.json`, default `seonWKim/software-factory`)
+- With GitHub sync on: write access to the GitHub repository the factory works on (step 1 asks for it as `owner/name`, with your checkout's `origin` remote as the default, and writes `repo.owner` and `repo.name` to `factory.config.json`)
 - `ANTHROPIC_API_KEY` **not** set in your shell. If it is, it overrides the subscription token: `unset ANTHROPIC_API_KEY`
 
 ## What `npm run setup` does
 
 | Step | Automated | You do |
 |---|---|---|
-| 1. Plugins | Asks whether to sync with GitHub and whether to take work from Slack threads (then the channel IDs). Shows the change to `factory.config.json` as a `-`/`+` diff and writes it when you say yes; only the changed keys (`plugins`, `slack`) change. Local only (the default on a new file) selects no GitHub plugin. If you answer no to GitHub and decline the diff, setup still asks for no GitHub secret and checks none | Answer, then confirm the diff |
+| 1. Plugins | Asks whether to sync with GitHub (then the repository as `owner/name`, default: the `origin` remote, else the repo the file names) and whether to take work from Slack threads (then the channel IDs). Shows the change to `factory.config.json` as a `-`/`+` diff and writes it when you say yes; only the changed keys (`plugins`, `slack`, `repo.owner`, `repo.name`) change. Local only (the default on a new file) selects no GitHub plugin. If you answer no to GitHub and decline the diff, setup still asks for no GitHub secret and checks none. If you decline the diff with GitHub on, the GitHub steps use the repo the file names | Answer, then confirm the diff |
 | 2. Secret file | Creates `~/.config/software-factory/.env` (folder `700`, file `600`), outside the repository, with an empty line for each secret the selected plugins need | Press Enter |
 | 3. Secrets | Lists the secrets the selected plugins need, then asks for each missing one with hidden input and writes it to the secret file. The model credential is `CLAUDE_CODE_OAUTH_TOKEN`; with GitHub on, `GITHUB_APP_ID` (App) or `GITHUB_TOKEN` (token, with the settings below); with Slack on, its two tokens. With nothing missing it asks whether to replace one | For the model credential, run `claude setup-token` in a **separate, plain terminal**, sign in in the browser, copy the token it prints (shown once). Paste each at its prompt |
 | 4. Database | Creates or updates the SQLite store under the state folder (the only store) | Press Enter |
@@ -71,7 +71,7 @@ Tokens never appear on screen, in shell history, in command arguments, or in the
 The factory acts on GitHub as your GitHub App, so issues, comments, pushes and PRs show the App's bot as author.
 
 - Put the App's ID in the secret file as `GITHUB_APP_ID` (`npm run setup` asks for it) and its private key in `github-app.pem` next to the secret file (`~/.config/software-factory/`, mode 600).
-- Install the App on the repository. **Repository permissions:** Contents, Issues and Pull requests: read and write; Actions: read and write (the CI gate reruns a PR's failed jobs once and reads a failed job's log); Metadata: read. Everything else: no access.
+- Install the App on the repository. **Repository permissions:** Contents, Issues and Pull requests: read and write; Checks and Commit statuses: read; Actions: read and write (the CI gate reruns a PR's failed jobs once and reads a failed job's log); Metadata: read. Everything else: no access.
 - After changing the App's permissions, accept them on the installation (Settings → Applications → Installed GitHub Apps → Review request). `npm run factory -- doctor` names any permission still missing.
 
 To use your own account instead, set `plugins.github_auth` to `token` and create the token below.
@@ -93,7 +93,7 @@ GitHub → Settings → Developer settings → Personal access tokens → **Fine
 | Metadata | Read-only (added automatically) |
 | Everything else | No access |
 
-`npm run setup` does not list Checks, Commit statuses and Actions yet; add them by hand. Without Checks and Commit statuses the factory cannot read a PR's checks, logs `reading PR checks failed`, and the PR waits in review. Without Actions it logs `rerunning failed CI jobs failed` or `reading the failed CI job's log failed`, and a failed check goes back to the implementer with the check names only.
+Without Checks and Commit statuses the factory cannot read a PR's checks, logs `reading PR checks failed`, and the PR waits in review. Without Actions it logs `rerunning failed CI jobs failed` or `reading the failed CI job's log failed`, and a failed check goes back to the implementer with the check names only.
 
 ## After setup
 
@@ -170,14 +170,14 @@ The identity comes from your environment (git config, OS user), so anyone who ca
 
 `factory help` prints the same command list as a `/help` reply; `factory help <id>` marks the ones that apply to that item now, exactly as `/help` on its issue does. `factory approve <id>` checks first that approve applies to the item (the spec gate, the floor block, a run held for the Rule of Two or by coordination cost); anywhere else it prints the refusal the controller would give and stores nothing. The status page lists only the commands that apply now and that you may send; the ones it leaves out are named once, with the reason, and every refusal there shows as plain text.
 
-- `factory task create --title <t> --body-file <f> [--depends-on <id>]`: Create a work item from a title and a body; `--depends-on <id>` writes a `Depends on: <id>` line, so its implement run waits until that local item merges (an ID that names no local item is refused); in chat, a mention with any other words, outside an item's thread, is the request. Who: anyone who may submit work. Prints: the new work item's ID.
+- `factory task create --title <t> --body-file <f> [--depends-on <id>]`: Create a work item from a title and a body; `--depends-on <id>` writes a `Depends on: <id>` line, so its implement run waits until that local item merges (an unknown ID is refused); in chat, a mention with any other words, outside an item's thread, is the request. Who: anyone who may submit work. Prints: the new work item's ID.
 - `factory task add <words>`: Add a plain task, never a work item or a triage run; quick-add words set its fields: `today`, `tomorrow` or `YYYY-MM-DD`, `HH:MM`, `!1` to `!3`, `#label`, `+project`, `every day`, `every week` or `every month`, and the words left are its title. Who: anyone who may submit work. Prints: the task: ID, title, due, priority, list and recurrence.
 - `factory task done <task_id>`: Complete a plain task; a recurring one gets its next occurrence once, however often it is completed. Who: anyone who may submit work. Prints: that it is done (or already was), and the next occurrence.
 - `factory task reopen <task_id>`: Undo a plain task's completion; a recurring one's next occurrence is removed while it is open, and the undo is refused once that is done. Who: anyone who may submit work. Prints: that it is open again (or was not done), and the next occurrence it removed.
 - `factory task edit <task_id> <words>`: Edit an open plain task with quick-add words: only the fields they name change, and words with no title keep the title. Who: anyone who may submit work. Prints: the edited task.
 - `factory task delete <task_id>`: Delete a plain task for good; refused while it has open sub-tasks, and its done sub-tasks become plain tasks. Who: anyone who may submit work. Prints: that it is deleted, and the done sub-tasks it detached.
 - `factory task sub <parent_id> <words>`: Add a sub-task under a plain task from quick-add words, one level deep: a sub-task cannot have sub-tasks. Who: anyone who may submit work. Prints: the sub-task, with its parent's ID.
-- `factory task build <task_id>`: Send an open plain task to intake as one local work item, linked to the task; building it again makes no second item, and a merge of that item completes the task. Who: anyone who may submit work. Prints: the work item's ID (or that the task was already built as it).
+- `factory task build <task_id>`: Send an open plain task to intake as one local work item; building it again makes no second one, and its merge completes the task. Who: anyone who may submit work. Prints: the work item's ID (or that the task was already built as it).
 - `factory task list [--project <project_slug>]`: List local work items, then open plain tasks, or with `--project` one task project's. Who: anyone. Prints: one line per local work item: ID, title, stage and blocked reason; then a Tasks section, one line per open task with its projects after its list (`-`, or `+a,+b`; a sub-task with its parent's ID).
 - `factory task project <task_id> [-<from>] +<slug>|-<slug>`: Add, remove or move a task's project. Who: anyone who may submit work. Prints: that it was added, taken out or moved (or already was).
 - `factory project create <name>`: Create a task project, a group of plain tasks. Who: anyone who may submit work. Prints: the project: +slug and name.
@@ -198,7 +198,7 @@ The identity comes from your environment (git config, OS user), so anyone who ca
 - `factory verdict <id> <accept|changes|reject> [<severity> <reason>]`: Store `/verdict` for the item: a verdict on its result, which changes no state. Who: the owner. Prints: the stored command's number; the controller applies it and answers in the item's thread.
 - `factory merge <id>`: Merge a local item's branch into the local base branch once its review passed (no push; in auto mode the controller may merge it itself). Who: the owner. Prints: the stored command's number; the controller applies it and answers in the item's thread.
 - `factory run-next <id>`: Move the item's queued run to queue position 1, ahead of earlier Run next moves; it starts nothing a busy item, a dependency, a coordination hold, paused claims or a rate limit keeps queued (the item page's Run next; not in chat). Who: the owner. Prints: the stored command's number; the controller applies it and answers in the item's thread.
-- `factory "<words>"`: Read a command in your own words with the plain-words reader; in chat, a reply with no mention in an item's thread the factory owns. Nothing changes: each proposed command is stored as pending until it is confirmed. Who: the owner. Prints: each proposed command as its typed line, with the proposal ID to confirm.
+- `factory "<words>"`: Read a command in your own words; in chat, a reply with no mention in an item's thread the factory owns. Nothing changes: each proposed command waits until it is confirmed. Who: the owner. Prints: each proposed command as its typed line, with the proposal ID to confirm.
 - `factory confirm <proposal-id>`: Confirm a stored proposal: the controller applies each of its pending commands once, through the typed command's path and check, as you. Who: the owner. Prints: the stored command's number, or that nothing is pending; the controller answers a refusal in the item's thread.
 - `factory settings list`: List every settable key. Who: anyone. Prints: each key's effective value and its source (override, file, default).
 - `factory settings set <key> <value> [--project <owner/name>]`: Store an override; `<value>` is JSON. `mode`, `auto_merge_max_tier` and a change that loosens a tighten-only key need approve_merge. Who: anyone. Prints: the key's new and old value with their sources, and when it applies.
@@ -218,6 +218,7 @@ The identity comes from your environment (git config, OS user), so anyone who ca
 - `factory plugins import [--dry-run] [--kind skill|command|mcp_server|all] [--source <source>] [--from <path>]`: Store the skills, commands and MCP servers Claude Code and Codex use as pointers (a path or file and its SHA-256; an MCP server pending), never a copy; `--dry-run` lists them and stores nothing. Starts, approves and grants nothing; the chat's plugins_import runs it under the permission mode. Who: the owner. Prints: one line per item: stored, updated, already added, refused or not found.
 - `factory plugins skills refresh <path>`: Re-read one imported skill's SKILL.md: unchanged answers current and writes nothing; changed runs the import's egress scan, updates the row and keeps the new text as a version; a missing file is refused. Who: the owner. Prints: one line: current, updated or refused, with the skill's name and source.
 - `factory plugins skills remove <path>`: Delete one imported skill's ref row; its SKILL.md and stored versions stay, and a later import stores it again. Who: the owner. Prints: one line: removed or absent, with the skill's name and source.
+- `factory plugins skills apply <path> --run <kind,...> [--files <glob,...>]`: Set where a skill applies. Who: the owner. Prints: one line: applied with the run kinds, or absent.
 
 `task create` takes the item in and queues its triage run; the store must already know the configured repo, so start the factory once first. `approve`, `retry`, `revise`, `reject` and `resolve` work for any work item, a GitHub one included, and only store the command in the command log; the controller reads it on its next poll and applies it with the owner check, so the owner needs no GitHub write access. For a GitHub item the factory also posts one comment on the issue saying who sent which command. That mirror is best effort: while GitHub is down or rate limited the command still applies, and the comment is posted on a later tick. Its replies (the spec, refusals, failures) are stored as the item's messages: read them with `task show`. `merge` is stored the same way; the controller merges the item's local branch `factory/<id>` into your local base branch with a merge commit, writing no checkout and pushing nothing, and closes the item. Only the owner may send it; it applies only to a local item waiting for a merge, and refuses while the base branch is checked out in a worktree (switch that checkout to another branch first) or when the branch conflicts (the reply lists the files). Generated from the command table, `src/shared/command-table.ts`; a test fails when this list differs.
 
@@ -508,6 +509,7 @@ In Slack a command follows a mention of the bot, in the item's thread and with n
 - `@bot schedule run <id>`: as `factory schedule run <id>`. Who: the owner.
 - `@bot schedule runs <id>`: as `factory schedule runs <id>`. Who: the owner.
 - `@bot schedule delete <id>`: as `factory schedule delete <id>`. Who: the owner.
+- `@bot plugins skills apply`: as `factory plugins skills apply <path> --run <kind,...> [--files <glob,...>]`. Who: the owner.
 
 To turn it off, drop `"slack"` from `plugins.source`. Several replicas: only one holds the Socket Mode connection at a time (the listener lease); `scripts/slack-app.sh check` reports one more connection while the factory runs.
 

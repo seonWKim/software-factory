@@ -29,6 +29,7 @@ import { PROJECT, alice, cleanScanner, config, issueRef, prompts, silent, triage
 import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { tempDir } from "./helpers/temp-dir.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 const STYLE = "Short sentences. Plain words, no jargon. Lead with the decision.";
 const ROLES = ["triage", "implement", "review", "resolve"] as const;
@@ -150,7 +151,7 @@ async function flow(style: string | null) {
   const w = worker(store, { runner, clock, ...(style !== null ? { settings: live(store) } : {}) });
   const step = async () => {
     await controller.tickIntake();
-    while (await w.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => w.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   const src = issueRef(70);
@@ -223,7 +224,7 @@ async function improveDraft(style: string | null): Promise<LLMRequest> {
   await enqueueImprove({ store, clock }, PROJECT.key, "daily");
   const llm = new RecordingLLM();
   const w = worker(store, { llm, clock, prompts: { ...prompts, improve: "IMPROVE DRAFT\n" }, ...(style !== null ? { settings: live(store) } : {}) });
-  expect(await w.tick()).toBe(true);
+  expect(await requestThenTick(store, clock, () => w.tick())).toBe(true);
   expect(llm.requests).toHaveLength(1);
   return llm.requests[0]!;
 }

@@ -2,14 +2,14 @@ import type { ModelClass } from "../../../shared/model-choice.js";
 import { runChecks } from "../../../shared/run-checks.js"; import { checkCommands, failingTestFiles, installStep, ranFields } from "../../../shared/checks.js"; import { checkedLines, commandText, ranEntry } from "../../../shared/checks.js";
 import { type CheckResult } from "../../../shared/checks.js";
 import { IMPLEMENT_SCHEMA, NEEDS_HUMAN_MAX_CHARS, NEEDS_HUMAN_MAX_PATHS, type NeedsHuman, parseImplement } from "../../../shared/outputs.js";
-import { branchFor, isCovered, parseAutoResolveKey } from "../../../shared/policy.js";
+import { branchFor, isCovered } from "../../../shared/policy.js";
 import { mergeAppendedConflicts } from "../../mechanical.js";
-import { type ConflictFile, RESOLVE_TESTS_FAILED, lastResolveFailure, renderResolvePrompt, resolveScopeViolations } from "../../../shared/resolve.js";
+import { type ConflictFile, RESOLVE_TESTS_FAILED, lastResolveFailure, regenerateHint, renderResolvePrompt, resolveScopeViolations } from "../../../shared/resolve.js";
 import type { Run, WorkItem } from "../../../shared/types.js";
 import { BaseBehindOrigin, type Sandbox, type SandboxHandle, reconcileOf } from "../../../shared/sandbox.js";
 import type { ToolCallContext } from "../../../shared/tool-broker.js";
-import { MAX_PR_FILES, NO_HOOKS, RunFailure, failingTestNames, gitIdentity, resolveScopeDetail, specQuery, tail } from "../../support.js";
-import { conflictAsk } from "../implement/conflict-ask.js";
+import { MAX_PR_FILES, NO_HOOKS, RunFailure, gitIdentity, resolveScopeDetail, specQuery, tail } from "../../support.js";
+import { checkFailureFields, conflictAsk } from "../implement/conflict-ask.js";
 import type { Worker } from "../../runner.js";
 import { cachedInstall } from "../../install-cache.js";
 import { DEFAULT_TIMEOUTS, type RunCall, defineRunKind } from "../../run-kind.js";
@@ -150,10 +150,10 @@ async function mergeAndResolve(
         files.push({ path, text: r.exit_code === 0 ? r.stdout : "" });
       }
       const notes = run.input?.notes ?? "";
-      // An automatic attempt after a failed one gets that run's failing tests and output tail (design 05-merge-conflict).
-      const earlier = parseAutoResolveKey(run.idempotency_key) ? lastResolveFailure(await w.d.store.listRuns(item.id), run.id) : null;
+      // Every try after a failed one (automatic or a person's `/resolve`) gets that run's failing tests and output tail (design 05-merge-conflict).
+      const earlier = lastResolveFailure(await w.d.store.listRuns(item.id), run.id);
       const result = await w.agent(run, item, handle, signal, {
-        prompt: await w.withIndex(renderResolvePrompt(item, baseRef, files, notes, earlier), specQuery(item)),
+        prompt: await w.withIndex(renderResolvePrompt(item, baseRef, files, notes, earlier), specQuery(item), { kind: "resolve", allowed_paths: item.allowed_paths }),
         model_class: model,
         output_schema: IMPLEMENT_SCHEMA,
         writable_paths: [gitDir],
@@ -305,12 +305,12 @@ function testPathsAsk(w: Worker, item: WorkItem, conflicts: readonly string[], f
  * tail is withheld (null) as the merge check withholds it, and the names are kept.
  */
 async function testsFailed(w: Worker, failed: CheckResult): Promise<RunFailure> {
-  const failing_tests = failingTestNames(failed.tail);
-  const clean = failed.tail === "" || (await w.d.scanner.scan("run_outcome", failed.tail)).clean;
+  const { failing_tests, output_tail } = await checkFailureFields(w, failed);
   const named = failing_tests.length > 0 ? `; failing tests: ${failing_tests.join(", ")}` : "";
+  const hint = regenerateHint(failing_tests, failed.tail);
   // output_tail is null when withheld, as in the merge check's outcome; RunFailure's extra types only a string.
-  const extra = { failing_tests, output_tail: clean ? failed.tail : null } as RunFailure["extra"];
-  return new RunFailure(RESOLVE_TESTS_FAILED, `\`${commandText(ranEntry(failed))}\` ${failed.how}${named}`.slice(0, 500), false, extra);
+  const extra = { failing_tests, output_tail } as RunFailure["extra"];
+  return new RunFailure(RESOLVE_TESTS_FAILED, `\`${commandText(ranEntry(failed))}\` ${failed.how}${named}${hint ? `; ${hint}` : ""}`.slice(0, 500), false, extra);
 }
 
 export default defineRunKind({

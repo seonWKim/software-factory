@@ -22,6 +22,7 @@ import type { EgressScanner, ScanResult } from "../src/shared/egress-scanner.js"
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
 import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system } from "./helpers/store.js";
@@ -133,7 +134,7 @@ async function setup() {
   const improve = async (window: ImproveWindow): Promise<ImproveReport> => {
     while (await claimNext(store, clock, "parked", ["triage"], { lease_ms: 1e12, coordination }));
     const { run } = await store.enqueueRun({ work_item_id: sys.id, kind: "improve", idempotency_key: `improve-${++k}`, input: { improve: window } });
-    expect(await worker.tick()).toBe(true);
+    expect(await requestThenTick(store, clock, () => worker.tick(), { coordination })).toBe(true);
     await controller.applyRun((await store.getRun(run.id))!);
     return (await store.getImproveReport(run.id))!;
   };
@@ -291,7 +292,7 @@ describe("conflict hotspots: a file split, moved or deleted", () => {
     w.clock.set("2026-03-05T06:00:00.000Z");
     const { run } = await w.store.enqueueRun({ work_item_id: w.sys.id, kind: "improve", idempotency_key: "improve-git", input: { improve: DAY } });
     while (await claimNext(w.store, w.clock, "parked", ["triage"], { lease_ms: 1e12, coordination: w.coordination }));
-    expect(await w.worker.tick()).toBe(true);
+    expect(await requestThenTick(w.store, w.clock, () => w.worker.tick(), { coordination: w.coordination })).toBe(true);
     expect((await w.store.getRun(run.id))!.outcome).toMatchObject({ status: "failed" });
     expect(await w.store.getImproveReport(run.id)).toBeNull();
     expect(await filedItems(w.store)).toEqual([]);

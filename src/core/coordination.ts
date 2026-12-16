@@ -126,6 +126,11 @@ function isMechanical(path: string, mechanical: readonly string[]): boolean {
   return mechanical.some((m) => isUnder(path, m));
 }
 
+/** Whether `path` is a generated path (`generated`, design 05-dependencies): equal to one, or under a generated folder. It weighs 0. */
+function isGenerated(path: string, s: CoordinationSettings): boolean {
+  return (s.generated ?? []).some((g) => isUnder(path, g));
+}
+
 /** Recorded conflicts on `path`; for a folder, the most on any file under it. */
 function conflictsOn(path: string, conflicts: ReadonlyMap<string, number>): number {
   if (!path.endsWith("/")) return conflicts.get(path) ?? 0;
@@ -142,6 +147,7 @@ function conflictsOn(path: string, conflicts: ReadonlyMap<string, number>): numb
  */
 export function pathWeight(path: string, conflicts: ReadonlyMap<string, number>, s: CoordinationSettings): SharedPath {
   const n = conflictsOn(path, conflicts);
+  if (isGenerated(path, s)) return { path, weight: 0, conflicts: n, hotspot: false };
   if (isMechanical(path, s.mechanical)) {
     const weight = n >= LEARNED_FROM ? Math.max(s.mechanical_weight, learnedWeight(n)) : s.mechanical_weight;
     return { path, weight, conflicts: n, hotspot: false, mechanical: true };
@@ -175,7 +181,7 @@ export function coordinationCost(
   conflicts: ReadonlyMap<string, number>,
   s: CoordinationSettings,
 ): { shared: SharedPath[]; cost: number } {
-  const claimed = (p: string) => !UNCLAIMED_INDEXES.includes(p) || (a.includes(p) && b.includes(p));
+  const claimed = (p: string) => !isGenerated(p, s) && (!UNCLAIMED_INDEXES.includes(p) || (a.includes(p) && b.includes(p)));
   const shared = pathsOverlap(a, b).filter(claimed).map((p) => pathWeight(p, conflicts, s));
   // Rounding keeps a sum like 2.4999999 (weights of 0.1 and 0.25) from slipping under a threshold.
   const tests = Math.min(TEST_COST_CAP, shared.filter(plainTest).reduce((sum, p) => sum + p.weight, 0));

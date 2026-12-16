@@ -18,7 +18,7 @@ import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config, issueRef, silent } from "./helpers/fakes/config.js";
 import { BACKENDS, PROJECT_KEY } from "./helpers/store.js";
 import { tempDir } from "./helpers/temp-dir.js";
-
+import { requestThenTick } from "./helpers/request-then-tick.js";
 // RFC 0015 M6: a run killed mid-implement is taken over by another worker, which resumes after the run's last
 // finished step. Worker 1 dies during its push (its push never returns and its clock never moves again, so its
 // heartbeat never renews); the lease expires, the reaper requeues the run, and worker 2 claims it. The journal
@@ -125,14 +125,14 @@ describe.each(BACKENDS)("worker crash mid-implement on $name", { timeout: 60_000
     const src = issueRef(5);
     source.queue.push({ kind: "item_requested", source: src, requester: alice, title: "t", body: "b" });
     await controller.tickIntake();
-    while (await w2.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => w2.tick())) await controller.tickRuns();
     source.queue.push({ kind: "spec_approved", source: src, comment_id: "500", approver: alice });
     await controller.tickIntake();
     await controller.tickRuns();
     const item = (await store.getWorkItemBySource("github_issue", src.id))!;
     const implementRun = async () => (await store.listRuns(item.id as WorkItem["id"])).find((r) => r.kind === "implement")!;
 
-    const crashed = w1.tick();
+    const crashed = requestThenTick(store, clock, () => w1.tick());
     await waitUntil(() => dying.calls.some((c) => c.name === STORE_BRANCH));
     const steps = async () =>
       (await storeSql(store).all("SELECT step_id, attempt, status FROM worker_run_steps WHERE run_id = ? ORDER BY step_id", [(await implementRun()).id]))
@@ -144,7 +144,7 @@ describe.each(BACKENDS)("worker crash mid-implement on $name", { timeout: 60_000
     await controller.tickReaper();
     expect((await implementRun()).status).toBe("queued");
     clock.advance(cfg.retry_max_ms);
-    expect(await w2.tick()).toBe(true);
+    expect(await requestThenTick(store, clock, () => w2.tick())).toBe(true);
 
     const run = await implementRun();
     expect(run).toMatchObject({ status: "succeeded", attempt: 2 });
@@ -231,7 +231,7 @@ describe.each(BACKENDS)("worker crash mid-resolve on $name", { timeout: 60_000 }
     const resolveRun = async () => (await store.listRuns(created.id)).find((r) => r.kind === "resolve")!;
     expect((await resolveRun()).status).toBe("queued");
 
-    const crashed = w1.tick();
+    const crashed = requestThenTick(store, clock, () => w1.tick());
     await waitUntil(() => dying.calls.some((c) => c.name === STORE_BRANCH));
     const steps = async () =>
       (await storeSql(store).all("SELECT step_id, attempt, status FROM worker_run_steps WHERE run_id = ?", [(await resolveRun()).id]))
@@ -242,7 +242,7 @@ describe.each(BACKENDS)("worker crash mid-resolve on $name", { timeout: 60_000 }
     await controller.tickReaper();
     expect((await resolveRun()).status).toBe("queued");
     clock.advance(cfg.retry_max_ms);
-    expect(await w2.tick()).toBe(true);
+    expect(await requestThenTick(store, clock, () => w2.tick())).toBe(true);
 
     expect(await resolveRun()).toMatchObject({ status: "succeeded", attempt: 2 });
     expect(agentRuns).toBe(1);

@@ -7,11 +7,12 @@ import { splitThresholds } from "../src/shared/split-rule.js";
 import type { Timestamp, UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
+import { PassportToolBroker } from "../src/impl/broker/passport-broker.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
 import type { KeepAwake } from "../src/shared/keep-awake.js";
 import { REGISTRY, withPlugin } from "../src/plugins.js";
 import { SESSION_USAGE, type SessionWho, runSession, sessionAwake, sessionDeps } from "../src/session-cmd.js";
-import { FakeAuth, FakeSandbox } from "./helpers/fakes/runner.js";
+import { FakeAuth, FakeSandbox, passportIdentity } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { PROJECT, cleanScanner, config, waitFor } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
@@ -36,7 +37,7 @@ async function parts(store: FactoryStore, clock: FakeClock): Promise<{ parts: Se
     learned,
     parts: {
       clock, store, scanner: cleanScanner, sandbox, broker, auth: new FakeAuth(), github, config, local: { broker, sandbox } as unknown as SessionParts["local"],
-      learned, live: { values: () => ({ lease_ms: config.lease_ms }) } as unknown as SessionParts["live"], install_cache: "/run-deps", close: async () => {},
+      learned, identity: (await passportIdentity()).identity, live: { values: () => ({ lease_ms: config.lease_ms }) } as unknown as SessionParts["live"], install_cache: "/run-deps", close: async () => {},
     },
   };
 }
@@ -79,7 +80,11 @@ describe("factory session through sessionDeps", () => {
     const { parts: p } = await parts(store, clock);
     const deps = sessionDeps(p, tempDir("session-cmd-"), new AbortController().signal, NOBODY, new NoKeepAwake());
     // Without it, Sessions.forgeForLocal refuses every local item (a local item is committed only through the local broker).
-    expect((deps.sessions as unknown as { d: { local?: unknown } }).d.local).toBe(p.local);
+    // Its broker sits behind G2, as the session's own does (design 05-interactive-sessions).
+    const local = (deps.sessions as unknown as { d: { local?: { broker: unknown; sandbox: unknown } } }).d.local;
+    expect(local?.sandbox).toBe(p.local.sandbox);
+    expect(local?.broker).toBeInstanceOf(PassportToolBroker);
+    expect((local?.broker as unknown as { inner: unknown }).inner).toBe(p.local.broker);
   });
 
   it("the CLI takes `interactive` and keeps `session` as the same command, and its help names interactive tasks", async () => {

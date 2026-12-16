@@ -14,6 +14,7 @@ import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.
 import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import type { ExecOptions, ExecResult, SandboxHandle } from "../src/shared/sandbox.js";
 import { STORE_BRANCH, type ToolCallContext } from "../src/shared/tool-broker.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { newStore, PROJECT_KEY } from "./helpers/store.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
@@ -44,7 +45,7 @@ async function factory(
   });
   const step = async () => {
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   return { clock, store, source, forge, sandbox, broker, storage, controller, worker, step };
@@ -1150,7 +1151,7 @@ describe("/revise while implementing: queued, applied when the run ends (design 
     const f = await implementing(3103);
     const first = await f.revise("rename the flag");
     const second = await f.revise("and keep the old one as an alias");
-    expect(await f.worker.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.worker.tick())).toBe(true);
     await Promise.all([f.controller.tickRuns(), f.other.tickRuns()]);
 
     const applied = (await f.changes()).filter((c) => c.reason === REVISE_APPLIED);
@@ -1191,7 +1192,7 @@ describe("/revise while implementing: queued, applied when the run ends (design 
     ask = false;
     f.source.queue.push({ kind: "retry_requested", source: f.src, comment_id: "3104-retry", requester: alice, note: "" });
     await f.controller.tickIntake();
-    expect(await f.worker.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.worker.tick())).toBe(true);
     await f.controller.tickRuns();
     expect((await f.changes()).filter((c) => c.reason === REVISE_APPLIED).map((c) => c.detail?.comment_ids)).toEqual([JSON.stringify([cid])]);
     expect(pendingRevises(await f.changes())).toEqual([]);
@@ -1202,7 +1203,7 @@ describe("/revise while implementing: queued, applied when the run ends (design 
     const cur = (await f.store.getWorkItem(f.id))!;
     await f.store.transition({ id: f.id, expected_version: cur.version, actor: { kind: "system", id: "test" }, reason: "setup", patch: { loop_count: config.max_loops - 1 } });
     const cid = await f.revise("one more thing");
-    expect(await f.worker.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.worker.tick())).toBe(true);
     await f.controller.tickRuns();
     expect(await f.store.getWorkItem(f.id)).toMatchObject({ blocked_on: "human", blocked_reason: "max_loops", loop_count: config.max_loops - 1 });
     expect((await f.changes()).find((c) => c.reason === "max_loops")!.detail).toMatchObject({ comment_ids: JSON.stringify([cid]) });
@@ -2374,7 +2375,7 @@ describe("/resolve with real git (NoOpSandbox)", { timeout: 30_000 }, () => {
     });
     source.queue.push({ kind: "resolve_requested", source: issueRef(90), comment_id: "9001", requester: alice, notes: "", pr: null });
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
     const remote = () => git(origin, "rev-parse", `refs/heads/${branch}`);
     return { store, id: created.id, origin, branch, branchSha, mainSha, remote, runner, broker, source };
@@ -3073,7 +3074,7 @@ describe("pre-push checks that also fail on the base branch: checks_env", () => 
     });
     const step = async () => {
       await controller.tickIntake();
-      while (await worker.tick()) await controller.tickRuns();
+      while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
       await controller.tickRuns();
     };
     const src = issueRef(71);

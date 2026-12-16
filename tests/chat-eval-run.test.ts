@@ -20,7 +20,7 @@ import { main } from "../scripts/chat-eval.js";
 const ROOT = join(import.meta.dirname, "..");
 const QUESTIONS_TEXT = readFileSync(join(ROOT, CHAT_EVAL_QUESTIONS), "utf8");
 const USAGE = { input_tokens: 1, output_tokens: 1, cost_usd: 0 };
-const CHAT_TOOLS = ["list_areas", "list_features", "get_feature", "get_feature_schema", "call_feature"];
+const CHAT_TOOLS = ["list_areas", "list_features", "get_feature", "get_feature_schema", "call_feature", "show_cards"];
 const ARGS: Record<string, string> = {
   list_areas: "{}", list_features: '{"area":"chat"}', get_feature: '{"id":"chat.send"}', get_feature_schema: '{"id":"chat.send"}',
   call_feature: '{"id":"items.list","input":{"blocked_on":"human"}}',
@@ -85,7 +85,7 @@ describe("the eval runner", () => {
     expect(firsts.map((r) => r.messages.length)).toEqual(QUESTIONS.map((q) => (readFor(q.question) === null ? 1 : 3)));
     expect(firsts.map((r) => r.messages[0]!.content)).toEqual(QUESTIONS.map((q) => q.question));
     for (const r of ask.seen) {
-      expect(r.model_class).toBe("cheap");
+      expect(r.model_class).toBe("standard");
       const asked = QUESTIONS.find((q) => q.question === r.messages[0]!.content)!;
       const names = r.tools!.map((t) => t.name);
       if (asked.writes === undefined) expect(names).toEqual(CHAT_TOOLS);

@@ -10,7 +10,7 @@ import { RESTART_WINDOW_MS } from "../core/alarms.js"; import { ALERT_DEDUPE_MS 
 import { MODEL_RUN_KINDS } from "../shared/model-choice.js";
 import { AUTO_ACTOR } from "../shared/policy.js";
 import { newestModeChange } from "../controller/units/kernel.js";
-import { type Run, type WorkItem, runTokenCount } from "../shared/types.js";
+import { type Run, type RunId, type WorkItem, type WorkItemId, runTokenCount } from "../shared/types.js";
 import type { Alert, FactoryStore } from "../interfaces/factory-store.js";
 import { failureWords } from "./why.js";
 
@@ -18,7 +18,7 @@ import { failureWords } from "./why.js";
 const ALERTS_READ = 100;
 
 /** Patterns that stay open until dismissed, however old: nothing raises them again to keep them open. The factory dismisses main_checks once main passes. */
-const UNTIL_DISMISSED: ReadonlySet<Alert["pattern"]> = new Set(["chat_eval_failed", "main_checks"]);
+const UNTIL_DISMISSED: ReadonlySet<Alert["pattern"]> = new Set(["chat_eval_failed", "main_checks", "audit_sample"]);
 
 /**
  * The open alarms as of `now`, newest first: the newest alert of each pattern key, raised less than the window ago
@@ -54,11 +54,13 @@ export function alarmText(a: Alert): string {
   if (a.pattern === "skill_draft_limit") return `Alarm: a skill draft limit was reached (${a.error_code} is ${a.count})`;
   if (a.pattern === "skill_version_gate") return `Alarm: version ${a.count} of a skill is held: its eval pass rate fell`;
   if (a.pattern === "coordinator_limit") return "Alarm: the coordinator reached its daily spend limit; its cycles are stopped until you answer or the UTC day ends";
+  if (a.pattern === "audit_sample") return "Alarm: an automatic merge from yesterday was picked for you to look at; nothing is stopped";
   if (a.pattern === "chat_eval_failed") return "Alarm: the daily chat check failed, so chat answers may be wrong";
   if (a.pattern === "host_swap") return "Alarm: this computer is short of memory: swap stayed over its limit; close programs you do not need, or restart the one that grew";
   if (a.pattern === "host_process_memory") return `Alarm: the program ${a.pattern_key.slice("host_process_memory:".length)} holds too much memory or keeps growing; restart it, or close it if you do not need it`;
   if (a.pattern === "main_checks") return `Alarm: ${a.pattern_key.slice("main_checks:".length)} is not passing its checks on GitHub; nothing is stopped, but it needs a fix`;
   if (a.pattern === "ci_rerun_failed") return "Alarm: an item's cancelled CI jobs could not be rerun; it waits on its checks with no loop counted";
+  if (a.pattern === "session_idle") return `Alarm: your session has held waiting work for ${a.count} hour${a.count === 1 ? "" : "s"} with no new commit; release it so the work can start, or commit to keep it`;
   return `Alarm: the factory restarted ${a.count} times in ${RESTART_WINDOW_MS / 60_000} minutes`;
 }
 
@@ -223,9 +225,11 @@ export function alarmCommand(a: Alert): string {
   if (a.pattern === "dead_letter") return `bus_${deadLetterTopic(a).replace(/\./g, "_")}_dead_letters (replay once the cause is fixed)`;
   if (a.pattern === "skill_draft_limit") return `${a.error_code} in factory.config.json`;
   if (a.pattern === "coordinator_limit") return "factory approve <usd> (sets spend.coordinator_daily_usd and resumes cycles) or factory reject (cycles stay stopped until the UTC day ends)";
+  if (a.pattern === "audit_sample") return "Look at the merge the detail names; dismiss the alarm when you have, or reject the merge if it was wrong";
   if (a.pattern === "chat_eval_failed") return "See the chat check on the Health page (/app/health?tab=chatcheck); the next daily run checks again";
   if (a.pattern === "host_swap" || a.pattern === "host_process_memory") return "Activity Monitor (Memory tab): close or restart the program its detail names; the alarm clears within 10 minutes of memory going back under its limit";
   if (a.pattern === "main_checks") return "Open the run its detail links, then push a fix or rerun the check; the alarm clears within 5 minutes of a passing run";
+  if (a.pattern === "session_idle") return "Release, or factory session release (the session's branch and run folder are kept)";
   if (a.pattern === "ci_rerun_failed") return "Rerun the cancelled jobs on the PR's checks, or push a new commit; the factory reads the checks again each checks step";
   if (a.pattern === "skill_version_gate") return "Use this version or Keep the current version on the alarm or the skill's Evals page, or factory approve (the newest held version becomes current) or factory reject (the version current before it stays current); factory eval compare shows the held version's gate run against the current version's run";
   return "factory doctor";
@@ -245,12 +249,19 @@ export function alarmsFor(open: readonly Alert[], it: WorkItem, runs: readonly R
     if (a.pattern === "child_restarts") return active;
     // A cancelled-jobs rerun that failed names its item in its key (design 05-ci-gate, Cancelled checks).
     if (a.pattern === "ci_rerun_failed") return a.pattern_key.startsWith(`ci_rerun_failed:${it.id}:`);
-    // A stop of auto mode, a dead letter, a spend alert, red main, a skill draft limit, a held skill version, the coordinator limit, a failed chat check, a host memory alarm or main failing on GitHub holds up no run of the item: Needs you shows the alarm.
-    if (a.pattern === "auto_stopped" || a.pattern === "dead_letter" || a.pattern === "spend_budget" || a.pattern === "red_main" || a.pattern === "skill_draft_limit" || a.pattern === "skill_version_gate" || a.pattern === "coordinator_limit" || a.pattern === "chat_eval_failed" || a.pattern === "host_swap" || a.pattern === "host_process_memory" || a.pattern === "main_checks") return false;
+    // A stop of auto mode, a dead letter, a spend alert, red main, a skill draft limit, a held skill version, the coordinator limit, a failed chat check, a host memory alarm, main failing on GitHub, an audit sample or an idle session holds up no run of the item: Needs you shows the alarm.
+    if (a.pattern === "auto_stopped" || a.pattern === "dead_letter" || a.pattern === "spend_budget" || a.pattern === "red_main" || a.pattern === "skill_draft_limit" || a.pattern === "skill_version_gate" || a.pattern === "coordinator_limit" || a.pattern === "chat_eval_failed" || a.pattern === "host_swap" || a.pattern === "host_process_memory" || a.pattern === "main_checks" || a.pattern === "audit_sample" || a.pattern === "session_idle") return false;
     if (last === null || Date.parse(last.finished_at!) < Date.parse(a.created_at) - ALERT_DEDUPE_MS) return false;
     if (a.pattern === "repeated_error") return last.outcome?.status === "failed" && last.outcome.error_code === a.error_code;
     return (MODEL_RUN_KINDS as readonly string[]).includes(last.kind) && runTokenCount(last) === 0;
   });
+}
+
+/** An idle-session alarm's item, looked up from the session run its key names: the work_item_id its Release posts (session.release). Null for any other alarm, or a session run not stored or no longer running (released or ended: the alarm leaves Needs you). */
+export async function releaseItem(store: Pick<FactoryStore, "getRun">, a: Pick<Alert, "pattern" | "pattern_key">): Promise<WorkItemId | null> {
+  if (a.pattern !== "session_idle") return null;
+  const run = await store.getRun(a.pattern_key.slice("session_idle:".length) as RunId);
+  return run?.status === "running" ? run.work_item_id : null;
 }
 
 /** alarmsFor with the item's runs read from the store, only while some alarm is open. */

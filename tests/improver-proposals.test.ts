@@ -10,6 +10,7 @@ import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { Worker } from "../src/worker/index.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import type { AgentRunSpec } from "../src/shared/agent-runner.js";
 import type { EgressChannel, EgressScanner, ScanResult } from "../src/shared/egress-scanner.js";
 import type { FactoryStore } from "../src/interfaces/factory-store.js";
@@ -269,7 +270,7 @@ describe("improve proposals: the daily improve run", () => {
       clock, config: { ...config, improver: { ...IMPROVER_DEFAULTS, schedule: "daily" } }, prompts, log: silent, scanner: cleanScanner, toolEnv: {}, awake: new NoKeepAwake(),
     });
     const items = (await store.listTables()).find((t) => t.name === "controller_work_items")!.rows;
-    expect(await worker.tick()).toBe(true);
+    expect(await requestThenTick(store, clock, () => worker.tick())).toBe(true);
 
     const system_item = (await store.getWorkItemBySource("local", systemSource(PROJECT.key).id))!;
     const [run] = (await store.listRuns(system_item.id)).filter((r) => r.kind === "improve");

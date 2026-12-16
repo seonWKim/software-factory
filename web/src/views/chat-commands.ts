@@ -16,6 +16,8 @@ export interface OwnerCommand {
   takes?: true;
   /** The chat has a tool of its own for it, which it finds by the command's name; call_write refuses or repeats it. */
   named?: true;
+  /** The word `proposals.verdict` takes, sent on its own line after the name (the API's word, not the owner's). */
+  verdict?: "promote" | "reject";
 }
 
 /** How many of COMMANDS an unfiltered `/` shows: the daily ones, in the owner's order. The rest appear by typing. */
@@ -54,10 +56,14 @@ export const COMMANDS: readonly OwnerCommand[] = [
   { id: "calendar.local-event-add", words: "addEvent", takes: true },
   { id: "projects.create", words: "addProject", takes: true },
   { id: "appearance.write", words: "look", takes: true, named: true },
+  { id: "proposals.verdict", words: "approveImprovement", takes: true, verdict: "promote" },
+  { id: "proposals.verdict", words: "rejectImprovement", takes: true, verdict: "reject" },
   { id: "health.run", words: "checkHealth" },
   { id: "proposals.improve-run", words: "improveNow" },
   { id: "pauses.stop-agents", words: "stop" },
   { id: "pauses.resume", words: "resume" },
+  { id: "pauses.dismiss-alarm", words: "dismissAlarm", takes: true },
+  { id: "standing.write", words: "changeStanding", takes: true },
 ];
 
 export const commandName = (c: OwnerCommand): string => t(`slash.${c.words}`);
@@ -74,4 +80,4 @@ export function commandAsk(c: OwnerCommand): string {
  * capability for the chat. The page never shows that line (src/shared/chat-context.ts).
  */
 export const commandMessage = (c: OwnerCommand, words: string): string =>
-  `${c.named ? "" : `Command: /${c.id}\n\n`}${words === "" ? commandName(c) : `${commandName(c)}: ${words}`}`;
+  `${c.named ? "" : `Command: /${c.id}\n\n`}${words === "" ? commandName(c) : `${commandName(c)}: ${words}`}${c.verdict ? `\nverdict: ${c.verdict}` : ""}`;

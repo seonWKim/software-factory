@@ -69,8 +69,8 @@ async function triage(w: Worker, run: Run, item: WorkItem, handle: SandboxHandle
     const added = renderAttachments(contexts, attachments);
     const images = attachments.flatMap((a) => (a.kind === "image" && a.media_type && a.data ? [{ media_type: a.media_type, data: a.data }] : []));
     const base = item.revision_count > 0
-      ? await w.withIndex(renderRevision(item, answers), [item.issue_text ?? item.problem, item.spec_feedback ?? "", ...contexts].join("\n"))
-      : await w.withIndex(renderWorkItem(item, { includeSpec: false, answers }), [item.problem, ...contexts].join("\n"));
+      ? await w.withIndex(renderRevision(item, answers), [item.issue_text ?? item.problem, item.spec_feedback ?? "", ...contexts].join("\n"), { kind: "triage", allowed_paths: item.allowed_paths })
+      : await w.withIndex(renderWorkItem(item, { includeSpec: false, answers }), [item.problem, ...contexts].join("\n"), { kind: "triage", allowed_paths: item.allowed_paths });
     const prompt = added ? `${base}\n\n${added}` : base;
     const ask = (text: string, agentStep?: string) =>
       w.agent(run, item, handle, signal, { prompt: text, model_class: model, output_schema: TRIAGE_SCHEMA, ...(images.length > 0 ? { images } : {}) }, agentStep);

@@ -40,10 +40,10 @@ async function setup() {
 
 describe("parseQuickEdit", () => {
   it("names only the fields the words give; words with no title leave the title out", () => {
-    expect(parseQuickEdit("!1")).toEqual({ ok: true, edit: { priority: 1 } });
-    expect(parseQuickEdit("#work 09:00")).toEqual({ ok: true, edit: { list: "work", due_time: "09:00" } });
-    expect(parseQuickEdit("pay the rent tomorrow")).toEqual({ ok: true, edit: { title: "pay the rent", due: { days_from_today: 1 } } });
-    expect(parseQuickEdit("every week")).toEqual({ ok: true, edit: { recurrence: "week" } });
+    expect(parseQuickEdit("!1")).toEqual({ ok: true, edit: { priority: 1 }, unread: [] });
+    expect(parseQuickEdit("#work 09:00")).toEqual({ ok: true, edit: { list: "work", due_time: "09:00" }, unread: [] });
+    expect(parseQuickEdit("pay the rent tomorrow")).toEqual({ ok: true, edit: { title: "pay the rent", due: { days_from_today: 1 } }, unread: [] });
+    expect(parseQuickEdit("every week")).toEqual({ ok: true, edit: { recurrence: "week" }, unread: [] });
   });
 
   it("refuses what quick-add refuses, and no words at all", () => {
@@ -109,6 +109,26 @@ describe("factory task edit", () => {
     await cli("add", "pay", "rent");
     expect((await chat("task edit tk_id1 !3 #home")).code).toBe(0);
     expect(await store.getTask("tk_id1")).toMatchObject({ title: "pay rent", priority: 3, list: "home" });
+  });
+
+  it("an unread day word is refused with a time or alone; with a title it stays in it and is warned, in the CLI and in chat", async () => {
+    const { store, cli, chat, rows } = await setup();
+    await cli("add", "Dentist", "checkup");
+    const before = await rows();
+    for (const words of [["friday", "3pm"], ["fri", "3pm"], ["next", "monday", "3pm"], ["dec", "18", "3pm"], ["friday"]]) {
+      const r = parseLocalCliArgs("task", ["edit", "tk_id1", ...words]);
+      expect(r, words.join(" ")).toMatchObject({ error: expect.stringContaining(`task edit: Not understood: ${words.filter((w) => w !== "3pm").join(" ")}; nothing was changed`) });
+    }
+    expect(await rows()).toEqual(before);
+    const warn = "Not understood, kept in the title: friday";
+    const r = await cli("edit", "tk_id1", "Call", "mum", "friday");
+    expect(r.lines.at(-1)).toBe(warn);
+    expect(await store.getTask("tk_id1")).toMatchObject({ title: "Call mum friday", due_date: null, due_time: null });
+    expect((await chat("task edit tk_id1 Call mum friday")).lines.at(-1)).toBe(warn);
+    await cli("add", "plain");
+    const bare = await cli("edit", "tk_id2", "3pm");
+    expect(bare.lines).toHaveLength(1);
+    expect(await store.getTask("tk_id2")).toMatchObject({ due_time: "15:00" });
   });
 });
 

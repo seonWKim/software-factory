@@ -179,6 +179,17 @@ describe("the lists render ItemRow", () => {
     expect([...cards].map((c) => c.dataset.itemId)).toEqual(["wi_1", "wi_2"]);
   });
 
+  it("Work's table: a row with no why shows its blocked_reason in words, a row with a why keeps its WhyText", () => {
+    const why = { code: "human", reason_code: "person", params: {}, alarms: [], holder_id: null, next_actor: "human", refs: [], ref_url: null };
+    const rows = [item(1, { blocked_reason: "merge_pending", why: null }), item(2, { why })];
+    const { container } = render(<ItemsTable items={rows} now={NOW} label="Work items" empty="none" />);
+    const [bare, withWhy] = [...container.querySelectorAll<HTMLElement>("tbody tr")];
+    expect(bare!.textContent).toContain("merge pending");
+    expect(bare!.textContent).not.toContain("merge_pending");
+    expect(bare!.textContent).not.toMatch(/\w_\w/);
+    expect(withWhy!.querySelector("[data-why]")).not.toBeNull();
+  });
+
   it("Runners' running runs: the title is the item's title, the row has its item's ID, no run or item ID in the text", () => {
     const items = new Map([["wi_4", item(4)]]);
     const { container } = render(<RunningTable runs={[run(4)]} items={items} now={NOW} />);

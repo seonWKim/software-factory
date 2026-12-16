@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { OctagonX } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { migrateContract, migrateContractReject } from "../api/generated.js";
+import { migrateContract, migrateContractReject, sessionRelease } from "../api/generated.js";
 import { API, type AutoStop, type FactoryState, type MigrateDryRun, type PausesView, type SettingsView, type SupervisorView, type SystemAction, postMigrate, postResume, postSupervisor, useApi } from "../api.js";
 import { postDismissAlarm } from "../api/alarms.js";
 import { postJson } from "../api/client.js";
@@ -11,6 +11,7 @@ import { Dialog, announceStatus } from "../components/ui/dialog.js";
 import { Disclosure } from "../components/ui/disclosure.js";
 import { BANNER_LINK_CLASS, LINK_CLASS } from "../components/ui/link-style.js";
 import type { MessageKey } from "../i18n/en.js";
+import { plainError, plainStatus } from "../api/item-commands.js";
 import { t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
 import { Link } from "../nav.js";
@@ -27,6 +28,7 @@ import { ModeDialog } from "./settings/mode-dialog.js";
 import { ShowFailuresDialog, WhatFailedDialog } from "./alarm-dialogs.js";
 import { HeldCases, HeldVersionActions, heldRates, useHeldVersions } from "./evals.js";
 import { AddModelCredential } from "./model-credential-dialog.js";
+import { Notice } from "../components/ui/notice.js";
 import { Toast } from "../components/ui/toast.js";
 
 /**
@@ -87,27 +89,37 @@ function noteFor(rev: string): boolean {
 const shortRev = (rev: string) => rev.slice(0, 7);
 
 /**
- * One toast after the factory moved to a new revision (design 09-dashboard-shell): "Updated to <rev>: N changes" and
- * the commit subjects behind a Changes toggle, in the shared Toast, which goes by itself after a few seconds (or on
- * Dismiss). Shown once per revision in this browser. Without a count (git failed, or no previous_rev) it names the
- * revision only.
+ * The update notice (design 09-dashboard-top-bar), in the page under the top bar. After the factory moved to a new
+ * revision: "Gongbang was updated" and the commit subjects behind a Changes toggle, in the shared Toast, which goes by
+ * itself after a few seconds (or on Dismiss). Shown once per revision in this browser; no revision in the sentence.
+ * While the factory state is build_failed: a bad Notice that stays until Dismiss, shown again for a new `since`.
  */
 export function UpdateNote({ factory }: { factory: FactoryState | null | undefined }) {
   const rev = factory?.rev ?? null;
   const [shown, setShown] = useState<string | null>(null);
+  const [dismissedFailure, setDismissedFailure] = useState<string | null>(null);
   useEffect(() => {
     if (rev !== null && noteFor(rev)) setShown(rev);
   }, [rev]);
+  if (factory?.state === "build_failed" && dismissedFailure !== String(factory.since)) {
+    return (
+      <div className="mx-4 mt-3" data-testid="update-failed">
+        <Notice tone="bad">
+          <div className="flex items-start gap-3">
+            <p className="min-w-0 grow">{t("update.failed")}</p>
+            <Button variant="ghost" size="sm" className="shrink-0" onClick={() => setDismissedFailure(String(factory.since))}>{t("update.dismiss")}</Button>
+          </div>
+        </Notice>
+      </div>
+    );
+  }
   if (rev === null || shown !== rev) return null;
   const count = factory?.changes?.count ?? null;
   const subjects = count === null ? [] : (factory?.changes?.subjects ?? []);
-  const short = shortRev(rev);
   return (
     <Toast key={rev} dismissLabel={t("update.dismiss")} onClose={() => setShown(null)}>
       <div data-testid="update-note">
-        <p data-update-text className="font-medium text-pretty">
-          {count === null ? t("update.noteNoCount", { rev: short }) : count === 1 ? t("update.noteOne", { rev: short }) : t("update.note", { rev: short, count })}
-        </p>
+        <p data-update-text className="font-medium text-pretty">{t("update.updated")}</p>
         {subjects.length > 0 && (
           <Disclosure summary={t("update.changes")}>
             <ul className="mt-1 max-h-48 list-disc space-y-0.5 overflow-y-auto pl-5 text-xs text-text-2 wrap-anywhere">
@@ -247,7 +259,7 @@ function ContractRow({ action }: { action: SystemAction }) {
       setConfirming(false);
       await client.invalidateQueries({ queryKey: [API.overview] });
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(plainError(err));
     } finally {
       setBusy(false);
     }
@@ -347,12 +359,12 @@ export function StopAgentsDialog({ token, onClose }: { token: string; onClose: (
     setError(null);
     try {
       const r = await postJson<{ error?: string }>(STOP_PATH, token, {});
-      if (!r.ok) return setError(r.value.error ?? t("api.http", { status: r.status }));
+      if (!r.ok) return setError(plainStatus(r.status, r.value.error));
       announceStatus(t("stop.stopped"));
       await Promise.all([client.invalidateQueries({ queryKey: [API.pauses] }), client.invalidateQueries({ queryKey: [API.overview] })]);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(plainError(err));
     } finally {
       setBusy(false);
     }
@@ -382,7 +394,7 @@ function useResume(name: string, token: string | null, look: ButtonLook = {}): {
       if (!r.ok) setError(r.error);
       else await Promise.all([client.invalidateQueries({ queryKey: [API.pauses] }), client.invalidateQueries({ queryKey: [API.overview] })]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(plainError(err));
     } finally {
       setBusy(false);
     }
@@ -447,7 +459,7 @@ function MigrateDialog({ token, onClose }: { token: string; onClose: () => void 
     let live = true;
     void postMigrate(token, false).then(
       (r) => live && (r.ok ? setDry(r.dry_run) : setError(r.error)),
-      (err: unknown) => live && setError(err instanceof Error ? err.message : String(err)),
+      (err: unknown) => live && setError(plainError(err)),
     );
     return () => {
       live = false;
@@ -463,7 +475,7 @@ function MigrateDialog({ token, onClose }: { token: string; onClose: () => void 
       await reload();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(plainError(err));
     } finally {
       setBusy(false);
     }
@@ -501,7 +513,7 @@ function SupervisorDialog({ action, token, onClose }: { action: "start" | "resta
       await reload();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(plainError(err));
     } finally {
       setBusy(false);
     }
@@ -529,9 +541,53 @@ const clockTime = (at: string) => new Date(at).toLocaleTimeString([], { hour: "2
  * HeldVersionAlarmRow, settled by its buttons. A red_main alarm has What failed; a repeated error has Show failures; both
  * open a dialog on this page. Other alarms have no menu.
  */
-function AlarmRow({ action }: { action: SystemAction }) {
+function AlarmRow({ action }: { action: IdleSessionAction }) {
   if (action.auto_stop) return <AutoStopRow action={action} stop={action.auto_stop} />;
+  if (action.pattern === "session_idle" && action.release_item) return <IdleSessionRow action={action} item={action.release_item} />;
   return action.pattern === "skill_version_gate" ? <HeldVersionAlarmRow action={action} /> : <PlainAlarmRow action={action} />;
+}
+
+/** An alarm row as the overview sends it; an idle-session alarm also names the session's item (`release_item`, design 05-alarms). */
+type IdleSessionAction = SystemAction & { release_item?: string };
+
+/**
+ * An idle session's alarm (design 05-alarms): its sentence, then Release, which ends the session on `item` through
+ * session.release so the queued runs it holds can start (its branch and run folder are kept); Dismiss is in its "⋯" menu.
+ * The token is the pauses view's, as Dismiss's. A refusal goes on the row's own line.
+ */
+function IdleSessionRow({ action, item }: { action: SystemAction; item: string }) {
+  const client = useQueryClient();
+  const token = useApi<PausesView>(API.pauses).data?.csrf_token ?? null;
+  const dismiss = useDismissAlarm(action.alert_id ?? null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const release = async () => {
+    if (token === null) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await sessionRelease(token, { work_item_id: item });
+      if (!r.ok) return setError(r.value.error ?? t("system.releaseFailed"));
+      announceStatus(t("system.released"));
+      await client.invalidateQueries({ queryKey: [API.overview] });
+    } catch (err) {
+      setError(plainError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const lead: MenuItem[] = dismiss.button === null ? [] : [{ label: t("needs.dismissAlarm"), onSelect: () => dismiss.run() }];
+  return (
+    <AlarmMenuRow
+      action={action}
+      title={action.text}
+      lead={lead}
+      dialog={null}
+      output={action}
+      button={token !== null && <Button data-release-session size="sm" className={NEED_BUTTON} disabled={busy} onClick={() => void release()}>{t("system.releaseSession")}</Button>}
+      error={(error && <p data-row-error role="alert" className="text-xs text-pretty break-words text-pill-bad-fg">{error}</p>) || dismiss.error}
+    />
+  );
 }
 
 /**
@@ -595,12 +651,12 @@ function PlainAlarmRow({ action }: { action: SystemAction }) {
  * reloads the overview, so the row leaves Needs you. `button` is the row's one button; `error`, a refusal, goes on the
  * row's own line for it, never in the actions column (patterns C-050). Neither while the alarm has no `alert_id` or the server has no pause routes.
  */
-function useDismissAlarm(alertId: string | null): { button: ReactNode; error: ReactNode } {
+function useDismissAlarm(alertId: string | null): { button: ReactNode; error: ReactNode; run: () => void } {
   const client = useQueryClient();
   const token = useApi<PausesView>(API.pauses).data?.csrf_token ?? null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (token === null || alertId === null) return { button: null, error: null };
+  if (token === null || alertId === null) return { button: null, error: null, run: () => {} };
   const dismiss = async () => {
     setBusy(true);
     setError(null);
@@ -609,7 +665,7 @@ function useDismissAlarm(alertId: string | null): { button: ReactNode; error: Re
       if (!r.ok) setError(r.error);
       else await client.invalidateQueries({ queryKey: [API.overview] });
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(plainError(err));
     } finally {
       setBusy(false);
     }
@@ -617,6 +673,7 @@ function useDismissAlarm(alertId: string | null): { button: ReactNode; error: Re
   return {
     button: <Button data-dismiss-alarm size="sm" className={NEED_BUTTON} disabled={busy} onClick={() => void dismiss()}>{t("needs.dismissAlarm")}</Button>,
     error: error && <p data-row-error role="alert" className="text-xs text-pretty break-words text-pill-bad-fg">{error}</p>,
+    run: () => void dismiss(),
   };
 }
 

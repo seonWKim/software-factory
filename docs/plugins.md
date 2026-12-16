@@ -18,7 +18,7 @@ kebab-case (KeepAwake is `keep-awake.md`).
 | SecretStore (guard) | `env-file` | [secret-store.md](plugins/secret-store.md) |
 | EgressScanner (guard) | `pattern` | [egress-scanner.md](plugins/egress-scanner.md) |
 | ToolBroker (guard) | `github`, `local` | [tool-broker.md](plugins/tool-broker.md) |
-| Sandbox | `noop`, `pool` | [sandbox.md](plugins/sandbox.md) |
+| Sandbox | `noop`, `pool`, `container` | [sandbox.md](plugins/sandbox.md) |
 | AgentRunner | `claude-code`, `openai-compatible` | [agent-runner.md](plugins/agent-runner.md) |
 | LLMProvider | `claude-cli`, `openai-compatible` | [llm-provider.md](plugins/llm-provider.md) |
 | SourceAdapter | `github-issues`, `local`, `slack` | [source-adapter.md](plugins/source-adapter.md) |
@@ -41,4 +41,5 @@ kebab-case (KeepAwake is `keep-awake.md`).
 | ActivitySource (optional; `plugins.activity_source`, no default) | `chrome` | [activity-source.md](plugins/activity-source.md) |
 | Computer (optional; `plugins.computer`, no default) | `macos` | [computer.md](plugins/computer.md) |
 | StepBrowser (optional; `plugins.step_browser`, no default) | `chrome_extension` | [step-browser.md](plugins/step-browser.md) |
+| PathChooser (optional; `plugins.path_chooser`, no default) | `macos`, `unsupported` | [path-chooser.md](plugins/path-chooser.md) |
 | Forge (optional; follows `plugins.source`: `github` with `github-issues`, else none) | `github`, `local` | [forge.md](plugins/forge.md) |

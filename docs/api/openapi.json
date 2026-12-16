@@ -2193,6 +2193,41 @@
                     "duration_ms": {
                       "type": "integer"
                     },
+                    "steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "running",
+                              "done",
+                              "failed"
+                            ]
+                          },
+                          "ms": {
+                            "type": "integer"
+                          },
+                          "error": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "label",
+                          "state",
+                          "ms"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "timing": {
                       "type": "object",
                       "properties": {
@@ -2773,7 +2808,7 @@
     "/api/v1/chat/send": {
       "post": {
         "operationId": "chat.send",
-        "summary": "Send the owner's message to the chat and run one turn with the Ask model; no session_id starts a new session. It may carry up to 5 images (name and base64 bytes; png, jpeg, gif or webp, 5 MB or less each), with or without text; the model reads them after the text, in order. A sixth image, another type or a larger file refuses the whole message (400) naming the file. An image the leak scanner flags is not sent: images_withheld names it. A withheld turn answers no reply; a failed model call answers the provider's own words in detail; a missing model credential answers reason setup_missing with no detail. replace_last_turn true (the page's Edit) replaces the session's newest owner message and its reply: the turn runs without them, and only an answered turn removes them and their images, in the same write that stores it; a refused or failed turn removes nothing. It needs a session_id whose session has an owner message (400 otherwise, nothing stored); spend rows are kept. A session_id of a chat the owner removed (chats.remove) is a 409: nothing is stored and no model is called. With stream true it answers newline-delimited events (application/x-ndjson): text events with the reply as it is written, after the leak scan, then one done event whose answer is this output; the refusals before the turn (503, 409, 400) stay plain JSON, and a scan finding ends the text and answers refused. A streamed send whose client disconnects before the reply ends is stopped: no further model call, outcome failed, reason stopped, no message stored (its spend row is kept). A plain JSON send runs to its end whether or not the client stays. target coordinator (or a message that starts with \"Coordinator,\" in the Factory thread, session_id cs_factory) stores the message in the Factory thread and runs no Ask model: the coordinator answers it on its next controller tick, its reply, progress lines and questions (with their options as buttons) landing in the same thread (coordinator.answer answers a question); the turn answers outcome answered with no reply, and the message is withheld (400) when the scan flags it. Any other message in the Factory thread is a 400. An answered turn whose call_feature read suggestions.list answers suggestions: the rows those reads returned, as suggestions.list gives them (absent when it read none). An answered turn whose reply names items that its overview.brief or items.list reads returned, by short id or title, answers items: bulk, one card for two or more of them that the owner may merge (the command merge and a row per item), and cards, one for each other one that waits for the owner (id, title, why, in_short, evidence and the item's commands, merge among them). They are built from the store's rows, never from the reply's text; the owner's click sends each command through chat.command, and reading them sends nothing (absent when there is none). An answered turn that held writes for the owner's Confirm answers held: each held write's id, the chat tool that held it and, for a task, a desktop goal or a plugin import, a summary of what it holds in the owner's words (absent when it held none), and for a change or a task its body, what will change; chat.held answers each. An answered turn answers cost_usd (what its model calls cost in US dollars, null when one reported no cost) and duration_ms (from the turn's start to its answer); a refused or failed turn carries neither. timing says where the time went, in milliseconds from the turn's start: each model call, each read (the status digest's too) and, when streamed, the model's first text. memory (default true) adds a short block of the promoted rules (rules.list) and the owner's last decisions to the turn's prompt; false adds no block and reads none.",
+        "summary": "Send the owner's message to the chat and run one turn with the Ask model; no session_id starts a new session. It may carry up to 5 images (name and base64 bytes; png, jpeg, gif or webp, 5 MB or less each), with or without text; the model reads them after the text, in order. A sixth image, another type or a larger file refuses the whole message (400) naming the file. An image the leak scanner flags is not sent: images_withheld names it. A withheld turn answers no reply; a failed model call answers the provider's own words in detail; a missing model credential answers reason setup_missing with no detail. replace_last_turn true (the page's Edit) replaces the session's newest owner message and its reply: the turn runs without them, and only an answered turn removes them and their images, in the same write that stores it; a refused or failed turn removes nothing. It needs a session_id whose session has an owner message (400 otherwise, nothing stored); spend rows are kept. A session_id of a chat the owner removed (chats.remove) is a 409: nothing is stored and no model is called. With stream true it answers newline-delimited events (application/x-ndjson): text events with the reply as it is written, after the leak scan, then one done event whose answer is this output; the refusals before the turn (503, 409, 400) stay plain JSON, and a scan finding ends the text and answers refused. A streamed send whose client disconnects before the reply ends is stopped: no further model call, outcome failed, reason stopped, no message stored (its spend row is kept). A turn still running when the server drains (a deploy) gets up to the drain timeout to answer, then ends failed with reason restarted: a drained turn keeps the question in its session, with no reply. A plain JSON send runs to its end whether or not the client stays. target coordinator (or a message that starts with \"Coordinator,\" in the Factory thread, session_id cs_factory) stores the message in the Factory thread and runs no Ask model: the coordinator answers it on its next controller tick, its reply, progress lines and questions (with their options as buttons) landing in the same thread (coordinator.answer answers a question); the turn answers outcome answered with no reply, and the message is withheld (400) when the scan flags it. Any other message in the Factory thread is a 400. An answered turn whose call_feature read suggestions.list answers suggestions: the rows those reads returned, as suggestions.list gives them (absent when it read none). An answered turn whose reply names items that its overview.brief or items.list reads returned, by short id or title, answers items: bulk, one card for two or more of them that the owner may merge (the command merge and a row per item), and cards, one for each other one that waits for the owner (id, title, why, in_short, evidence and the item's commands, merge among them). They are built from the store's rows, never from the reply's text; the owner's click sends each command through chat.command, and reading them sends nothing (absent when there is none). An answered turn that held writes for the owner's Confirm answers held: each held write's id, the chat tool that held it and, for a task, a desktop goal or a plugin import, a summary of what it holds in the owner's words (absent when it held none), and for a change or a task its body, what will change; chat.held answers each. An answered turn answers cost_usd (what its model calls cost in US dollars, null when one reported no cost) and duration_ms (from the turn's start to its answer); a refused or failed turn carries neither. timing says where the time went, in milliseconds from the turn's start: each model call, each read (the status digest's too) and, when streamed, the model's first text. memory (default true) adds a short block of the promoted rules (rules.list) and the owner's last decisions to the turn's prompt; false adds no block and reads none.",
         "tags": [
           "chat"
         ],
@@ -3111,6 +3146,41 @@
                     "duration_ms": {
                       "type": "integer"
                     },
+                    "steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "running",
+                              "done",
+                              "failed"
+                            ]
+                          },
+                          "ms": {
+                            "type": "integer"
+                          },
+                          "error": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "label",
+                          "state",
+                          "ms"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "timing": {
                       "type": "object",
                       "properties": {
@@ -3192,6 +3262,40 @@
                         "type",
                         "text"
                       ]
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "type",
+                        "id",
+                        "label",
+                        "state",
+                        "ms"
+                      ],
+                      "properties": {
+                        "type": {
+                          "const": "step"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "enum": [
+                            "running",
+                            "done",
+                            "failed"
+                          ]
+                        },
+                        "ms": {
+                          "type": "integer"
+                        },
+                        "error": {
+                          "type": "string"
+                        }
+                      }
                     },
                     {
                       "type": "object",
@@ -3469,6 +3573,41 @@
                             },
                             "duration_ms": {
                               "type": "integer"
+                            },
+                            "steps": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "state": {
+                                    "type": "string",
+                                    "enum": [
+                                      "running",
+                                      "done",
+                                      "failed"
+                                    ]
+                                  },
+                                  "ms": {
+                                    "type": "integer"
+                                  },
+                                  "error": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "label",
+                                  "state",
+                                  "ms"
+                                ],
+                                "additionalProperties": false
+                              }
                             },
                             "timing": {
                               "type": "object",
@@ -4126,10 +4265,78 @@
         }
       }
     },
+    "/api/v1/computer/cancel": {
+      "post": {
+        "operationId": "computer.cancel",
+        "summary": "Take a queued computer run out of line by its run_id (the one a `queued` answer of computer.run or computer.goal gave), so the runs behind it move up; a queued goal's held write is refused too, so its progress reads cancelled. It never stops a run that already holds the desktop: that is refused with 409. 403 for anyone but the owner, 404 for a run that is not queued.",
+        "tags": [
+          "computer"
+        ],
+        "x-permission": "owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "run_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "run_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "run_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "run_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/computer/goal": {
       "post": {
         "operationId": "computer.goal",
-        "summary": "Run the goal of a confirmed `computer run` held write (held_id), the only way a goal run starts: the chat's computer_goal holds the goal and its caps, and the owner's one Confirm of that held write calls this. Each step takes a screenshot, scans it, shows it to the model, which picks one action (the kinds of computer.run) or done, and runs the action through computer.run's guards (skip list, banks, secret rule, egress scan, one run at a time). It stops when the model says done or at the first of the step cap and the time cap, stores the last scanned screenshot and posts the result once as an activity row. 400 for a held write that is not a goal, 403 for anyone but the owner, 404 for an unknown held write or while plugins.computer is left out, 409 when the held write is not confirmed, the goal already ran or another computer run is active.",
+        "summary": "Run the goal of a confirmed `computer run` held write (held_id), the only way a goal run starts: the chat's computer_goal holds the goal and its caps, and the owner's one Confirm of that held write calls this. Each step takes a screenshot, scans it, shows it to the model, which picks one action (the kinds of computer.run) or done, and runs the action through computer.run's guards (skip list, banks, secret rule, egress scan, one run at a time). It stops when the model says done or at the first of the step cap and the time cap, stores the last scanned screenshot and posts the result once as an activity row. 400 for a held write that is not a goal, 403 for anyone but the owner, 404 for an unknown held write or while plugins.computer is left out, 409 when the held write is not confirmed or the goal already ran or is running. While another computer run holds the desktop it answers `queued` with its position (the queued runs ahead of it) and starts in line later, keeping its step and time caps; its time cap starts when it gets the desktop.",
         "tags": [
           "computer"
         ],
@@ -4168,7 +4375,8 @@
                       "type": "string",
                       "enum": [
                         "done",
-                        "stopped"
+                        "stopped",
+                        "queued"
                       ]
                     },
                     "steps": {
@@ -4186,6 +4394,9 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "position": {
+                      "type": "integer"
                     }
                   },
                   "required": [
@@ -4223,7 +4434,7 @@
     "/api/v1/computer/progress": {
       "get": {
         "operationId": "computer.progress",
-        "summary": "What the desktop goal run of a held `computer run` write (held_id) is doing: its status (waiting until it starts, running, done, failed or cancelled), each step that ran in order with its time, the action in plain words (typed text the model marks sensitive is never shown) and whether a screenshot was saved with it, and once it ended the result or error in plain words. The chat polls it under the held write after Confirm. 404 for an unknown held write, 400 for one that is not a goal.",
+        "summary": "What the desktop goal run of a held `computer run` write (held_id) is doing: its status (waiting until it starts, running, done, failed or cancelled), each step that ran in order with its time, the action in plain words (typed text the model marks sensitive is never shown) and whether a screenshot was saved with it, and once it ended the result or error in plain words. While the goal waits in the desktop queue it also answers `queued` with its run id and the runs ahead of it. The chat polls it under the held write after Confirm. 404 for an unknown held write, 400 for one that is not a goal.",
         "tags": [
           "computer"
         ],
@@ -4295,6 +4506,22 @@
                     },
                     "end_screenshot": {
                       "type": "boolean"
+                    },
+                    "queued": {
+                      "type": "object",
+                      "properties": {
+                        "run_id": {
+                          "type": "string"
+                        },
+                        "ahead": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "run_id",
+                        "ahead"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -4332,7 +4559,7 @@
     "/api/v1/computer/run": {
       "post": {
         "operationId": "computer.run",
-        "summary": "Act on the owner's desktop through the selected Computer plugin: a list of actions (screenshot, click, type, key, scroll, move, list_apps, focus_app; at most 50). Without confirm it answers the plan and runs nothing; with confirm (one Confirm for the whole plan) it runs them in order and answers what each screenshot and app list showed, after the egress scan. A skip-listed app in front (Mail, Messages, Keychain Access, 1Password, Bitwarden, or a window naming a listed bank), secret-like text to type or a scan finding stops the run with a reason. 400 for a bad action, 403 for anyone but the owner, 404 while plugins.computer is left out, 409 while another computer run is active.",
+        "summary": "Act on the owner's desktop through the selected Computer plugin: a list of actions (screenshot, click, type, key, scroll, move, list_apps, focus_app; at most 50). Without confirm it answers the plan and runs nothing; with confirm (one Confirm for the whole plan) it runs them in order and answers what each screenshot and app list showed, after the egress scan. A skip-listed app in front (Mail, Messages, Keychain Access, 1Password, Bitwarden, or a window naming a listed bank), secret-like text to type or a scan finding stops the run with a reason. While another computer run holds the desktop (or others wait for it), a confirmed run is not refused: it answers `queued` with its run_id and position (the queued runs ahead of it, 0 when it starts next), runs nothing yet, and starts by itself in line once the desktop is free; computer.cancel takes it out of line. A plan without confirm never queues. 400 for a bad action, 403 for anyone but the owner, 404 while plugins.computer is left out.",
         "tags": [
           "computer"
         ],
@@ -4421,6 +4648,7 @@
                       "type": "string",
                       "enum": [
                         "planned",
+                        "queued",
                         "done",
                         "stopped"
                       ]
@@ -4512,6 +4740,12 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "run_id": {
+                      "type": "string"
+                    },
+                    "position": {
+                      "type": "integer"
                     }
                   },
                   "required": [
@@ -7141,7 +7375,7 @@
     "/api/v1/items/{id}/plan": {
       "get": {
         "operationId": "items.plan",
-        "summary": "One item's plan alone: id, title, the stored done-when lines (done_criteria), allowed_paths and updated_at; 404 for an unknown item.",
+        "summary": "One item's plan alone: id, title, the newest stored spec's problem (null: none), the stored done-when lines (done_criteria), the spec's decisions for the owner (each question with its default, null when it has none), waiting (true when the item waits for the owner, as items.get's why.next_actor says), allowed_paths and updated_at; 404 for an unknown item.",
         "tags": [
           "items"
         ],
@@ -7177,11 +7411,50 @@
                         }
                       ]
                     },
+                    "problem": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "done_criteria": {
                       "type": "array",
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "decisions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "question": {
+                            "type": "string"
+                          },
+                          "default": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "question",
+                          "default"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "waiting": {
+                      "type": "boolean"
                     },
                     "allowed_paths": {
                       "type": "array",
@@ -7196,7 +7469,10 @@
                   "required": [
                     "id",
                     "title",
+                    "problem",
                     "done_criteria",
+                    "decisions",
+                    "waiting",
                     "allowed_paths",
                     "updated_at"
                   ],
@@ -9253,6 +9529,108 @@
         }
       }
     },
+    "/api/v1/plugins/skills/apply": {
+      "post": {
+        "operationId": "plugins.skills.apply",
+        "summary": "Choose where one imported skill applies, keyed by its source and SKILL.md path, as `factory plugins skills apply <path> --run <kind,...> [--files <glob,...>]`: the run kinds (from GRANT_RUN_KINDS; empty applies to no run) and up to 20 file patterns (each must compile as a glob; empty matches every file), stored on the row; no run reads them yet. Answers applied, or absent (ok) when no skill row (a command's row too); writes nothing then. 400 for an unknown run kind or a bad pattern; 403 when no factory user acts.",
+        "tags": [
+          "plugins"
+        ],
+        "x-permission": "owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "run_kinds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "file_patterns": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "source",
+                  "path",
+                  "run_kinds",
+                  "file_patterns"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "outcome": {
+                      "type": "string",
+                      "enum": [
+                        "applied",
+                        "absent"
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "string"
+                    },
+                    "line": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "outcome",
+                    "name",
+                    "source",
+                    "line"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/plugins/skills/refresh": {
       "post": {
         "operationId": "plugins.skills.refresh",
@@ -11003,6 +11381,78 @@
                 },
                 "required": [
                   "id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "schedule": {
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "schedule"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/schedules/enable": {
+      "post": {
+        "operationId": "schedules.enable",
+        "summary": "Turn a schedule on (enabled true: resume it at its first slot after now) or off (enabled false: pause it).",
+        "tags": [
+          "schedules"
+        ],
+        "x-permission": "owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "enabled"
                 ],
                 "additionalProperties": false
               }
@@ -12870,6 +13320,72 @@
         }
       }
     },
+    "/api/v1/system/choose-path": {
+      "post": {
+        "operationId": "system.choose-path",
+        "summary": "Open the owner's OS chooser for a folder or a file (kind), starting in the absolute folder start if given, and answer { path } with the picked absolute path, { cancelled: true } when the owner cancels, or { unsupported: true } when this host has no chooser (off macOS, or plugins.path_chooser left out). 400 for another kind or a start that is not an absolute path, 403 for anyone but the owner, 409 busy while a chooser dialog is already open.",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "folder",
+                      "file"
+                    ]
+                  },
+                  "start": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/system/load": {
       "get": {
         "operationId": "system.load",
@@ -13654,7 +14170,7 @@
     "/api/v1/tasks/edit": {
       "post": {
         "operationId": "tasks.edit",
-        "summary": "Edit a task with quick-add words, as `factory task edit`: the title and each of date, time, duration, priority and list the words name; +slug adds it to that project. 400 for words the parser refuses, a recurrence or an unknown or archived project; 404 for an unknown task; 409 for a done one.",
+        "summary": "Edit a task with quick-add words, as `factory task edit`: the title and each of date, time, duration, priority and list the words name; +slug adds it to that project. unread lists the day words kept in the title. 400 for words the parser refuses (an unread day word that would set a date or time, or be the whole title), a recurrence or an unknown or archived project; 404 for an unknown task; 409 for a done one.",
         "tags": [
           "tasks"
         ],
@@ -13692,10 +14208,17 @@
                   "properties": {
                     "task": {
                       "type": "object"
+                    },
+                    "unread": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     }
                   },
                   "required": [
-                    "task"
+                    "task",
+                    "unread"
                   ],
                   "additionalProperties": false
                 }

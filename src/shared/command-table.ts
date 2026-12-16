@@ -75,7 +75,7 @@ export const COMMAND_TABLE: readonly TableCommand[] = [
   {
     name: "task create", args: "--title <t> --body-file <f> [--depends-on <id>]", who: "submit_work", group: "task",
     does: "Create a work item from a title and a body; `--depends-on <id>` writes a `Depends on: <id>` line, so its implement run waits until that local item merges " +
-      "(an ID that names no local item is refused); in chat, a mention with any other words, outside an item's thread, is the request",
+      "(an unknown ID is refused); in chat, a mention with any other words, outside an item's thread, is the request",
     prints: "the new work item's ID", chat: "<request in plain words>", chat_args: "request", item: false, edge: false, reversible: false,
   },
   {
@@ -111,8 +111,7 @@ export const COMMAND_TABLE: readonly TableCommand[] = [
   },
   {
     name: "task build", args: "<task_id>", who: "submit_work", group: "task",
-    does: "Send an open plain task to intake as one local work item, linked to the task; building it again makes no second item, " +
-      "and a merge of that item completes the task",
+    does: "Send an open plain task to intake as one local work item; building it again makes no second one, and its merge completes the task",
     prints: "the work item's ID (or that the task was already built as it)", chat: "task build <task_id>", chat_args: "id", item: false, edge: false, reversible: false,
   },
   {
@@ -187,8 +186,8 @@ export const COMMAND_TABLE: readonly TableCommand[] = [
   },
   {
     name: SENTENCE_FORM, args: "", who: "approve_spec", group: "sentence",
-    does: "Read a command in your own words with the plain-words reader; in chat, a reply with no mention in an item's thread the factory owns. " +
-      "Nothing changes: each proposed command is stored as pending until it is confirmed",
+    does: "Read a command in your own words; in chat, a reply with no mention in an item's thread the factory owns. " +
+      "Nothing changes: each proposed command waits until it is confirmed",
     prints: "each proposed command as its typed line, with the proposal ID to confirm", chat: "<command in your own words>", chat_args: "request",
     item: false, edge: false, reversible: false,
   },
@@ -241,6 +240,12 @@ export const COMMAND_TABLE: readonly TableCommand[] = [
     does: "Delete one imported skill's ref row; its SKILL.md and stored versions stay, and a later import stores it again",
     prints: "one line: removed or absent, with the skill's name and source", chat: "", chat_args: "no_chat", item: false, edge: false, reversible: false,
     capability: "plugins.skills.remove",
+  },
+  {
+    name: "plugins skills apply", args: "<path> --run <kind,...> [--files <glob,...>]", who: "owner", group: "plugins",
+    does: "Set where a skill applies",
+    prints: "one line: applied with the run kinds, or absent", chat: "plugins skills apply", chat_args: "any", item: false, edge: false, reversible: true,
+    capability: "plugins.skills.apply",
   },
 ];
 

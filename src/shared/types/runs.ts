@@ -301,6 +301,8 @@ export type RunOutcome =
       reset_at?: Timestamp | null;
       /** The last part of the run's output, for the last-attempt comment. Egress-scanned with the outcome. */
       output_tail?: string;
+      /** Implement only: the paths the item's last run asked for before this failure; the failure comment shows the `/retry +paths` reply. */
+      asked_paths?: string[];
       /** Where the run's commits were kept (a failed push or PR, a stop mid-work, any failure after commits); the retry resumes from it. */
       wip?: WipRef;
       /** For `forge_auth` and `preflight_access`: this run's failure started its claim pause (one owner comment per pause). */

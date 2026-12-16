@@ -66,9 +66,17 @@ describe("design tokens", () => {
     expect(ui("menu.tsx")).toMatch(/MENU_ITEM = "[^"]*\brounded-row\b/);
   });
 
+  it("the current recent chat is filled with FILL_2 (bg-surface-2), the fill the sidebar link had before 2026-11-22", () => {
+    const ui = readFileSync(join(WEB_SRC, "components", "ui", "parts.tsx"), "utf8");
+    expect(ui).toMatch(/export const FILL_2 = "bg-surface-2"/);
+    const src = readFileSync(join(WEB_SRC, "views", "chat-recent.tsx"), "utf8");
+    expect(src).toMatch(/current \? FILL_2 : HOVER_FILL/);
+    expect(src).not.toMatch(/\bCURRENT\b/);
+  });
+
   it("the moved page lists take LIST_BOX and the row radius, and their rows hover with ROW_HOVER", () => {
     const views = ["tasks/row", "tasks/dialogs", "rules-shared", "rules-improve", "rules-pushbacks", "standing", "suggestions",
-      "proposals", "task-work", "host-sleeps", "plugins", "evals", "failures", "pages", "item-row"];
+      "proposals", "task-work", "host-sleeps", "import-dialog", "evals", "failures", "pages", "item-row"];
     for (const v of views) {
       const src = readFileSync(join(WEB_SRC, "views", `${v}.tsx`), "utf8");
       if (v !== "pages") expect(src, v).not.toMatch(/rounded-(control|box) border border-border/);
@@ -105,7 +113,7 @@ describe("design tokens", () => {
       expect(read("chat-picker")).toMatch(/className=\{cn\("absolute inset-x-0 bottom-full [^"]*", FLOAT_BOX\)\}/);
       expect(read("chat-picker")).toMatch(/className=\{cn\("mb-2 flex flex-wrap [^"]*", FLOAT_BOX\)\}/);
       expect(read("chat-picker")).toMatch(/className=\{cn\("flex h-8 [^"]*", INSET_ROW, on && "bg-selected"/);
-      expect(read("chat-recent")).toMatch(/"group\/chat relative [^"]*",\s+FOCUS_SHAPE,\s+current \? CURRENT : HOVER_FILL,/);
+      expect(read("chat-recent")).toMatch(/"group\/chat relative [^"]*",\s+FOCUS_SHAPE,\s+current \? FILL_2 : HOVER_FILL,/);
       expect(read("pages")).toMatch(/data-spec className=\{cn\("[^"]*", BOX_FRAME\)\}/);
       expect(read("rules-shared")).toMatch(/export const fileLines = cn\(FILE_BOX, "p-2 font-mono text-xs break-words whitespace-pre-wrap"\);/);
       expect(read("task-work")).toContain("className: cn(NEED_BUTTON, HOVER_FILL)");
@@ -427,12 +435,6 @@ describe("contrast", () => {
     });
   }
 
-  for (const { label, t } of cases) {
-    it(`the current-page fill (sidebar-active) is at least 1.1:1 from the sidebar in ${label}`, () => {
-      expect(ratio(t("sidebar-active"), t("sidebar")), `${label} sidebar-active on sidebar`).toBeGreaterThanOrEqual(1.1);
-    });
-  }
-
   it("the type scale has a size and a line height per step", () => {
     for (const step of ["xs", "sm", "base", "lg", "xl"]) {
       expect(css).toMatch(new RegExp(`--fs-${step}: [\\d.]+rem;`));
@@ -703,6 +705,43 @@ const headersWithoutDescription = (name: string, text: string): { headers: numbe
   return { headers, bare };
 };
 
+/** Each EmptyState with an `icon` prop (a page's main empty state) and the parts it does not set. */
+const emptyStatesMissingParts = (text: string): { states: number; short: string[] } => {
+  const sf = ts.createSourceFile("view.tsx", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const short: string[] = [];
+  let states = 0;
+  const visit = (n: ts.Node): void => {
+    if ((ts.isJsxSelfClosingElement(n) || ts.isJsxOpeningElement(n)) && n.tagName.getText() === "EmptyState") {
+      const props = n.attributes.properties;
+      const has = (name: string): boolean => props.some((a) => ts.isJsxSpreadAttribute(a) ? false : ts.isJsxAttribute(a) && a.name.getText() === name && a.initializer !== undefined && !/^(""|\{(""|undefined|null)\})$/.test(a.initializer.getText()));
+      if (has("icon")) {
+        states++;
+        const missing = ["icon", "title", "description", "action", "chatExample"].filter((p) => !has(p));
+        if (missing.length > 0) short.push(`${missing.join(", ")}: ${n.getText().slice(0, 60)}`);
+      }
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return { states, short };
+};
+
+describe("every page-level empty state has its five parts", () => {
+  it("each EmptyState with an icon in web/src/views sets icon, title, description, action and chatExample", () => {
+    const found = files(join(WEB_SRC, "views")).filter((f) => f.endsWith(".tsx")).map((f) => ({ f, ...emptyStatesMissingParts(readFileSync(f, "utf8")) }));
+    expect(found.reduce((n, r) => n + r.states, 0)).toBeGreaterThan(0);
+    expect(found.flatMap((r) => r.short.map((s) => `${r.f}: ${s}`))).toEqual([]);
+  });
+
+  it("self-check: a state with an icon and a missing part is found", () => {
+    const page = 'const a = <EmptyState icon={I} title="a" description="d" action={x} chatExample="c" />; const b = <EmptyState icon={I} title="a" />; const c = <EmptyState title="a" />;';
+    const r = emptyStatesMissingParts(page);
+    expect(r.states).toBe(2);
+    expect(r.short).toHaveLength(1);
+    expect(r.short[0]).toContain("description, action, chatExample");
+  });
+});
+
 describe("every page says what it is for", () => {
   const app = readFileSync(join(WEB_SRC, "App.tsx"), "utf8");
   const views = files(join(WEB_SRC, "views")).filter((f) => f.endsWith(".tsx")).map((f) => readFileSync(f, "utf8"));
@@ -719,5 +758,17 @@ describe("every page says what it is for", () => {
   it("self-check: a header without one, or with an empty one, is found in any branch", () => {
     const page = 'export function P() { if (x) return <PageHeader title="a" />; return <><PageHeader title="a" description={undefined} /><PageHeader title="a" description={t("k")} /></>; }';
     expect(headersWithoutDescription("P", page)).toMatchObject({ headers: 3, bare: ['<PageHeader title="a" />', '<PageHeader title="a" description={undefined} />'] });
+  });
+
+  describe("plain errors (design 09-dashboard-components)", () => {
+    const read = (f: string) => readFileSync(join(WEB_SRC, f), "utf8");
+    const views = ["project-files", "system-banner", "rules", "schedules", "calendar-connect", "model-credential-dialog"];
+    const apis = ["alarms", "calendar", "rules", "schedules", "model-credential"];
+    it.each(views)("view %s shows no raw error message", (v) => {
+      expect(read(`views/${v}.tsx`)).not.toMatch(/err\.message|String\(err\)/);
+    });
+    it.each(apis)("api %s has no bare HTTP status fallback", (a) => {
+      expect(read(`api/${a}.ts`)).not.toContain('t("api.http"');
+    });
   });
 });

@@ -11,6 +11,7 @@ import { EmptyState, Notice, PageToolbar } from "../components/ui/notice.js";
 import { ErrorNote, Loading } from "../components/ui/parts.js";
 import { Switch } from "../components/ui/switch.js";
 import { LINK_CLASS } from "../components/ui/link-style.js";
+import { plainError } from "../api/item-commands.js";
 import { t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
 import { Link } from "../nav.js";
@@ -58,7 +59,7 @@ function useScheduleWrites() {
       await client.invalidateQueries({ predicate: (q) => typeof q.queryKey[0] === "string" && q.queryKey[0].startsWith(API.schedules) });
       return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(plainError(err));
       return false;
     } finally {
       setBusy(false);
@@ -126,11 +127,17 @@ function ScheduleCard({ s, selected, onSelect, onEdit, onDelete, w }: {
 }
 
 /** No schedule yet: the line that says so, then the ready-made ones; Use opens New schedule filled in and stores nothing. */
-function NoSchedules({ ready, onUse }: { ready: boolean; onUse: (preset: ScheduleTemplate, opener: Opener) => void }) {
+function NoSchedules({ ready, onAdd, onUse }: { ready: boolean; onAdd: (opener: Opener) => void; onUse: (preset: ScheduleTemplate, opener: Opener) => void }) {
   const templates = useScheduleTemplates(true).data?.templates ?? [];
   return (
     <div className="space-y-4">
-      <EmptyState icon={CalendarClock} title={t("schedules.empty")} {...(templates.length > 0 ? { description: t("schedules.templates.intro") } : {})} />
+      <EmptyState
+        icon={CalendarClock}
+        title={t("schedules.empty")}
+        description={t("schedules.emptyHelp")}
+        action={<Button disabled={!ready} onClick={(e) => onAdd(e.currentTarget)}>{t("schedules.new")}</Button>}
+        chatExample={t("schedules.emptyExample")}
+      />
       <div className="grid gap-4 *:mt-0 lg:grid-cols-3">
         {templates.map((p) => (
           <Card
@@ -231,7 +238,7 @@ export function SchedulesTab({ switcher }: { switcher: ReactNode }) {
       <section ref={list} tabIndex={-1} aria-label={t("schedules.listLabel")} data-schedules-list className="space-y-4 outline-none">
         {form === null && w.error !== null && <Notice tone="bad">{w.error}</Notice>}
         {q.isError ? <ErrorNote error={q.error} /> : !q.data ? <Loading rows={3} label="loading.schedules" onRetry={() => void q.refetch()} /> : rows.length === 0 ? (
-          <NoSchedules ready={w.ready} onUse={(preset, el) => open({ kind: "edit", schedule: null, preset }, el)} />
+          <NoSchedules ready={w.ready} onAdd={(el) => open({ kind: "edit", schedule: null }, el)} onUse={(preset, el) => open({ kind: "edit", schedule: null, preset }, el)} />
         ) : (
           <div className={cn(CARD_GRID, "lg:auto-rows-fr")}>
             {rows.map((s) => (

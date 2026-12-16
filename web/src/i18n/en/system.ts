@@ -22,4 +22,7 @@ export const system = {
   "stop.stopped": "Agents stopped",
   "stop.stoppedAt": "Agents stopped by you at {time}",
   "system.seeChatCheck": "See the chat check",
+  "system.releaseSession": "Release",
+  "system.released": "Session released",
+  "system.releaseFailed": "That did not work. Try again.",
 } as const;

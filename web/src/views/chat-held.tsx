@@ -1,8 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { POLL_MS } from "../api/client.js";
-import { chatHeld, chatHeldResult } from "../api/generated.js";
+import { chatHeld, chatHeldResult, computerCancel, computerProgress } from "../api/generated.js";
 import { plainRefusal } from "../api/item-commands.js";
+import { Badge } from "../components/ui/badge.js";
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
 import { Clamp } from "../components/ui/clamp.js";
@@ -10,7 +11,7 @@ import { CHAT_BLOCK } from "../components/ui/parts.js";
 import { cn } from "../lib/cn.js";
 import { type MessageKey } from "../i18n/en.js";
 import { t } from "../i18n/index.js";
-import { DesktopRunProgress } from "./chat-computer-run.js";
+import { DesktopRunProgress, RUN_POLL_MS } from "./chat-computer-run.js";
 import { OutcomeText } from "./command-box.js";
 
 // The writes a chat turn held for the owner's Confirm (design 09-dashboard-chat): chat.send's held, drawn under the
@@ -59,6 +60,52 @@ function Confirmed({ id, text }: { id: string; text: string }) {
   return <OutcomeText outcome={{ tone: "error", text: r.reason ? t("chat.held.refusedWhy", { reason: plainRefusal(r.reason) }) : t("chat.held.refused") }} />;
 }
 
+/** Where the goal run of held write `held_id` waits in the desktop queue (computer.progress), or null; read while it is waiting or not yet read. */
+function useQueued(held_id: string): { run_id: string; ahead: number } | null {
+  const q = useQuery({
+    queryKey: ["computer", "progress", held_id], queryFn: () => computerProgress({ held_id }),
+    refetchInterval: (query) => (query.state.data === undefined || query.state.data.status === "waiting" ? RUN_POLL_MS : false),
+    refetchIntervalInBackground: false,
+  });
+  return q.data?.status === "waiting" ? q.data.queued ?? null : null;
+}
+
+/** "Waiting for the desktop (N ahead)" with Cancel, which takes the run out of the queue (computer.cancel). */
+function QueueLine({ held_id, queued, token }: { held_id: string; queued: { run_id: string; ahead: number }; token: string | undefined }) {
+  const client = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const cancel = async () => {
+    if (token === undefined || busy) return;
+    setBusy(true);
+    setFailed(false);
+    try {
+      const r = await computerCancel(token, { run_id: queued.run_id });
+      if (!r.ok) setFailed(true);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+      await client.invalidateQueries({ queryKey: ["computer", "progress", held_id] });
+    }
+  };
+  return (
+    <div data-queued className="space-y-3">
+      <Badge level="queued">{t("chat.run.queued", { ahead: String(queued.ahead) })}</Badge>
+      <ButtonRow>
+        <Button variant="secondary" data-action="queued_cancel" disabled={busy || token === undefined} onClick={() => void cancel()}>{t("common.cancel")}</Button>
+      </ButtonRow>
+      {failed && <OutcomeText outcome={{ tone: "error", text: t("chat.run.cancelFailed") }} />}
+    </div>
+  );
+}
+
+/** A confirmed goal under its box: the queue line while it waits in line, else its live steps. */
+function GoalRun({ held_id, token }: { held_id: string; token: string | undefined }) {
+  const queued = useQueued(held_id);
+  return queued !== null ? <QueueLine held_id={held_id} queued={queued} token={token} /> : <DesktopRunProgress held_id={held_id} />;
+}
+
 function HeldRow({ h, token, onAnswered }: { h: HeldWrite; token: string | undefined; onAnswered: (id: string, state: NonNullable<HeldWrite["state"]>) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -89,7 +136,7 @@ function HeldRow({ h, token, onAnswered }: { h: HeldWrite; token: string | undef
           {h.state === "confirmed"
             ? <Confirmed id={h.id} text={summary !== undefined && h.tool === "add_task" ? t("chat.held.added", { summary }) : summary !== undefined && h.tool === "build_change" ? t("chat.held.building", { summary }) : t(DONE.confirmed)} />
             : <OutcomeText outcome={{ tone: "status", text: t(DONE[h.state]) }} />}
-          {h.tool === "computer_goal" && h.state !== "cancelled" && <DesktopRunProgress held_id={h.id} />}
+          {h.tool === "computer_goal" && h.state !== "cancelled" && <GoalRun held_id={h.id} token={token} />}
         </>
       ) : (
         <>

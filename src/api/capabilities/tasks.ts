@@ -60,15 +60,15 @@ export const TASKS: readonly Declared[] = [
     run: async (c, i) => answer((await handlers()).readTaskPreview(c.d, i.words)),
   }),
   declare({
-    id: "tasks.edit", area: "tasks",
+    id: "tasks.edit", area: "tasks", without_asking: true,
     description: "Edit a task with quick-add words, as `factory task edit`: the title and each of date, time, duration, priority and list the words name; +slug adds it to that project. "
-      + "400 for words the parser refuses, a recurrence or an unknown or archived project; 404 for an unknown task; 409 for a done one.",
+      + "unread lists the day words kept in the title. 400 for words the parser refuses (an unread day word that would set a date or time, or be the whole title), a recurrence or an unknown or archived project; 404 for an unknown task; 409 for a done one.",
     permission: "owner", method: "POST", path: "/api/v1/tasks/edit",
-    input: object({ id: string(), words: string() }), output: TASK_OUTPUT,
+    input: object({ id: string(), words: string() }), output: object({ task: jsonObject(), unread: array(string()) }),
     run: async (c, i) => answer((await handlers()).writeTaskEdit(c.d, i)),
   }),
   declare({
-    id: "tasks.done", area: "tasks",
+    id: "tasks.done", area: "tasks", without_asking: true,
     description: "Complete a task, as `factory task done`: completed is false when it was already done, next_id the next occurrence of a recurring one. 404 for an unknown task.",
     permission: "owner", method: "POST", path: "/api/v1/tasks/done",
     input: object({ id: string() }), output: object({ task_id: string(), completed: boolean(), next_id: nullable(string()) }),
@@ -91,7 +91,7 @@ export const TASKS: readonly Declared[] = [
     run: async (c, i) => answer((await handlers()).writeTaskDelete(c.d, i)),
   }),
   declare({
-    id: "tasks.sub", area: "tasks",
+    id: "tasks.sub", area: "tasks", without_asking: true,
     description: "Add a sub-task from quick-add words under a parent task, as `factory task sub`, under the caller's id, so a retry adds one. "
       + "400 for words the parser refuses or an unknown or archived project; 404 for an unknown parent; 409 when the parent is itself a sub-task.",
     permission: "owner", method: "POST", path: "/api/v1/tasks/sub",
@@ -99,7 +99,7 @@ export const TASKS: readonly Declared[] = [
     run: async (c, i) => answer((await handlers()).writeTaskSub(c.d, i)),
   }),
   declare({
-    id: "tasks.body", area: "tasks",
+    id: "tasks.body", area: "tasks", without_asking: true,
     description: "Set a task's description, trimmed; an empty one clears it. A built task's work item keeps the text it was built with. "
       + "400 for a description over the limit; 404 for an unknown task; 409 for a done one.",
     permission: "owner", method: "POST", path: "/api/v1/tasks/body",
@@ -131,7 +131,7 @@ export const TASKS: readonly Declared[] = [
     run: async (c, i) => answer((await handlers()).writeTaskCreate(c.d, i)),
   }),
   declare({
-    id: "tasks.project", area: "tasks",
+    id: "tasks.project", area: "tasks", without_asking: true,
     description: "Add a task to a task project (add true) or remove it (add false); changed is false when it was in that state already. "
       + "404 for an unknown task or project; 400 when add names an archived project.",
     permission: "owner", method: "POST", path: "/api/v1/tasks/project",

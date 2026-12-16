@@ -16,7 +16,7 @@ import { addSchedule, runScheduleCommand } from "../src/core/schedule.js";
 import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
-import { readSchedules } from "../src/ui/schedules-api.js";
+import { readSchedules } from "../src/api/capabilities/schedules.js";
 import type { ToolBroker } from "../src/shared/tool-broker.js";
 import { type ToolContext } from "../src/shared/tools/types.js";
 import { guardPolicy } from "../src/shared/tools/policy.js";
@@ -37,6 +37,7 @@ function deps(over: Partial<GrantBrokerDeps> = {}) {
     mkdir: async (p) => void made.push(p),
     exec: async (file, args) => (ran.push({ file, args }), "1|ok\n"),
     tools: GRANT_TOOLS,
+    read: async () => ({ status: 200, value: {} }),
     ...over,
   };
   return { d, made, ran };
@@ -258,8 +259,9 @@ describe("the shell grant's tool inside the G2 guard", () => {
     await t.passports.begin({ run: "schedule_s1_x", lease_token: 0, kind: SCHEDULE_PASSPORT_KIND, item: "schedule:s1", project: "proj", branch: "schedule/schedule_s1_x", grants: ["forge.read"] });
     expect(await t.broker.call(ctxOf("s1"), SQLITE_TOOL, { sql: "select 1" })).toMatchObject({ ok: false, error_code: "passport_denied", message: `${SQLITE_TOOL}: outside_tools` });
     expect(t.ran).toEqual([]);
-    const rows = await t.audit() as { decision: string }[];
-    expect(rows.filter((r) => r.decision === "deny")).toHaveLength(2);
+    const rows = await t.audit() as { decision: string; reason: string }[];
+    // The call with no passport is audited too (design 05-interactive-sessions), then the two denied checks.
+    expect(rows.filter((r) => r.decision === "deny").map((r) => r.reason)).toEqual(["passport_missing", expect.any(String), "outside_tools"]);
     expect(rows.some((r) => r.decision === "allow")).toBe(false);
   });
 
@@ -279,7 +281,7 @@ describe.skipIf(!sqlite3OnPath())("the shell grant on the real sqlite3 binary", 
       const db = join(dir, "app.db");
       execFileSync("sqlite3", [db, "create table t (a); insert into t values (7);"]);
       const exec: GrantBrokerDeps["exec"] = async (file, args) => (await promisify(execFile)(file, [...args])).stdout;
-      const broker = new ScheduleGrantBroker("s1", [{ kind: "shell", command: SCHEDULE_SHELL_COMMAND, db }], { exists: existsSync, mkdir: async () => {}, exec, tools: GRANT_TOOLS });
+      const broker = new ScheduleGrantBroker("s1", [{ kind: "shell", command: SCHEDULE_SHELL_COMMAND, db }], { exists: existsSync, mkdir: async () => {}, exec, tools: GRANT_TOOLS, read: async () => ({ status: 200, value: {} }) });
       expect(await broker.call(ctxCall, SQLITE_TOOL, { sql: "select a from t" })).toEqual({ ok: true, content: "7\n" });
       const out = join(dir, "out.db");
       expect(await broker.call(ctxCall, SQLITE_TOOL, { sql: "select name, data from fsdir('/etc/hosts')" })).toMatchObject({ ok: false });

@@ -2,7 +2,7 @@
 // POST /api/v1/items/:id/commands (postCommand).
 
 import { t } from "../i18n/index.js";
-import { postJson } from "./client.js";
+import { HttpError, postJson } from "./client.js";
 import { API } from "./routes.js";
 
 /**
@@ -145,6 +145,25 @@ export interface CommandReply {
 export function plainRefusal(text: string): string {
   if (/\bthe plan changes no file in this repo\b/.test(text)) return t("commands.changesNothing");
   return text.replace(/`/g, "").replace(/\bwi_([0-9a-z]{8})[0-9a-z]*\b/g, "$1");
+}
+
+/**
+ * A failed request in plain words (design 09-dashboard-components): the server's text when it sent one, cleaned as
+ * `plainRefusal` does; otherwise one sentence for the status, with a next step.
+ */
+export function plainStatus(status: number, serverText?: string | null): string {
+  if (serverText) return plainRefusal(serverText);
+  if (status === 400 || status === 422) return t("plain.rejected");
+  if (status === 401 || status === 403) return t("plain.notAllowed");
+  if (status === 404) return t("plain.notFound");
+  if (status === 409) return t("plain.conflict");
+  if (status === 429) return t("plain.tooMany");
+  return t("plain.failed");
+}
+
+/** A thrown error in plain words: an HttpError as `plainStatus`; anything else means no answer came, and its message is never shown. */
+export function plainError(err: unknown): string {
+  return err instanceof HttpError ? plainStatus(err.status, err.serverText) : t("plain.unreachable");
 }
 
 /**

@@ -19,6 +19,7 @@ import { LocalForge } from "../src/impl/forge/local-forge.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
 import type { Sandbox } from "../src/shared/sandbox.js";
 import { parseModeArgs, runSettings } from "../src/settings-cmd.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, silent, triageSpec } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
@@ -93,11 +94,11 @@ async function factory(o: { ui_check: NonNullable<FactoryConfig["repo"]["ui_chec
   });
   const step = async () => {
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
     // The batched full suite (design 03-risk) after every merge here: its poll step queues the run, the worker runs it.
     await (await controller.unit("local-merge")).fullSuiteStep();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   let ids = 0;

@@ -167,7 +167,7 @@ function runStart(events: readonly GateEvent[], gate: StandingGate, tier: Tier):
  */
 export const PROTECTED_PATHS: Readonly<Record<string, readonly string[]>> = {
   gates: [
-    "src/controller/", "src/shared/policy.ts", "src/shared/diff-gate.ts", "src/shared/pre-push.ts", "src/core/checks.ts",
+    "src/controller/", "src/shared/policy.ts", "src/shared/diff-gate.ts", "src/shared/pre-push.ts", "src/core/checks.ts", "src/core/pre-push-selection.ts",
     "src/shared/checks.ts", "src/shared/run-checks.ts",
     "src/core/merge-check.ts", "src/core/standing.ts", "src/shared/standing-rules.ts", "src/runtime/hooks/",
     // The G1 toolchain check and the PassportToolBroker around every broker.
