@@ -119,7 +119,7 @@ async function implementSteps(
       // The full prompt of a new session; `more`: the section that says where it starts.
       const fullPrompt = async (more: string) => w.withIndex(
         [renderWorkItem(item, { includeSpec: true }), newCheckFiles(item), renderRequest(item), budget, notes, feedback, previous, premerge ? mergedBaseSection(w.cfg.repo.base_branch, left, premerge.merged) : "", more].filter(Boolean).join("\n\n"),
-        specQuery(item),
+        specQuery(item), { kind: "implement", allowed_paths: item.allowed_paths },
       );
       let prompt = plan?.session || kept
         ? [renderSessionResume(plan ? plan.state.head : continued?.head ?? null, plan ? null : "stopped"), budget].join("\n\n")

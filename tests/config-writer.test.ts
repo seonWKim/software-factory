@@ -19,6 +19,7 @@ import { NoOpSandbox } from "../src/impl/sandbox/noop-sandbox.js";
 import { LocalSource } from "../src/impl/source/local-source.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { Worker } from "../src/worker/index.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
 import { cleanScanner, config, prompts, silent } from "./helpers/fakes/config.js";
 import { newStore } from "./helpers/store.js";
@@ -256,7 +257,7 @@ describe("factory merge lands a filed config edit", { timeout: 60_000 }, () => {
     });
     const step = async () => {
       await controller.tickIntake();
-      while (await worker.tick()) await controller.tickRuns();
+      while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
       await controller.tickRuns();
     };
     // The owner claims the factory first, as any local CLI command does.

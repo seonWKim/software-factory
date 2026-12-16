@@ -1,11 +1,11 @@
 // The Plugins page: GET /api/v1/plugins, POST /api/v1/packs/approvals (postPackApproval: Approve and Revoke;
 // postPackAdd: Add) and /api/v1/plugins/import (getPluginsImport, which sends the token too; postPluginsImport: the
-// Import dialog) and /api/v1/plugins/skills/refresh and /remove (postSkillRefresh, postSkillRemove: a Skills row's menu),
+// Import dialog) and /api/v1/plugins/skills/refresh and /remove (postSkillRefresh, postSkillRemove, postSkillApply: a Skills row's menu),
 // these through the generated calls of their capabilities.
 
 import { t } from "../i18n/index.js";
 import { httpError, postJson } from "./client.js";
-import { type PluginsImportOutput, type PluginsSkillsRefreshOutput, type PluginsSkillsRemoveOutput, pluginsImport, pluginsSkillsRefresh, pluginsSkillsRemove } from "./generated.js";
+import { type PluginsImportOutput, type PluginsSkillsApplyOutput, type PluginsSkillsRefreshOutput, type PluginsSkillsRemoveOutput, pluginsImport, pluginsSkillsApply, pluginsSkillsRefresh, pluginsSkillsRemove } from "./generated.js";
 import { API } from "./routes.js";
 
 /**
@@ -27,6 +27,8 @@ export interface PluginsView {
   skills: {
     name: string; folder: string; description: string | null; roles: string[]; last_used: string | null;
     source?: "claude" | "codex"; path?: string; state?: "ok" | "missing" | "changed";
+    /** An imported skill the owner chose where it applies: its run kinds and file patterns. Absent until chosen. */
+    run_kinds?: string[]; file_patterns?: string[];
   }[];
   tools: { name: string; description: string; read_only: boolean; origin: "broker" | "pack"; roles: string[]; last_used: string | null }[];
   /** Each pack tool's status, by its row name (`pack:tool:<name>`). Absent from an older server. */
@@ -112,6 +114,13 @@ export async function postSkillRefresh(token: string, { source, path }: SkillRef
 /** POST /api/v1/plugins/skills/remove (plugins.skills.remove): forgets an imported skill, as `factory plugins skills remove`; its file stays. */
 export async function postSkillRemove(token: string, { source, path }: SkillRef): Promise<{ ok: true; result: PluginsSkillsRemoveOutput } | { ok: false; error: string }> {
   const r = await pluginsSkillsRemove(token, { source, path });
+  if (r.ok) return { ok: true, result: r.value };
+  return { ok: false, error: r.value.error ?? t("api.http", { status: r.status }) };
+}
+
+/** POST /api/v1/plugins/skills/apply (plugins.skills.apply): saves the run kinds and file patterns an imported skill applies to, as `factory plugins skills apply`. A bad pattern or too many is `{ ok: false, error }`. */
+export async function postSkillApply(token: string, { source, path }: SkillRef, run_kinds: string[], file_patterns: string[]): Promise<{ ok: true; result: PluginsSkillsApplyOutput } | { ok: false; error: string }> {
+  const r = await pluginsSkillsApply(token, { source, path, run_kinds, file_patterns });
   if (r.ok) return { ok: true, result: r.value };
   return { ok: false, error: r.value.error ?? t("api.http", { status: r.status }) };
 }

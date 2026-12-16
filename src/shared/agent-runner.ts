@@ -105,9 +105,10 @@ export interface AgentRunSpec {
   /**
    * Model output (design 05-restarts): a runner that watches its stream calls this each time the model prints (the
    * events that restart its stall clock), so the worker can store when the run last got output. Synchronous and
-   * cheap; it never throws. Absent, or a runner that does not watch its stream: nothing is reported.
+   * cheap; it never throws. Absent, or a runner that does not watch its stream: nothing is reported. `tool` names the
+   * newest tool call that output started, if any (the run's last progress, design 05-restarts).
    */
-  on_output?: () => void;
+  on_output?: (tool?: string) => void;
   /**
    * Context of each model call (design 05-restarts, context ceiling): a runner that reads its stream calls this once per
    * model call with that call's context, its input plus cache read plus cache write tokens. Synchronous and cheap; it
