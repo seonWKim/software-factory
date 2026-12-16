@@ -30,7 +30,7 @@ function codeRoot(): string {
   for (const p of ["triage", "implement", "review"]) write(join(root, "prompts", `${p}.md`), `${p} base\n`);
   const file = { ...REAL, store: { type: "sqlite" }, plugins: { ...(REAL.plugins as object), awake: "none" }, repo: { ...(REAL.repo as object), path: root }, state_dir: "state", worktrees_dir: "wt", cli_user: "local:owner@example.com" };
   write(join(root, "factory.config.json"), JSON.stringify(file));
-  write(join(root, "secrets", ".env"), "GITHUB_TOKEN=gh\n");
+  write(join(root, "secrets", ".env"), "GITHUB_TOKEN=gh\nSF_PASSPORT_KEY=abababababababababababababababababababababababababababababababab\n");
   vi.stubEnv("SOFTWARE_FACTORY_SECRETS_FILE", join(root, "secrets", ".env"));
   return root;
 }
