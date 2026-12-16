@@ -262,9 +262,9 @@ export function NeedsList({ items, checks = [] }: { items: readonly Item[]; chec
 const heldTime = (it: Item): string | null => (it.held ? /^Held until (.+)$/.exec(it.rank_reason ?? "")?.[1] ?? null : null);
 
 /** The merge's risk badge: its stored verdict (failed, reverted), else "Not reviewed". */
-function riskOf(verdict: string | null | undefined): { key: "tasks.riskFailed" | "tasks.riskReverted" | "tasks.riskUnreviewed"; level: string | undefined } {
-  if (verdict === "failed") return { key: "tasks.riskFailed", level: "failed" };
-  if (verdict === "reverted") return { key: "tasks.riskReverted", level: "failed" };
+function riskOf(verdict: string | null | undefined): { key: "tasks.riskFailed" | "tasks.riskReverted" | "tasks.riskUnreviewed"; level: string | undefined; help?: "tasks.riskFailedHelp" | "tasks.riskRevertedHelp" } {
+  if (verdict === "failed") return { key: "tasks.riskFailed", level: "failed", help: "tasks.riskFailedHelp" };
+  if (verdict === "reverted") return { key: "tasks.riskReverted", level: "failed", help: "tasks.riskRevertedHelp" };
   return { key: "tasks.riskUnreviewed", level: undefined };
 }
 
@@ -286,7 +286,7 @@ function MergeRow({ m, risk }: { m: Merge; risk: boolean }) {
       details={
         <>
           {m.title && <span data-ref className="tabular-nums">{t("tasks.mergeRef", { ref: m.change_ref })}</span>}
-          {risk && <span data-risk><Badge level={r.level}>{t(r.key)}</Badge></span>}
+          {risk && <span data-risk><span title={r.help && t(r.help)}><Badge level={r.level}>{t(r.key)}</Badge></span></span>}
           {m.checks_url && <a href={m.checks_url} target="_blank" rel="noreferrer" className={LINK_CLASS}>{t("tasks.checksLink")}</a>}
           {m.review_url && <a href={m.review_url} target="_blank" rel="noreferrer" className={LINK_CLASS}>{t("tasks.reviewLink")}</a>}
         </>
@@ -302,10 +302,10 @@ const MergeRows = ({ merges, label, risk }: { merges: readonly Merge[]; label: s
 );
 
 /** The merges in one list; with merges from more than one repository, one group per repository under its name, in first-seen order. */
-function MergeList({ merges, title, risk }: { merges: readonly Merge[]; title: string; risk: boolean }) {
+function MergeList({ merges, title, description, risk }: { merges: readonly Merge[]; title: string; description: string; risk: boolean }) {
   const repos = [...new Set(merges.map((m) => m.project ?? ""))];
   return (
-    <Card title={title} count={merges.length}>
+    <Card title={title} description={description} badge={<span data-count className="text-sm text-text-3 tabular-nums">{merges.length}</span>}>
       {repos.length < 2 ? <MergeRows merges={merges} label={title} risk={risk} /> : repos.map((repo) => (
         <CardSection key={repo} title={repo || t("format.unknown")}>
           <MergeRows merges={merges.filter((m) => (m.project ?? "") === repo)} label={`${title}: ${repo || t("format.unknown")}`} risk={risk} />
@@ -332,8 +332,8 @@ function MergeCards() {
   const sample = [...merges].sort((a, b) => bad(a) - bad(b));
   return (
     <>
-      {fresh.length > 0 && <MergeList merges={fresh} title={t("tasks.mergedWithoutYou")} risk={false} />}
-      <MergeList merges={sample} title={t("tasks.worthSampling")} risk />
+      {fresh.length > 0 && <MergeList merges={fresh} title={t("tasks.mergedWithoutYou")} description={t("tasks.mergedAwayHelp")} risk={false} />}
+      <MergeList merges={sample} title={t("tasks.worthSampling")} description={t("tasks.sampleHelp")} risk />
     </>
   );
 }

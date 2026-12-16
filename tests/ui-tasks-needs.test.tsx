@@ -288,13 +288,21 @@ describe("Needs you", () => {
     const kept = storage({ "factory.needs-you.last-look": String(Date.parse("2026-11-10T00:00:00.000Z")) });
     withMerges([merge("3", "2026-11-12T00:00:00.000Z"), merge("2", "2026-11-11T00:00:00.000Z", { check_verdict: "failed" }), merge("1", "2026-11-01T00:00:00.000Z", { check_verdict: "reverted" })]);
     await show();
-    const fresh = await screen.findByRole("region", { name: "Merged without you" }, SLOW);
+    const fresh = await screen.findByRole("region", { name: "Merged while you were away" }, SLOW);
     expect(fresh.querySelectorAll("li").length).toBe(2);
     expect(within(fresh).getAllByRole("link", { name: "Checks" })[0]!.getAttribute("href")).toBe("https://github.com/o/r/pull/3/checks");
     expect(within(fresh).getAllByRole("link", { name: "Review" })).toHaveLength(2);
-    const sample = await screen.findByRole("region", { name: "Worth sampling" }, SLOW);
+    const sample = await screen.findByRole("region", { name: "Merged but never checked by you" }, SLOW);
     expect([...sample.querySelectorAll("li")].map((l) => l.querySelector("a")!.textContent)).toEqual(["PR #2", "PR #1", "PR #3"]);
-    expect([...sample.querySelectorAll("[data-risk]")].map((r) => r.textContent)).toEqual(["Checks failed", "Reverted", "Not reviewed"]);
+    expect([...sample.querySelectorAll("[data-risk]")].map((r) => r.textContent)).toEqual(["Checks failed", "Reverted", "You haven't looked"]);
+    expect(within(fresh).getByText("The factory merged these changes on its own since your last visit. Nothing to do unless one looks wrong.")).toBeTruthy();
+    expect(within(sample).getByText("Open a few and look for mistakes. A failed or reverted change is listed first.")).toBeTruthy();
+    expect(fresh.querySelector("[data-count]")!.textContent).toBe("2");
+    expect(sample.querySelector("[data-count]")!.textContent).toBe("3");
+    expect(screen.queryByRole("region", { name: "Merged without you" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Worth sampling" })).toBeNull();
+    const tips = [...sample.querySelectorAll("[data-risk] [title]")].map((e) => e.getAttribute("title"));
+    expect(tips).toEqual(["The checks failed on this change after it merged. Open Review to see what broke.", "This change was reverted after it merged. Open Review to see why."]);
     // The look was stored: this visit's time replaces the old one.
     expect(Number(kept.get("factory.needs-you.last-look"))).toBeGreaterThan(Date.parse("2026-11-12T00:00:00.000Z"));
   });
@@ -303,12 +311,12 @@ describe("Needs you", () => {
     storage();
     withMerges([merge("436", "2026-11-12T00:00:00.000Z", { title: "Seed golden cases: 5 clean merges" }), merge("162", "2026-11-11T00:00:00.000Z")]);
     await show();
-    const sample = await screen.findByRole("region", { name: "Worth sampling" }, SLOW);
+    const sample = await screen.findByRole("region", { name: "Merged but never checked by you" }, SLOW);
     const rows = [...sample.querySelectorAll<HTMLElement>("li[data-key]")];
     const first = rows[0]!.querySelector("a")!;
     expect([first.textContent, first.getAttribute("href")]).toEqual(["Seed golden cases: 5 clean merges", "https://github.com/o/r/pull/436"]);
     expect(rows[0]!.querySelector("[data-ref]")!.textContent).toBe("#436");
-    expect([...rows[0]!.querySelectorAll("[data-details] > *")].map((e) => e.textContent)).toEqual(["#436", "Not reviewed", "Checks", "Review"]);
+    expect([...rows[0]!.querySelectorAll("[data-details] > *")].map((e) => e.textContent)).toEqual(["#436", "You haven't looked", "Checks", "Review"]);
     // A row recorded before titles were kept reads "PR #162", with no second number.
     expect(rows[1]!.querySelector("a")!.textContent).toBe("PR #162");
     expect(rows[1]!.querySelector("[data-ref]")).toBeNull();
@@ -318,9 +326,9 @@ describe("Needs you", () => {
     cleanup();
     withMerges([merge("5", "2026-11-12T00:00:00.000Z", { title: "A" }), merge("6", "2026-11-11T00:00:00.000Z", { project: "o/other", title: "B" })]);
     await show();
-    const both = await screen.findByRole("region", { name: "Worth sampling" }, SLOW);
+    const both = await screen.findByRole("region", { name: "Merged but never checked by you" }, SLOW);
     expect([...both.querySelectorAll("h3")].map((h) => h.textContent)).toEqual(["o/r", "o/other"]);
-    expect(within(both).getByRole("list", { name: "Worth sampling: o/other" }).textContent).toContain("B");
+    expect(within(both).getByRole("list", { name: "Merged but never checked by you: o/other" }).textContent).toContain("B");
   });
 
   it("a first visit counts the last 7 days of merges", async () => {
@@ -328,7 +336,7 @@ describe("Needs you", () => {
     const day = 24 * 3600 * 1000;
     withMerges([merge("9", new Date(Date.now() - 2 * day).toISOString()), merge("8", new Date(Date.now() - 20 * day).toISOString())]);
     await show();
-    const fresh = await screen.findByRole("region", { name: "Merged without you" }, SLOW);
+    const fresh = await screen.findByRole("region", { name: "Merged while you were away" }, SLOW);
     expect(fresh.querySelectorAll("li").length).toBe(1);
   });
 
@@ -336,7 +344,7 @@ describe("Needs you", () => {
     withMerges([merge("9", new Date().toISOString())]);
     s.items = [item("wi_1")];
     await show();
-    const names = ["Needs you", "Merged without you", "Worth sampling", "Open tasks"].map((n) => screen.getByRole("region", { name: n }));
+    const names = ["Needs you", "Merged while you were away", "Merged but never checked by you", "Open tasks"].map((n) => screen.getByRole("region", { name: n }));
     const input = document.querySelector("form, input")!;
     const order = [...names.slice(0, 3), input, names[3]!];
     for (let i = 1; i < order.length; i++) expect(order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
