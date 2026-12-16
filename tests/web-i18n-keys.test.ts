@@ -119,3 +119,25 @@ describe("English catalog wording", () => {
     expect(Object.keys(en).filter((k) => /^chat\.(example|greetingBody|greetingMode)/.test(k))).toEqual([]);
   });
 });
+
+describe("chat.reason.* texts", () => {
+  const reasons = Object.entries(en).filter(([k]) => k.startsWith("chat.reason.")) as [string, string][];
+
+  it("each ends its last sentence with a next step", () => {
+    expect(reasons.length).toBeGreaterThan(0);
+    for (const [key, value] of reasons) {
+      expect(value, key).toMatch(/(Ask again[^.]*|Try again[^.]*|Send yours again|[Ss]plit it up and ask again|Add one, then try again|Try again in a minute)\.$|your question is kept\.$/i);
+    }
+  });
+
+  it("use no internal words", () => {
+    for (const [key, value] of reasons) expect(value, key).not.toMatch(/deploy|model call|steps|saved first/i);
+  });
+
+  it("carry the agreed texts for four reasons", () => {
+    expect(en["chat.reason.seq_taken"]).toBe("Two messages crossed. Send yours again.");
+    expect(en["chat.reason.too_many_steps"]).toBe("This question was too big for one answer. Split it up and ask again.");
+    expect(en["chat.reason.restarted"]).toBe("The factory was updating and stopped the answer. Ask again; your question is kept.");
+    expect(en["chat.reason.model_error"]).toBe("The AI service failed. Try again in a minute.");
+  });
+});
