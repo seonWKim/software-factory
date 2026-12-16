@@ -57,3 +57,5 @@ Replaced decisions of [09-dashboard-chat.md](../09-dashboard-chat.md), newest fi
 - **An `ActionCard`'s text was one line, and the empty chat did not take focus** (until 2026-12-12, wi_47395e81; the top decision of 09-dashboard-chat.md). Before: the card's text was `truncate` (one line cut with an ellipsis), "Needs you" had no link to the rest, and the message box got focus only by a click.
 - **The composer had no memory control** (until 2026-12-13, wi_7be91ace; the Memory chip decision at the top of 09-dashboard-chat.md). Every turn was sent the same way.
 - **The chat mode badge said "Permission mode" with "Ask before every write", "Ask when it can't be undone" and "Never ask"** (until 2026-12-17, wi_12376533; the Needs-you decision in 09-dashboard-chat-decision.md). Before: the label was for screen readers only on a phone, and the Badge had no tooltip and no link.
+
+- **The build line read "Build: {stage}" with the raw stage code, and "The build is ready to merge." when ready** (until 2026-12-17, daily design review; the build decision of 09-dashboard-chat-decision.md). The code gave the owner no meaning and no next step; the ready line named no action.
