@@ -1,5 +1,6 @@
 ## History
 
+- **A launch failure on a signal named no crash report** (until 2026-12-16, wi_1c5e45b3, the top Responsive check decision in 09-dashboard-api.md). The text said only "Chrome exited on signal SIGABRT" and the last stderr lines, which were empty on the merge Mac, so the cause stayed unknown. Launch flags, 3 attempts and the port timeouts did not change.
 - **A browser that died ended the whole responsive check with exit 2** (until 2026-12-13, the top decision in 09-dashboard-api.md). WebKit was quit in the merge check of wi_bd47796b, at its 91st of 128 pages and sizes, and an innocent change lost a round.
 - **The responsive check waited without a limit and used the machine's own mouse** (until 2026-12-13, the top Responsive check decision in 09-dashboard-api.md). A hidden tab held a merge check for 12 minutes at 0% CPU until someone woke it, killed checks left Chromes running for 12 to 17 hours, and a bin shown only on hover passed on a Mac and failed on GitHub.
 - **Dashboard app steps 2 to 5, moved out of the topic file to keep it under its size cap** (2026-11-21, no decision changed; both bullets sat under "Dashboard app and read API"). They are kept as they were:
