@@ -88,7 +88,7 @@ describe("Stop and the elapsed line", () => {
     await waitFor(() => expect(sendButton().disabled).toBe(false), SLOW);
     fireEvent.click(sendButton());
     fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
-    await screen.findByText("Stopped. The chat may still finish its answer; it is not shown here.", {}, SLOW);
+    await screen.findByText("You stopped this answer before it wrote anything. Ask again to get a full answer.", {}, SLOW);
     expect(signals[0]?.aborted).toBe(true);
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
@@ -109,7 +109,7 @@ describe("Stop and the elapsed line", () => {
     fireEvent.click(sendButton());
     fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
     release(json(200, { as_of: AT, total: 1, items: [item], facets: {}, counts: {} }));
-    await screen.findByText(/^Stopped\./, {}, SLOW);
+    await screen.findByText(/^You stopped this answer/, {}, SLOW);
     await new Promise((r) => setTimeout(r, 50));
     expect(fake.sends).toEqual([]);
   });
@@ -235,12 +235,12 @@ describe("Stop and the elapsed line", () => {
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Stop" })).toBeNull(), SLOW);
     expect(screen.getByText("Half an answer")).toBeTruthy();
-    const note = screen.getByText("Stopped. The full answer may still be saved in the session.");
+    const note = screen.getByText("You stopped this answer. What you see is all that was written. Ask again to get a full answer.");
     expect(note.className).toContain("text-text-2");
     expect(note.previousElementSibling?.textContent).toContain("Half an answer");
     expect(screen.getByRole("button", { name: "Copy reply" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Regenerate" })).toBeTruthy();
-    expect(screen.queryByText(/^Stopped\. The chat may still/)).toBeNull();
+    expect(screen.queryByText(/^You stopped this answer before/)).toBeNull();
     push(" and more");
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByText(/and more/)).toBeNull();
@@ -352,12 +352,12 @@ describe("sending a message", () => {
     fake.sendBody = { turn_id: "ct_3", session_id: "cs_3", outcome: "failed", reason: "model_error", detail: "claude-cli: Not logged in · Please run /login" };
     page();
     await ask("Hi");
-    expect((await screen.findByRole("alert", {}, SLOW)).textContent).toBe("No answer came back. The model call failed: claude-cli: Not logged in · Please run /login");
+    expect((await screen.findByRole("alert", {}, SLOW)).textContent).toBe("No answer came back. The AI service failed: claude-cli: Not logged in · Please run /login. Try again in a minute.");
     cleanup();
     fake.sendBody = { turn_id: "ct_4", session_id: "cs_4", outcome: "failed", reason: "model_refused" };
     page();
     await ask("Hi");
-    expect((await screen.findByRole("alert", {}, SLOW)).textContent).toBe("No answer came back. The model refused to answer.");
+    expect((await screen.findByRole("alert", {}, SLOW)).textContent).toBe("No answer came back. The model refused to answer. Ask again in other words.");
   });
 
   it("a missing model credential reads as one sentence with Add model credential, not Try again", async () => {
@@ -365,7 +365,7 @@ describe("sending a message", () => {
     page();
     await ask("Hi");
     const text = (await screen.findByRole("alert", {}, SLOW)).textContent ?? "";
-    expect(text).toBe("Chat needs a model credential to answer.");
+    expect(text).toBe("Chat needs a model credential to answer. Add one, then try again.");
     expect(text).not.toMatch(/[A-Z][A-Z0-9_]{3,}/);
     expect(text).not.toMatch(/npm run|docs\/setup\.md|No answer came back/);
     expect(screen.getByRole("button", { name: "Add model credential" })).toBeTruthy();
@@ -554,12 +554,12 @@ describe("Regenerate on the newest reply", () => {
     await ask("Hi");
     expect(regen()).toHaveLength(0);
     fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
-    await screen.findByText(/^Stopped\./, {}, SLOW);
-    expect(screen.queryByText(/full answer may still be saved/)).toBeNull();
+    await screen.findByText(/^You stopped this answer/, {}, SLOW);
+    expect(screen.queryByText(/What you see is all that was written/)).toBeNull();
     hold = false;
     fireEvent.click(regen()[0] as HTMLButtonElement);
     await screen.findByText("This is a build task.", {}, SLOW);
-    expect(screen.queryByText(/^Stopped\./)).toBeNull();
+    expect(screen.queryByText(/^You stopped this answer/)).toBeNull();
     expect(said().getAllByText("Hi")).toHaveLength(1);
     expect(fake.sends.map((x) => x.body.text)).toEqual(["Hi"]);
   });
