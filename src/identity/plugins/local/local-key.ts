@@ -161,11 +161,27 @@ export function statePassportKeyStep(at: KeyPlaces, name: string, writeSecret: W
   };
 }
 
+/**
+ * Health's sentences for the passport key row (design 09-health, 2026-12-16): no variable name, command or file name.
+ * Kept here, not in core's PLAIN, because an identity plugin importing core breaks the dependency-direction budget.
+ */
+export const PASSPORT_KEY_PLAIN = {
+  unsaved: "The factory's signing key isn't saved for the agents yet. Details: how to save it.",
+  noFile: "The factory's signing key file is missing, and the saved copy can restore it. Details: how to restore it.",
+  none: "The factory has no signing key yet. Details: how to make one.",
+  differ: "The factory's two copies of the signing key differ, so nothing was changed. Details: how to fix it.",
+};
+
 /** Doctor's one `name` line: ok when it and passport.key hold the same key. Never prints a value. */
-export async function passportKeyCheck(at: KeyPlaces, name: string, parse: ParseSecrets): Promise<{ ok: boolean; msg: string; fix?: string }> {
-  return inStep(await readSources(at, name, parse))
-    ? { ok: true, msg: `${name} and ${LOCAL_KEY_FILE} hold the same key` }
-    : { ok: false, msg: `${name} and ${LOCAL_KEY_FILE} do not hold the same key`, fix: "run npm run migrate" };
+export async function passportKeyCheck(at: KeyPlaces, name: string, parse: ParseSecrets): Promise<{ ok: boolean; msg: string; fix?: string; warn?: boolean; plain?: string }> {
+  const s = await readSources(at, name, parse);
+  if (inStep(s)) return { ok: true, msg: `${name} and ${LOCAL_KEY_FILE} hold the same key` };
+  const msg = `${name} and ${LOCAL_KEY_FILE} do not hold the same key`;
+  const fix = "run npm run migrate";
+  // Only two keys that differ need the owner's choice; a missing side is filled in by npm run migrate (design 09-health).
+  if (s.key !== null && s.secret !== null) return { ok: false, msg, fix, plain: PASSPORT_KEY_PLAIN.differ };
+  const plain = s.key !== null ? PASSPORT_KEY_PLAIN.unsaved : s.secret !== null ? PASSPORT_KEY_PLAIN.noFile : PASSPORT_KEY_PLAIN.none;
+  return { ok: false, warn: true, msg, fix, plain };
 }
 
 /**
