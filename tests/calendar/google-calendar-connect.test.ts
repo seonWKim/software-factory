@@ -122,7 +122,7 @@ function machine(o: { secrets?: string | null; calendar?: unknown; registry?: (r
   writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
   mkdirSync(join(dir, "secrets"), { mode: 0o700 });
   const secretsFile = join(dir, "secrets", ".env");
-  if (o.secrets !== null) writeFileSync(secretsFile, o.secrets ?? "GITHUB_TOKEN=gh\n", { mode: 0o600 });
+  if (o.secrets !== null) writeFileSync(secretsFile, o.secrets ?? "GITHUB_TOKEN=gh\nSF_PASSPORT_KEY=abababababababababababababababababababababababababababababababab\n", { mode: 0o600 });
   vi.stubEnv("SOFTWARE_FACTORY_SECRETS_FILE", secretsFile);
 
   const google = new FakeGoogle();
@@ -242,12 +242,12 @@ describe("factory setup calendar google: the consent", () => {
 describe("factory setup calendar google: end to end", () => {
   it("with no client lines uses the default client and asks nothing; stores the three secrets; lists the plugin in the live setting; syncs once and prints the count", async () => {
     // `npm run setup` leaves empty lines for every declared secret: they count as no client.
-    const r = machine({ secrets: "GITHUB_TOKEN=gh\nGOOGLE_CLIENT_ID=\nGOOGLE_CLIENT_SECRET=\n" });
+    const r = machine({ secrets: "GITHUB_TOKEN=gh\nSF_PASSPORT_KEY=abababababababababababababababababababababababababababababababab\nGOOGLE_CLIENT_ID=\nGOOGLE_CLIENT_SECRET=\n" });
     const config = read(r.configFile);
     expect(await r.run()).toBe(0);
     expect(r.hiddenPrompts).toEqual([]);
     expect(r.printed.join("\n")).toContain("using the factory's Google client");
-    expect(read(r.secretsFile)).toBe(`GITHUB_TOKEN=gh\nGOOGLE_CLIENT_ID=${DEFAULT.id}\nGOOGLE_CLIENT_SECRET=${DEFAULT.secret}\n\nGOOGLE_REFRESH_TOKEN=${REFRESH}`);
+    expect(read(r.secretsFile)).toBe(`GITHUB_TOKEN=gh\nSF_PASSPORT_KEY=abababababababababababababababababababababababababababababababab\nGOOGLE_CLIENT_ID=${DEFAULT.id}\nGOOGLE_CLIENT_SECRET=${DEFAULT.secret}\n\nGOOGLE_REFRESH_TOKEN=${REFRESH}`);
     expect(statSync(r.secretsFile).mode & 0o777).toBe(0o600);
     expect(await listed(r)).toEqual(["google-calendar"]);
     expect(read(r.configFile)).toBe(config);
@@ -270,7 +270,7 @@ describe("factory setup calendar google: end to end", () => {
     const told = r.said.indexOf("   This build has no default Google client. Connect with your own OAuth client.");
     expect(told).toBeGreaterThanOrEqual(0);
     expect(told).toBeLessThan(r.said.indexOf("   Paste GOOGLE_CLIENT_ID (hidden): "));
-    expect(read(r.secretsFile)).toBe(`GITHUB_TOKEN=gh\n\nGOOGLE_CLIENT_ID=${CLIENT_ID}\nGOOGLE_CLIENT_SECRET=${CLIENT_SECRET}\nGOOGLE_REFRESH_TOKEN=${REFRESH}`);
+    expect(read(r.secretsFile)).toBe(`GITHUB_TOKEN=gh\nSF_PASSPORT_KEY=abababababababababababababababababababababababababababababababab\n\nGOOGLE_CLIENT_ID=${CLIENT_ID}\nGOOGLE_CLIENT_SECRET=${CLIENT_SECRET}\nGOOGLE_REFRESH_TOKEN=${REFRESH}`);
     expect(statSync(r.secretsFile).mode & 0o777).toBe(0o600);
   });
 
@@ -438,12 +438,12 @@ describe("factory setup calendar google: the calendar setting and the sync", () 
 });
 
 describe("factory setup calendar google --disconnect", () => {
-  const CONNECTED = `GITHUB_TOKEN=gh\nGOOGLE_CLIENT_ID=${CLIENT_ID}\nGOOGLE_CLIENT_SECRET=${CLIENT_SECRET}\nOTHER=x\nGOOGLE_REFRESH_TOKEN=${REFRESH}\n`;
+  const CONNECTED = `GITHUB_TOKEN=gh\nSF_PASSPORT_KEY=abababababababababababababababababababababababababababababababab\nGOOGLE_CLIENT_ID=${CLIENT_ID}\nGOOGLE_CLIENT_SECRET=${CLIENT_SECRET}\nOTHER=x\nGOOGLE_REFRESH_TOKEN=${REFRESH}\n`;
 
   it("removes the three secret lines, keeps the others and mode 600, and drops the plugin from the setting, keeping other names", async () => {
     const r = machine({ secrets: CONNECTED, calendar: ["work", "google-calendar"], registry: (reg) => withPlugin(reg, "calendar", "work", () => new FakeCalendarSource()) });
     expect(await r.run({ disconnect: true })).toBe(0);
-    expect(read(r.secretsFile)).toBe("GITHUB_TOKEN=gh\nOTHER=x\n");
+    expect(read(r.secretsFile)).toBe("GITHUB_TOKEN=gh\nSF_PASSPORT_KEY=abababababababababababababababababababababababababababababababab\nOTHER=x\n");
     expect(statSync(r.secretsFile).mode & 0o777).toBe(0o600);
     expect(await listed(r)).toEqual(["work"]);
     expect(r.urls).toEqual([]);
@@ -459,10 +459,10 @@ describe("factory setup calendar google --disconnect", () => {
   });
 
   it("with nothing connected changes nothing", async () => {
-    const r = machine({ secrets: "GITHUB_TOKEN=gh\n" });
+    const r = machine({ secrets: "GITHUB_TOKEN=gh\nSF_PASSPORT_KEY=abababababababababababababababababababababababababababababababab\n" });
     const before = read(r.configFile);
     expect(await r.run({ disconnect: true })).toBe(0);
-    expect(read(r.secretsFile)).toBe("GITHUB_TOKEN=gh\n");
+    expect(read(r.secretsFile)).toBe("GITHUB_TOKEN=gh\nSF_PASSPORT_KEY=abababababababababababababababababababababababababababababababab\n");
     expect(read(r.configFile)).toBe(before);
   });
 });
