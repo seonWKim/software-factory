@@ -27,7 +27,7 @@ const run = (cwd: string, cmd: string, args: string[]) =>
 function newRepo(): string {
   const dir = tempDir("sf-merge-driver-", { real: true });
   run(dir, "git", ["init", "-q", "-b", "main"]);
-  for (const [k, v] of [["user.email", "t@example.com"], ["user.name", "t"], ["commit.gpgsign", "false"]]) run(dir, "git", ["config", k, v!]);
+  for (const [k, v] of Object.entries({ "user.email": "t@example.com", "user.name": "t", "commit.gpgsign": "false" })) run(dir, "git", ["config", k, v]);
   return dir;
 }
 
