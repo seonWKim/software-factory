@@ -108,7 +108,7 @@ function TaskCard({ task, overdue: inOverdue = false, sub = false, date = null }
   const items: MenuItem[] = done
     ? [{ label: t("tasks.reopen"), icon: RotateCcw, action: "reopen", item: task.id, disabled: action.busy, onSelect: () => void reopen() }]
     : [
-        { label: t("tasks.editItem"), icon: Pencil, shortcut: "e", onSelect: () => setMode("edit") },
+        { label: t("tasks.editItem"), icon: Pencil, shortcut: "e", action: "edit", item: task.id, onSelect: () => setMode("edit") },
         { label: t("tasks.description"), icon: AlignLeft, onSelect: () => setMode("description") },
         ...(parent === null ? [{ label: t("tasks.addSub"), icon: ListPlus, onSelect: () => setMode("sub") }] : []),
         { label: t("tasks.projectsItem"), icon: Folder, onSelect: () => setMode("projects") },
