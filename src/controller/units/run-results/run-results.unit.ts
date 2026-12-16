@@ -5,7 +5,7 @@
 
 import { prNumber } from "../../../shared/change-ref.js";
 import { NO_FILES_REFUSAL, changesNoFile, commandFooter, commandState, withholdReplyLines } from "../../../shared/commands.js"; import { retryPathsReply } from "../../../shared/command-paths.js";
-import { CLOSES_ITEM_REASON, type NeedsHuman, type ReviewOutput, SPEC_CONFLICT, type TriageOutput, findingLine, parseNeedsHuman, parseReview, parseTriage, specFindings } from "../../../shared/outputs.js"; import { doneCheckCommands } from "../../../shared/checks.js";
+import { CLOSES_ITEM_REASON, type NeedsHuman, type ReviewOutput, SPEC_CONFLICT, type TriageOutput, findingLine, parseNeedsHuman, parseReview, parseTriage, specFindings } from "../../../shared/outputs.js"; import { brainFolderOnly, contextFolderOf } from "../../../shared/context-paths.js"; import { doneCheckCommands } from "../../../shared/checks.js";
 import { AGENT_NEEDS_HUMAN, AUTO_ACTOR, AUTO_RESOLVE_LIMIT, autoApproveRefusal, REPEATED_FAILURE, type FailureClass, failureLine, repeatsFastInfraFailure, repeatsLastFailure, preflightCheck, PREFLIGHT_ACCESS, autoResolveAttempts, autoResolveKey, effectiveTier, failureClass, floorTier, isCovered, needsSpecApproval, nextAutoResolveAttempt, parseAutoResolveKey, retryDelayMs, retryKey, retryNotBefore, GITHUB_RATE_LIMITED, runKey, sameStep, STALL_STREAK_HOLD, stallStreak, takenOver, FORGE_AUTH, NO_AUTO_RETRY, CHECKS_ENV, CHECKS_ENV_LIMIT, SESSION_RELEASED, freeMigrationStamps, takenStamps } from "../../../shared/policy.js";
 import { FIX_SPEC_APPROVED, gatePathTouched } from "../../../core/improver.js"; import { autoApprovalDetail, defaultAnswers, ownerAnswersFor } from "../../../shared/command-notes.js";
 import { isScreenshotStep, queueScreenshots, screenshotStep } from "./screenshots.js";
@@ -201,6 +201,12 @@ export class RunResultsUnit {
           if (!parsed.ok) return this.retryOrBlock(it, run, "task", "invalid_output");
           const kept = keptGrants(await this.c.k.reader.listStateChanges(it.id), parsed.value.allowed_paths), spec = { ...parsed.value, allowed_paths: [...parsed.value.allowed_paths, ...kept] }; // earlier grants stay, and count for the floor (design 04-triage, 2026-12-13)
           const floor = floorTier(spec.allowed_paths, floors);
+          if (brainFolderOnly([...spec.allowed_paths, ...spec.files_to_change], this.c.k.cfg.contexts)) { // the factory cannot write a context folder: close for the owner (design 04-triage)
+            const folder = contextFolderOf([...spec.allowed_paths, ...spec.files_to_change]);
+            const url = await this.c.unit("outbox").comment(it, `spec:${run.id}`,
+              renderSpec(spec, effectiveTier(spec.tier, floor, it.tier), { floor, previous: it.tier, added, kept }, `Needs owner by hand: every path is in the read-only context folder \`${folder}\`, which the factory cannot write. The plan is above; closed as \`brain_folder_readonly\`.`, { approved: true }), "spec_comment_url");
+            return { patch: { stage: "CLOSED", close_reason: "brain_folder_readonly", blocked_on: "none", blocked_reason: null, spec_comment_url: url }, actor: SYSTEM, reason: "brain_folder_readonly", ack_run: run.id };
+          }
           const tier = effectiveTier(spec.tier, floor, it.tier);
           const fields = {
             problem: spec.problem,
