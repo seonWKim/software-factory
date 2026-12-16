@@ -81,4 +81,7 @@ describe("health: the passport key row", () => {
       expect(row!.detail).toBe(`${msg}\n${fix}`);
     }
   });
+  it("no passport key sentence names a variable, file or command", () => {
+    for (const plain of Object.values(PASSPORT_KEY_PLAIN)) for (const raw of [/SF_[A-Z_]+/, /passport\.key/, /npm run/]) expect(plain).not.toMatch(raw);
+  });
 });

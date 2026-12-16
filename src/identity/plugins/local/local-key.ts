@@ -167,6 +167,8 @@ export function statePassportKeyStep(at: KeyPlaces, name: string, writeSecret: W
  */
 export const PASSPORT_KEY_PLAIN = {
   unsaved: "The factory's signing key isn't saved for the agents yet. Details: how to save it.",
+  noFile: "The factory's signing key file is missing, and the saved copy can restore it. Details: how to restore it.",
+  none: "The factory has no signing key yet. Details: how to make one.",
   differ: "The factory's two copies of the signing key differ, so nothing was changed. Details: how to fix it.",
 };
 
@@ -176,9 +178,10 @@ export async function passportKeyCheck(at: KeyPlaces, name: string, parse: Parse
   if (inStep(s)) return { ok: true, msg: `${name} and ${LOCAL_KEY_FILE} hold the same key` };
   const msg = `${name} and ${LOCAL_KEY_FILE} do not hold the same key`;
   const fix = "run npm run migrate";
-  // A new install: passport.key is written at start, the secret file gets its line from setup (design 09-health).
-  if (s.key !== null && s.secret === null) return { ok: false, warn: true, msg, fix, plain: PASSPORT_KEY_PLAIN.unsaved };
-  return { ok: false, msg, fix, plain: PASSPORT_KEY_PLAIN.differ };
+  // Only two keys that differ need the owner's choice; a missing side is filled in by npm run migrate (design 09-health).
+  if (s.key !== null && s.secret !== null) return { ok: false, msg, fix, plain: PASSPORT_KEY_PLAIN.differ };
+  const plain = s.key !== null ? PASSPORT_KEY_PLAIN.unsaved : s.secret !== null ? PASSPORT_KEY_PLAIN.noFile : PASSPORT_KEY_PLAIN.none;
+  return { ok: false, warn: true, msg, fix, plain };
 }
 
 /**
