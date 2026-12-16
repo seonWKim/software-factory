@@ -124,10 +124,8 @@ export async function runSetup(
       stepHeader(i + 1, step, io.print);
       r = await callStep(step.name, await askQuestions(step.questions, (await step.defaults?.(s)) ?? {}, io.ask));
     }
-    if (r.ok) {
-      progress = { done: [...progress.done.filter((d) => d !== step.name), step.name], github: s.github };
-      await writeProgress(s.loaded.stateDir, progress);
-    } else failed.push(i + 1);
+    if (r.ok) progress = await recordDone(s.loaded.stateDir, progress.done, step.name, s.github);
+    else failed.push(i + 1);
     if (r.stop) return 1;
   }
   if (failed.length > 0) {
@@ -137,6 +135,13 @@ export async function runSetup(
   await clearProgress(s.loaded.stateDir);
   io.print(`\nReady. Start the factory with \`npm run factory -- dev\`, then label an issue "${s.loaded.config.intake_label}".`);
   return 0;
+}
+
+/** Writes `name` as the last done step (once) with the GitHub answer into the progress record; returns the record. */
+export async function recordDone(stateDir: string, done: readonly string[], name: string, github: boolean) {
+  const progress = { done: [...done.filter((d) => d !== name), name], github };
+  await writeProgress(stateDir, progress);
+  return progress;
 }
 
 /**
