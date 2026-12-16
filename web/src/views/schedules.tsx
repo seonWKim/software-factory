@@ -27,7 +27,7 @@ import { ACTION_TEXT, OUTCOME_TEXT, STATE_TEXT } from "./schedules/labels.js";
 // a grid, read through GET /api/v1/schedules, Check a page schedules too, then a New schedule tile. Repeats reads in plain
 // words through the shared formatter (lib/repeats.ts); an On each merge schedule's Repeats and Next run say On each merge,
 // a paused schedule's Next run says Paused. Each Card's Switch is on while the schedule is not paused (a Check a page one's
-// `paused` flag; for any other, pause clears the next run), and posts pause or resume; its "⋯" menu holds Run now (off while
+// `paused` flag; for any other, pause clears the next run), and calls enable with the new state; its "⋯" menu holds Run now (off while
 // paused or on each merge), Edit, Pause or Resume, a separator and Delete (danger). Delete, there or in the detail Card's
 // title row, asks in a danger Dialog; once it is gone the list rereads, the detail Card closes and the focus goes to the list.
 // Each Card has one muted line under its title saying what the schedule does (schedules/detail.tsx). Pressing a Card's title
@@ -99,15 +99,15 @@ function ScheduleCard({ s, selected, onSelect, onEdit, onDelete, w }: {
       badge={<Badge level={state}>{t(STATE_TEXT[state])}</Badge>}
       action={
         <>
-          <Switch checked={!isPaused(s)} disabled={!w.ready || w.busy} aria-label={t("schedules.switch", { title: s.title })} onCheckedChange={(on) => void w.write(on ? "resume" : "pause", s.id)} />
+          <Switch checked={!isPaused(s)} disabled={!w.ready || w.busy} aria-label={t("schedules.switch", { title: s.title })} onCheckedChange={(on) => void w.write("enable", s.id, { enabled: on })} />
           <OverflowMenu
             label={t("schedules.more", { title: s.title })}
             items={[
               { label: t("schedules.runNow"), icon: Play, action: "schedule run", disabled: isPaused(s) || s.trigger === "merge" || !w.ready, onSelect: () => void w.write("run", s.id) },
               { label: t("schedules.edit"), icon: Pencil, action: "schedule edit", disabled: !w.ready, onSelect: () => onEdit(document.activeElement as Opener) },
               isPaused(s)
-                ? { label: t("schedules.resume"), icon: Play, action: "schedule resume", disabled: !w.ready, onSelect: () => void w.write("resume", s.id) }
-                : { label: t("schedules.pause"), icon: Pause, action: "schedule pause", disabled: !w.ready, onSelect: () => void w.write("pause", s.id) },
+                ? { label: t("schedules.resume"), icon: Play, action: "schedule resume", disabled: !w.ready, onSelect: () => void w.write("enable", s.id, { enabled: true }) }
+                : { label: t("schedules.pause"), icon: Pause, action: "schedule pause", disabled: !w.ready, onSelect: () => void w.write("enable", s.id, { enabled: false }) },
               { separator: true },
               { label: t("schedules.delete"), icon: Trash2, danger: true, action: "schedule delete", disabled: !w.ready, onSelect: () => onDelete(document.activeElement as Opener) },
             ]}

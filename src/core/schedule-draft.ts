@@ -11,7 +11,7 @@ import { fence } from "../shared/resolve.js";
 import { notesFolder } from "./schedule-grants.js";
 import { cadenceProblem } from "./schedule-cadence.js";
 import { CADENCE_KINDS, type CadenceKind } from "../shared/stores/schedule-cadence.js";
-import { SCHEDULE_ACTION_KINDS, type ScheduleAdminStore, type ScheduleCommand, type ScheduleFields, createSchedule, editSchedule, parseScheduleArgs, runScheduleCommand, scheduleActionOf, scheduleLine } from "./schedule.js";
+import { SCHEDULE_ACTION_KINDS, type ScheduleAdminStore, type ScheduleCommand, type ScheduleFields, type ScheduleWriter, createSchedule, editSchedule, parseScheduleArgs, runScheduleCommand, scheduleActionOf, scheduleLine } from "./schedule.js";
 import { type Schedule } from "../shared/stores/schedule.js";
 import type { UserId } from "../shared/types.js";
 
@@ -205,6 +205,8 @@ export interface DraftTerminal {
   ask?: (shown: readonly string[], question: string) => Promise<boolean>;
   /** Makes `folder` (a notes grant's `.factory/notes/<id>/`, relative to the factory repo) when `schedule add` or `edit` stores a notes grant. Absent: none is made. */
   makeNotesFolder?: (folder: string) => Promise<void>;
+  /** The owner writes of add, edit, pause, resume, run and delete, when not straight to the store (the CLI's registry calls). */
+  scheduleWriter?: ScheduleWriter;
 }
 
 interface DraftCliDeps extends Omit<DraftDeps, "llm" | "scanner">, DraftTerminal {
@@ -216,7 +218,7 @@ const isDraftCommand = (c: ScheduleWords): c is DraftCommand => c.verb === "draf
 
 /** Runs any `factory schedule …` command as `user`: draft and improve here, the others through schedule.ts. */
 export function runScheduleWords(d: DraftCliDeps, c: ScheduleWords, user: UserId, isOwner: () => Promise<boolean>): Promise<{ code: number; lines: string[] }> {
-  return isDraftCommand(c) ? runDraftCommand(d, c, user, isOwner) : runScheduleCommand(d.store, c, user, isOwner).then(async (r) => {
+  return isDraftCommand(c) ? runDraftCommand(d, c, user, isOwner) : runScheduleCommand(d.store, c, user, isOwner, d.scheduleWriter).then(async (r) => {
     // A stored notes grant's folder is made when the grant is added: `.factory/notes/<id>/` in the factory repo.
     if (r.code === 0 && "fields" in c && c.fields.grants?.includes("notes")) await d.makeNotesFolder?.(notesFolder(c.id));
     return r;
