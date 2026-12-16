@@ -29,6 +29,7 @@ Read this index, then only topics you touch. Add a line only for a new topic. "Â
 - [answers](design/04-spec-answers.md): `+paths`.
 - [commands](design/04-chat-commands.md): commands.
 - [chat](design/04-chat-agent.md): tools.
+- [writes](design/04-chat-writes.md): writes.
 - [turn](design/04-chat-turn.md): loop.
 - [memory](design/04-chat-memory.md): memory.
 - [status](design/04-chat-status.md): status.
@@ -37,8 +38,8 @@ Read this index, then only topics you touch. Add a line only for a new topic. "Â
 - [verdict](design/04-verdicts.md): `/verdict`.
 - [issue](design/04-closing-source-issue.md): closing.
 - [push](design/04-pre-push-gates.md): pre-push gates.
-- [step](design/04-pre-push-agent-gates.md): agent-step gates.
-- [merge](design/04-pre-push-merge-gates.md): merge-side gates.
+- [step](design/04-pre-push-agent-gates.md): agent.
+- [merge](design/04-pre-push-merge-gates.md): merge.
 - [tests](design/04-pre-push-tests.md): and checks.
 - [triage](design/04-triage.md): answer checks.
 - [path](design/04-companions.md): companions.
@@ -119,14 +120,14 @@ Read this index, then only topics you touch. Add a line only for a new topic. "Â
 - [dialogs](design/09-dashboard-dialogs.md): menus, toasts.
 - [search](design/09-dashboard-search.md): `âŒ˜K`.
 - [API](design/09-dashboard-api.md): serving.
-- [registry](design/09-api-registry.md): capabilities, OpenAPI.
+- [registry](design/09-api-registry.md): capabilities.
 - [Activity](design/09-dashboard-activity.md): page.
 - [my day](design/09-my-day.md): extension.
 - [Runners](design/09-dashboard-runners.md): page.
 - [Chat](design/09-dashboard-chat.md): page.
 - [composer](design/09-dashboard-chat-composer.md): images, Stop.
-- [replies](design/09-dashboard-chat-replies.md): Copy, Regenerate.
-- [decision](design/09-dashboard-chat-decision.md): Needs you, mode.
+- [replies](design/09-dashboard-chat-replies.md): Copy.
+- [decision](design/09-dashboard-chat-decision.md): Needs you.
 - [card](design/09-dashboard-chat-card.md): Chat Card.
 - [Tasks](design/09-dashboard-tasks.md): list.
 - [rows](design/09-dashboard-task-rows.md): `ItemRow`.
