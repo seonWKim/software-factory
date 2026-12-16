@@ -1,3 +1,4 @@
+// @companion-of src/interfaces/factory-store.ts: a store interface change needs the SQLite schema
 import { COMMAND_PROPOSALS_SQLITE } from "../sql/command-proposals.js";
 import { GOLDEN_FINGERPRINTS_SQLITE } from "../sql/golden-fingerprints.js";
 import { IMPROVE_PROPOSALS_SQLITE } from "../sql/improve-proposals.js";

@@ -180,3 +180,5 @@ Read this index, then only topics you touch. Add a line only for a new topic. "Â
 
 ## 12. Channels
 - [channels](design/12-notification-channels.md): picker.
+
+<!-- @companion-of docs/design/**: a new design topic file needs its index line -->
