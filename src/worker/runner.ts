@@ -619,23 +619,8 @@ export class Worker {
     return round;
   }
 
-  mergeIO(handle: SandboxHandle): MergeIO {
-    const io = mergeIO(this, handle);
-    const paths = this.cfg.coordination?.generated ?? [];
-    if (paths.length === 0) return io;
-    return { ...io, regenerate: { paths, run: () => this.regenerateGenerated(handle, paths) } };
-  }
-
-  /** `npm run gen:api` in the run folder as the worker (no agent), then stages the generated paths. False on any failure. */
-  private async regenerateGenerated(handle: SandboxHandle, paths: readonly string[]): Promise<boolean> {
-    try {
-      const gen = await this.d.sandbox.exec(handle, ["npm", "run", "gen:api"], { env: { ...this.d.toolEnv, ...this.slotEnv() } });
-      if (gen.exit_code !== 0) return false;
-      return (await gitRaw(this, handle, ["add", "-A", "--", ...paths])).exit_code === 0;
-    } catch (err) {
-      this.d.log.warn("regenerating generated files failed", { error: errorText(err) });
-      return false;
-    }
+  mergeIO(handle: SandboxHandle, paths: readonly string[] = this.cfg.coordination?.generated ?? []): MergeIO {
+    return { ...mergeIO(this, handle), ...(paths.length ? { regenerate: { paths, run: () => this.d.sandbox.exec(handle, ["npm", "run", "gen:api"], { env: { ...this.d.toolEnv, ...this.slotEnv() } }).then((r) => r.exit_code === 0 && gitRaw(this, handle, ["add", "-A", "--", ...paths]).then((a) => a.exit_code === 0)).catch(() => false) } } : {}) };
   }
 
   /**
