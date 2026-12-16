@@ -7,8 +7,10 @@ import { CaffeinateKeepAwake } from "../../src/impl/awake/caffeinate-keep-awake.
 import { NoKeepAwake } from "../../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
 import { fakeRepoLookup } from ".././helpers/fakes/config.js";
-import { REAL, pathWithFakeCaffeinate, root } from "./support.js";
+import { REAL, pathWithFakeCaffeinate, root as rootWith } from "./support.js";
 import { tempDir } from "../helpers/temp-dir.js";
+
+const root = (config: Record<string, unknown>): string => rootWith(config, "GITHUB_TOKEN=gh\nSF_PASSPORT_KEY=abababababababababababababababababababababababababababababababab\n");
 
 describe("plugin registry: KeepAwake startup check", () => {
   const caffeinateConfig = () =>
