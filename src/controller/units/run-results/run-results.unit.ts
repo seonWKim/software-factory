@@ -110,10 +110,10 @@ async function alreadyDone(c: Ctx, it: WorkItem, run: Run, text: string, tokens:
   };
 }
 
-/** Applies finished runs: triage, implement, review, update and resolve outcomes, failures, retries and blocks. */
 /** A finished run the item no longer waits for: acked, and named, so no reader takes its output for the plan (`latestSpec`). */
 const ignored = (run: Run): Decision => ({ patch: {}, actor: SYSTEM, reason: IGNORED, detail: { run_id: run.id }, ack_run: run.id });
 
+/** Applies finished runs: triage, implement, review, update and resolve outcomes, failures, retries and blocks. */
 export class RunResultsUnit {
   constructor(private readonly c: Ctx) {}
 

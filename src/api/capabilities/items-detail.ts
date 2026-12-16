@@ -74,7 +74,7 @@ export const ITEMS_DETAIL: readonly Declared[] = [
       const w = new Withholder(c.d.scanner);
       const plain = async (v: string | null) => (v === null ? null : (await w.plain(v)).text);
       const plans = new Map(await Promise.all(stored.map(async (it): Promise<[string, PlanTexts]> => [
-        it.id, { in_short: await plain(latestSpec(runs.filter((r) => r.work_item_id === it.id))?.in_short ?? null), request: await plain(it.issue_text ?? it.problem) },
+        it.id, { in_short: await plain(latestSpec(runs.filter((r) => r.work_item_id === it.id), await store.listStateChanges(it.id))?.in_short ?? null), request: await plain(it.issue_text ?? it.problem) },
       ])));
       return queueOutlook({ as_of, items, plans });
     },

@@ -303,7 +303,7 @@ export async function specDecision<D extends Checked>(it: WorkItem, d: D, kind: 
 
 /** The spec kind of `it` from its latest spec in the store: a phase, a split (its spec proposes phases) or single. */
 async function specKindOf(r: ItemReads, it: WorkItem): Promise<SpecKind> {
-  return specKind(it, it.parent_id === null && (latestSpec(await r.listRuns(it.id))?.phases ?? null) !== null);
+  return specKind(it, it.parent_id === null && (latestSpec(await r.listRuns(it.id), await r.listStateChanges(it.id))?.phases ?? null) !== null);
 }
 
 /** The run a request-time approval left to the controller (its QUEUED_RUN detail), or null. */

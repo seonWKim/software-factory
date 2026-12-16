@@ -247,7 +247,7 @@ async function noFilesApprove(
   d: UiDeps, allowed: NonNullable<UiCommands["allowed"]>, r: AppCommandRequest, item: WorkItem,
 ): Promise<{ outcome: "refused"; item: WorkItem; label: null; refusal: string; code: RefusalCode | null } | null> {
   const it = (await d.store.getWorkItem(item.id)) ?? item;
-  const reason = noFilesRefusal(it, await d.store.listRuns(it.id));
+  const reason = noFilesRefusal(it, await d.store.listRuns(it.id), await d.store.listStateChanges(it.id));
   if (reason === null || !(await allowed("approve_spec")).allow) return null;
   const refusal = refusalText("/approve", reason);
   await d.store.markAppCommandRequest(r.seq, refusal, "no_files");
