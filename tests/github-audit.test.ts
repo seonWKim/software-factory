@@ -11,6 +11,7 @@ import { OwnerAuth } from "../src/core/authorize.js";
 import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { GitHubIssueSource } from "../src/impl/github/github-issue-source.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeGitHubClient } from "./helpers/fakes/github.js";
 import { FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
@@ -66,7 +67,7 @@ async function factory() {
   const specced = async (): Promise<WorkItem> => {
     repo.open.push({ number: 7, title: "Add a scope gate", body: "the body", user: linked, updated_at: "2026-11-08T00:00:00Z" });
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     const it = (await store.getWorkItemBySource("github_issue", issueRef(7).id))!;
     expect(it).toMatchObject({ stage: "READY", blocked_reason: "spec_pending" });
     return it;
