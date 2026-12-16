@@ -12,7 +12,7 @@ export default defineCommand({
     const flag = args.find((a) => a.startsWith("--"));
     const [target] = args.filter((a) => !a.startsWith("--"));
     if (target) {
-      const { resolveItem } = await import("../../../core/local-cli-run.js"); // loaded only for an ID
+      const { resolveItem } = await import("../../../core/local-cli-refs.js"); // loaded only for an ID
       const item = await resolveItem(app.store, target);
       if ("lines" in item) {
         for (const line of item.lines) console.error(line);

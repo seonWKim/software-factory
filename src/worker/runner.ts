@@ -132,7 +132,7 @@ export class Worker {
 
   /**
    * The system prompt and tools of a run role (`src/worker/roles/<role>.role.ts`): the prompt file it names under
-   * prompts/ (then the owner's live `message_style`, design 04-agents), and its tools by name. Every agent step takes them from here. A role with no prompt, or whose prompt file is missing, fails the run (`prompt_missing`).
+   * prompts/ (then the owner's live `message_style`, design 04-agents), and its tools by name (Browser only while a backend is selected, design 05-browser). Every agent step takes them from here. A role with no prompt, or whose prompt file is missing, fails the run (`prompt_missing`).
    */
   async roleSpec(name: string): Promise<{ system_prompt: string; tools: ToolSpec[] }> {
     this.rolesReady ??= loadRoles();
@@ -140,7 +140,7 @@ export class Worker {
     if (!role?.prompt) throw new RunFailure("prompt_missing", `run role "${name}" names no prompt`);
     const system_prompt = this.d.prompts[role.prompt.replace(/\.md$/, "") as keyof Prompts];
     if (!system_prompt) throw new RunFailure("prompt_missing", `prompts/${role.prompt} is missing`);
-    return { system_prompt: this.live.styled(system_prompt), tools: toolsNamed(role.tools) };
+    return { system_prompt: this.live.styled(system_prompt), tools: toolsNamed(role.tools, this.d.browser ?? null) };
   }
 
   /**
@@ -619,8 +619,8 @@ export class Worker {
     return round;
   }
 
-  mergeIO(handle: SandboxHandle): MergeIO {
-    return mergeIO(this, handle);
+  mergeIO(handle: SandboxHandle, paths: readonly string[] = this.cfg.coordination?.generated ?? []): MergeIO {
+    return { ...mergeIO(this, handle), ...(paths.length ? { regenerate: { paths, run: () => this.d.sandbox.exec(handle, ["npm", "run", "gen:api"], { env: { ...this.d.toolEnv, ...this.slotEnv() } }).then((r) => r.exit_code === 0 && gitRaw(this, handle, ["add", "-A", "--", ...paths]).then((a) => a.exit_code === 0)).catch(() => false) } } : {}) };
   }
 
   /**
