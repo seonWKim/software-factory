@@ -29,6 +29,7 @@ Read this index, then only topics you touch. Add a line only for a new topic. "Â
 - [answers](design/04-spec-answers.md): `+paths`.
 - [commands](design/04-chat-commands.md): commands.
 - [chat](design/04-chat-agent.md): tools.
+- [chat writes](design/04-chat-writes.md): write tools, held cards.
 - [turn](design/04-chat-turn.md): loop.
 - [memory](design/04-chat-memory.md): memory.
 - [status](design/04-chat-status.md): status.
