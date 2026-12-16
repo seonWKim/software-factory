@@ -8,4 +8,4 @@
 - **Remember this.** The `remember_rule` tool is the write `rules remember` (`CHAT_REMEMBER`, key `rm_<turn id>_<n>`), calling `rules.remember`: the ledger's `capture` with session `chat_<turn id>`, the owner's words as the pushback, an empty proposal. It declares itself reversible: held in `ask_all`, run in `ask_irreversible` and `full`. A confirm of the held write runs it through `HELD_CAPABILITIES`. The result is a candidate on the Rules page; it promotes nothing.
 - Tests: `tests/chat-memory.test.ts`.
 
-- Replaced decisions are in [history/04-chat-agent.md](history/04-chat-agent.md); this section was split out of [04-chat-agent.md](04-chat-agent.md) on 2026-12-13, with no decision changed.
+- Replaced decisions are in [history/04-chat-memory.md](history/04-chat-memory.md); this section was split out of [04-chat-agent.md](04-chat-agent.md) on 2026-12-13, with no decision changed.
