@@ -88,7 +88,7 @@ describe("Stop and the elapsed line", () => {
     await waitFor(() => expect(sendButton().disabled).toBe(false), SLOW);
     fireEvent.click(sendButton());
     fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
-    await screen.findByText("Stopped. The chat may still finish its answer; it is not shown here.", {}, SLOW);
+    await screen.findByText("You stopped this answer before it wrote anything. Ask again to get a full answer.", {}, SLOW);
     expect(signals[0]?.aborted).toBe(true);
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
@@ -109,7 +109,7 @@ describe("Stop and the elapsed line", () => {
     fireEvent.click(sendButton());
     fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
     release(json(200, { as_of: AT, total: 1, items: [item], facets: {}, counts: {} }));
-    await screen.findByText(/^Stopped\./, {}, SLOW);
+    await screen.findByText(/^You stopped this answer/, {}, SLOW);
     await new Promise((r) => setTimeout(r, 50));
     expect(fake.sends).toEqual([]);
   });
@@ -235,12 +235,12 @@ describe("Stop and the elapsed line", () => {
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Stop" })).toBeNull(), SLOW);
     expect(screen.getByText("Half an answer")).toBeTruthy();
-    const note = screen.getByText("Stopped. The full answer may still be saved in the session.");
+    const note = screen.getByText("You stopped this answer. What you see is all that was written. Ask again to get a full answer.");
     expect(note.className).toContain("text-text-2");
     expect(note.previousElementSibling?.textContent).toContain("Half an answer");
     expect(screen.getByRole("button", { name: "Copy reply" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Regenerate" })).toBeTruthy();
-    expect(screen.queryByText(/^Stopped\. The chat may still/)).toBeNull();
+    expect(screen.queryByText(/^You stopped this answer before/)).toBeNull();
     push(" and more");
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByText(/and more/)).toBeNull();
@@ -554,12 +554,12 @@ describe("Regenerate on the newest reply", () => {
     await ask("Hi");
     expect(regen()).toHaveLength(0);
     fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
-    await screen.findByText(/^Stopped\./, {}, SLOW);
-    expect(screen.queryByText(/full answer may still be saved/)).toBeNull();
+    await screen.findByText(/^You stopped this answer/, {}, SLOW);
+    expect(screen.queryByText(/What you see is all that was written/)).toBeNull();
     hold = false;
     fireEvent.click(regen()[0] as HTMLButtonElement);
     await screen.findByText("This is a build task.", {}, SLOW);
-    expect(screen.queryByText(/^Stopped\./)).toBeNull();
+    expect(screen.queryByText(/^You stopped this answer/)).toBeNull();
     expect(said().getAllByText("Hi")).toHaveLength(1);
     expect(fake.sends.map((x) => x.body.text)).toEqual(["Hi"]);
   });
