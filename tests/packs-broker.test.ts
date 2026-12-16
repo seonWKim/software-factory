@@ -170,7 +170,7 @@ describe("packs: the pack tool broker (approval before the call, no credential t
   /** A project pack with the tracker's descriptor and its module; the module records each call on globalThis. */
   function composedFixture(config: Record<string, unknown>, descriptor: Record<string, unknown> = DESCRIPTOR) {
     const f = fixture(config);
-    write(join(f.codeRoot, "secrets", ".env"), `GITHUB_TOKEN=gh\nTRACKER_TOKEN=${CREDENTIAL}\n`);
+    write(join(f.codeRoot, "secrets", ".env"), `GITHUB_TOKEN=gh\nSF_PASSPORT_KEY=abababababababababababababababababababababababababababababababab\nTRACKER_TOKEN=${CREDENTIAL}\n`);
     write(join(f.project, "tools", "tracker.json"), JSON.stringify(descriptor));
     write(join(f.project, "tools", "tracker.tool.js"), [
       "export default async function (args, credential) {",
