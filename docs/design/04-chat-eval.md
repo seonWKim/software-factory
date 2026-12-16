@@ -9,4 +9,4 @@
 - **The pass bar.** `CHAT_EVAL_PASS_BAR` is 8 passing questions; `npm run eval:chat` exits 1 below it or on a compare drop, else 0. Tests: `tests/chat-eval-run.test.ts`.
 - **The schedule.** `chat_eval.schedule` (`daily`, the only value) turns on the daily run. The unit `src/controller/units/chat-eval/` claims the UTC day through the store cursor `chat_eval:daily` (a conditional advance) and starts the run on main, not awaited.
 
-- Replaced decisions are in [history/04-chat-agent.md](history/04-chat-agent.md), the history of the chat turn these decisions were split from on 2026-12-13.
+- Replaced decisions are in [history/04-chat-eval.md](history/04-chat-eval.md), the history of the chat turn these decisions were split from on 2026-12-13.

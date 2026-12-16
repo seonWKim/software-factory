@@ -10,7 +10,10 @@ import type { GitHubApi } from "../../src/interfaces/github-credentials.js";
 import type { ToolBroker } from "../../src/shared/tool-broker.js";
 import { PLUGIN_ROOT, findPluginFiles, REGISTRY, selectedSetups, withPlugin } from "../../src/plugins.js";
 import { fakeRepoLookup } from ".././helpers/fakes/config.js";
-import { REPO_ROOT, REAL, root } from "./support.js";
+import { REPO_ROOT, REAL, root as rootWith } from "./support.js";
+
+/** `root` with the passport key startup needs in the secret file. */
+const root = (config: Record<string, unknown>): string => rootWith(config, "GITHUB_TOKEN=gh\nSF_PASSPORT_KEY=abababababababababababababababababababababababababababababababab\n");
 
 describe("GitHub plugins (design 05-sources): one client per process, built by the credential plugin", () => {
   const GITHUB_DIR = join(PLUGIN_ROOT, "impl", "github");

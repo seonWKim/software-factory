@@ -55,7 +55,9 @@ describe("rule-of-two", () => {
     // Read-only roles: the read set, and for a routine the read set plus Browse (GET of the owner-set URL only).
     const readOnly: Record<string, readonly { name: string; capability: string }[]> = { routine: ROUTINE_TOOLS };
     for (const n of ["triage", ...steps, ...pinned]) readOnly[n] = READ_TOOLS;
-    for (const r of roles.all()) expect(r.tools, r.name).toEqual(names(readOnly[r.name] ?? WRITE_TOOLS));
+    // Implement also names Browser (design 05-browser), a read tool built per run only while a browser backend is selected.
+    const extra: Record<string, readonly string[]> = { implement: ["Browser"] };
+    for (const r of roles.all()) expect(r.tools, r.name).toEqual([...names(readOnly[r.name] ?? WRITE_TOOLS), ...(extra[r.name] ?? [])]);
   });
 
   it("the read-only branch accepts the routine role: read tools only, no external effect, autonomous", () => {

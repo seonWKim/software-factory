@@ -32,14 +32,15 @@ function NoticeKinds({ row, token }: { row: SettingRow; token: string }) {
   const on = stringItems(row.value);
   const set = (kind: string, next: boolean) => {
     const kinds = NOTICE_KINDS.map(([k]) => k).filter((k) => (k === kind ? next : on.includes(k)));
-    void write({ action: "set", key: row.key, value: JSON.stringify(kinds) });
+    const label = NOTICE_KINDS.find(([k]) => k === kind)?.[1] ?? kind;
+    void write({ action: "set", key: row.key, value: JSON.stringify(kinds) }, undefined, t(next ? "settings.noticeOn" : "settings.noticeOff", { label }));
   };
   return (
     <Field label={t("settings.noticeWhen")} className="max-w-md">
       <div className="flex flex-col gap-2 text-sm">
         {NOTICE_KINDS.map(([kind, label]) => (
           <label key={kind} className="flex items-center gap-2">
-            <Switch aria-label={t("settings.noticeKind", { kind })} checked={on.includes(kind)} disabled={busy} onCheckedChange={(next) => set(kind, next)} />
+            <Switch aria-label={label} checked={on.includes(kind)} disabled={busy} onCheckedChange={(next) => set(kind, next)} />
             <span className="text-pretty">{label}</span>
           </label>
         ))}

@@ -266,10 +266,9 @@ describe("Failures page", () => {
     const table = within(g).getByRole("table", { name: /^Failed runs: (?!.*tests_failed)/ });
     expect(table.textContent).toContain("tests_failed detail 1");
     expect(table.querySelector("details")).toBeNull();
-    expect(table.textContent).not.toMatch(/worker \d/);
-    expect(g.textContent).not.toMatch(/worker /);
-    fireEvent.click(within(g).getAllByText("Details").at(-1)!);
-    expect(g.querySelector("details li [data-id]")).not.toBeNull();
+    expect(within(table).getByRole("columnheader", { name: "Worker" })).toBeTruthy();
+    expect(table.querySelector("[data-id]")).not.toBeNull();
+    expect(g.textContent).not.toMatch(/wi_[0-9a-f]{8,}/);
     expect(within(table).getAllByRole("link", { name: "wi_9" })[0]!.getAttribute("href")).toBe("/app/items/wi_9");
   });
 

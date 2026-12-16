@@ -129,7 +129,7 @@ function codeRoot(): string {
   const { cli_user: _drop, ...rest } = REAL;
   const file = { ...rest, store: { type: "sqlite" }, plugins: { ...(REAL.plugins as object), awake: "none" }, repo: { ...(REAL.repo as object), path: root }, state_dir: "state", worktrees_dir: "wt" };
   write(join(root, "factory.config.json"), JSON.stringify(file));
-  write(join(root, "secrets", ".env"), "GITHUB_TOKEN=gh\n");
+  write(join(root, "secrets", ".env"), "GITHUB_TOKEN=gh\nSF_PASSPORT_KEY=abababababababababababababababababababababababababababababababab\n");
   vi.stubEnv("SOFTWARE_FACTORY_SECRETS_FILE", join(root, "secrets", ".env"));
   return root;
 }

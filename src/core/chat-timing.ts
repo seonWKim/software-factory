@@ -1,6 +1,6 @@
 // What a chat turn's time goes to (design 04-chat-agent): every model call, every read and the first text, measured
 // from the turn's start on the injected clock. The timer wraps the turn's provider, broker and text callback, so the
-// step loop (chat-agent.ts) knows nothing of it. chat.send answers `timing`; nothing is stored.
+// step loop (chat-turn-loop.ts) knows nothing of it. chat.send answers `timing`; nothing is stored.
 
 import { isRecord } from "../shared/is-record.js";
 import type { LLMProvider } from "../shared/llm-provider.js";
