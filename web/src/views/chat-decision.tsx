@@ -37,7 +37,6 @@ import { summaryOf } from "./thread.js";
 // What a press did stays on the card, also once the item no longer waits: a send the controller answers later is read
 // until its answer (useReplies), so a refusal shows and nothing ends at "sent". No item or proposal ID is shown. The verdict's Good, Bad and Feedback stay on the item page.
 
-/** The commands whose note is the reply box's words: the reason or the feedback (src/ui/commands.ts NEEDS_TEXT). */
 /** The catalog key of a build stage's phrase; a stage not listed reads as "In progress", never as its code. */
 function stagePhaseKey(stage: string): MessageKey {
   switch (stage) {
@@ -50,7 +49,8 @@ function stagePhaseKey(stage: string): MessageKey {
   }
 }
 
-const WITH_NOTE:readonly string[] = ["reject", "revise"];
+/** The commands whose note is the reply box's words: the reason or the feedback (src/ui/commands.ts NEEDS_TEXT). */
+const WITH_NOTE: readonly string[] = ["reject", "revise"];
 
 /** The decision's query key: a send refetches it, so the buttons and proposals follow the item. */
 const decisionKey = (item: string) => ["chat", "decision", item] as const;
