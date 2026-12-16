@@ -214,6 +214,46 @@ describe("quick add", () => {
       type("buy milk");
       await waitFor(() => expect(preview()?.textContent).toContain("Project: +home"), SLOW);
     });
+
+    it("shows the list next to Project: none, and names the +slug form when #word is an active project's slug", async () => {
+      s.current = view({ active_projects: [{ slug: "kitchen-remodel", name: "Kitchen remodel" }] });
+      await show();
+      const home = "rent tomorrow !1 #home";
+      const kitchen = "Remodel kitchen #kitchen-remodel";
+      const typed = "Remodel kitchen #kitchen-remodel +other";
+      stubPreview({
+        [home]: parsed({ title: "rent", list: "home", priority: 1 }),
+        [kitchen]: parsed({ title: "Remodel kitchen", list: "kitchen-remodel" }),
+        [typed]: parsed({ title: "Remodel kitchen", list: "kitchen-remodel", projects: ["other"] }),
+      });
+      type(home);
+      await waitFor(() => expect(preview()?.textContent).toContain("List: #home"), SLOW);
+      expect(preview()!.textContent).toContain("Project: none");
+      expect(preview()!.textContent).not.toContain("Use +");
+      type(kitchen);
+      await waitFor(() => expect(preview()?.textContent).toContain("Use +kitchen-remodel to add it to the project"), SLOW);
+      type(typed);
+      await waitFor(() => expect(preview()?.textContent).toContain("Project: +other"), SLOW);
+      expect(preview()!.textContent).not.toContain("Use +");
+    });
+
+    it("shows no Use line for a list that is not an active project (archived or unknown)", async () => {
+      await show();
+      const words = "Remodel kitchen #kitchen-remodel";
+      stubPreview({ [words]: parsed({ title: "Remodel kitchen", list: "kitchen-remodel" }) });
+      type(words);
+      await waitFor(() => expect(preview()?.textContent).toContain("List: #kitchen-remodel"), SLOW);
+      expect(preview()!.textContent).not.toContain("Use +");
+    });
+  });
+
+  it("the edit hint names # as the list and + as the project", async () => {
+    await show();
+    card("tk_inbox").focus();
+    fireEvent.keyDown(card("tk_inbox"), { key: "e" });
+    const text = card("tk_inbox").textContent!;
+    expect(text).toContain("#list and +project");
+    expect(text).not.toContain("#project");
   });
 
   it("the created row shows its project as +slug in its details line", async () => {
