@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { checkLine, SECRET_WORDS, secretChecks } from "../src/setup.js";
 import { credentialPlain, sandboxChecks as linesToChecks } from "../src/core/health-check.js";
+import { PASSPORT_KEY_PLAIN } from "../src/identity/plugins/local/local-key.js";
 import { MODEL_CREDENTIAL } from "../src/impl/claude/claude-shared.js";
 import { SANDBOX_LINES, type SandboxEnforcement } from "../src/impl/runner/os-sandbox.js";
 import { MemorySecretStore } from "./helpers/fakes/secrets.js";
@@ -64,5 +65,20 @@ describe("health: the model credential and sandbox checks in plain words", () =>
     const rows = reportRows(sandboxChecks(mixed));
     expect(rows.map((r) => r.status)).toEqual(["ok", "warn"]);
     expect(rows[1]!.detail!.split("\n")).toEqual(["sandbox writes: not OS-enforced, so auto mode is refused (b)", "sandbox network: not OS-enforced, so auto mode is refused (b)"]);
+  });
+});
+
+describe("health: the passport key row", () => {
+  const msg = "SF_PASSPORT_KEY and passport.key do not hold the same key";
+  const fix = "run npm run migrate";
+  it("shows a plain sentence, with the raw text and the fix behind Details", () => {
+    for (const warn of [true, false]) {
+      const plain = PASSPORT_KEY_PLAIN[warn ? "unsaved" : "differ"];
+      const [row] = reportRows([{ ok: false, warn, msg, fix, plain }]);
+      expect(row!.status).toBe(warn ? "warn" : "fail");
+      expect(row!.msg).toBe(plain);
+      for (const raw of [/SF_[A-Z_]+/, /passport\.key/, /npm run/]) expect(row!.msg).not.toMatch(raw);
+      expect(row!.detail).toBe(`${msg}\n${fix}`);
+    }
   });
 });

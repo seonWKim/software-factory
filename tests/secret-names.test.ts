@@ -213,4 +213,12 @@ describe("the declared name, setup's prompt and doctor", () => {
     writeFileSync(f.loaded.secretsFile, `SF_PASSPORT_KEY=${KEY_A}\n`);
     expect(await passportKeyCheck(f.loaded, PASSPORT_KEY, parseEnvFile)).toMatchObject({ ok: true, msg: "SF_PASSPORT_KEY and passport.key hold the same key" });
   });
+
+  it("a secret file with no SF_PASSPORT_KEY value is a Warning, not a failure; the key never shows", async () => {
+    const f = await fixture("", KEY_A);
+    const check = await passportKeyCheck(f.loaded, PASSPORT_KEY, parseEnvFile);
+    expect(check).toMatchObject({ ok: false, warn: true, fix: "run npm run migrate" });
+    expect(check.plain).toBeTruthy();
+    noKeyIn([check.msg, check.plain ?? ""], KEY_A, KEY_B);
+  });
 });
