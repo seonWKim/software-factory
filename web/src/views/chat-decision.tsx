@@ -11,6 +11,7 @@ import { ROW_LINK_CLASS } from "../components/ui/link-style.js";
 import { Markdown } from "../components/ui/markdown.js";
 import { Notice } from "../components/ui/notice.js";
 import { CHAT_BLOCK, CHAT_ITEM, INSET_ROW, FILL_2 } from "../components/ui/parts.js";
+import { Tooltip } from "../components/ui/menu.js";
 import { Textarea } from "../components/ui/textarea.js";
 import { cn } from "../lib/cn.js";
 import { type MessageKey } from "../i18n/en.js";
@@ -18,7 +19,7 @@ import { changesNothing } from "../../../src/shared/item-decision.js";
 import { t } from "../i18n/index.js";
 import { whyText } from "../lib/format.js";
 import { Link } from "../nav.js";
-import { itemPath } from "../pages.js";
+import { BASE, itemPath } from "../pages.js";
 import { type Outcome, OutcomeText } from "./command-box.js";
 import { closePlanWords } from "./common.js";
 import { AllowResolveDialog, CommandDialog, DIALOGS, type FormName, allowsResolve, pathsOf, primaryLabel, primaryOf, withPaths } from "./item-commands.js";
@@ -53,8 +54,9 @@ export function ModeBadge() {
   const key = `chat.mode.${mode}`;
   return (
     <span data-chat-mode={mode} className="inline-flex min-w-0 items-center gap-2 text-xs text-text-2">
-      <span className="max-sm:sr-only">{t("chat.mode")}</span>
-      <Badge>{key in MODE_WORDS ? t(key as MessageKey) : mode}</Badge>
+      <span>{t("chat.mode")}</span>
+      <Tooltip text={t("chat.modeHint")}><Badge>{key in MODE_WORDS ? t(key as MessageKey) : mode}</Badge></Tooltip>
+      <Link href={`${BASE}settings`} className={ROW_LINK_CLASS}>{t("chat.modeChange")}</Link>
     </span>
   );
 }
