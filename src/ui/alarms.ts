@@ -60,6 +60,7 @@ export function alarmText(a: Alert): string {
   if (a.pattern === "host_process_memory") return `Alarm: the program ${a.pattern_key.slice("host_process_memory:".length)} holds too much memory or keeps growing; restart it, or close it if you do not need it`;
   if (a.pattern === "main_checks") return `Alarm: ${a.pattern_key.slice("main_checks:".length)} is not passing its checks on GitHub; nothing is stopped, but it needs a fix`;
   if (a.pattern === "ci_rerun_failed") return "Alarm: an item's cancelled CI jobs could not be rerun; it waits on its checks with no loop counted";
+  if (a.pattern === "run_stalled") return `Alarm: a run has made no progress for ${a.count} minutes; it is still running, so look at it or cancel it`;
   if (a.pattern === "session_idle") return `Alarm: your session has held waiting work for ${a.count} hour${a.count === 1 ? "" : "s"} with no new commit; release it so the work can start, or commit to keep it`;
   return `Alarm: the factory restarted ${a.count} times in ${RESTART_WINDOW_MS / 60_000} minutes`;
 }

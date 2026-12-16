@@ -64,7 +64,7 @@ interface SpendBudgets {
 /** The shares of a budget, in percent, that alert once each per period. */
 const SPEND_THRESHOLDS = [80, 100] as const;
 /** Longer than the longest period: the key names its period, so the dedupe only has to outlast it. */
-const SPEND_DEDUPE_MS = 8 * DAY_MS; /** The idle-session alert's: its key names the session run, so one per run. */ const SESSION_IDLE_DEDUPE_MS = 8 * DAY_MS;
+const SPEND_DEDUPE_MS = 8 * DAY_MS; /** The idle-session alert's: its key names the session run, so one per run. */ const SESSION_IDLE_DEDUPE_MS = 8 * DAY_MS; /** The run-stall alert's: its key names the run and its last progress stamp, so one per stall. */ const RUN_STALL_DEDUPE_MS = 8 * DAY_MS;
 
 /** A pattern the detector found, before its detail is scanned and stored. */
 interface AlarmFinding {
@@ -196,7 +196,7 @@ interface AlarmDeps {
   store: Pick<
     FactoryStore,
     "listRunsFinishedWithin" | "listRunsFinishedBetween" | "recordAlert" | "listAlerts" | "getFiledPattern" | "pauseClaims" | "getWorkItemBySource" | "listStateChanges"
-    | "listHostSleeps" | "listAlertDismissals" | "listSessionHolds"
+    | "listHostSleeps" | "listAlertDismissals" | "listSessionHolds" | "listRunningProgress"
   >;
   /** The newest commit time in a session run's folder (design 05-alarms, idle session). Absent, or null: the session's start is used. */
   lastCommit?: (run: SessionHold) => Promise<Timestamp | null>;
@@ -223,7 +223,7 @@ interface AlarmDeps {
  * hold leave out stalls that followed a host sleep (`sleptStalls`) and the runs no person acts on (`notAFailure`). Returns the alerts this call stored. Safe to run
  * twice and on several replicas at once: the store's conditional insert dedupes.
  */
-export async function alarmStep(d: AlarmDeps, settings: AlarmSettings & { probe_interval_ms: number; spend?: SpendBudgets; session_idle_hours?: number }): Promise<Alert[]> {
+export async function alarmStep(d: AlarmDeps, settings: AlarmSettings & { probe_interval_ms: number; spend?: SpendBudgets; session_idle_hours?: number; stall_minutes?: number }): Promise<Alert[]> {
   const now = d.clock.now();
   const span = Math.max(settings.alarm_window_minutes * 60_000, RERAISE_WINDOW_MS);
   const runs = await d.store.listRunsFinishedWithin(span);
@@ -237,6 +237,7 @@ export async function alarmStep(d: AlarmDeps, settings: AlarmSettings & { probe_
   await holdFiled(d, counted, now);
   stored.push(...(await holdRefused(d, runs, now, dismissed)));
   if (settings.session_idle_hours !== undefined) stored.push(...(await sessionIdleStep(d, now, settings.session_idle_hours)));
+  if (settings.stall_minutes !== undefined) stored.push(...(await runStallStep(d, now, settings.stall_minutes)));
   for (const { held, ...f } of detectAlarms({ runs, restarts, now, settings, skip, dismissed })) {
     // G5: alerts reach the status page, so the detail is scanned as UI text, never stored unscanned.
     const scan = await d.scanner.scan("ui", f.detail);
@@ -269,6 +270,26 @@ async function sessionIdleStep(d: AlarmDeps, now: Date, hours: number): Promise<
     const clean = (await d.scanner.scan("ui", detail)).clean;
     const r = await d.store.recordAlert({ pattern: "session_idle", pattern_key: `session_idle:${s.run_id}`, error_code: "session_idle", count, detail: clean ? detail : null }, SESSION_IDLE_DEDUPE_MS);
     if (r.created) stored.push(r.alert), d.log.warn("alarm: session_idle", { alert_id: r.alert.id, run_id: s.run_id, count });
+  }
+  return stored;
+}
+
+/**
+ * Each running run, but an interactive session's (`session_idle` covers it), whose last progress (its start when it has
+ * none) is `minutes` or more old: one `run_stalled` alert per stall, keyed on the run and that stamp, so progress after a
+ * stall starts a new key. Alerts only: no hold, no pause, the run goes on (design 05-alarms).
+ */
+async function runStallStep(d: AlarmDeps, now: Date, minutes: number): Promise<Alert[]> {
+  const stored: Alert[] = [];
+  for (const r of await d.store.listRunningProgress()) {
+    const stamp = r.last_progress_at ?? r.started_at;
+    if (r.kind === INTERACTIVE || stamp === null) continue;
+    const idle = (now.getTime() - Date.parse(stamp)) / 60_000;
+    if (!(idle >= minutes)) continue; // NaN (an unreadable time) alerts nothing
+    const count = Math.floor(idle), detail = `run ${r.run_id} on item ${r.work_item_id} has made no progress for ${count} minutes; last tool: ${r.last_tool ?? "none"}`;
+    const clean = (await d.scanner.scan("ui", detail)).clean;
+    const a = await d.store.recordAlert({ pattern: "run_stalled", pattern_key: `run_stalled:${r.run_id}:${stamp}`, error_code: "run_stalled", count, detail: clean ? detail : null }, RUN_STALL_DEDUPE_MS);
+    if (a.created) stored.push(a.alert), d.log.warn("alarm: run_stalled", { alert_id: a.alert.id, run_id: r.run_id, count });
   }
   return stored;
 }
