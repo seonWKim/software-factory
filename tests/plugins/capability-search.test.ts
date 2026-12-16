@@ -9,7 +9,10 @@ import { Bm25CapabilitySearch } from "../../src/impl/capability/bm25-capability-
 import { ListAllCapabilitySearch } from "../../src/impl/capability/list-all-capability-search.js";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
 import { fakeRepoLookup } from ".././helpers/fakes/config.js";
-import { REAL, root } from "./support.js";
+import { REAL, root as rootWith } from "./support.js";
+
+/** `root` with the passport key startup needs in the secret file. */
+const root = (config: Record<string, unknown>): string => rootWith(config, "GITHUB_TOKEN=gh\nSF_PASSPORT_KEY=abababababababababababababababababababababababababababababababab\n");
 
 describe("plugin registry: CapabilitySearch wiring", () => {
   const capabilityOf = async (capability?: string) => {
