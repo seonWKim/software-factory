@@ -104,6 +104,36 @@ export function capabilitiesProblems(raw: unknown): string[] {
   return [];
 }
 
+export const BROWSER_KEYS = ["backend", "allow"] as const; // The `browser` block's keys (design 05-browser).
+
+/**
+ * `browser` from factory.config.json (design 05-browser): `backend`, the BrowserBackend plugin name (absent or "none":
+ * no backend, so no Browser tool), and `allow`, the hosts besides localhost whose pages may write (default none).
+ * The plugin name itself is checked against the registry by selectPlugins (src/plugins.ts).
+ */
+export function browserConfig(raw: unknown): { backend: string | null; allow: readonly string[] } {
+  const problems = browserProblems(raw);
+  if (problems.length > 0) throw new Error(problems.join("\n"));
+  const block = (raw as { browser?: { backend?: string; allow?: string[] } } | null)?.browser;
+  const backend = block?.backend === undefined || block.backend === "none" ? null : block.backend;
+  return { backend, allow: block?.allow ?? [] };
+}
+
+/** What is wrong with the `browser` block, one line each; [] when it is absent or right. */
+export function browserProblems(raw: unknown): string[] {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return [];
+  const block = (raw as Record<string, unknown>).browser;
+  if (block === undefined) return [];
+  if (typeof block !== "object" || block === null || Array.isArray(block)) return ["browser must be an object with backend and allow"];
+  const { backend, allow } = block as Record<string, unknown>;
+  const problems: string[] = [];
+  if (backend !== undefined && (typeof backend !== "string" || backend.trim() === "")) problems.push('browser.backend must be a plugin name, or "none"');
+  if (allow !== undefined && (!Array.isArray(allow) || !allow.every((h) => typeof h === "string" && /^[a-z0-9.-]+$/i.test(h)))) {
+    problems.push("browser.allow must be a list of host names, such as example.com");
+  }
+  return problems;
+}
+
 /** `golden` (design 06-measurement): null (off) when absent; else replays (integer ≥ 1, default 1) and regression_margin (0 to 1, default 0.05); any other value throws, failing startup. */
 export function goldenConfig(raw: unknown): { replays: number; regression_margin: number } | null {
   const g = (raw as { golden?: unknown } | null)?.golden, { replays = 1, regression_margin = 0.05 } = (typeof g === "object" && g !== null && !Array.isArray(g) ? g : { replays: g === undefined ? 1 : NaN }) as Record<string, unknown>;

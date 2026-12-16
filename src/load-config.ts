@@ -387,7 +387,7 @@ export async function loadConfig(
   // repo's main checkout) and learned (under the state dir). A missing layer is off. Their plugins and tools join a registry copy.
   const packs = findPacks({ codeRoot, repoPath, stateDir, configDir: stateBase, packs: file.packs });
   const packRegistry = await withPackPlugins(opts.registry ?? REGISTRY, packPluginFiles(packs));
-  const plugins = withForgeDefault(packRegistry, selectPlugins(packRegistry, { store, calendar: file.calendar, plugins: file.plugins }, { platform: opts.platform }), file.plugins);
+  const plugins = withForgeDefault(packRegistry, selectPlugins(packRegistry, { store, calendar: file.calendar, browser: (raw as { browser?: unknown }).browser, plugins: file.plugins }, { platform: opts.platform }), file.plugins);
   const { registry, pack_tools } = await withPackTools(packRegistry, plugins.broker, packs, opts.registry ?? REGISTRY);
   const local = !selectsGitHub(plugins);
   if (!local) await checkGitHubSettings(file.github);

@@ -280,12 +280,13 @@ The controller units, the plugins and the topics below are generated from the di
 | `TacitLedger` | The owner's tacit-knowledge ledger: a `/revise`, `/reject` or `changes` verdict is captured as a `tacit_capture` intent (destination `tacit:ledger`, keyed by the comment ID) that outbound's `tacit` target delivers, scanned (G5). Built in the controller only; default `none` | exec: `<agents home>/bin/tacit capture` with the record as JSON on stdin, 30 s timeout (`agents-home`) |
 
 <!-- generated:plugins -->
-45 built-in plugins for 28 interfaces, one `*.plugin.ts` each (packs add more at load).
+46 built-in plugins for 29 interfaces, one `*.plugin.ts` each (packs add more at load).
 
 | Interface | Config key | Count | Plugins |
 |---|---|---|---|
 | `ActivitySource` | `plugins.activity_source` | 1 | `chrome` |
 | `AgentRunner` | `plugins.runner` | 2 | `claude-code`, `openai-compatible` |
+| `Browser` | `browser.backend` | 1 | `headless` |
 | `CalendarSource` | `calendar` | 1 | `google-calendar` |
 | `CapabilitySearch` | `plugins.capability` | 2 | `bm25`, `list-all` |
 | `Clock` | `plugins.clock` | 1 | `system` |

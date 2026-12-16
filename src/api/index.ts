@@ -8,6 +8,7 @@ import { type Declared, type Registry, type RegistryDeps, buildRegistry } from "
 import { ACTIVITY } from "./capabilities/activity.js";
 import { APPEARANCE } from "./capabilities/appearance.js";
 import { AUTOMATION } from "./capabilities/automation.js";
+import { BROWSER } from "./capabilities/browser.js";
 import { CALENDAR } from "./capabilities/calendar.js";
 import { CHAT } from "./capabilities/chat.js";
 import { CHATS } from "./capabilities/chats.js";
@@ -40,6 +41,7 @@ export const DECLARATIONS: readonly Declared[] = [
   ...ACTIVITY,
   ...APPEARANCE,
   ...AUTOMATION,
+  ...BROWSER,
   ...CALENDAR,
   ...CHAT,
   ...CHATS,

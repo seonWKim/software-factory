@@ -9,7 +9,9 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AgentRunSpec } from "../../shared/agent-runner.js";
-import { OUTPUT_CAP } from "../../shared/tools/policy.js";
+import type { Sandbox } from "../../shared/sandbox.js";
+import { OUTPUT_CAP, guardPolicy } from "../../shared/tools/policy.js";
+import type { ToolContext, ToolSpec } from "../../shared/tools/types.js";
 import type { EgressScanner } from "../../shared/egress-scanner.js";
 import type { ToolBroker, ToolCallContext, ToolDescriptor, ToolResult } from "../../shared/tool-broker.js";
 import { type JsonLineHost, startJsonLineHost } from "./json-line-host.js";
@@ -26,6 +28,31 @@ export interface GrantedToolDeps {
 type GateSpec = Pick<AgentRunSpec, "run_id" | "work_item_id" | "lease_token" | "tool_grants" | "signal"> & {
   sandbox?: Pick<AgentRunSpec["sandbox"], "workdir">;
 };
+
+/**
+ * A run's own tools the harness has no built-in for (design 05-browser): the Browser tool. The bridge serves them
+ * beside the granted broker tools, read ones only, so a write-capable Browser is never offered and a call to it is
+ * refused as not granted.
+ */
+export const BRIDGED_TOOLS: ReadonlySet<string> = new Set(["Browser"]);
+/** The run's tools the bridge serves. */
+export const bridgedTools = (tools: readonly ToolSpec[] = []): ToolSpec[] => tools.filter((t) => BRIDGED_TOOLS.has(t.name));
+/** The run's tools the harness has built in, named in `--tools`. */
+export const harnessTools = (tools: readonly ToolSpec[]): ToolSpec[] => tools.filter((t) => !BRIDGED_TOOLS.has(t.name));
+
+/** A run's bridged tools and the context they run in: the run's sandbox, handle and guard policy. */
+export interface OwnTools {
+  tools: readonly ToolSpec[];
+  ctx: ToolContext;
+}
+
+/** The bridged tools of `spec`, run in its own folder under its own path guards. */
+export function ownTools(spec: Pick<AgentRunSpec, "tools" | "sandbox" | "deny_paths" | "writable_paths" | "readable_paths" | "env_allowlist" | "signal">, sandbox: Sandbox): OwnTools {
+  const policy = guardPolicy({
+    workdir: spec.sandbox.workdir, deny_paths: spec.deny_paths, writable_paths: spec.writable_paths, readable_paths: spec.readable_paths ?? [], env_allowlist: spec.env_allowlist,
+  });
+  return { tools: bridgedTools(spec.tools), ctx: { sandbox, handle: spec.sandbox, policy, signal: spec.signal } };
+}
 
 /** The error codes a granted-tool call returns to the agent when the gate, not the tool, answers. */
 export const NOT_GRANTED = "not_granted";
@@ -54,21 +81,38 @@ export class ToolGate {
     private readonly spec: GateSpec,
     /** The run's started pack MCP servers; their tools are granted by the server's grant. */
     private readonly servers: readonly RunningMcpServer[] = [],
+    /** The run's own bridged tools (the Browser tool); only `read` ones are listed or called. */
+    private readonly own: OwnTools | null = null,
   ) {
     this.ctx = { run_id: spec.run_id, work_item_id: spec.work_item_id, lease_token: spec.lease_token };
   }
 
-  /** The granted tools the broker lists, read-only ones only. */
+  /** The run's own bridged tools that are `read`: the only ones the gate offers or runs. */
+  private ownReadTools(): ToolSpec[] {
+    return (this.own?.tools ?? []).filter((t) => t.capability === "read");
+  }
+
+  /** The granted tools the broker lists, read-only ones only, then the run's own read tools, as read-only. */
   list(): ToolDescriptor[] {
     const grants = this.spec.tool_grants;
-    return this.deps.broker.listTools(grants).filter((t) => grants.includes(t.name) && t.read_only);
+    const own = this.ownReadTools().map((t) => ({ name: t.name, description: t.description, input_schema: { ...t.input_schema }, read_only: true }));
+    return [...this.deps.broker.listTools(grants).filter((t) => grants.includes(t.name) && t.read_only), ...own];
   }
 
   async call(name: unknown, args: unknown): Promise<ToolResult> {
     const tool = typeof name === "string" ? this.list().find((t) => t.name === name) : undefined;
     if (!tool) {
-      const granted = this.spec.tool_grants.length > 0 ? this.spec.tool_grants.join(", ") : "(none)";
+      const names = [...this.spec.tool_grants, ...this.ownReadTools().map((t) => t.name)];
+      const granted = names.length > 0 ? names.join(", ") : "(none)";
       return { ok: false, error_code: NOT_GRANTED, message: `tool ${JSON.stringify(name)} is not granted to this run; granted: ${granted}` };
+    }
+    const own = this.ownReadTools().find((t) => t.name === tool.name);
+    if (own && this.own) {
+      const ctx = this.own.ctx;
+      return this.guarded(tool.name, async () => {
+        const r = await own.run(args, ctx);
+        return r.ok ? { ok: true, content: r.content } : { ok: false, error_code: "tool_error", message: r.error };
+      });
     }
     return this.guarded(tool.name, () => this.deps.broker.call(this.ctx, tool.name, args));
   }
@@ -213,7 +257,7 @@ export function bridgeMcpConfig(
 /** A run's granted tools as the harness sees them: the bridges' MCP config and the tool names to allow. */
 export interface BridgeArgs {
   mcpConfig: Record<string, unknown>;
-  /** Granted broker tool names; each becomes `mcp__factory_tools__<name>` in `--allowedTools`. */
+  /** Granted broker tool names, then the run's own read tools (Browser); each becomes `mcp__factory_tools__<name>` in `--allowedTools`. */
   tools: readonly string[];
   /** The run's pack MCP servers' tools as the harness names them (`packToolHarnessName`), for `--allowedTools`. */
   server_tools?: readonly string[];
@@ -231,7 +275,10 @@ export async function withRunBridge<T>(
   cwd: string,
   run: (bridge: BridgeArgs) => Promise<T>,
   fail: (error: string) => T,
+  /** The run's own bridged tools (ownTools); absent: none. */
+  own: OwnTools | null = null,
 ): Promise<T> {
+  const ownNames = (own?.tools ?? []).filter((t) => t.capability === "read").map((t) => t.name);
   const started: RunningMcpServer[] = [];
   try {
     for (const m of spec.mcp_servers ?? []) {
@@ -239,11 +286,11 @@ export async function withRunBridge<T>(
       if (!s) return fail(`pack MCP server ${m.name} did not start`);
       started.push(s);
     }
-    const bridge = await startBridgeHost(new ToolGate(deps, spec, started));
+    const bridge = await startBridgeHost(new ToolGate(deps, spec, started, own));
     try {
       return await run({
-        mcpConfig: bridgeMcpConfig(bridge.socket, { broker: spec.tool_grants.length > 0, servers: started.map((s) => s.name) }),
-        tools: spec.tool_grants,
+        mcpConfig: bridgeMcpConfig(bridge.socket, { broker: spec.tool_grants.length + ownNames.length > 0, servers: started.map((s) => s.name) }),
+        tools: [...spec.tool_grants, ...ownNames],
         server_tools: started.flatMap((s) => s.tools.map((t) => packToolHarnessName(s.name, t.name))),
       });
     } finally {

@@ -75,6 +75,7 @@ Read this index, then only topics you touch. Add a line only for a new topic. "Â
 - [labels](design/05-status-labels.md): status.
 - [standing](design/05-standing-approvals.md): asks.
 - [desktop](design/05-computer-use.md): computer use.
+- [browser](design/05-browser.md): headless.
 
 ## 6. Measurement
 - [stats](design/06-measurement.md): feedback.
@@ -123,7 +124,7 @@ Read this index, then only topics you touch. Add a line only for a new topic. "Â
 - [dialogs](design/09-dashboard-dialogs.md): menus.
 - [search](design/09-dashboard-search.md): `âŒ˜K`.
 - [API](design/09-dashboard-api.md): serving.
-- [registry](design/09-api-registry.md): capabilities.
+- [registry](design/09-api-registry.md): OpenAPI.
 - [Activity](design/09-dashboard-activity.md): page.
 - [my day](design/09-my-day.md): extension.
 - [Runners](design/09-dashboard-runners.md): page.
