@@ -2,6 +2,8 @@
 
 Current decision: triage checks what the spec relies on, and every done-when line carries a check.
 
+**A test_file check names a `*.test.ts` or `*.test.tsx` file (decision changed 2026-12-17, wi_81a88002; replaces "a test file is any safe repo-relative path under `tests/`", see History).** wi_8703bd69 named the helper `tests/helpers/merge-check-rerun.ts`; the run executed `npm test -- <helper>`, vitest found no test and exited 1, and the item failed twice. `isTestFile` (`src/shared/done-checks.ts`) now accepts only a safe path under `tests/` ending `.test.ts` or `.test.tsx`. `parseEntry` gives a path under `tests/` that is not one its own refusal, naming both forms and saying a helper is checked by a repo command or the test files that import it; the existing `done_checks` re-prompt then asks again. The `DONE_CHECKS_SCHEMA` `test_file` description says the same. Items already stored keep their data; the run code (`src/shared/checks.ts`) is unchanged.
+
 **A field leaked as a parameter tag inside the one before it is moved back before any check (decision changed 2026-12-05; replaces "tool-call markup is refused, never repaired" (issue #446), see History).** Every triage run refused for markup after the re-prompt fix (wi_df19d3a2, wi_b9bc58ff, wi_2b016c7d) had one shape: `problem` ending `</problem>\n<parameter name="decisions">[…]` and no `decisions` key, the value valid JSON. The re-prompt was spent on it, so the next refusal (a `done_checks` line twice, the same leak once) failed the run. `recoverLeakedFields` (`src/shared/leaked-fields.ts`), first in the triage run's parse, cuts a string field at its own closing tag when the parameter tags after it name schema fields the answer lacks, each once, and sets each (JSON when it parses). Any other markup is still refused.
 
 **Triage checks what the spec relies on, and stored data brings the store along (decision changed 2026-12-05; replaces "a migration adds only the schema snapshot, and the store interface adds only `sql-factory-store.ts`", see History).** Three implement runs on 2026-12-04 stopped with `spec_conflict`, each right: wi_3449a2b2 and wi_fce57821 needed new tables and store methods (`src/interfaces/factory-store.ts`, a new file under `src/impl/store/sql/`) outside `allowed_paths`; wi_978d23e4 assumed `activity.ingest` takes fields it refuses. Now:
@@ -23,3 +25,7 @@ Current decision: triage checks what the spec relies on, and every done-when lin
 - **The prompt.** `prompts/triage.md` asks for `done_checks`, names the three forms and lists the project's check commands (`{{check_commands}}`).
 
 Not changed: running the checks (a later phase of WP3), checks on the phases of a split spec (a phase keeps only its done criteria), the dashboard, and the implement, review and resolve outputs.
+
+## History
+
+Replaced decisions: [history/04-triage-checks.md](history/04-triage-checks.md).
