@@ -469,9 +469,7 @@ export class Worker {
     return round;
   }
 
-  mergeIO(handle: SandboxHandle): MergeIO {
-    return mergeIO(this, handle);
-  }
+  mergeIO(handle: SandboxHandle): MergeIO { return mergeIO(this, handle); }
 
   /**
    * One recorded conflict on each file a base merge conflicted in (design §5, 2026-11-03): it raises the file's
