@@ -16,7 +16,7 @@ export const SETTABLE_KEYS = [
   "max_loops", "max_restart",
   "retry_base_ms", "retry_max_ms",
   "max_diff_lines", "max_diff_files",
-  "run_timeout_ms", "first_output_ms",
+  "run_timeout_ms", "first_output_ms", "stall_minutes",
   "models", "model_by",
   "poll_interval_ms", "tick_ms",
   "heartbeat_ms", "lease_ms",
@@ -68,6 +68,7 @@ export interface SettableValues {
   max_diff_files: number;
   run_timeout_ms: number;
   first_output_ms: number;
+  stall_minutes: number;
   models: ModelNames;
   model_by: ModelTable;
   poll_interval_ms: number;

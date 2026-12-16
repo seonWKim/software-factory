@@ -60,7 +60,7 @@ describe("plugin registry: defaults", () => {
       // The calendar list defaults to [] (no source), so nothing is built for it.
       if (kind === "calendar") continue;
       // No schedule action is a default: none is selected, so nothing is built for it.
-      if (kind === "schedule_action" || kind === "eval_source" || kind === "activity_source" || kind === "computer" || kind === "step_browser" || kind === "path_chooser") {
+      if (kind === "schedule_action" || kind === "eval_source" || kind === "activity_source" || kind === "computer" || kind === "step_browser" || kind === "browser" || kind === "path_chooser") {
         expect(loaded.plugins[kind]).toBeUndefined();
         continue;
       }
@@ -198,6 +198,7 @@ describe("plugin registry: unknown names fail at startup", () => {
   const configWith = (kind: PluginKind, value: unknown): Record<string, unknown> => {
     if (kind === "store") return { ...REAL, store: { type: value } };
     if (kind === "calendar") return { ...REAL, calendar: [value] };
+    if (kind === "browser") return { ...REAL, browser: { backend: value } };
     return { ...REAL, plugins: { ...(REAL.plugins as object), [kind]: value } };
   };
 

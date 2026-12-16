@@ -439,8 +439,8 @@ describe("localWithOffset", () => {
 
 describe("stall config", () => {
   it("stall_ms defaults to 300000, first_output_ms to 180000 and probe_interval_ms to 600000", () => {
-    expect(stallConfig({})).toEqual({ stall_ms: 300_000, first_output_ms: 180_000, probe_interval_ms: 600_000 });
-    expect(stallConfig({ stall_ms: 60_000, first_output_ms: 30_000, probe_interval_ms: 120_000 })).toEqual({ stall_ms: 60_000, first_output_ms: 30_000, probe_interval_ms: 120_000 });
+    expect(stallConfig({})).toEqual({ stall_ms: 300_000, first_output_ms: 180_000, probe_interval_ms: 600_000, stall_minutes: 20 });
+    expect(stallConfig({ stall_ms: 60_000, first_output_ms: 30_000, probe_interval_ms: 120_000 })).toEqual({ stall_ms: 60_000, first_output_ms: 30_000, probe_interval_ms: 120_000, stall_minutes: 20 });
   });
 
   it("a value that is not a positive integer fails at startup", () => {
