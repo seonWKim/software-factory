@@ -26,6 +26,4 @@ Current decision: triage checks what the spec relies on, and every done-when lin
 
 Not changed: running the checks (a later phase of WP3), checks on the phases of a split spec (a phase keeps only its done criteria), the dashboard, and the implement, review and resolve outputs.
 
-## History
-
-Replaced decisions: [history/04-triage-checks.md](history/04-triage-checks.md).
+- Replaced decisions are in [history/04-triage-checks.md](history/04-triage-checks.md).
