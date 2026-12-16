@@ -49,7 +49,7 @@ describe("run_stalled alert", () => {
     expect(await poll(store, clock)).toEqual([]);
     // Not held, not ended.
     expect((await store.getRun(run.id))!.status).toBe("running");
-    expect((await store.getWorkItem(item.id))!.blocked_on).toBeNull();
+    expect((await store.getWorkItem(item.id))!.blocked_on).toBe("none");
   });
 
   it("progress after a stall resets the timer, and the next stall has its own key", async () => {
