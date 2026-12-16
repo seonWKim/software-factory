@@ -1,4 +1,4 @@
-import { AlignLeft, Folder, ListPlus, RotateCcw, Trash2 } from "lucide-react";
+import { AlignLeft, Folder, ListPlus, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { type KeyboardEvent, useContext, useRef, useState } from "react";
 import { API, type TaskRow, postTaskBuild } from "../../api.js";
@@ -108,6 +108,7 @@ function TaskCard({ task, overdue: inOverdue = false, sub = false, date = null }
   const items: MenuItem[] = done
     ? [{ label: t("tasks.reopen"), icon: RotateCcw, action: "reopen", item: task.id, disabled: action.busy, onSelect: () => void reopen() }]
     : [
+        { label: t("tasks.editItem"), icon: Pencil, shortcut: "e", onSelect: () => setMode("edit") },
         { label: t("tasks.description"), icon: AlignLeft, onSelect: () => setMode("description") },
         ...(parent === null ? [{ label: t("tasks.addSub"), icon: ListPlus, onSelect: () => setMode("sub") }] : []),
         { label: t("tasks.projectsItem"), icon: Folder, onSelect: () => setMode("projects") },

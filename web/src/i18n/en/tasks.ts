@@ -15,6 +15,7 @@ export const tasks = {
   "tasks.subLabel": "Sub-task of {title}",
   "tasks.subPlaceholder": "Add a sub-task, e.g. book the train tomorrow !1",
   "tasks.subOf": "sub-task of {title}",
+  "tasks.editItem": "Edit",
   "tasks.delete": "Delete",
   "tasks.deleteTitle": "Delete {title}?",
   "tasks.deleteConsequence": "The task leaves every view. This cannot be undone.",

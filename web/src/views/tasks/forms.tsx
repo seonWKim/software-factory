@@ -170,6 +170,7 @@ export function RowForm({ label, initial = "", placeholder, hint, busy, onSave, 
       <div className="flex flex-wrap gap-2">
         <Input
           autoFocus
+          onFocus={(e) => e.currentTarget.select()}
           className="min-w-0 flex-1"
           aria-label={label}
           placeholder={placeholder}
