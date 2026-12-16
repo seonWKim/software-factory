@@ -10,6 +10,7 @@ import { FakeNetworkProbe } from "./helpers/fakes/runner.js";
 import { cleanScanner } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
 import { claimNext } from "./helpers/bus-claim.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { issue, newStore, system } from "./helpers/store.js";
 
 // Design §5 Restarts, network pause: a git call, push, preflight or model request that cannot reach its host is
@@ -23,7 +24,7 @@ const DNS = `fatal: unable to access 'https://x-access-token:${TOKEN}@github.com
 async function offline(opts: Parameters<typeof pipeline>[0] = {}) {
   const f = await pipeline(opts);
   const a = await f.submit();
-  await f.w1.tick(); // triage
+  await requestThenTick(f.store, f.clock, () => f.w1.tick()); // triage
   await f.controller.tickRuns();
   f.sandbox.failGit = ["fetch"];
   f.sandbox.failGitStderr = DNS;
@@ -36,7 +37,7 @@ describe("a run that cannot reach its host", () => {
   it("a git fetch failing with 'Could not resolve host' ends queued again, same attempt, and sets the network pause", async () => {
     const f = await offline();
     const startedAt = f.clock.now().getTime();
-    expect(await f.w1.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.w1.tick())).toBe(true);
     const [run, ...more] = await f.runs(f.a, "implement");
     expect(more).toEqual([]);
     expect(run).toMatchObject({ status: "queued", attempt: 1, outcome: null, paused_by: NETWORK_PAUSED_BY, resume: null });
@@ -110,7 +111,7 @@ describe("a run that cannot reach its host", () => {
   it("logs one warn line when the pause starts and one info line when claims resume, naming the host only", async () => {
     const probe = new FakeNetworkProbe([{ ok: false, host: "github.com" }]);
     const f = await offline({ network_probe: probe });
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     const warn = pauseLines(f);
     expect(warn).toHaveLength(1);
     expect(warn[0]).toMatchObject({ level: "warn", fields: { host: "github.com" } });
