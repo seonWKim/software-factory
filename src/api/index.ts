@@ -37,7 +37,35 @@ import { TASKS } from "./capabilities/tasks.js";
 
 /** Every declared capability. */
 export const DECLARATIONS: readonly Declared[] = [
-  ...ACTIVITY, ...APPEARANCE, ...AUTOMATION, ...CALENDAR, ...CHAT, ...CHATS, ...COMMANDS, ...COMPUTER, ...CONTEXTS, ...COORDINATOR, ...DATA, ...EVALS, ...ITEMS, ...ITEMS_DETAIL, ...LAND, ...LOGS, ...OVERVIEW_BRIEF, ...PAUSES, ...PLUGINS, ...PROJECTS, ...PROPOSALS, ...RULES, ...SCHEDULES, ...SESSIONS, ...SETTINGS, ...STATUS, ...SUGGESTIONS, ...SYSTEM, ...TASKS,
+  ...ACTIVITY,
+  ...APPEARANCE,
+  ...AUTOMATION,
+  ...CALENDAR,
+  ...CHAT,
+  ...CHATS,
+  ...COMMANDS,
+  ...COMPUTER,
+  ...CONTEXTS,
+  ...COORDINATOR,
+  ...DATA,
+  ...EVALS,
+  ...ITEMS,
+  ...ITEMS_DETAIL,
+  ...LAND,
+  ...LOGS,
+  ...OVERVIEW_BRIEF,
+  ...PAUSES,
+  ...PLUGINS,
+  ...PROJECTS,
+  ...PROPOSALS,
+  ...RULES,
+  ...SCHEDULES,
+  ...SESSIONS,
+  ...SETTINGS,
+  ...STATUS,
+  ...SUGGESTIONS,
+  ...SYSTEM,
+  ...TASKS,
 ];
 
 export const REGISTRY: Registry = buildRegistry(DECLARATIONS);
