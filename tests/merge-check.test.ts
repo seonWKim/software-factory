@@ -186,7 +186,7 @@ describe("merge check: composition", () => {
     for (const p of ["triage", "implement", "review"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
     const plugins = { ...(real.plugins as object), awake: "none" };
     writeFileSync(join(dir, "factory.config.json"), JSON.stringify({ ...real, max_workers: undefined, store: { type: "sqlite" }, plugins, state_dir: "state", worktrees_dir: "wt" }));
-    writeFileSync(join(dir, "secrets.env"), "GITHUB_TOKEN=gh\n");
+    writeFileSync(join(dir, "secrets.env"), "GITHUB_TOKEN=gh\nSF_PASSPORT_KEY=abababababababababababababababababababababababababababababababab\n");
     vi.stubEnv("SOFTWARE_FACTORY_SECRETS_FILE", join(dir, "secrets.env"));
     const built = await build(await loadConfig(dir), { clock: new FakeClock(), repoLookup: fakeRepoLookup });
     try {
