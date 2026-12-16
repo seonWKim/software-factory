@@ -17,6 +17,7 @@ import type { LogFields, Logger } from "../shared/log.js";
 import type { Run, RunKind, SourceRef, WorkItem, WorkerId } from "../shared/types.js";
 import type { AgentRunner } from "../shared/agent-runner.js";
 import type { CapabilitySearch } from "../interfaces/capability-search.js";
+import type { ReadPage } from "../interfaces/browser.js";
 import type { Clock } from "../interfaces/clock.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { FactoryStore, RunIntent } from "../interfaces/factory-store.js";
@@ -190,6 +191,11 @@ export interface WorkerDeps {
    * prompt is exactly as without it. Finding a doc never changes tools, paths or grants.
    */
   capability?: CapabilitySearch;
+  /**
+   * The selected BrowserBackend, as its page read under browser.allow (design 05-browser, src/browser/setup.ts),
+   * built by compose from `browser.backend`. Absent or null (`none`): a role that names Browser gets no Browser tool.
+   */
+  browser?: ReadPage | null;
   /**
    * The packs' rules and learnings (design 07-self-improvement.md), put before the doc index in every agent
    * prompt. Absent, nothing to read, or a failed read (a warning): no section.

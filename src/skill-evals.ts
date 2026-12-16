@@ -489,7 +489,7 @@ async function replayTools(store: FactoryStore, loaded: Loaded, p: Plugins, d: {
   const broker = await createPlugin(loaded.registry, "broker", loaded.plugins.broker, { ...p.base, github, credentials, store, ...d });
   const tool_grants = toolGrantsConfig(loaded.file.tool_grants, broker, loaded.plugins.broker);
   const project = (await storeProjectResolver(store, loaded.config.repo)()) ?? localProject(loaded.config.repo);
-  const identity = await startIdentity({ db: storeSql(store), stateDir: loaded.stateDir });
+  const identity = await startIdentity({ db: storeSql(store), secrets: d.secrets });
   const { guard, passports } = brokerGuard(loaded, { store, secrets: d.secrets, identity: identity.passports, tool_grants });
   return { tools: { broker: guard(broker), passports, project: project.key }, close: () => identity.stop() };
 }
