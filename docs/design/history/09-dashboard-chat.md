@@ -1,5 +1,6 @@
 # History: 09-dashboard-chat
 
+- **The `restarted` reason said "The answer was cut short by a deploy. Your question is kept."** (until 2026-12-17, wi_e99e4237; the reason-texts decision at the top of 09-dashboard-chat.md). Other reasons used "model call", "steps" and "Another message was saved first." and most gave no next step.
 Replaced decisions of [09-dashboard-chat.md](../09-dashboard-chat.md), newest first.
 - **A turn cut by a deploy had no words** (until 2026-12-15, wi_99e0f287; the `restarted` decision at the top of 09-dashboard-chat.md). Before: the turn row stayed `running`, the connection closed and the page showed "The page could not read the answer".
 - **A queued goal read "Waiting to start…" with no position and no Cancel** (until 2026-12-15, phase 2 of 2 of local-task-tk_875bbcfb; the queue decision at the top of 09-dashboard-chat.md). Before: `computer.progress` gave status "waiting" for a goal in the desktop queue with no run id or position, and a confirmed held card drew only `DesktopRunProgress`.

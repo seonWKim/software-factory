@@ -352,12 +352,12 @@ describe("sending a message", () => {
     fake.sendBody = { turn_id: "ct_3", session_id: "cs_3", outcome: "failed", reason: "model_error", detail: "claude-cli: Not logged in · Please run /login" };
     page();
     await ask("Hi");
-    expect((await screen.findByRole("alert", {}, SLOW)).textContent).toBe("No answer came back. The model call failed: claude-cli: Not logged in · Please run /login");
+    expect((await screen.findByRole("alert", {}, SLOW)).textContent).toBe("No answer came back. The AI service failed: claude-cli: Not logged in · Please run /login. Try again in a minute.");
     cleanup();
     fake.sendBody = { turn_id: "ct_4", session_id: "cs_4", outcome: "failed", reason: "model_refused" };
     page();
     await ask("Hi");
-    expect((await screen.findByRole("alert", {}, SLOW)).textContent).toBe("No answer came back. The model refused to answer.");
+    expect((await screen.findByRole("alert", {}, SLOW)).textContent).toBe("No answer came back. The model refused to answer. Ask again in other words.");
   });
 
   it("a missing model credential reads as one sentence with Add model credential, not Try again", async () => {
@@ -365,7 +365,7 @@ describe("sending a message", () => {
     page();
     await ask("Hi");
     const text = (await screen.findByRole("alert", {}, SLOW)).textContent ?? "";
-    expect(text).toBe("Chat needs a model credential to answer.");
+    expect(text).toBe("Chat needs a model credential to answer. Add one, then try again.");
     expect(text).not.toMatch(/[A-Z][A-Z0-9_]{3,}/);
     expect(text).not.toMatch(/npm run|docs\/setup\.md|No answer came back/);
     expect(screen.getByRole("button", { name: "Add model credential" })).toBeTruthy();
