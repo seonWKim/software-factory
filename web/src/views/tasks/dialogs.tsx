@@ -2,6 +2,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type RefObject, useContext, useRef, useState } from "react";
 import { API, type ProjectChoice, type TaskRow, type TasksView, postProjectDelete, postTaskBody, postTaskProject } from "../../api.js";
 import { Checkbox } from "../../components/ui/checkbox.js";
+import { Disclosure } from "../../components/ui/disclosure.js";
+import { IdDetails } from "../../components/ui/copy.js";
 import { Dialog, announceStatus } from "../../components/ui/dialog.js";
 import { Field } from "../../components/ui/field.js";
 import { Input } from "../../components/ui/input.js";
@@ -9,6 +11,8 @@ import { Textarea } from "../../components/ui/textarea.js";
 import { LIST_BOX } from "../../components/ui/parts.js";
 import { t } from "../../i18n/index.js";
 import { cn } from "../../lib/cn.js";
+import { Link } from "../../nav.js";
+import { itemPath } from "../../pages.js";
 import { Rows, createProject, muted, useTaskAction } from "./shared.js";
 
 /**
@@ -76,7 +80,7 @@ export function DescriptionDialog({ task, token, returnFocusTo, onClose }: { tas
   return (
     <Dialog
       title={task.title}
-      consequence={task.work_item_id === null ? t("tasks.descriptionHint") : t("tasks.descriptionBuilt", { id: task.work_item_id })}
+      consequence={task.work_item_id === null ? t("tasks.descriptionHint") : <BuiltNote workItemId={task.work_item_id} />}
       confirmLabel={t("tasks.save")}
       confirmDisabled={busy}
       error={error}
@@ -88,6 +92,18 @@ export function DescriptionDialog({ task, token, returnFocusTo, onClose }: { tas
         <Textarea id={id} rows={8} value={text} disabled={busy} onChange={(e) => setText(e.target.value)} />
       </Field>
     </Dialog>
+  );
+}
+
+/** What a built task's Description dialog says: the text stays with the factory, a link to the build, and the raw ID behind the IDs toggle. */
+function BuiltNote({ workItemId }: { workItemId: string }) {
+  return (
+    <>
+      {t("tasks.descriptionBuilt")} <Link href={itemPath(workItemId)}>{t("tasks.openBuild")}</Link>
+      <Disclosure data-ids className="mt-2" summary={t("ids.summary")}>
+        <IdDetails label={workItemId} id={workItemId} what="item ID" />
+      </Disclosure>
+    </>
   );
 }
 
