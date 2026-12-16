@@ -51,7 +51,10 @@ export async function readSetupState(parts: SetupParts = PROCESS_SETUP) {
  * default). 400 for an unknown step, a secret one and an answer its question does not take. A ✓ step's name goes to
  * the progress record, with the GitHub answer, as `factory setup` writes it. `lines`: what the step printed.
  */
-export async function runSetupStepCall(input: { name: string; answers?: Record<string, unknown> | undefined }, parts: SetupParts = PROCESS_SETUP) {
+export async function runSetupStepCall(
+  input: { name: string; answers?: Record<string, unknown> | undefined },
+  parts: SetupParts = PROCESS_SETUP,
+): Promise<{ status: 400; error: string } | { ok: boolean; line: string; stop: boolean; lines: string[]; done: string[] }> {
   const [{ SETUP_STEPS, recordDone, runSetupStep }, { SetupRefusal }] = await Promise.all([guided(), import("../cli/handlers/setup/step.js")]);
   const step = SETUP_STEPS.find((s) => s.name === input.name);
   if (!step) return { status: 400, error: `No setup step "${input.name}".` };

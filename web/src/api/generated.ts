@@ -734,6 +734,16 @@ export type SettingsWriteOutput = { "ok": boolean; "lines": Array<string>; "item
 /** Set or reset a settable key (globally or for a project), file an edit of a file-only key, or store the project's label. (POST /api/v1/settings, permission owner) */
 export const settingsWrite = (token: string, input: SettingsWriteInput, signal?: AbortSignal) => postJson<SettingsWriteOutput & { error?: string }>("/api/v1/settings", token, input, signal);
 
+export type SetupStateInput = { [key: string]: never };
+export type SetupStateOutput = { "steps": Array<{ "name": string; "title": string; "why": string; "secret": boolean; "questions": Array<{ "id": string; "kind": string; "prompt": string; "options": Array<string>; "default": string; "when"?: { "id": string; "is": string } }> }>; "done": Array<string> };
+/** Every step of factory setup in order (name, title, why, whether it handles secrets, its questions with their defaults) and the steps already done. (GET /api/v1/setup, permission read) */
+export const setupState = (input: SetupStateInput): Promise<SetupStateOutput> => getJson<SetupStateOutput>("/api/v1/setup" + query(input));
+
+export type SetupStepInput = { "name": string; "answers"?: { [key: string]: unknown } };
+export type SetupStepOutput = { "ok": boolean; "line": string; "stop": boolean; "lines": Array<string>; "done": Array<string> };
+/** Run one non-secret setup step with its answers by question id; an unanswered question takes its default. Secret steps run only in a terminal (npm run setup). (POST /api/v1/setup/step, permission owner) */
+export const setupStep = (token: string, input: SetupStepInput, signal?: AbortSignal) => postJson<SetupStepOutput & { error?: string }>("/api/v1/setup/step", token, input, signal);
+
 export type SpendReadInput = { "from"?: string; "to"?: string; "limit"?: string; "offset"?: string };
 export type SpendReadOutput = { [key: string]: unknown };
 /** The spend by day over a range (from and to, as days; the default is the last days up to today) with the daily and weekly budgets, and one page of the items by cost: limit items (1 to 200, 20 by default) from offset (0 by default), with items_total and next_offset (null on the last page); 400 for a bad day, limit or offset. (GET /api/v1/spend, permission read) */
