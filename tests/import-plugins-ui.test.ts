@@ -291,6 +291,17 @@ describe("imported skills on the Skills tab and in the agents' list", () => {
     expect(JSON.stringify(await s.db.all("SELECT * FROM ext_skill_refs"))).not.toContain("Ships a release.");
   });
 
+  it("an imported skill's row carries run_kinds and file_patterns only once the owner stored a choice", async () => {
+    const s = await wired();
+    await s.post({ items: [sel("skill", "codex", "deploy")] });
+    const path = join(s.h, ".codex", "skills", "deploy", "SKILL.md");
+    const skill = async () => (JSON.parse(await s.read("/api/v1/plugins")) as PluginsView).skills[0]!;
+    expect(await skill()).not.toHaveProperty("run_kinds");
+    expect(await skill()).not.toHaveProperty("file_patterns");
+    await s.db.run("UPDATE ext_skill_refs SET run_kinds = ?, file_patterns = ? WHERE source = 'codex' AND path = ?", [JSON.stringify(["review"]), JSON.stringify(["src/**"]), path]);
+    expect(await skill()).toMatchObject({ run_kinds: ["review"], file_patterns: ["src/**"] });
+  });
+
   it("the Import result lines name no hash", async () => {
     const s = await wired();
     const body = (await s.post({ items: [sel("skill", "claude", "review-helper"), sel("mcp_server", "claude", "docs")] })).body;
@@ -480,6 +491,10 @@ function page(view: PluginsView = PAGE, o: { hold?: Promise<void>; after?: Plugi
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     if (init?.method === "POST") {
       posts.push({ url, init });
+      if (url === "/api/v1/plugins/skills/apply") {
+        const body = JSON.parse(String(init.body)) as { file_patterns: string[] };
+        return body.file_patterns.length > 20 ? new Response(JSON.stringify({ error: "file_patterns has too many entries" }), { status: 400, headers: { "content-type": "application/json" } }) : reply({ outcome: "applied", name: "x", source: "claude", line: "applied" });
+      }
       await o.hold;
       const items = JSON.parse(String(init.body)).items as { kind: string; source: string; name: string }[];
       return reply({ results: items.map((i) => ({ ...i, outcome: "stored", rules: [], line: `stored ${i.kind} ${i.name}`, ...o.results?.(i) })), errors: [] });
@@ -670,6 +685,59 @@ describe("Plugins page: Import", () => {
     const again = await rtl.screen.findByRole("region", { name: "Skills" });
     expect(again.querySelector("[data-new]")).toBeNull();
     expect(notice()).toBeNull();
+  });
+
+  describe("where an imported skill applies", () => {
+    const SKILL = { name: "review-helper", folder: "/home/me/.claude/skills", description: null, roles: [], last_used: null, source: "claude" as const, path: "/home/me/.claude/skills/review-helper/SKILL.md", state: "ok" as const };
+    const applyDialog = () => rtl.screen.getByRole("dialog");
+    const applyBoxes = () => rtl.within(applyDialog()).getAllByRole("checkbox") as HTMLInputElement[];
+    const facts = () => rtl.screen.getByRole("region", { name: "Skills" }).querySelector("[data-skill-applies]")!.textContent;
+
+    it("a row shows its stored run kinds and file patterns, or none for each that is empty", async () => {
+      page({ ...PAGE, skills: [{ ...SKILL, run_kinds: ["implement", "review"], file_patterns: [] }] });
+      rtl.fireEvent.click(rtl.screen.getByRole("tab", { name: "Skills" }));
+      await rtl.screen.findByRole("region", { name: "Skills" });
+      expect(facts()).toBe("Run kinds: implement, review · File patterns: none");
+    });
+
+    it("a skill never chosen shows none and none", async () => {
+      page({ ...PAGE, skills: [SKILL] });
+      rtl.fireEvent.click(rtl.screen.getByRole("tab", { name: "Skills" }));
+      await rtl.screen.findByRole("region", { name: "Skills" });
+      expect(facts()).toBe("Run kinds: none · File patterns: none");
+    });
+
+    it("the ⋯ menu opens a dialog with one checkbox per run kind; Save posts the chosen kinds and the split patterns through the apply route", async () => {
+      const s = page({ ...PAGE, skills: [{ ...SKILL, run_kinds: ["triage"], file_patterns: ["src/**"] }] });
+      rtl.fireEvent.click(rtl.screen.getByRole("tab", { name: "Skills" }));
+      await rtl.screen.findByRole("region", { name: "Skills" });
+      await rtl.waitFor(() => expect((rtl.screen.getByRole("button", { name: "Actions for review-helper" }) as HTMLButtonElement).disabled).toBe(false));
+      rtl.fireEvent.click(rtl.screen.getByRole("button", { name: "Actions for review-helper" }));
+      rtl.fireEvent.click(await rtl.screen.findByRole("menuitem", { name: "Where it applies" }));
+      expect(applyBoxes().map((b) => [b.parentElement!.parentElement!.textContent, b.checked])).toEqual([
+        ["triage", true], ["implement", false], ["review", false], ["update", false], ["resolve", false], ["manual", false],
+      ]);
+      rtl.fireEvent.click(applyBoxes()[2]!);
+      rtl.fireEvent.change(rtl.within(applyDialog()).getByLabelText("File patterns"), { target: { value: " src/**, ,docs/*.md " } });
+      rtl.fireEvent.click(rtl.within(applyDialog()).getByRole("button", { name: "Save" }));
+      await rtl.waitFor(() => expect(s.posts).toHaveLength(1));
+      expect(s.posts[0]!.url).toBe("/api/v1/plugins/skills/apply");
+      expect(JSON.parse(String(s.posts[0]!.init.body))).toEqual({ source: "claude", path: SKILL.path, run_kinds: ["triage", "review"], file_patterns: ["src/**", "docs/*.md"] });
+      await rtl.waitFor(() => expect(rtl.screen.queryByRole("dialog")).toBeNull());
+      expect(rtl.screen.queryByText("Saved where review-helper applies.", { ignore: "[data-toast], script, style" })).not.toBeNull();
+    });
+
+    it("a server error stays in the dialog", async () => {
+      page({ ...PAGE, skills: [SKILL] });
+      rtl.fireEvent.click(rtl.screen.getByRole("tab", { name: "Skills" }));
+      await rtl.screen.findByRole("region", { name: "Skills" });
+      await rtl.waitFor(() => expect((rtl.screen.getByRole("button", { name: "Actions for review-helper" }) as HTMLButtonElement).disabled).toBe(false));
+      rtl.fireEvent.click(rtl.screen.getByRole("button", { name: "Actions for review-helper" }));
+      rtl.fireEvent.click(await rtl.screen.findByRole("menuitem", { name: "Where it applies" }));
+      rtl.fireEvent.change(rtl.within(applyDialog()).getByLabelText("File patterns"), { target: { value: Array.from({ length: 21 }, (_, i) => `a${i}`).join(",") } });
+      rtl.fireEvent.click(rtl.within(applyDialog()).getByRole("button", { name: "Save" }));
+      expect(await rtl.within(applyDialog()).findByText("file_patterns has too many entries")).toBeTruthy();
+    });
   });
 
   it("the Tools tab labels an imported MCP server's tools with origin MCP and has no approve or revoke control", async () => {
