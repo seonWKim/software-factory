@@ -10,7 +10,7 @@ import { storeSql, storeSqlOrNull } from "../impl/store/sql/store-sql.js";
 import { TestSlots, isFullSuite } from "./test-slot.js"; import { BusClaim } from "./claim.js"; import type { WorkerBus } from "./bus.js";
 import { PACK_TOOL_REFUSED, type PackRefusal as PackGrantRefusal, checkPackGrants, packRefusalMessage } from "../packs/pack-grants.js";
 import { STALL_DEFAULTS, grantsFor, readOnlyOverlaps, readOnlyRunFields, runContexts } from "../core/config.js"; import { type FactoryConfig, type Prompts } from "../shared/config-types.js"; import { type GateEntry } from "../shared/checks.js";
-import { testSlotCap } from "./settings/test-slots.setting.js"; import { LiveSettings } from "../core/settings.js"; import { contextsSentence } from "./runs/run-contexts.js";
+import { testSlotCap } from "./settings/test-slots.setting.js"; import { LiveSettings } from "../core/settings.js"; import { contextsSentence } from "./runs/run-contexts.js"; import type { GuidanceScope } from "../core/worker-deps.js";
 import { DEFAULT_MODEL_TABLE, type ModelClass, type ModelNames, type ModelRunKind, type ModelTable, isModelRunKind, modelClassFor } from "../shared/model-choice.js";
 import { errorText, type LogFields } from "../shared/log.js";
 import { selectedChecks } from "../core/checks.js"; import { runChecks } from "../shared/run-checks.js"; import { checkCommands, failingTestFiles, installStep, withTestFiles } from "../shared/checks.js"; import { commandText, ranEntry } from "../shared/checks.js"; import { type CheckRound } from "../shared/checks.js";
@@ -24,7 +24,7 @@ import { BaseBehindOrigin, type SandboxHandle } from "../shared/sandbox.js";
 import { STORE_BRANCH, type ToolCallContext } from "../shared/tool-broker.js";
 import { checkWrapperSource, wrapperSeedFields } from "./toolchain-seeds.js";
 // Git helpers live in runner-git.ts; Worker keeps one-line delegates because bundle.ts, runs/ and test stubs call w.git*.
-import { distrustAgentGit, git, gitDirs, gitRaw, gitWith, liveUntracked, mergeIO, trustedBase } from "./runner-git.js";
+import { distrustAgentGit, git, gitDirs, gitRaw, gitWith, liveUntracked, mergeIO, stepProgress, trustedBase } from "./runner-git.js";
 import { LiveTranscript } from "./live-transcript.js";
 import { storePause, watchPause } from "./pause-watch.js"; import { removeEndedRunFiles, sweepRunFilesEvery } from "./run-files.js";
 import { cachedInstall } from "./install-cache.js";
@@ -132,7 +132,7 @@ export class Worker {
 
   /**
    * The system prompt and tools of a run role (`src/worker/roles/<role>.role.ts`): the prompt file it names under
-   * prompts/ (then the owner's live `message_style`, design 04-agents), and its tools by name. Every agent step takes them from here. A role with no prompt, or whose prompt file is missing, fails the run (`prompt_missing`).
+   * prompts/ (then the owner's live `message_style`, design 04-agents), and its tools by name (Browser only while a backend is selected, design 05-browser). Every agent step takes them from here. A role with no prompt, or whose prompt file is missing, fails the run (`prompt_missing`).
    */
   async roleSpec(name: string): Promise<{ system_prompt: string; tools: ToolSpec[] }> {
     this.rolesReady ??= loadRoles();
@@ -140,7 +140,7 @@ export class Worker {
     if (!role?.prompt) throw new RunFailure("prompt_missing", `run role "${name}" names no prompt`);
     const system_prompt = this.d.prompts[role.prompt.replace(/\.md$/, "") as keyof Prompts];
     if (!system_prompt) throw new RunFailure("prompt_missing", `prompts/${role.prompt} is missing`);
-    return { system_prompt: this.live.styled(system_prompt), tools: toolsNamed(role.tools) };
+    return { system_prompt: this.live.styled(system_prompt), tools: toolsNamed(role.tools, this.d.browser ?? null) };
   }
 
   /**
@@ -619,8 +619,8 @@ export class Worker {
     return round;
   }
 
-  mergeIO(handle: SandboxHandle): MergeIO {
-    return mergeIO(this, handle);
+  mergeIO(handle: SandboxHandle, paths: readonly string[] = this.cfg.coordination?.generated ?? []): MergeIO {
+    return { ...mergeIO(this, handle), ...(paths.length ? { regenerate: { paths, run: () => this.d.sandbox.exec(handle, ["npm", "run", "gen:api"], { env: { ...this.d.toolEnv, ...this.slotEnv() } }).then((r) => r.exit_code === 0 && gitRaw(this, handle, ["add", "-A", "--", ...paths]).then((a) => a.exit_code === 0)).catch(() => false) } } : {}) };
   }
 
   /**
@@ -691,8 +691,8 @@ export class Worker {
     const contexts = runContexts(role.role ?? run.kind, this.cfg, this.live.values().contexts, this.live.values().contexts_enabled, (c, denied) => this.d.log.warn("context not mounted: it overlaps a denied path", { run_id: run.id, context: c.name, path: c.path, denied })), declared = await this.roleSpec(role.role ?? run.kind).then((r) => ({ ...r, system_prompt: r.system_prompt + contextsSentence(contexts) }));
     await this.packChecks("before_agent", run, item, handle, signal);
     const on_tool_call = role.gate_hooks && this.packGate("on_tool_call", run, item, handle);
-    const liveBefore = await this.liveUntracked(handle);
-    const live = new LiveTranscript(this.d, { item: item.id, run: run.id, step }); // the output so far, while the step runs
+    const liveBefore = await this.liveUntracked(handle), seeds = await wrapperSeedFields(this.cfg, this.d, handle, this.slotEnv()); // the seeds before the watchers start, so a failed seed leaves none running
+    const live = new LiveTranscript(this.d, { item: item.id, run: run.id, step }), progress = stepProgress(this, run, handle, signal, outputRecorder(this.d, run, this.cfg.stall_ms ?? STALL_DEFAULTS.stall_ms)); // the output so far, while the step runs; its last output and progress (design 05-restarts)
     const result = await this.d.runner.run({
       run_id: run.id, work_item_id: item.id, role: run.kind,
       sandbox: handle,
@@ -706,14 +706,14 @@ export class Worker {
       first_output_ms: this.cfg.first_output_ms ?? STALL_DEFAULTS.first_output_ms,
       signal: AbortSignal.any([signal, live.stop.signal, ...(pause ? [pause] : [])]),
       live: live.push,
-      on_output: outputRecorder(this.d, run, this.cfg.stall_ms ?? STALL_DEFAULTS.stall_ms),
+      on_output: progress.on_output,
       ...declared,
       ...role,
       ...(role.gate_hooks ? { gate_hooks: { ...role.gate_hooks, ...(on_tool_call ? { on_tool_call } : {}), results: stopCheckResults(this.d.store, run) }, test_slot: this.testSlots.slot(run).forRound("stop") } : {}), // the Stop check's full test runs under the slot; its finished results are stored per head
       env_allowlist: { ...role.env_allowlist, ...this.slotEnv() },
-      ...readOnlyRunFields(this.cfg, contexts.map((c) => c.path)), ...(await wrapperSeedFields(this.cfg, this.d, handle, this.slotEnv())), // design 05-sandbox.md: read-only fields, wrapper seeds
+      ...readOnlyRunFields(this.cfg, contexts.map((c) => c.path)), ...seeds, // design 05-sandbox.md: read-only fields, wrapper seeds
       ...(session ? { session } : {}),
-    }).finally(() => live.close());
+    }).finally(() => { live.close(); progress.stop(); });
     // Counted before anything below can fail the run, so a failed run keeps what this call used.
     const meter = this.meters.get(run);
     if (meter) addUsage(meter, result.usage);
@@ -832,8 +832,8 @@ export class Worker {
    * Appends the packs' rules and learnings (design 07-self-improvement.md), then the top INDEX_SIZE docs for `query`
    * as an index (path, name, snippet) the agent Reads in full. No search, no results, or a failed search: no index.
    */
-  async withIndex(prompt: string, query: string): Promise<string> {
-    prompt = [prompt, (await this.d.guidance?.read(this.d.log)) ?? ""].filter((part) => part !== "").join("\n\n");
+  async withIndex(prompt: string, query: string, scope?: GuidanceScope): Promise<string> {
+    prompt = [prompt, (await this.d.guidance?.read(this.d.log, scope)) ?? ""].filter((part) => part !== "").join("\n\n");
     const found = (await this.d.capability?.search(query, INDEX_SIZE).catch((err: unknown) => {
       this.d.log.warn("capability search failed; no doc index", { error: errorText(err) });
       return [];

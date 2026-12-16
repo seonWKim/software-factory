@@ -7,6 +7,7 @@
 // this change may touch only tests/desktop/ (tests/ui-settings-page.test.tsx holds the rest of the page).
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import axe from "axe-core";
 import { type FunctionComponent, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SettingRow, SettingsView } from "../../web/src/api.js";
@@ -61,17 +62,36 @@ describe("Settings page: Notices", () => {
   it("has a switch per kind showing notice_kinds, and a quiet-hours field showing quiet_hours", async () => {
     const s = await notices();
     const switches = within(s).getAllByRole("switch");
-    expect(switches.map((x) => x.getAttribute("aria-label"))).toEqual(["Notice: spec", "Notice: merge", "Notice: failure", "Notice: other"]);
+    expect(switches.map((x) => x.getAttribute("aria-label"))).toEqual(["A plan waits for approval", "A change waits for its merge", "An item failed", "Anything else that needs you"]);
     expect(switches.map((x) => x.getAttribute("aria-checked"))).toEqual(["true", "true", "true", "false"]);
     expect((within(s).getByLabelText("Quiet hours") as HTMLInputElement).value).toBe("22:00-07:00");
   });
 
   it("a switch writes the whole notice_kinds list through POST /api/v1/settings", async () => {
     const s = await notices();
-    fireEvent.click(within(s).getByRole("switch", { name: "Notice: other" }));
+    fireEvent.click(within(s).getByRole("switch", { name: "Anything else that needs you" }));
     await waitFor(() => expect(posts).toEqual([{ action: "set", key: "notice_kinds", value: '["spec","merge","failure","other"]' }]));
-    fireEvent.click(within(s).getByRole("switch", { name: "Notice: merge" }));
+    fireEvent.click(within(s).getByRole("switch", { name: "A change waits for its merge" }));
     await waitFor(() => expect(posts.at(-1)).toEqual({ action: "set", key: "notice_kinds", value: '["spec","failure"]' }));
+  });
+
+  it("toggling \"An item failed\" off and on confirms in the visible words, and axe finds no label-content-name-mismatch", async () => {
+    const s = await notices();
+    const names = within(s).getAllByRole("switch").map((x) => x.getAttribute("aria-label"));
+    expect(names).toEqual(["A plan waits for approval", "A change waits for its merge", "An item failed", "Anything else that needs you"]);
+    const r = await axe.run(document.body, { runOnly: { type: "rule", values: ["label-content-name-mismatch"] } });
+    expect(r.violations.flatMap((v) => v.nodes.map((n) => n.html))).toEqual([]);
+
+    kinds = '["spec","merge","other"]'; // what the server holds once the write lands, for the refetch
+    fireEvent.click(within(s).getByRole("switch", { name: "An item failed" }));
+    const off = await within(s).findByText("Notices: “An item failed” turned off");
+    expect(off.textContent).not.toMatch(/\b(spec|merge|failure|other)\b/);
+    await waitFor(() => expect(within(s).getByRole("switch", { name: "An item failed" }).hasAttribute("disabled")).toBe(false));
+    await waitFor(() => expect(within(s).getByRole("switch", { name: "An item failed" }).getAttribute("aria-checked")).toBe("false"));
+    kinds = '["spec","merge","failure","other"]';
+    fireEvent.click(within(s).getByRole("switch", { name: "An item failed" }));
+    await waitFor(() => expect(posts).toHaveLength(2));
+    expect((await within(s).findByText("Notices: “An item failed” turned on")).textContent).not.toMatch(/\b(spec|merge|failure|other)\b/);
   });
 
   it("the quiet-hours field writes quiet_hours as a JSON string, and empty turns it off", async () => {
@@ -93,13 +113,13 @@ describe("Settings page: Notices", () => {
     const alert = await within(s).findByRole("alert");
     expect(alert.textContent).toContain("Quiet hours must be");
     expect(alert.parentElement!.contains(within(s).getByLabelText("Quiet hours"))).toBe(true);
-    expect(alert.parentElement!.contains(within(s).getByRole("switch", { name: "Notice: spec" }))).toBe(false);
+    expect(alert.parentElement!.contains(within(s).getByRole("switch", { name: "A plan waits for approval" }))).toBe(false);
 
     answer = { status: 400, body: { ok: false, error: "notice_kinds must be a list of distinct kinds" } };
-    fireEvent.click(within(s).getByRole("switch", { name: "Notice: spec" }));
+    fireEvent.click(within(s).getByRole("switch", { name: "A plan waits for approval" }));
     await waitFor(() => expect(within(s).getAllByRole("alert")).toHaveLength(2));
     const kindsAlert = within(s).getAllByRole("alert").find((a) => a.textContent?.includes("Notice kinds must be"))!;
-    expect(kindsAlert.parentElement!.contains(within(s).getByRole("switch", { name: "Notice: spec" }))).toBe(true);
+    expect(kindsAlert.parentElement!.contains(within(s).getByRole("switch", { name: "A plan waits for approval" }))).toBe(true);
     expect(kindsAlert.parentElement!.contains(within(s).getByLabelText("Quiet hours"))).toBe(false);
   });
 

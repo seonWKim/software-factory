@@ -285,7 +285,7 @@ describe("Plugins page", () => {
       const [folder, ok, missing, changed] = await skills(result("updated", ""));
       expect(within(folder!).queryByRole("button", { name: /^Actions for/ })).toBeNull();
       expect(changed!.textContent).toContain("Changed since import; refresh it");
-      for (const [r, name, want] of [[ok!, "review", ["Remove"]], [missing!, "ship", ["Remove"]], [changed!, "old", ["Refresh", "Remove"]]] as const) {
+      for (const [r, name, want] of [[ok!, "review", ["Where it applies", "Remove"]], [missing!, "ship", ["Where it applies", "Remove"]], [changed!, "old", ["Where it applies", "Refresh", "Remove"]]] as const) {
         const evals = within(r).getByRole("button", { name: `Evals for ${name}` });
         expect(evals.compareDocumentPosition(within(r).getByRole("button", { name: `Actions for ${name}` }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
         open(r, name);
@@ -338,12 +338,12 @@ describe("Plugins page", () => {
       expect((await within(screen.getByRole("dialog")).findByRole("alert")).textContent).toBe("No factory user acts from this page.");
     });
 
-    it("without the page's token both actions are off and the menu button's tooltip says why", async () => {
+    it("without the page's token every action is off and the menu button's tooltip says why", async () => {
       const changed = (await skills(result("updated", ""), null))[3]!;
       fireEvent.focus(within(changed).getByRole("button", { name: "Actions for old" }));
       expect(within(changed).getByRole("tooltip").textContent).toBe("This server cannot change plugins from the page.");
       open(changed, "old");
-      expect(within(changed).getAllByRole("menuitem").map((i) => (i as HTMLButtonElement).disabled)).toEqual([true, true]);
+      expect(within(changed).getAllByRole("menuitem").map((i) => (i as HTMLButtonElement).disabled)).toEqual([true, true, true]);
     });
   });
 

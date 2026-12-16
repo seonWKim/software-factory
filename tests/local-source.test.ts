@@ -173,7 +173,7 @@ describe("local source plugin", () => {
     for (const p of ["triage", "implement", "review", "resolve"]) writeFileSync(join(dir, "prompts", `${p}.md`), p);
     const file = { ...REAL, store: { type: "sqlite" }, plugins: { ...(REAL.plugins as object), awake: "none", source }, state_dir: "state", worktrees_dir: "wt" };
     writeFileSync(join(dir, "factory.config.json"), JSON.stringify(file));
-    writeFileSync(join(dir, "secrets.env"), "GITHUB_TOKEN=gh\nMYSQL_PASSWORD=pw\n");
+    writeFileSync(join(dir, "secrets.env"), "GITHUB_TOKEN=gh\nMYSQL_PASSWORD=pw\nSF_PASSPORT_KEY=abababababababababababababababababababababababababababababababab\n");
     vi.stubEnv("SOFTWARE_FACTORY_SECRETS_FILE", join(dir, "secrets.env"));
     return dir;
   }

@@ -20,6 +20,7 @@ Direction: `tighten-only` keys may only be tightened by a lower level (owner →
 | `packs.auto_approve_read_only` | worker | review | global | tighten-only |  | `false` | Whether a read-only pack tool with no credential is approved without the owner's approval. |
 | `project_workers` | worker | runtime | project | free |  |  | Most runs of one project that hold a worker at once. None: only `workers` limits. |
 | `run_timeout_ms` | worker | runtime | global | free |  | `2700000` | Longest an agent run may take before it is stopped. |
+| `stall_minutes` | worker | runtime | global | free |  | `20` | Minutes a run may go with no model output before the alarm check counts it as stalled. |
 | `stall_ms` | worker | runtime | global | free |  | `300000` | Longest an agent run may go with no model output and no open tool call before it counts as stalled. |
 | `test_slots` | worker | runtime | global | free |  |  | Most full test runs at once on one host. None: a third of the host's cores, at least 1. |
 | `toolchain` | worker | review | global | free |  |  | Cache folders agents may read but not write, their extra env, and the command that warms them. |

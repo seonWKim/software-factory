@@ -85,7 +85,7 @@ const PATH = /(?<=^|[\s(])(?<!(?:GET|POST|PUT|PATCH|DELETE) )~?\/[^\s;,()'"]+/g;
 function row(c: Check): HealthRow {
   const plain = c.plain ?? c.msg.replace(PATH, "(path in Details)");
   const extra = { ...(c.action !== undefined && { action: c.action }), ...(c.since !== undefined && { since: c.since }), ...(c.next !== undefined && { next: c.next }) };
-  return plain === c.msg ? { status: checkStatus(c), msg: c.msg, ...extra } : { status: checkStatus(c), msg: plain, detail: c.msg, ...extra };
+  return plain === c.msg ? { status: checkStatus(c), msg: c.msg, ...extra } : { status: checkStatus(c), msg: plain, detail: c.fix !== undefined && c.plain !== undefined ? `${c.msg}\n${c.fix}` : c.msg, ...extra };
 }
 
 /** A group's checks (one result, one `plain`) as one row: the first's, with every check's text behind Details. */

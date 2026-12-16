@@ -19,8 +19,9 @@
 
 export { CANCEL_APP_COMMAND, CLI_NAME_ENV, CLI_TOP_WORDS, HELP_WORD, SENTENCE_APP_COMMAND, cliName, localIdentity } from "./local-cli-identity.js"; export { cliCommandListMarkdown, cliUsageLines } from "./local-cli-parse.js";
 export {
-  CREATE_NEXT_STEP, type CliAction, type LocalCliDeps, TASK_LIST_LIMIT, resolveItem, runLocalCli, shortItemId, storedProjectCaps,
+  CREATE_NEXT_STEP, type CliAction, type LocalCliDeps, runLocalCli, storedProjectCaps,
 } from "./local-cli-run.js";
+export { resolveItem, shortItemId } from "./local-cli-refs.js"; export { TASK_LIST_LIMIT } from "./local-cli-tasks.js";
 export { type SentenceDeps, parseSentence, runSentence } from "./local-cli-sentence.js";
 
 import { parseLocalCliArgs as parseArgs } from "./local-cli-parse.js";

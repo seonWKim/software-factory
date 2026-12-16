@@ -14,4 +14,4 @@
 - **Order.** `last_at` is the owner's newest message, not the session's: a notice the factory appends (09-notifications) moves no chat.
 - **Title.** The first question, scanned whole, then cut by `previewOf`. Tests: `tests/api-chats-recent.test.ts`.
 
-- Replaced decisions are in [history/04-chat-agent.md](history/04-chat-agent.md), the history of the chat turn these decisions were split from on 2026-12-13.
+- Replaced decisions are in [history/04-chat-list.md](history/04-chat-list.md), the history of the chat turn these decisions were split from on 2026-12-13.

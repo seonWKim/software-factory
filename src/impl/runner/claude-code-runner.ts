@@ -6,10 +6,10 @@ import { toolchainEnvKeyRefusal } from "../../shared/tools/policy.js";
 import { type AgentRunResult, type AgentRunSpec, type AgentRunner, SESSION_ROLES, toolsNotExposedMessage } from "../../shared/agent-runner.js";
 import type { Sandbox } from "../../shared/sandbox.js";
 import { type SecretStore, secretName } from "../../shared/secret-store.js";
-import { type After, GATE_HOOKS_DIR, type RunningGateHooks, startGateHooks, stopTimeoutDetail } from "./gate-hooks.js";
+import { GATE_HOOKS_DIR, type RunningGateHooks, startGateHooks } from "./gate-hooks.js"; import { stopTimeoutDetail } from "./gate-hooks-answer.js"; import type { After } from "./gate-hooks-deadline.js";
 import { type CheckoutDenial, checkoutDenial } from "./os-sandbox.js";
 import { copyToolchainSeeds } from "./toolchain-seeds.js"; import { listRunFiles, removeRunFiles } from "./run-files.js"; import { inputArgs } from "./image-input.js"; import { stdinFor } from "./prompt-file.js"; import { contextFeed, withOutputCaps } from "./context-feed.js";
-import { type BridgeArgs, type GrantedToolDeps, harnessToolName, withRunBridge } from "./tool-bridge.js";
+import { type BridgeArgs, type GrantedToolDeps, bridgedTools, harnessToolName, harnessTools, ownTools, withRunBridge } from "./tool-bridge.js";
 
 interface ClaudeCodeRunnerOptions {
   sandbox: Sandbox;
@@ -205,12 +205,12 @@ export function buildClaudeArgs(
   hooks?: Record<string, unknown>,
   checkout?: CheckoutDenial | null,
 ): string[] {
-  // Exactly the spec's tools, in its order: the runner adds none. Granted broker tools come only through the bridge.
+  // Exactly the spec's tools, in its order: the runner adds none. Granted broker tools and Browser come only through the bridge.
   // Write and Edit are offered but allowed only by the settings' path-scoped rules, never as bare names.
-  const tools = spec.tools.map((t) => t.name).join(",");
+  const tools = harnessTools(spec.tools).map((t) => t.name).join(",");
   const writes = spec.tools.some((t) => PATH_SCOPED_TOOLS.has(t.name));
   const allowed = [
-    ...spec.tools.map((t) => t.name).filter((n) => !PATH_SCOPED_TOOLS.has(n)),
+    ...harnessTools(spec.tools).map((t) => t.name).filter((n) => !PATH_SCOPED_TOOLS.has(n)),
     ...(bridge?.tools ?? []).map(harnessToolName),
     ...(bridge?.server_tools ?? []),
   ].join(",");
@@ -266,9 +266,9 @@ export class ClaudeCodeRunner implements AgentRunner {
 
   async run(spec: AgentRunSpec): Promise<AgentRunResult> {
     const servers = spec.mcp_servers ?? [];
-    if (spec.tool_grants.length === 0 && servers.length === 0) return this.runWith(spec);
+    if (spec.tool_grants.length === 0 && servers.length === 0 && bridgedTools(spec.tools).length === 0) return this.runWith(spec);
     const fail = (error: string): AgentRunResult => ({ status: "failed", output: null, transcript: "", usage: NO_USAGE, error });
-    if (!this.opts.tools) return fail(toolsNotExposedMessage([...spec.tool_grants, ...servers.map((m) => `pack:mcp_server:${m.name}`)]));
+    if (!this.opts.tools) return fail(toolsNotExposedMessage([...spec.tool_grants, ...servers.map((m) => `pack:mcp_server:${m.name}`), ...bridgedTools(spec.tools).map((t) => t.name)]));
     // The guarded route for pack MCP servers (design 11-packs, issue #596): each starts here, in the worker, in the
     // run's home with an empty env, never by the harness. The agent's --mcp-config names only bridges back to this
     // process, one per server, so each result passes the gate's egress scan and output cap like a broker tool's.
@@ -277,7 +277,7 @@ export class ClaudeCodeRunner implements AgentRunner {
     // The run's home is the server's working folder: a per-run folder on the worker host, never the owner's checkout.
     const home = join(this.opts.homesDir, spec.run_id);
     await mkdir(home, { recursive: true });
-    return withRunBridge(this.opts.tools, spec, home, (bridge) => this.runWith(spec, bridge), fail);
+    return withRunBridge(this.opts.tools, spec, home, (bridge) => this.runWith(spec, bridge), fail, ownTools(spec, this.opts.sandbox)); // Browser too (design 05-browser)
   }
 
   /**
@@ -463,7 +463,7 @@ const DEFAULT_FIRST_OUTPUT_MS = 180_000;
  * `task_notification` or a `task_updated` to an end status closes it, and a `background_tasks_changed` event sets the
  * list; a closed task restarts the clock, as a tool result does. Nor does the clock run while `held` (a gate Stop
  * check running its commands); the run timeout bounds tool calls and tasks, the Stop check's own limit bounds a check.
- * Out of time: `signal` aborts, `stalled` says why. `onModel` hears each model output.
+ * Out of time: `signal` aborts, `stalled` says why. `onModel` hears each model output, with the newest tool it started.
  */
 class StallWatch {
   private readonly ctl = new AbortController();
@@ -472,10 +472,10 @@ class StallWatch {
   private readonly tasks = new Set<string>();
   private partial = "";
   private done = false;
-  private seenModel = false;
+  private seenModel = false; private tool: string | undefined; // tool: the newest tool call this chunk started, for onModel
   stalled: false | "first_output" | "silence" = false;
 
-  constructor(private readonly ms: number, private readonly firstOutputMs: number, private readonly held = () => false, private readonly onModel?: () => void) {
+  constructor(private readonly ms: number, private readonly firstOutputMs: number, private readonly held = () => false, private readonly onModel?: (tool?: string) => void) {
     this.arm();
   }
 
@@ -490,10 +490,10 @@ class StallWatch {
     // A line longer than any event we care about is not kept whole: only its tool blocks matter, and an event
     // that large is mostly a tool result's content.
     if (this.partial.length > PARTIAL_LIMIT) this.partial = "";
-    let model = false;
+    let model = false; this.tool = undefined;
     for (const line of lines) if (this.track(line)) model = true;
     if (!model) return;
-    this.seenModel = true; this.onModel?.(); // onModel: the run's last output time (design 05-restarts)
+    this.seenModel = true; this.onModel?.(this.tool); // onModel: the run's last output and progress time (design 05-restarts)
     this.arm();
   }
 
@@ -511,8 +511,8 @@ class StallWatch {
     let model = event.type === "assistant" || (event.type === "system" && event.subtype === "thinking_tokens");
     const message = event.message as { content?: unknown } | undefined;
     if (!Array.isArray(message?.content)) return model;
-    for (const block of message.content as { type?: unknown; id?: unknown; tool_use_id?: unknown }[]) {
-      if (block?.type === "tool_use" && typeof block.id === "string") this.open.add(block.id);
+    for (const block of message.content as { type?: unknown; id?: unknown; name?: unknown; tool_use_id?: unknown }[]) {
+      if (block?.type === "tool_use") { if (typeof block.id === "string") this.open.add(block.id); if (typeof block.name === "string") this.tool = block.name; }
       if (block?.type === "tool_result") {
         model = true;
         if (typeof block.tool_use_id === "string") this.open.delete(block.tool_use_id);

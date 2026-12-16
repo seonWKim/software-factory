@@ -90,7 +90,7 @@ function feedbackWords(text: string, shortId: (id: string) => string): string | 
 export async function readSchedulesToday(d: Pick<UiDeps, "store" | "clock" | "scanner">): Promise<ApiResult> {
   const { Withholder } = await import("../../ui/withhold.js"); // inside the read, as readScheduleRuns loads its module
   const w = new Withholder(d.scanner);
-  const { shortItemId } = await import("../../core/local-cli-run.js");
+  const { shortItemId } = await import("../../core/local-cli-refs.js");
   // Scanned whole first; a feedback run's JSON is then said in words, any other output is cut.
   const did = async (output: string): Promise<string> => {
     const scanned = await w.plain(output);

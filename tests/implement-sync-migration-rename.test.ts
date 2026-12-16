@@ -31,7 +31,7 @@ function setup(opts: { withTest?: boolean; binaryMention?: boolean } = {}) {
   sh("checkout", "-q", "work");
   const comments: { body: string; marker: string }[] = [];
   const w = {
-    cfg: { repo: { base_branch: "main" }, agent_git_identity: { GIT_AUTHOR_NAME: "bot", GIT_AUTHOR_EMAIL: "b@b", GIT_COMMITTER_NAME: "bot", GIT_COMMITTER_EMAIL: "b@b" } },
+    cfg: { repo: { base_branch: "main" }, agent_git_identity: { name: "bot", email: "b@b" } },
     d: { log: { warn: vi.fn(), info: vi.fn() } },
     git: async (_h: unknown, a: string[]) => sh(...a),
     gitWith: async (_h: unknown, a: string[], env: Record<string, string>) => execFileSync("git", ["-C", dir, ...a], { encoding: "utf8", env: { ...process.env, ...env } }),
