@@ -335,3 +335,65 @@ describe("the implement sync rebuilds generated files (real git, fake model and 
     expect(f.sandbox.execs.some((e) => isGen(e.cmd))).toBe(false);
   });
 });
+
+/**
+ * One merge-check run on the fake sandbox. Since their fork, HEAD (the base) changed `base` and the merged branch
+ * changed `branch`; `conflicts` is what the branch merge leaves unmerged (none: it merges cleanly).
+ */
+async function mergeCheckRun(o: { command?: string[]; fails?: number; base: string[]; branch: string[]; conflicts?: string[] }) {
+  const f = await pipeline({ config: { repo: { ...config.repo, check_commands: [["npm", "test"]] }, coordination: { ...S, ...(o.command ? { generated_command: o.command } : {}) } } });
+  f.sandbox.conflicts = o.conflicts ?? [];
+  if (o.command) f.sandbox.exits = { [o.command.join(" ")]: o.fails ?? 0 };
+  const exec = f.sandbox.exec.bind(f.sandbox);
+  f.sandbox.exec = async (h, cmd, eo) => {
+    const args = cmd.join(" ");
+    const r = await exec(h, cmd, eo);
+    if (o.conflicts?.length && args.includes(" merge --no-ff ")) return { ...r, exit_code: 1 };
+    if (/^git merge-base HEAD origin\//.test(args)) return { ...r, stdout: "fork\n" };
+    const to = args.match(/^git diff --name-only -z --no-renames fork (\S+)$/)?.[1];
+    if (to) return { ...r, stdout: (to === "HEAD" ? o.base : o.branch).map((p) => `${p}\0`).join("") };
+    // The branch side of a conflicted file (MergeIO stage 2): its index entry, then its blob.
+    const listed = args.match(/^git ls-files -s -z -- (\S+)$/)?.[1];
+    if (listed) return { ...r, stdout: `100644 ${"b".repeat(40)} 2\t${listed}\0` };
+    if (args === `git cat-file blob ${"b".repeat(40)}`) return { ...r, stdout: "branch\n" };
+    if (args === "git hash-object -w --stdin") return { ...r, stdout: `${"c".repeat(40)}\n` };
+    return r;
+  };
+  const { item } = await f.store.createWorkItem(issue(7), system);
+  const moved = await f.store.transition({
+    id: item.id, expected_version: item.version, actor: system, reason: "test_setup", patch: {},
+    enqueue: { kind: "merge-check", idempotency_key: "mc-1", input: { merge_check: { base_ref: "main", branches: [`factory/${item.id}`] } } },
+  });
+  if (!moved.ok) throw new Error("setup");
+  expect(await f.w1.tick()).toBe(true);
+  const outcome = (await f.runs(moved.item, "merge-check"))[0]!.outcome;
+  return { commands: f.sandbox.commands, data: outcome?.status === "succeeded" ? outcome.data : {} };
+}
+
+describe("the merge check rebuilds generated files before its checks (fake sandbox)", () => {
+  const order = (commands: string[]) => commands.filter((c) => c === "npm ci" || c === GEN_CMD.join(" ") || c === "npm test");
+
+  it("the base and the branch each changed sources: install, then the command, then the checks", async () => {
+    const r = await mergeCheckRun({ command: GEN_CMD, base: ["src/a.ts"], branch: ["src/b.ts", ...GEN] });
+    expect(order(r.commands)).toEqual(["npm ci", GEN_CMD.join(" "), "npm test"]);
+    expect(r.data.result).toBe("green");
+  });
+
+  it("only one side changed sources, or no generated_command: no rebuild", async () => {
+    expect(order((await mergeCheckRun({ command: GEN_CMD, base: GEN, branch: ["src/b.ts"] })).commands)).toEqual(["npm ci", "npm test"]);
+    expect(order((await mergeCheckRun({ base: ["src/a.ts"], branch: ["src/b.ts"] })).commands)).toEqual(["npm ci", "npm test"]);
+  });
+
+  it("a conflict only in generated files takes the branch side and rebuilds; with no command it stays red", async () => {
+    const r = await mergeCheckRun({ command: GEN_CMD, base: GEN, branch: GEN, conflicts: GEN });
+    expect(order(r.commands)).toEqual(["npm ci", GEN_CMD.join(" "), "npm test"]);
+    expect(r.data.result).toBe("green");
+    expect((await mergeCheckRun({ base: GEN, branch: GEN, conflicts: GEN })).data).toMatchObject({ result: "red", why: "conflict" });
+  });
+
+  it("a failing command is a red result before any check runs", async () => {
+    const r = await mergeCheckRun({ command: GEN_CMD, fails: 4, base: ["src/a.ts"], branch: ["src/b.ts"] });
+    expect(r.data.result).toBe("red");
+    expect(r.commands).not.toContain("npm test");
+  });
+});
