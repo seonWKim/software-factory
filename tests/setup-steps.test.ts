@@ -9,15 +9,13 @@ import { defaultsAsk, terminalAsk } from "../src/cli/handlers/setup/ask.js";
 import { type GuidedState, SETUP_STEPS, runSetup, terminalIo } from "../src/cli/handlers/setup/guided.js";
 import { progressFile } from "../src/cli/handlers/setup/progress.js";
 import { loadConfig } from "../src/load-config.js";
+import { type SetupIo, type SetupStep, runStep } from "../src/cli/handlers/setup/step.js";
 import {
-  type SetupIo,
-  type SetupStep,
   anthropicKeyCheck,
   checkLine,
   doctorChecks,
   markedLine,
   neededSecrets,
-  runStep,
   secretFileStep,
   secretsToPrompt,
 } from "../src/setup.js";

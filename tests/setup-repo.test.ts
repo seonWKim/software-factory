@@ -11,7 +11,7 @@ import { type GuidedState, SETUP_STEPS } from "../src/cli/handlers/setup/guided.
 import { gitOriginUrl } from "../src/cli/support.js";
 import { loadConfig } from "../src/load-config.js";
 import { buildCliWiring } from "../src/cli-wiring.js";
-import { type SetupIo, runStep } from "../src/setup.js";
+import { type SetupIo, runStep } from "../src/cli/handlers/setup/step.js";
 import { tempDir } from "./helpers/temp-dir.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
