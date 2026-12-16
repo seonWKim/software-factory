@@ -66,7 +66,7 @@ async function review(
         ? renderSessionResume(null)
         : await w.withIndex(
           [subject, notes, ciResults(run), `## Diff\n\n\`\`\`diff\n${diff}\n\`\`\``].filter(Boolean).join("\n\n"),
-          specQuery(item),
+          specQuery(item), { kind: "review", allowed_paths: item.allowed_paths },
         ),
       model_class: model,
       output_schema: REVIEW_SCHEMA,
