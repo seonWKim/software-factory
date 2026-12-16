@@ -109,7 +109,7 @@ describe("Stop and the elapsed line", () => {
     fireEvent.click(sendButton());
     fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
     release(json(200, { as_of: AT, total: 1, items: [item], facets: {}, counts: {} }));
-    await screen.findByText(/^Stopped\./, {}, SLOW);
+    await screen.findByText(/^You stopped this answer/, {}, SLOW);
     await new Promise((r) => setTimeout(r, 50));
     expect(fake.sends).toEqual([]);
   });
@@ -554,12 +554,12 @@ describe("Regenerate on the newest reply", () => {
     await ask("Hi");
     expect(regen()).toHaveLength(0);
     fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
-    await screen.findByText(/^Stopped\./, {}, SLOW);
+    await screen.findByText(/^You stopped this answer/, {}, SLOW);
     expect(screen.queryByText(/What you see is all that was written/)).toBeNull();
     hold = false;
     fireEvent.click(regen()[0] as HTMLButtonElement);
     await screen.findByText("This is a build task.", {}, SLOW);
-    expect(screen.queryByText(/^Stopped\./)).toBeNull();
+    expect(screen.queryByText(/^You stopped this answer/)).toBeNull();
     expect(said().getAllByText("Hi")).toHaveLength(1);
     expect(fake.sends.map((x) => x.body.text)).toEqual(["Hi"]);
   });
