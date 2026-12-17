@@ -123,7 +123,8 @@ export async function runSteps(
       result = stopped;
       break;
     }
-    spent(r.usage);
+    // A main call that reports no tokens counts as CHAT_MAX_TOKENS, so the budget always runs out.
+    spent(r.usage && r.usage.input_tokens + r.usage.output_tokens > 0 ? r.usage : undefined);
     if (signal?.aborted) {
       result = stopped;
       break;

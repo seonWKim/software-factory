@@ -565,13 +565,32 @@ describe("chatTurn", () => {
     }
   });
 
-  it("counts CHAT_MAX_TOKENS for a call that reports no usage, so the turn ends", async () => {
-    const noUsage = { text: "", tool_calls: [call("list_areas", {})], usage: undefined } as unknown as Step;
-    const llm = scripted(Array.from({ length: 200 }, () => noUsage));
+  it("summarizes a long session on the cheap class while the turn's call stays on the standard class", async () => {
+    const llm = scripted([{ text: "The owner asked about runs." }, { text: "Here." }]);
+    const { d, store } = await turnDeps(llm);
+    try {
+      const long = Array.from({ length: 80 }, (_, seq) => ({ seq, role: seq % 2 ? "assistant" : "user", content: `${seq} ${"x".repeat(1500)}` }) as const);
+      expect(await store.appendChatMessages("s1", long)).toBe(true);
+      expect(await chatTurn(d, "s1", "the current question")).toMatchObject({ ok: true, reply: "Here." });
+      expect(llm.seen.filter((r) => !r.tools).map((r) => r.model_class)).toEqual(["cheap"]);
+      expect(llm.seen.filter((r) => r.tools).map((r) => r.model_class)).toEqual(["standard"]);
+    } finally {
+      await store.close();
+    }
+  });
+
+  it.each([
+    ["reports no usage", undefined],
+    ["reports usage that sums to zero", { input_tokens: 0, output_tokens: 0, cost_usd: 0 }],
+  ])("counts CHAT_MAX_TOKENS for a call that %s, so the turn ends with an unknown cost", async (_name, usage) => {
+    const step = { text: "", tool_calls: [call("list_areas", {})], usage } as unknown as Step;
+    const llm = scripted(Array.from({ length: 200 }, () => step));
     const { d, store } = await turnDeps(llm);
     try {
       expect(await chatTurn(d, "s1", "Hi")).toMatchObject({ ok: false, reason: "too_many_steps" });
       expect(llm.seen).toHaveLength(Math.ceil(CHAT_TURN_TOKEN_BUDGET / CHAT_MAX_TOKENS));
+      const spend = await store.listChatSpendBetween("2026-11-26", "2026-11-26");
+      expect(spend.find((s) => s.session_id === "s1")).toMatchObject({ cost_usd: null });
     } finally {
       await store.close();
     }
