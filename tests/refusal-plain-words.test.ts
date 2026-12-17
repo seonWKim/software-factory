@@ -24,15 +24,15 @@ describe("plain wording of a refusal code", () => {
     );
   });
 
-  it("returns the wording alone for a code that keeps no detail", () => {
-    for (const code of REFUSAL_CODES.filter((c) => c !== "merge" && c !== "not_allowed")) {
+  it("returns the wording alone for every code", () => {
+    for (const code of REFUSAL_CODES) {
       expect(plainRefusal(code, "`/approve` is refused for wi_abcdef12xyz")).toBe(en[`refusal.${code}`]);
     }
   });
 
-  it("keeps the plain detail of a merge and a grant refusal after the wording", () => {
-    expect(plainRefusal("merge", "the `head` moved")).toBe(`${en["refusal.merge"]}: the head moved`);
-    expect(plainRefusal("not_allowed", "not allowed to merge (approve_merge)")).toBe(`${en["refusal.not_allowed"]}: not allowed to merge (approve_merge)`);
+  it("returns the wording alone for a merge and a grant refusal, whatever the text", () => {
+    expect(plainRefusal("merge", "the `head` moved")).toBe(en["refusal.merge"]);
+    expect(plainRefusal("not_allowed", "not allowed to merge (approve_merge)")).toBe(en["refusal.not_allowed"]);
     expect(plainRefusal("merge", null)).toBe(en["refusal.merge"]);
   });
 

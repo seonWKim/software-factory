@@ -350,7 +350,7 @@ describe("a Merge row whose last Merge came back (the 2026-11-22 screenshot at a
     const alert = await within(r).findByRole("alert");
     expect(alert.closest("[data-row-error]")).toBeTruthy();
     expect(alert.closest("[data-row-menu]")).toBeNull();
-    expect(alert.textContent).toBe(`${en["refusal.merge"]}: d4d15050 could not merge: the head moved`);
+    expect(alert.textContent).toBe(en["refusal.merge"]);
     expect(r.textContent).not.toMatch(/wi_[0-9a-z]+/);
     // The title is still the row's first line.
     expect(r.querySelector("a")!.textContent).toBe("North star in AGENTS.md");
