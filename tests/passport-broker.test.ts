@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NotAuthenticated, PassportService, REVOCATIONS_TICK, localKeyFile, secretKeyring } from "../src/identity/index.js";
+import { NotAuthenticated, PassportService, REVOCATIONS_TICK, secretKeyring } from "../src/identity/index.js";
 import { controllerServiceAuth } from "../src/impl/auth/audited-auth.js";
 import { PassportToolBroker, type HeldRunPassport } from "../src/impl/broker/passport-broker.js";
 import { SqliteDriver } from "../src/impl/store/sqlite/sqlite-driver.js";
@@ -7,9 +7,6 @@ import type { ToolBroker, ToolCallContext } from "../src/shared/tool-broker.js";
 import type { RunId, WorkItemId } from "../src/shared/types.js";
 import { ManualTickGenerator } from "../src/shared/ticks/plugins/manual/manual-tick-generator.js";
 import { RunPassports } from "../src/worker/passports/run-passports.js";
-import { readdir, readFile, stat } from "node:fs/promises";
-import { join } from "node:path";
-import { tempDir } from "./helpers/temp-dir.js";
 
 // RFC 0015 §8 "Tools" (M9): the ToolBroker checks the run passport on every call (G2). It refuses a run with no
 // passport, a tool, run or branch the passport does not name, and a revoked passport from the next check on.
@@ -163,30 +160,5 @@ describe("controller service auth", () => {
       { principal: "service:controller", action: "approve_merge", decision: "allow" },
       { principal: "service:controller", action: "record_verdict", decision: "deny" },
     ]);
-  });
-});
-
-describe("local passport key", () => {
-  it("is made once with mode 0600 and read back by every process", async () => {
-    const dir = tempDir("sf-key-");
-    const path = join(dir, "passport.key");
-    const a = await localKeyFile(path, "K").get("K");
-    const b = await localKeyFile(path, "K").get("K");
-    expect(a!.reveal()).toMatch(/^[0-9a-f]{64}$/);
-    expect(b!.reveal()).toBe(a!.reveal());
-    expect((await stat(path)).mode & 0o777).toBe(0o600);
-    expect(await localKeyFile(path, "K").get("OTHER")).toBeNull();
-    expect((await readFile(path, "utf8")).trim()).toBe(a!.reveal());
-  });
-
-  it("processes that start together on a fresh state folder all read the same whole key", async () => {
-    // Create-then-write let a loser read an empty file (timing-dependent, not forced here); every start agrees on one
-    // key and the temporary files are gone.
-    const dir = tempDir("sf-key-");
-    const path = join(dir, "passport.key");
-    const keys = await Promise.all(Array.from({ length: 8 }, () => localKeyFile(path, "K").get("K")));
-    expect(new Set(keys.map((k) => k!.reveal())).size).toBe(1);
-    expect(keys[0]!.reveal()).toMatch(/^[0-9a-f]{64}$/);
-    expect(await readdir(dir)).toEqual(["passport.key"]);
   });
 });

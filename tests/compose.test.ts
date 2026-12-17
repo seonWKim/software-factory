@@ -25,7 +25,7 @@ async function loaded(capabilities?: Record<string, unknown>): Promise<Loaded> {
   mkdirSync(join(dir, "skills", "a"), { recursive: true });
   writeFileSync(join(dir, "factory.config.json"), JSON.stringify({ ...REAL, store: { type: "sqlite" }, ...(capabilities ? { capabilities } : {}) }));
   mkdirSync(join(dir, "secrets"));
-  writeFileSync(join(dir, "secrets", ".env"), "MYSQL_PASSWORD=pw\nGITHUB_TOKEN=gh\n");
+  writeFileSync(join(dir, "secrets", ".env"), "MYSQL_PASSWORD=pw\nGITHUB_TOKEN=gh\nSF_PASSPORT_KEY=abababababababababababababababababababababababababababababababab\n");
   vi.stubEnv("SOFTWARE_FACTORY_SECRETS_FILE", join(dir, "secrets", ".env"));
   return loadConfig(dir);
 }

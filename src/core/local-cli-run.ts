@@ -8,12 +8,10 @@ import { COORDINATOR_LIMIT_KEY, type CoordinatorLimitAnswer, LIMIT_ALERTS_SCAN, 
 import type { NoteAnswers } from "./request-transition.js";
 import { verdictRefusal } from "../shared/verdict.js";
 import { CONFIRM_COMMAND } from "./interpret.js";
-import { needsDueDate } from "./quick-add.js"; import { projectSlug } from "./projects.js";
-import { type Project } from "../shared/stores/projects.js";
 export { storedProjectCaps } from "./size-cap.js"; // the project's size caps for `approve` (LocalCliDeps.caps), for the CLI handler
-import { ProjectRefused, projectRefusal, shortTaskId, taskLine } from "./tasks.js";
-import type { Task } from "../shared/stores/tasks.js";
-import { NO_PROJECT_KEY, buildTask, createLocalItem, createProjectTask, dependsOnId, localItemOf, recordDependsOn } from "./task-build.js"; import { withDependsOn } from "../shared/stores/coordination.js";
+import { taskLine } from "./tasks.js";
+import { runTaskCommand } from "./local-cli-tasks.js"; import { show } from "./local-cli-show.js"; import { newTaskId, resolveItem, resolveTask, shortItemId } from "./local-cli-refs.js";
+import { NO_PROJECT_KEY, createLocalItem, createProjectTask, dependsOnId, localItemOf, recordDependsOn } from "./task-build.js"; import { withDependsOn } from "../shared/stores/coordination.js";
 import { type DraftTerminal, runScheduleWords } from "./schedule-draft.js";
 import { ANONYMOUS_USER, DEFAULT_CLI_NAME } from "./local-cli-identity.js"; import type { WriteOrigin } from "./authorize.js"; import { CLI_KEY_PREFIX, type CliIdentity } from "../shared/cli-identity.js";
 import { type CliAction as ParsedAction, parseLocalCliArgs } from "./local-cli-parse.js"; import { HELD_CONFIRM_COMMAND } from "../shared/local-commands.js";
@@ -24,19 +22,6 @@ import { type CliAction as ParsedAction, parseLocalCliArgs } from "./local-cli-p
 export type CliAction = ParsedAction | { action: "settle"; command: "approve" | "reject"; value?: string };
 /** `task create`'s last line: what happens to the new item next. */ export const CREATE_NEXT_STEP = "triage queued; you'll be asked to approve the plan";
 const UI_PORT = 4310; // `ui.port` unset: compose.ts DEFAULT_UI_PORT, which core cannot import
-
-/** One project as `project` prints it: `+slug`, its name, and `archived` for an archived one. */
-const projectLine = (p: Project) => [`+${p.slug}`, p.name, ...(p.archived_at === null ? [] : ["archived"])].join("\t");
-
-/** The store write's ProjectRefused as a failed result (its reason), anything else thrown again. */
-async function orRefused(fail: (line: string) => CliResult, run: () => Promise<CliResult>): Promise<CliResult> {
-  try {
-    return await run();
-  } catch (err) {
-    if (err instanceof ProjectRefused) return fail(err.message);
-    throw err;
-  }
-}
 
 export interface LocalCliDeps extends DraftTerminal { // DraftTerminal: `schedule draft` and `improve`'s model, scanner and y/N ask
   store: Pick<
@@ -69,44 +54,12 @@ export interface LocalCliDeps extends DraftTerminal { // DraftTerminal: `schedul
 
 export interface CliResult { code: number; lines: string[] }
 
-/** A work item's short ID, as the dashboard shows it: the 8 hex characters after `wi_`; any other ID as it is. */
-export const shortItemId = (id: string): string => /^wi_([0-9a-f]{8})/.exec(id)?.[1] ?? id;
 /** The reply's ` with +paths <path>...`: the paths an `/approve`, `/retry` or `/resolve` note adds to the item's allowed paths, read as the controller will; "" when it adds none. */
 function newPathsClause(text: string, command: string, item: WorkItem): string {
   const read = parseCommandPaths(withoutCommandWord(text, command), command);
   const added = "refuse" in read ? [] : read.paths.filter((p) => !isCovered(p, item.allowed_paths));
   return added.length === 0 ? "" : ` with +paths ${added.join(" ")}`;
 }
-/**
- * The item a token names, for `task show`, every item command and `help` (design 05-sources, short IDs): the token, `wi_`
- * optional, is a prefix of its ID; one with no hex after `wi_` reads nothing. None or several (listed) is a refusal.
- */
-export async function resolveItem(store: Pick<FactoryStore, "findWorkItemIds" | "getWorkItem">, token: string): Promise<WorkItem | CliResult> {
-  const rest = token.replace(/^wi_/, "");
-  const ids = /[0-9a-f]/.test(rest) ? await store.findWorkItemIds(`wi_${rest}`) : [];
-  const item = ids.length === 1 ? await store.getWorkItem(ids[0]!) : null;
-  return item ?? { code: 1, lines: ids.length > 1 ? [`${token} names ${ids.length} work items; give more of its ID:`, ...ids.map((id) => `  ${id}\t${shortItemId(id)}`)] : [`no work item ${token}`] };
-}
-
-/**
- * The task a token names, for every task command (design 02-tasks, short task IDs): its exact ID, else a prefix of 8 or
- * more lowercase hex characters or dashes, `tk_` optional, of exactly one task's ID. None or several (listed) is a refusal.
- */
-export async function resolveTask(store: Pick<FactoryStore, "getTask" | "findTaskIds">, token: string): Promise<Task | CliResult> {
-  const exact = await store.getTask(token);
-  if (exact) return exact;
-  const rest = token.replace(/^tk_/, "");
-  const ids = /^[0-9a-f-]{8,}$/.test(rest) ? await store.findTaskIds(`tk_${rest}`) : [];
-  const tasks = (await Promise.all(ids.map((id) => store.getTask(id)))).filter((t): t is Task => t !== null);
-  if (tasks.length === 1) return tasks[0]!;
-  return { code: 1, lines: tasks.length > 1 ? [`${token} names ${tasks.length} tasks; give more of its ID:`, ...tasks.map((t) => `  ${shortTaskId(t.id)}\t${t.title}\t${t.id}`)] : [`No task ${token}`] };
-}
-
-/** A new task's ID in the dashboard's format (web/src/views/tasks/shared.ts `newId`): `tk_` and the new ID's characters without dashes, 32 hex for a UUID. */
-const newTaskId = (d: Pick<LocalCliDeps, "newId">) => `tk_${d.newId().replace(/-/g, "")}`;
-
-/** The most items, and the most open tasks, `task list` reads. */ export const TASK_LIST_LIMIT = 200;
-
 export async function runLocalCli(d: LocalCliDeps, a: CliAction): Promise<CliResult> {
   const fail = (line: string): CliResult => ({ code: 1, lines: [line] });
   const user = d.identity.user;
@@ -140,113 +93,8 @@ export async function runLocalCli(d: LocalCliDeps, a: CliAction): Promise<CliRes
       if (dep) await recordDependsOn(d.store, item, dep);
       return created(item.id);
     }
-    case "build": {
-      const t = await resolveTask(d.store, a.id);
-      if ("lines" in t) return t;
-      const r = await buildTask(d.store, t.id, await d.project(), user);
-      if (!r.ok) return fail(r.reason);
-      if (r.created) await claim();
-      return { code: 0, lines: [r.created ? `built ${t.id} as ${r.item.id}` : `${t.id} was already built as ${r.item.id}`] };
-    }
-    case "add":
-      return orRefused(fail, async () => {
-        const task = await d.store.addTask({ ...a.task, id: newTaskId(d), created_by: user });
-        await claim();
-        return { code: 0, lines: [taskLine(task), ...(a.unread?.length ? [`Not understood, kept in the title: ${a.unread.join(", ")}`] : [])] };
-      });
-    case "done": {
-      const t = await resolveTask(d.store, a.id);
-      if ("lines" in t) return t;
-      const r = await d.store.completeTask(t.id);
-      if (!r.ok) return fail(`no task ${t.id}`);
-      const done = r.completed ? `done ${t.id}` : `${t.id} was already done`;
-      return { code: 0, lines: [done, ...(r.next ? [`next: ${taskLine(r.next)}`] : [])] };
-    }
-    case "reopen": {
-      const t = await resolveTask(d.store, a.id);
-      if ("lines" in t) return t;
-      const r = await d.store.reopenTask(t.id);
-      if (!r.ok) return fail(r.reason === "next_done" ? `${t.id}'s next occurrence ${r.next.id} is done: reopen that one first` : `no task ${t.id}`);
-      if (!r.reopened) return { code: 0, lines: [`${t.id} was not done`] };
-      return { code: 0, lines: [`reopened ${t.id}`, ...(r.removed_next ? [`removed its next occurrence ${r.removed_next}`] : [])] };
-    }
-    case "edit":
-      return orRefused(fail, async () => {
-        const t = await resolveTask(d.store, a.id);
-        if ("lines" in t) return t;
-        const r = await d.store.updateTask(t.id, a.edit);
-        if (r.ok) return { code: 0, lines: [`edited ${taskLine(r.task)}`, ...(a.unread?.length ? [`Not understood, kept in the title: ${a.unread.join(", ")}`] : [])] };
-        if (r.reason === "needs_due_date") return fail(needsDueDate(r.recurrence));
-        return fail(r.reason === "done" ? `${t.id} is done: a done task cannot be edited` : `no task ${t.id}`);
-      });
-    case "delete": {
-      const t = await resolveTask(d.store, a.id);
-      if ("lines" in t) return t;
-      const r = await d.store.deleteTask(t.id);
-      if (r.ok) return { code: 0, lines: [`deleted ${t.id}`, ...(r.detached.length > 0 ? [`detached done sub-tasks: ${r.detached.map((t) => t.id).join(", ")}`] : [])] };
-      if (r.reason === "open_sub_tasks") return fail(`${t.id} has open sub-tasks: ${r.sub_tasks.map((s) => s.id).join(", ")}; complete or delete them first`);
-      return fail(`no task ${t.id}`);
-    }
-    case "sub":
-      return orRefused(fail, async () => {
-        const parent = await resolveTask(d.store, a.parent);
-        if ("lines" in parent) return parent;
-        const r = await d.store.addSubTask(parent.id, { ...a.task, id: newTaskId(d), created_by: user });
-        if (r.ok) {
-          await claim();
-          return { code: 0, lines: [taskLine(r.task)] };
-        }
-        return fail(r.reason === "nested" ? `${parent.id} is a sub-task: a sub-task cannot have sub-tasks` : `no task ${parent.id}`);
-      });
-    case "list": {
-      if (a.project !== undefined) {
-        // A task project's slug, never the repository `owner/name` the settings commands' --project takes.
-        const project = await d.store.getProjectBySlug(projectSlug(a.project) ?? "");
-        if (project === null) return fail(projectRefusal(a.project, "not_found"));
-        if (project.archived_at !== null) return fail(projectRefusal(project.slug, "archived"));
-        const open = await d.store.listTasks(TASK_LIST_LIMIT);
-        const links = await d.store.listTaskProjectSlugs(open.map((t) => t.id));
-        const tasks = open.filter((t) => links[t.id]?.includes(project.slug));
-        return { code: 0, lines: tasks.length === 0 ? [`no open tasks in +${project.slug}`] : tasks.map((t) => taskLine(t, links[t.id] ?? [])) };
-      }
-      const items = (await d.store.listWorkItems(TASK_LIST_LIMIT)).filter((i) => i.source.type === "local");
-      const tasks = await d.store.listTasks(TASK_LIST_LIMIT);
-      const links = await d.store.listTaskProjectSlugs(tasks.map((t) => t.id));
-      const lines = items.length === 0 ? ["no local work items"] : items.map((i) => [i.id, shortItemId(i.id), i.title ?? "", i.stage, i.blocked_reason ?? "-"].join("\t"));
-      // Plain tasks in their own section after the work items (design 02-tasks), only when there are any.
-      return { code: 0, lines: tasks.length === 0 ? lines : [...lines, "", "Tasks", ...tasks.map((t) => taskLine(t, links[t.id] ?? []))] };
-    }
-    case "task_project": {
-      const project = await d.store.getProjectBySlug(a.slug);
-      if (project === null) return fail(projectRefusal(a.slug, "not_found"));
-      const t = await resolveTask(d.store, a.id);
-      if ("lines" in t) return t;
-      if (!a.add) {
-        const removed = await d.store.removeTaskFromProject(project.id, t.id);
-        return { code: 0, lines: [removed ? `took ${t.id} out of +${a.slug}` : `${t.id} was not in +${a.slug}`] };
-      }
-      const r = await d.store.addTaskToProject(project.id, t.id);
-      if (!r.ok) return fail(r.reason === "task_not_found" ? `no task ${t.id}` : projectRefusal(a.slug, r.reason === "archived" ? "archived" : "not_found"));
-      if (r.changed) await claim();
-      return { code: 0, lines: [r.changed ? `added ${t.id} to +${a.slug}` : `${t.id} was already in +${a.slug}`] };
-    }
-    case "task_move": {
-      const from = await d.store.getProjectBySlug(a.from);
-      if (from === null) return fail(projectRefusal(a.from, "not_found"));
-      const to = await d.store.getProjectBySlug(a.to);
-      if (to === null) return fail(projectRefusal(a.to, "not_found"));
-      const t = await resolveTask(d.store, a.id);
-      if ("lines" in t) return t;
-      const r = await d.store.moveTaskToProject(t.id, from.id, to.id);
-      if (!r.ok) {
-        if (r.reason === "task_not_found") return fail(`no task ${t.id}`);
-        return fail(r.reason === "not_linked" ? `${t.id} was not in +${a.from}` : projectRefusal(a.to, r.reason === "archived" ? "archived" : "not_found"));
-      }
-      if (r.changed) await claim();
-      return { code: 0, lines: [r.changed ? `moved ${t.id} from +${a.from} to +${a.to}` : `${t.id} was already moved from +${a.from} to +${a.to}`] };
-    }
-    case "project":
-      return runProject(d, a, fail, claim);
+    case "build": case "add": case "done": case "reopen": case "edit": case "delete": case "sub": case "list": case "task_project": case "task_move": case "project":
+      return runTaskCommand(d, a, fail, claim);
     case "schedule": // A write first claims the owner, as every write does, and is refused for anyone else.
       return runScheduleWords(d, a.command, user, async () => (await claim()) === user);
     case "show": {
@@ -362,86 +210,4 @@ async function storeLimitAnswer(
     ? `leaves ${COORDINATOR_LIMIT_KEY} as it is, so coordinator cycles stay stopped until the UTC day ends`
     : `sets ${COORDINATOR_LIMIT_KEY} to ${usd(limit.set_usd)}, so coordinator cycles run again once today's coordinator spend is below it`;
   return { code: 0, lines: [`stored \`${cli} ${command}${value !== null ? ` ${value}` : ""}\` on the coordinator limit question as ${user} (command ${row.seq}); the factory applies it shortly and ${next}`] };
-}
-
-/** `factory project <verb>`: the task projects' store methods, a slug looked up active or archived. */
-async function runProject(
-  d: LocalCliDeps, a: Extract<CliAction, { action: "project" }>, fail: (line: string) => CliResult, claim: () => Promise<unknown>,
-): Promise<CliResult> {
-  const ok = (...lines: string[]): CliResult => ({ code: 0, lines });
-  if (a.verb === "list") {
-    const projects = await d.store.listProjects(a.archived ? "archived" : "active");
-    return ok(...(projects.length === 0 ? [a.archived ? "no archived projects" : "no projects"] : projects.map(projectLine)));
-  }
-  if (a.verb === "create") {
-    const r = await d.store.createProject({ id: `pj_${d.newId()}`, name: a.name, created_by: d.identity.user });
-    if (!r.ok) return fail(r.reason === "invalid_name" ? r.error : `project "${r.project.slug}" exists already${r.project.archived_at === null ? "" : " (archived)"}`);
-    await claim();
-    return ok(projectLine(r.project));
-  }
-  const project = await d.store.getProjectBySlug(a.slug);
-  if (project === null) return fail(projectRefusal(a.slug, "not_found"));
-  await claim();
-  switch (a.verb) {
-    case "rename": {
-      const r = await d.store.renameProject(project.id, a.name);
-      if (r.ok) return ok(`renamed +${a.slug} to ${projectLine(r.project)}`);
-      return fail(r.reason === "invalid_name" ? r.error : r.reason === "slug_taken" ? `project "${r.project.slug}" exists already` : projectRefusal(a.slug, "not_found"));
-    }
-    case "archive":
-    case "restore": {
-      const r = a.verb === "archive" ? await d.store.archiveProject(project.id) : await d.store.restoreProject(project.id);
-      if (!r.ok) return fail(projectRefusal(a.slug, "not_found"));
-      const done = a.verb === "archive" ? "archived" : "restored";
-      return ok(r.changed ? `${done} +${a.slug}` : `+${a.slug} was already ${a.verb === "archive" ? "archived" : "active"}`);
-    }
-    case "delete": {
-      const r = await d.store.deleteProject(project.id);
-      if (!r.ok) return fail(projectRefusal(a.slug, "not_found"));
-      return ok(`deleted +${a.slug}`, ...(r.unlinked.length > 0 ? [`took out its tasks: ${r.unlinked.join(", ")}`] : []));
-    }
-  }
-}
-
-/** A run line's note while its run waits for a host test slot (design 09-dashboard-item-runs). */
-const TEST_SLOT_WAIT = "waiting for a test slot";
-
-const SHOW_TIME = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); // local, no seconds, no zone
-const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
-
-/** `task show`: the item in plain words, or with `--json` its raw rows as one object (the CLI's `--json` forms print the stored fields). */
-async function show(d: LocalCliDeps, item: WorkItem, json: true | undefined): Promise<string[]> {
-  if (!json) return showLines(d, item);
-  const [phases, runs, messages] = await Promise.all([d.store.listPhases(item.id), d.store.listRuns(item.id), d.store.listItemMessages(item.id)]);
-  return [JSON.stringify({ item, runs, phases, messages }, null, 2)];
-}
-
-/** An item's state in the dashboard's words (`LocalCliDeps.waiting`); with no such function, its stage and blocked reason without the code's underscores. */
-async function stateWords(d: LocalCliDeps, item: WorkItem): Promise<string> {
-  return (await d.waiting?.(item)) ?? [cap(item.stage.toLowerCase()), item.blocked_reason?.replace(/_/g, " ")].filter(Boolean).join(", ");
-}
-
-async function showLines(d: LocalCliDeps, item: WorkItem): Promise<string[]> {
-  const out: string[] = [`${item.title ?? ""}  (${shortItemId(item.id)})`, await stateWords(d, item), ""];
-  if (item.change_ref !== null) out.push(`Change ${item.change_ref}`, "");
-  out.push("Plan");
-  if (item.done_criteria === null) out.push("  (no plan yet)", `  Problem: ${item.problem}`);
-  else {
-    out.push(`  Problem: ${item.problem}`, "  Done criteria:", ...item.done_criteria.map((c) => `    - ${c}`));
-    out.push(`  Desired output: ${item.desired_output ?? "-"}`, `  Scope: ${item.scope ?? "-"}`, `  Allowed paths: ${item.allowed_paths.join(", ")}`);
-  }
-  out.push("", "Sub-tasks");
-  const subs = await d.store.listPhases(item.id);
-  if (subs.length === 0) out.push("  (none)");
-  for (const p of subs) out.push(`  ${p.phase ?? "-"}. ${shortItemId(p.id)}\t${p.title ?? ""}\t${await stateWords(d, p)}`);
-  out.push("", "Runs");
-  const runs = await d.store.listRuns(item.id);
-  if (runs.length === 0) out.push("  (none)");
-  const waits = new Set(runs.length > 0 ? await d.store.listTestSlotWaits() : []); // the store's waiting rows (worker_test_slots), so every worker shows the same wait
-  for (const r of runs) out.push(`  ${cap(r.kind)}, ${r.status}, try ${r.attempt + 1}${waits.has(r.id) ? `, ${TEST_SLOT_WAIT}` : ""}`);
-  out.push("", "Messages");
-  const messages = await d.store.listItemMessages(item.id);
-  if (messages.length === 0) out.push("  (none)");
-  for (const m of messages) out.push(`  [${m.seq}] ${SHOW_TIME.format(new Date(m.created_at))}`, ...m.body.split("\n").map((l) => `    ${l}`));
-  return out;
 }

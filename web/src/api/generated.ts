@@ -102,6 +102,11 @@ export type AutomationRunOutput = { "state": "cancelled" | "saved" | "scheduled"
 /** Answer an accepted suggestion's confirm card (id: its held write): confirm first checks every stored step (the browse guards, the secret rule, a value for each input or select, the egress scanner); a refused step answers 409 naming its step number and nothing is handed over. Then it queues the run as one pending run and hands its steps and values to the selected step browser, which runs them in the owner's own Chrome: state running with run_id once a source claimed the run, else 409 with the reason; a step that types into a field needs a value in values (by step number, from 1), else the owner is asked and nothing runs; a secret is never typed. save_task saves the steps as one task (tasks.create); save_schedule stores one schedule (ID automation-<id>, daily at 09:00 in the machine's zone) whose each occurrence posts this card again for its own Confirm; cancel runs nothing. 404 for an unknown id, 409 when already answered, or when no step browser (plugins.step_browser) or no activity source is on (day.select-source, or plugins.activity_source), 503 with no acting user. (POST /api/v1/automation/:id/run, permission owner) */
 export const automationRun = (token: string, input: AutomationRunInput, signal?: AbortSignal) => { const { id: _id, ...rest } = input; return postJson<AutomationRunOutput & { error?: string }>(`/api/v1/automation/${encodeURIComponent(input.id)}/run`, token, rest, signal); };
 
+export type BrowserReadInput = { "url": string };
+export type BrowserReadOutput = { "url": string; "status": number | null; "site": "local" | "allowed" | "other"; "text": string };
+/** Open one http or https page in the selected browser backend (headless until Chrome is added) and answer its final URL, its HTTP status, its site (local for localhost, allowed for a browser.allow host, other for any other site) and its text. The page opens in a fresh profile that is removed after the call; a write the page makes (a form submit, or any request that is not GET or HEAD) goes only to localhost and the browser.allow hosts, and is dropped elsewhere. A page off localhost and the allow list sends nothing to localhost, a private address or an allow-list host; WebSockets go only to localhost and the allow list. 400 for a URL that is not http or https, carries credentials or text the egress scanner flags, or is, redirects to or resolves to a private, link-local or metadata address off the allow list; 403 for anyone but the owner, 404 while browser.backend is none. (POST /api/v1/browser/read, permission owner) */
+export const browserRead = (token: string, input: BrowserReadInput, signal?: AbortSignal) => postJson<BrowserReadOutput & { error?: string }>("/api/v1/browser/read", token, input, signal);
+
 export type CalendarConnectInput = { "plugin": string; "own_client"?: boolean; "write"?: boolean; "values"?: { [key: string]: unknown } };
 export type CalendarConnectOutput = { [key: string]: unknown };
 /** Connect a calendar plugin (plugin), with write access when write is true; own_client: true sends the plugin's own client secrets as values. 202 with the consent URL while it signs in; 400, 403 (not the owner) and 404 as the handler answers. (POST /api/v1/calendar/connect, permission owner) */
@@ -634,7 +639,7 @@ export type RunsListOutput = { [key: string]: unknown };
 /** The runs of a window (1h, 6h, 24h or 7d; the default is the handler's), each with who holds it and until when, never its fencing token, and its attempts (host, slot, start, end, test-slot waits and holds); 400 for a window it does not take. (GET /api/v1/runs, permission read) */
 export const runsList = (input: RunsListInput): Promise<RunsListOutput> => getJson<RunsListOutput>("/api/v1/runs" + query(input));
 
-export type SchedulesAddInput = { "id": string; "title"?: string; "cadence"?: string; "spec"?: string; "zone"?: string; "action"?: string; "body"?: string; "instruction"?: string; "url"?: string; "skip_when_busy"?: boolean; "token_cap"?: number; "run_cap_usd"?: number | null; "daily_cap_usd"?: number | null; "run_now"?: boolean };
+export type SchedulesAddInput = { "id": string; "title"?: string; "cadence"?: string; "spec"?: string; "zone"?: string; "action"?: string; "body"?: string; "instruction"?: string; "url"?: string; "skip_when_busy"?: boolean; "token_cap"?: number; "grants"?: Array<string>; "run_cap_usd"?: number | null; "daily_cap_usd"?: number | null; "run_now"?: boolean };
 export type SchedulesAddOutput = { "schedule": { [key: string]: unknown } };
 /** Store a new schedule; run_now true stores it due now. (POST /api/v1/schedules/add, permission owner) */
 export const schedulesAdd = (token: string, input: SchedulesAddInput, signal?: AbortSignal) => postJson<SchedulesAddOutput & { error?: string }>("/api/v1/schedules/add", token, input, signal);
@@ -649,7 +654,7 @@ export type SchedulesDraftOutput = { "proposal": { [key: string]: unknown } };
 /** Draft a schedule from words with the Ask model; stores nothing. (POST /api/v1/schedules/draft, permission owner) */
 export const schedulesDraft = (token: string, input: SchedulesDraftInput, signal?: AbortSignal) => postJson<SchedulesDraftOutput & { error?: string }>("/api/v1/schedules/draft", token, input, signal);
 
-export type SchedulesEditInput = { "id": string; "title"?: string; "cadence"?: string; "spec"?: string; "zone"?: string; "action"?: string; "body"?: string; "instruction"?: string; "url"?: string; "skip_when_busy"?: boolean; "token_cap"?: number; "run_cap_usd"?: number | null; "daily_cap_usd"?: number | null };
+export type SchedulesEditInput = { "id": string; "title"?: string; "cadence"?: string; "spec"?: string; "zone"?: string; "action"?: string; "body"?: string; "instruction"?: string; "url"?: string; "skip_when_busy"?: boolean; "token_cap"?: number; "grants"?: Array<string>; "run_cap_usd"?: number | null; "daily_cap_usd"?: number | null };
 export type SchedulesEditOutput = { "schedule": { [key: string]: unknown } };
 /** Change only the fields given; null clears a USD cap. (POST /api/v1/schedules/edit, permission owner) */
 export const schedulesEdit = (token: string, input: SchedulesEditInput, signal?: AbortSignal) => postJson<SchedulesEditOutput & { error?: string }>("/api/v1/schedules/edit", token, input, signal);
@@ -668,16 +673,6 @@ export type SchedulesListInput = { [key: string]: never };
 export type SchedulesListOutput = { "schedules": Array<{ [key: string]: unknown }> };
 /** Every schedule, Check a page ones too, as stored, with skip_when_busy and repeats (its cadence in words). (GET /api/v1/schedules, permission read) */
 export const schedulesList = (input: SchedulesListInput): Promise<SchedulesListOutput> => getJson<SchedulesListOutput>("/api/v1/schedules" + query(input));
-
-export type SchedulesPauseInput = { "id": string };
-export type SchedulesPauseOutput = { "schedule": { [key: string]: unknown } };
-/** Pause a schedule: none of its slots fire. (POST /api/v1/schedules/pause, permission owner) */
-export const schedulesPause = (token: string, input: SchedulesPauseInput, signal?: AbortSignal) => postJson<SchedulesPauseOutput & { error?: string }>("/api/v1/schedules/pause", token, input, signal);
-
-export type SchedulesResumeInput = { "id": string };
-export type SchedulesResumeOutput = { "schedule": { [key: string]: unknown } };
-/** Resume a paused schedule at its first slot after now. (POST /api/v1/schedules/resume, permission owner) */
-export const schedulesResume = (token: string, input: SchedulesResumeInput, signal?: AbortSignal) => postJson<SchedulesResumeOutput & { error?: string }>("/api/v1/schedules/resume", token, input, signal);
 
 export type SchedulesRunInput = { "id": string };
 export type SchedulesRunOutput = { "schedule": { [key: string]: unknown } };
@@ -743,6 +738,16 @@ export type SettingsWriteInput = { "action"?: string; "key"?: string; "value"?: 
 export type SettingsWriteOutput = { "ok": boolean; "lines": Array<string>; "item"?: string; "branch"?: string };
 /** Set or reset a settable key (globally or for a project), file an edit of a file-only key, or store the project's label. (POST /api/v1/settings, permission owner) */
 export const settingsWrite = (token: string, input: SettingsWriteInput, signal?: AbortSignal) => postJson<SettingsWriteOutput & { error?: string }>("/api/v1/settings", token, input, signal);
+
+export type SetupStateInput = { [key: string]: never };
+export type SetupStateOutput = { "steps": Array<{ "name": string; "title": string; "why": string; "secret": boolean; "questions": Array<{ "id": string; "kind": string; "prompt": string; "options": Array<string>; "default": string; "when"?: { "id": string; "is": string } }> }>; "done": Array<string> };
+/** Every step of factory setup in order (name, title, why, whether it handles secrets, its questions with their defaults) and the steps already done. (GET /api/v1/setup, permission read) */
+export const setupState = (input: SetupStateInput): Promise<SetupStateOutput> => getJson<SetupStateOutput>("/api/v1/setup" + query(input));
+
+export type SetupStepInput = { "name": string; "answers"?: { [key: string]: unknown } };
+export type SetupStepOutput = { "ok": boolean; "line": string; "stop": boolean; "lines": Array<string>; "done": Array<string> };
+/** Run one non-secret setup step with its answers by question id; an unanswered question takes its default. Secret steps run only in a terminal (npm run setup). (POST /api/v1/setup/step, permission owner) */
+export const setupStep = (token: string, input: SetupStepInput, signal?: AbortSignal) => postJson<SetupStepOutput & { error?: string }>("/api/v1/setup/step", token, input, signal);
 
 export type SpendReadInput = { "from"?: string; "to"?: string; "limit"?: string; "offset"?: string };
 export type SpendReadOutput = { [key: string]: unknown };
@@ -850,8 +855,8 @@ export type TasksReopenOutput = { "task_id": string; "reopened": boolean; "remov
 export const tasksReopen = (token: string, input: TasksReopenInput, signal?: AbortSignal) => postJson<TasksReopenOutput & { error?: string }>("/api/v1/tasks/reopen", token, input, signal);
 
 export type TasksSubInput = { "parent": string; "id": string; "words": string };
-export type TasksSubOutput = { "task": { [key: string]: unknown } };
-/** Add a sub-task from quick-add words under a parent task, as `factory task sub`, under the caller's id, so a retry adds one. 400 for words the parser refuses or an unknown or archived project; 404 for an unknown parent; 409 when the parent is itself a sub-task. (POST /api/v1/tasks/sub, permission owner) */
+export type TasksSubOutput = { "task": { [key: string]: unknown }; "unread": Array<string> };
+/** Add a sub-task from quick-add words under a parent task, as `factory task sub`, under the caller's id, so a retry adds one. unread lists the day words kept in the title. 400 for words the parser refuses or an unknown or archived project; 404 for an unknown parent; 409 when the parent is itself a sub-task. (POST /api/v1/tasks/sub, permission owner) */
 export const tasksSub = (token: string, input: TasksSubInput, signal?: AbortSignal) => postJson<TasksSubOutput & { error?: string }>("/api/v1/tasks/sub", token, input, signal);
 
 export type UnreviewedMergesListInput = { "limit"?: string };

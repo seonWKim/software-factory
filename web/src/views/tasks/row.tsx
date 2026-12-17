@@ -1,4 +1,4 @@
-import { AlignLeft, Folder, ListPlus, RotateCcw, Trash2 } from "lucide-react";
+import { AlignLeft, Folder, ListPlus, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { type KeyboardEvent, useContext, useRef, useState } from "react";
 import { API, type TaskRow, postTaskBuild } from "../../api.js";
@@ -48,7 +48,7 @@ function useBuild(task: TaskRow, token: string | null) {
         setError(r.error);
         return;
       }
-      announceStatus(t("tasks.inIntake", { title: task.title, id: r.work_item_id }));
+      announceStatus(t("tasks.inIntake", { title: task.title }));
       await client.invalidateQueries({ queryKey: [API.tasks] });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -108,6 +108,7 @@ function TaskCard({ task, overdue: inOverdue = false, sub = false, date = null }
   const items: MenuItem[] = done
     ? [{ label: t("tasks.reopen"), icon: RotateCcw, action: "reopen", item: task.id, disabled: action.busy, onSelect: () => void reopen() }]
     : [
+        { label: t("tasks.editItem"), icon: Pencil, shortcut: "e", action: "edit", item: task.id, onSelect: () => setMode("edit") },
         { label: t("tasks.description"), icon: AlignLeft, onSelect: () => setMode("description") },
         ...(parent === null ? [{ label: t("tasks.addSub"), icon: ListPlus, onSelect: () => setMode("sub") }] : []),
         { label: t("tasks.projectsItem"), icon: Folder, onSelect: () => setMode("projects") },

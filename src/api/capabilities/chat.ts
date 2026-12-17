@@ -22,18 +22,10 @@
 // chat.continue (design 04-chat-agent) resumes a turn that stopped on too_many_steps or model_cut_off from its stored trajectory,
 // under the same turn id and turn runner (turnRunner) as chat.send: its refusals (404, 409, 503) call no model and change no row.
 
-import type { ChatDeps, ChatTurnResult } from "../../core/chat-agent.js";
-import type { AgentStep } from "../../core/chat-steps.js";
-import type { AppearanceInput } from "../../core/chat-appearance.js";
-import type { SuggestionAnswerInput } from "../../core/chat-agent-tools.js";
-import { SETUP_MISSING, isSetupMissing } from "../../shared/policy.js";
-import { withoutContext } from "../../shared/chat-context.js"; import { shown } from "../../core/chat-reply-words.js"; import type { ItemDecisionFields } from "../../shared/item-decision.js";
-import { type Declared, type TextStream, callCapability, callWrite, declare, refuse, registryWrite, streamed } from "../registry.js";
-import { type ObjectSchema, array, boolean, bytes, integer, jsonObject, nullable, number, object, oneOf, optional, string } from "../schema.js";
-import { SUGGESTIONS } from "./suggestions.js";
-
-const OUTCOMES = ["answered", "refused", "failed"] as const;
-type Outcome = (typeof OUTCOMES)[number];
+import { type Declared, declare, refuse, streamed } from "../registry.js";
+import { array, boolean, bytes, integer, jsonObject, nullable, number, object, oneOf, optional, string } from "../schema.js";
+import { HELD, NO_MODEL, STARTERS_EACH, SUGGESTIONS_READ, type StarterItem, TURN_OUTPUT, askModel, sendToCoordinator, turnRunner } from "./chat-turn.js";
+import { CHAT_PREVIEW_MAX, decisionOf, itemDetail, previewOf, withItems } from "./chat-items.js";
 
 /** chat.send's largest body: 5 images of 5 MB as base64 (4/3 larger) and the text around them (core/attachments.ts
  *  MAX_CHAT_IMAGES and MAX_IMAGE_BYTES, which refuse each image by name; this only stops a body too large to read). */
@@ -42,6 +34,7 @@ export const CHAT_SEND_MAX_BODY = 5 * Math.ceil((5 * 1024 * 1024 * 4) / 3) + 102
 /** chat.turns' answer when no limit is given. */
 export const CHAT_TURNS_LIMIT = 50;
 
+<<<<<<< HEAD
 /** The longest preview chat.turns gives, its ellipsis included. */
 const CHAT_PREVIEW_MAX = 120;
 
@@ -247,6 +240,8 @@ async function turnRunner(
   };
 }
 
+=======
+>>>>>>> 063d3b645f68ed16387c989d281f9d4b65a63fdb
 export const CHAT: readonly Declared[] = [
   declare({
     id: "chat.send", area: "chat",
@@ -491,109 +486,3 @@ export const CHAT: readonly Declared[] = [
     },
   }),
 ];
-/** chat.send to the coordinator (design 05-coordinator): the owner's line is stored in the Factory thread; the controller's coordinator answers it there. */
-async function sendToCoordinator(c: Ctx, text: string) {
-  const [{ randomUUID }, { FACTORY_THREAD }, { postToThread }] = await Promise.all([import("node:crypto"), import("../../shared/stores/chat.js"), import("../../core/factory-thread.js")]);
-  if (text.trim() === "") return refuse(400, "Nothing was sent: the message has no text.");
-  if (!(await c.d.scanner.scan("ui", text)).clean) return refuse(400, "The message was withheld: it looks like it holds a secret.");
-  await postToThread(c.d.store, [{ role: "user", content: text }]);
-  return { turn_id: `ct_${randomUUID()}`, session_id: FACTORY_THREAD, outcome: "answered" as const };
-}
-
-/** chat.starters: at most STARTERS_EACH rows of each source; it looks through the SUGGESTIONS_READ newest suggestions. */
-const STARTERS_EACH = 2, SUGGESTIONS_READ = 100;
-/** The items.list row fields chat.starters reads (src/ui/api.ts items). */
-interface StarterItem { id: string; title: string | null; item_phase: string; blocked_on: string | null; updated_at: string; reason_code?: string | null }
-
-/**
- * The Ask model's name as the config file gives it to the one selected Model plugin: the plugin's own models, else the
- * file's `models`. Null when nothing names it, or when several plugins are selected, since any of them may answer.
- */
-async function askModel(c: Ctx): Promise<string | null> {
-  const settings = c.d.settings;
-  if (!settings?.ask?.llm) return null;
-  const [{ settingsSources }, { CHAT_MODEL_CLASS }] = await Promise.all([import("../../ui/capabilities-api.js"), import("../../core/chat-agent.js")]);
-  const selected = (await settingsSources(settings)).providers.filter((p) => p.interface === "llm" && p.selected);
-  if (selected.length !== 1) return null;
-  const models = selected[0]!.models ?? (settings.base.file.models as Readonly<Record<string, string>> | undefined);
-  return models?.[CHAT_MODEL_CLASS] ?? null;
-}
-
-/** The item detail fields chat.decision reads (src/ui/api.ts item). */
-export interface ChatItemDetail {
-  item: { id: string; title: string | null; why: { next_actor?: string } & Record<string, unknown>; stage?: string; merge?: { enabled: boolean; reason?: string | null } | null; has_changes?: boolean };
-  thread: readonly { role: string; kind: string; body: string }[];
-  commands: readonly Record<string, unknown>[];
-  spec: { in_short: string | null } | null;
-  proposals: readonly { id: string; commands: readonly { line: string }[] }[];
-  /** What the owner is asked to do (shared/item-decision.ts), as the item page reads it. */
-  decision: ItemDecisionFields;
-}
-
-/** One item's detail as the item API answers it, or its refusal. */
-async function itemDetail(c: Ctx, id: string) {
-  const { answerOf, api } = await import("../../ui/api.js");
-  return answerOf<ChatItemDetail>(await api(c.d, new URL(`http://chat/api/v1/items/${encodeURIComponent(id)}`)));
-}
-
-/** The ids of the read items a reply names, by short id or exact title (design 04-chat-agent, cards). */
-export function namedIn(reply: string, read: readonly ReadItem[]): string[] {
-  return read.filter((it) => reply.includes(shortOf(it.id)) || (it.title !== null && it.title !== "" && reply.includes(it.title))).map((it) => it.id);
-}
-
-/**
- * The item cards of a turn (design 04-chat-agent, 09-dashboard-chat-replies): the first 8 of the items the turn's show_cards
- * calls or its reply named (`shown`, by short or full id) that one of its reads returned and that need the owner; no call, no card. Two or more of them that the owner may merge are one bulk card; each other one that waits for the owner is a card.
- * Everything a card shows comes from the item's stored detail, never from the model's text. The 8 are counted before the groups.
- */
-export async function itemCards(read: readonly ReadItem[], shown: readonly string[], detail: (id: string) => Promise<ChatItemDetail | { status: number }>) {
-  const wanted = new Set(shown.map(shortOf));
-  const named = read.filter((it) => it.needs && wanted.has(shortOf(it.id))).slice(0, CARDS_MAX);
-  const details = async (rows: readonly ReadItem[]) =>
-    (await Promise.all(rows.map((it) => detail(it.id)))).filter((d): d is ChatItemDetail => !("status" in d));
-  const [toMerge, others] = await Promise.all([details(named.filter((it) => it.merge)), details(named.filter((it) => !it.merge))]);
-  // The detail is newer than the read: an item merged or started meanwhile is in neither group.
-  const merges = toMerge.filter((d) => d.item.merge?.enabled === true);
-  const bulk = merges.length >= 2 ? merges : [];
-  const cards = [...toMerge.filter((d) => !bulk.includes(d)), ...others].filter((d) => d.item.why.next_actor === "human");
-  if (cards.length === 0 && bulk.length === 0) return undefined;
-  return {
-    cards: cards.map((d) => {
-      const { title, why, in_short, evidence, commands } = decisionOf(d);
-      return { id: d.item.id, title, why, in_short, evidence, commands };
-    }),
-    ...(bulk.length > 0 && { bulk: { command: "merge", rows: bulk.map((d) => ({ id: d.item.id, title: d.item.title, why: { ...d.item.why } })) } }),
-  };
-}
-
-const TURNS_READ = 500;
-/** A reopened chat's item cards: each answered turn's stored item ids, rebuilt as chat.send builds them, under that turn's last reply without tool calls. */
-async function withItems<M extends { role?: unknown; created_at?: unknown; tool_calls?: unknown }>(c: Ctx, session_id: string, messages: readonly M[]): Promise<M[]> {
-  const turns = (await c.d.store.listChatTurns(TURNS_READ)).filter((t) => t.session_id === session_id && t.status === "answered" && t.item_ids?.length && t.finished_at !== null);
-  const cards = new Map<M, unknown>();
-  await Promise.all(turns.map(async (t) => {
-    const reply = messages.findLast((m) => m.role === "assistant" && !(m.tool_calls as unknown[] | undefined)?.length && String(m.created_at) >= t.created_at && String(m.created_at) <= t.finished_at!);
-    const items = reply && await itemCards(t.item_ids!.map((id) => ({ id, title: null, merge: true, needs: true })), t.item_ids!, (id) => itemDetail(c, id)).catch(() => undefined);
-    if (items) cards.set(reply, items);
-  }));
-  return messages.map((m) => (cards.has(m) ? { ...m, items: cards.get(m) } : m));
-}
-
-/** A command refusal in the thread (marker `factory:refused:`): it answers a command, so it is no evidence for a wait. */
-const isRefusal = (m: { kind: string; body: string }) => m.kind === "refused" || m.body.includes(" was not applied");
-
-/**
- * The chat's decision from the item detail: the why as the question, In short and the newest factory message (not a
- * refusal) as evidence, the commands as the buttons, the pending proposals' typed lines, and the item's own decision
- * (its advice and main action). The item API gives Merge apart from its commands (`merge`), so an item the owner may
- * merge has it here as its first command. Ids stay data: the page shows none of them.
- */
-export function decisionOf(d: ChatItemDetail) {
-  const latest = [...d.thread].reverse().find((m) => m.role === "factory" && !isRefusal(m));
-  return {
-    waiting: d.item.why.next_actor === "human", title: d.item.title, why: { ...d.item.why }, in_short: d.spec?.in_short ?? null, evidence: latest?.body ?? null,
-    commands: [...(d.item.merge?.enabled === true ? [{ name: "merge", allowed: true, reason: null }] : []), ...d.commands.map((x) => ({ ...x }))], proposals: d.proposals.map((p) => ({ id: p.id, lines: p.commands.map((x) => x.line) })),
-    ...d.decision,
-    stage: d.item.stage ?? null, merge: d.item.merge ? { enabled: d.item.merge.enabled, reason: d.item.merge.reason ?? null } : null, has_changes: d.item.has_changes === true,
-  };
-}

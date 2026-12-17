@@ -5,7 +5,7 @@
 import { realpathSync } from "node:fs"; import { mkdir, readFile, readdir, realpath, stat, writeFile } from "node:fs/promises";
 import { availableParallelism, hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { goldenConfig, toolGrantsConfig } from "./core/config.js"; import { type FactoryConfig } from "./shared/config-types.js"; import { cliUserConfig } from "./shared/cli-user-config.js";
+import { goldenConfig, toolGrantsConfig } from "./core/config.js"; import { pageReader, selectBrowser } from "./browser/setup.js"; import { type FactoryConfig } from "./shared/config-types.js"; import { cliUserConfig } from "./shared/cli-user-config.js";
 import type { ProjectRef } from "./shared/project.js";
 import { routineQueue, scheduledAction } from "./core/controller-deps.js"; import { goldenMergeGate } from "./controller/golden-gate/merge-gate.js";
 import { agentAction } from "./controller/units/schedule/plugins/agent/agent-action.js";
@@ -66,7 +66,7 @@ import { startPackMcpServer } from "./impl/runner/pack-mcp-client.js";
 import { PackGuidance } from "./impl/capability/project-guidance.js";
 import { ImportedSkills } from "./impl/capability/imported-skills-guidance.js";
 import { LearnedRules, joinGuidance } from "./core/learned-rules.js";
-import { checkToolchainEnv, codeVersion, expandHome, readRestarts, uiCommandsActor, uiUserId, workerIndexBase } from "./config-values.js";
+import { checkToolchainEnv, codeVersion, expandHome, readRestarts, uiCommandsActor, uiPort, uiUserId, workerIndexBase } from "./config-values.js";
 import { type Loaded, extraDenyRunner, loadConfig, localProject, resolvedConfig, sandboxEnforcement } from "./load-config.js";
 import { reviewReplay } from "./golden-replay.js"; import { goldenReplay } from "./golden.js";
 import { brokerGuard, skillImproveWiring } from "./skill-evals.js";
@@ -220,7 +220,7 @@ export async function build(
   const selected = await p.forge(github, { store, clock, log: new ConsoleLogger(clock, "forge"), credentials });
   const { forge, links } = forgeRoles(selected, selected ?? (await createPlugin(registry, "forge", "local", { ...base, github })));
   // Identity (RFC 0015 §8, M9): service and run passports, and the audit of every authorize decision.
-  const identity = await startProcessIdentity(loaded, store, clock);
+  const identity = await startProcessIdentity(store, clock, secrets);
   // Every person's command, whatever its origin, by the one owner check, one authz_audit row per decision (passport `none`).
   const auth = new OwnerAuth(store);
   // Suggests a command for a plain-language comment; never changes state (design §4). The worker pool's improve
@@ -327,7 +327,7 @@ export async function build(
     broker: guarded, local, passports,
     scanner, storage, llm,
     ...credentialPresence(credentialCheck),
-    clock, config,
+    clock, config, browser: pageReader(await selectBrowser(loaded, { ...base, clock }, createPlugin, scanner, uiPort(loaded.file.ui))), // the Browser tool's backend; null (browser.backend none): no Browser tool (design 05-browser)
     prompts: loaded.prompts,
     log: new ConsoleLogger(clock, "worker"),
     toolEnv: baseEnv(), host_exec: runProcess, // the restart run's command, on the host in the base checkout (design 04-gate-commands)
@@ -404,12 +404,12 @@ export function modelCredentialDialog(loaded: Pick<Loaded, "registry" | "plugins
 /** WorkerDeps.modelCredential from a modelCredentialCheck; none when it is null. */
 const credentialPresence = (check: (() => Promise<string | null>) | null) => (check ? { modelCredential: async () => (await check()) === null } : {});
 
-/** This process's Identity on the store's database, its key in the state folder (denied to agents). */
-export async function startProcessIdentity(loaded: Loaded, store: FactoryStore, clock: Clock): Promise<IdentityRuntime> {
+/** This process's Identity on the store's database, signed with the SecretStore's SF_PASSPORT_KEY. */
+export async function startProcessIdentity(store: FactoryStore, clock: Clock, secrets: SecretStore): Promise<IdentityRuntime> {
   const log = new ConsoleLogger(clock, "identity");
   return startIdentity({
     db: storeSql(store),
-    stateDir: loaded.stateDir,
+    secrets,
     onError: (schedule, err) => log.error("identity tick failed", { step: schedule, error: errorText(err) }),
   });
 }
@@ -474,7 +474,7 @@ export async function buildUiParts(loaded: Loaded, opts: { identity: CliIdentity
   };
   // The owner check for "Resume now", approve_tool and the page's command checks (approve_spec, approve_merge), with no
   // forge call. Each command decision is audited (passport `none`); a page's read-only check only when refused (`check`).
-  const identity = await startProcessIdentity(loaded, store, clock);
+  const identity = await startProcessIdentity(store, clock, secrets);
   const auth = new OwnerAuth(store);
   const onProject = async (user_id: UserId, action: AuthAction, readOnly = false): Promise<AuthDecision> => {
     const project = await settings.resolveProject();
@@ -492,7 +492,7 @@ export async function buildUiParts(loaded: Loaded, opts: { identity: CliIdentity
   };
   // The mode switch, the auto-merge tier and a loosening change need approve_merge on the project (design 08-settings), as the Merge button.
   settings.mayApproveMerge = async () => refusalOf(await onProject(opts.identity.user, "approve_merge"));
-  settings.sandbox = () => sandboxEnforcement(loaded); // `mode auto` needs the OS sandbox, as from the CLI (design 05-sandbox.md)
+  settings.sandbox = () => sandboxEnforcement(loaded); settings.browser = await selectBrowser(loaded, { ...p.base, clock }, createPlugin, scanner, uiPort(loaded.file.ui)); // `mode auto` needs the OS sandbox, as from the CLI (design 05-sandbox.md); browser.read's backend, null: 404 (design 05-browser)
   settings.editFile = configWriter({ loaded, store, sandbox: sbx, now: () => clock.now().toISOString(), actor: opts.identity.user, loadConfig, project: async () => (await settings.resolveProject())?.key ?? null });
   settings.calendar = (await import("./ui/calendar-api.js")).uiCalendar(loaded, {
     store, actor: settings.actor, clock, base: settings.base, connect: async (r) => (await import("./setup.js")).connectCalendar(r),
@@ -562,7 +562,7 @@ export async function buildSessionParts(loaded: Loaded): Promise<SessionParts> {
   const store = await p.store(secrets, clock);
   await store.migrate();
   const [scanner, { credentials, api: github }, sandbox] = [await p.scanner(secrets), await p.githubAccess({ secrets, clock }), await p.sandbox()];
-  const auth = new OwnerAuth(store), identity = await startProcessIdentity(loaded, store, clock);
+  const auth = new OwnerAuth(store), identity = await startProcessIdentity(store, clock, secrets);
   const brokerDeps: BrokerDeps = { github, credentials, secrets, store, scanner, clock };
   const broker = await createPlugin(registry, "broker", sel.broker, { ...base, ...brokerDeps });
   const local = await p.localRoute({ broker, sandbox }, brokerDeps);

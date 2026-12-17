@@ -1281,6 +1281,98 @@
         }
       }
     },
+    "/api/v1/browser/read": {
+      "post": {
+        "operationId": "browser.read",
+        "summary": "Open one http or https page in the selected browser backend (headless until Chrome is added) and answer its final URL, its HTTP status, its site (local for localhost, allowed for a browser.allow host, other for any other site) and its text. The page opens in a fresh profile that is removed after the call; a write the page makes (a form submit, or any request that is not GET or HEAD) goes only to localhost and the browser.allow hosts, and is dropped elsewhere. A page off localhost and the allow list sends nothing to localhost, a private address or an allow-list host; WebSockets go only to localhost and the allow list. 400 for a URL that is not http or https, carries credentials or text the egress scanner flags, or is, redirects to or resolves to a private, link-local or metadata address off the allow list; 403 for anyone but the owner, 404 while browser.backend is none.",
+        "tags": [
+          "browser"
+        ],
+        "x-permission": "owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "url"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "site": {
+                      "type": "string",
+                      "enum": [
+                        "local",
+                        "allowed",
+                        "other"
+                      ]
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "url",
+                    "status",
+                    "site",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/calendar/connect": {
       "post": {
         "operationId": "calendar.connect",
@@ -11417,6 +11509,12 @@
                   "token_cap": {
                     "type": "number"
                   },
+                  "grants": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
                   "run_cap_usd": {
                     "anyOf": [
                       {
@@ -11674,6 +11772,12 @@
                   "token_cap": {
                     "type": "number"
                   },
+                  "grants": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
                   "run_cap_usd": {
                     "anyOf": [
                       {
@@ -11910,142 +12014,6 @@
                   },
                   "required": [
                     "schedules"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Refused",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/schedules/pause": {
-      "post": {
-        "operationId": "schedules.pause",
-        "summary": "Pause a schedule: none of its slots fire.",
-        "tags": [
-          "schedules"
-        ],
-        "x-permission": "owner",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "id"
-                ],
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "schedule": {
-                      "type": "object"
-                    }
-                  },
-                  "required": [
-                    "schedule"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Refused",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/schedules/resume": {
-      "post": {
-        "operationId": "schedules.resume",
-        "summary": "Resume a paused schedule at its first slot after now.",
-        "tags": [
-          "schedules"
-        ],
-        "x-permission": "owner",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "id"
-                ],
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "schedule": {
-                      "type": "object"
-                    }
-                  },
-                  "required": [
-                    "schedule"
                   ],
                   "additionalProperties": false
                 }
@@ -12994,6 +12962,231 @@
                   },
                   "required": [
                     "hosts"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/setup": {
+      "get": {
+        "operationId": "setup.state",
+        "summary": "Every step of factory setup in order (name, title, why, whether it handles secrets, its questions with their defaults) and the steps already done.",
+        "tags": [
+          "setup"
+        ],
+        "x-permission": "read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "why": {
+                            "type": "string"
+                          },
+                          "secret": {
+                            "type": "boolean"
+                          },
+                          "questions": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "kind": {
+                                  "type": "string"
+                                },
+                                "prompt": {
+                                  "type": "string"
+                                },
+                                "options": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "default": {
+                                  "type": "string"
+                                },
+                                "when": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "is": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "is"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "kind",
+                                "prompt",
+                                "options",
+                                "default"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "title",
+                          "why",
+                          "secret",
+                          "questions"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "done": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "steps",
+                    "done"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/setup/step": {
+      "post": {
+        "operationId": "setup.step",
+        "summary": "Run one non-secret setup step with its answers by question id; an unanswered question takes its default. Secret steps run only in a terminal (npm run setup).",
+        "tags": [
+          "setup"
+        ],
+        "x-permission": "owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "answers": {
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "line": {
+                      "type": "string"
+                    },
+                    "stop": {
+                      "type": "boolean"
+                    },
+                    "lines": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "done": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "line",
+                    "stop",
+                    "lines",
+                    "done"
                   ],
                   "additionalProperties": false
                 }
@@ -14869,7 +15062,7 @@
     "/api/v1/tasks/sub": {
       "post": {
         "operationId": "tasks.sub",
-        "summary": "Add a sub-task from quick-add words under a parent task, as `factory task sub`, under the caller's id, so a retry adds one. 400 for words the parser refuses or an unknown or archived project; 404 for an unknown parent; 409 when the parent is itself a sub-task.",
+        "summary": "Add a sub-task from quick-add words under a parent task, as `factory task sub`, under the caller's id, so a retry adds one. unread lists the day words kept in the title. 400 for words the parser refuses or an unknown or archived project; 404 for an unknown parent; 409 when the parent is itself a sub-task.",
         "tags": [
           "tasks"
         ],
@@ -14911,10 +15104,17 @@
                   "properties": {
                     "task": {
                       "type": "object"
+                    },
+                    "unread": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     }
                   },
                   "required": [
-                    "task"
+                    "task",
+                    "unread"
                   ],
                   "additionalProperties": false
                 }

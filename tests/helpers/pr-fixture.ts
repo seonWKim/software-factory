@@ -13,6 +13,7 @@ import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./fakes/runner
 import { FakeForge } from "./fakes/forge.js";
 import { FakeSource } from "./fakes/source.js";
 import { newStore } from "./store.js";
+import { requestThenTick } from "./request-then-tick.js";
 
 export const bob: ExternalIdentity = { provider: "github", subject: "2", login: "bob" };
 
@@ -63,7 +64,7 @@ export async function factory(script: ConstructorParameters<typeof FakeRunner>[0
     await controller.tickIntake();
   };
   const work = async () => {
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   const item = async (n: number) => store.getWorkItemBySource("github_issue", `o/r#${n}`);

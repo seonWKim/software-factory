@@ -329,7 +329,7 @@ describe("cleanup.enabled", () => {
 describe("handler discovery", () => {
   it("finds the run-folder, branch and process handlers, one folder each, a process stopping before its folder goes", async () => {
     const names = (await discoverHandlers()).map((h) => h.name);
-    expect(names).toEqual(expect.arrayContaining(["process", "agent-temp", "run-folder", "branch"]));
+    expect(names).toEqual(expect.arrayContaining(["process", "agent-temp", "golden-results", "run-folder", "branch"]));
     expect(names.indexOf("process")).toBeLessThan(names.indexOf("run-folder"));
     expect(names.indexOf("agent-temp")).toBeLessThan(names.indexOf("run-folder"));
   });
@@ -553,6 +553,53 @@ describe("agent-temp handler", () => {
     m.clock.advance(2 * HOUR);
     expect(labels((await m.cleaner().sweep()).removed)).toContain(`agent temp folder ${path}`);
     expect(existsSync(path)).toBe(false);
+  });
+});
+
+describe("golden-results handler", () => {
+  /** Points the OS temp folder at a new folder holding one replay folder last changed at the fake clock's time. */
+  function withGolden(m: Machine) {
+    const tmp = tempDir("sf-cleanup-golden-tmp-", { real: true });
+    const old = process.env.TMPDIR;
+    process.env.TMPDIR = tmp;
+    const path = join(tmp, "software-factory-golden", "run_abc", "0");
+    mkdirSync(path, { recursive: true });
+    writeFileSync(join(path, "result.json"), "x".repeat(4096));
+    const at = m.clock.now();
+    for (const p of [path, join(path, ".."), join(path, "result.json")]) utimesSync(p, at, at);
+    return { run: join(tmp, "software-factory-golden", "run_abc"), restore: () => { if (old === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = old; } };
+  }
+
+  it("lists each run id folder with no item and its newest change time, and removes it, a gone one is no error", async () => {
+    const m = await machine();
+    const g = withGolden(m);
+    try {
+      const h = await handler("golden-results");
+      const listed = await h.list(m.env);
+      expect(listed.map((r) => r.key)).toEqual([g.run]);
+      expect(listed[0]!.item_id).toBeNull();
+      expect(listed[0]!.idle_since).toBe(m.clock.now().getTime());
+      expect(h.accepts(listed[0]!)).toBe(true);
+      expect((await h.cleanup(listed[0]!, m.env)).bytes).toBeGreaterThan(0);
+      expect(existsSync(g.run)).toBe(false);
+      await expect(h.cleanup(listed[0]!, m.env)).resolves.toBeDefined();
+      expect(await h.list(m.env)).toEqual([]);
+    } finally { g.restore(); }
+  });
+
+  it("stays for keep_hours, then goes; a second pass finds nothing new", async () => {
+    const m = await machine();
+    const g = withGolden(m);
+    try {
+      const label = `golden replay results ${g.run}`;
+      m.clock.advance(23 * HOUR);
+      expect(keptReason(await m.cleaner().sweep(), label)).toContain("cleanup.keep_hours");
+      expect(existsSync(g.run)).toBe(true);
+      m.clock.advance(2 * HOUR);
+      expect(labels((await m.cleaner().sweep()).removed)).toContain(label);
+      expect(existsSync(g.run)).toBe(false);
+      expect(labels((await m.cleaner().sweep()).removed)).not.toContain(label);
+    } finally { g.restore(); }
   });
 });
 

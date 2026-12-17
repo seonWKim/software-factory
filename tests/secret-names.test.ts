@@ -1,13 +1,12 @@
-// The passport key in the secret file, phase 1 (design 08-permissions): the env-file plugin declares SF_PASSPORT_KEY,
-// setup makes or copies it, and the migrate passport key step keeps it and passport.key in step.
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+// The passport key in the secret file (design 08-permissions): the env-file plugin declares SF_PASSPORT_KEY, setup
+// writes it and never passport.key, and the migrate passport key step moves an old passport.key into it.
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import migrate from "../src/cli/handlers/migrate/migrate.command.js";
 import type { CommandContext } from "../src/cli/command.js";
 import { PASSPORT_KEY } from "../src/identity/index.js";
-import { PASSPORT_KEY_STEP, passportKeyCheck } from "../src/identity/plugins/local/local-key.js";
-import { parseEnvFile } from "../src/impl/secrets/env-file-secret-store.js";
+import { PASSPORT_KEY_PLAIN, PASSPORT_KEY_STEP, passportKeyCheck } from "../src/impl/secrets/passport-key-step.js";
 import { type Loaded, loadConfig } from "../src/load-config.js";
 import { Plugins } from "../src/plugin-set.js";
 import { declaredSecretNames } from "../src/plugins.js";
@@ -57,18 +56,22 @@ async function runMigrate(loaded: Loaded, args: string[]): Promise<{ code: numbe
   return { code, out };
 }
 
+const pendingOf = async (loaded: Loaded): Promise<string[]> =>
+  (JSON.parse((await runMigrate(loaded, ["--status", "--json"])).out[0]!) as { pending: string[] }).pending;
+
 const noKeyIn = (lines: readonly string[], ...keys: (string | null)[]) => {
   for (const k of keys) if (k) for (const l of lines) expect(l).not.toContain(k);
 };
 
-describe("setup keeps the secret file and passport.key in step", () => {
-  it("neither holds a key: one random 32-byte hex key in SF_PASSPORT_KEY and passport.key (0600)", async () => {
+describe("setup writes SF_PASSPORT_KEY only", () => {
+  it("an empty value: one random 32-byte hex key in SF_PASSPORT_KEY, and no passport.key", async () => {
     const f = await fixture("SF_PASSPORT_KEY=\n");
     const lines = await setup(f.loaded);
     const key = f.secretValue();
     expect(key).toMatch(HEX_KEY);
-    expect(f.keyValue()).toBe(key);
-    expect(statSync(f.keyFile).mode & 0o777).toBe(0o600);
+    expect(existsSync(f.keyFile)).toBe(false);
+    expect(readdirSync(f.loaded.stateDir)).not.toContain("passport.key");
+    expect(lines).toContain("   made a new passport key in SF_PASSPORT_KEY");
     noKeyIn(lines, key);
     // A second setup changes nothing.
     const before = f.snapshot();
@@ -76,39 +79,44 @@ describe("setup keeps the secret file and passport.key in step", () => {
     expect(f.snapshot()).toEqual(before);
   });
 
-  it("passport.key alone: left unchanged, and no key written to the secret file", async () => {
-    const f = await fixture("", KEY_A);
+  it("an empty value with a passport.key: copies it into SF_PASSPORT_KEY and leaves the file for migrate", async () => {
+    const f = await fixture("SF_PASSPORT_KEY=\n", KEY_A);
     const lines = await setup(f.loaded);
+    expect(f.secretValue()).toBe(KEY_A);
     expect(f.keyValue()).toBe(KEY_A);
-    expect(f.secretValue() ?? "").toBe("");
-    expect(lines.join("\n")).toContain("npm run migrate");
+    expect(lines).toContain("   copied passport.key into SF_PASSPORT_KEY");
     noKeyIn(lines, KEY_A);
   });
 
-  it("SF_PASSPORT_KEY alone: passport.key written from it (0600)", async () => {
+  it("a set value is left alone, with or without a passport.key", async () => {
     const f = await fixture(`SF_PASSPORT_KEY=${KEY_B}\n`);
     await setup(f.loaded);
-    expect(f.keyValue()).toBe(KEY_B);
     expect(f.secretValue()).toBe(KEY_B);
-    expect(statSync(f.keyFile).mode & 0o777).toBe(0o600);
-  });
-
-  it("different values: setup overwrites neither", async () => {
-    const f = await fixture(`SF_PASSPORT_KEY=${KEY_B}\n`, KEY_A);
-    await setup(f.loaded);
-    expect([f.secretValue(), f.keyValue()]).toEqual([KEY_B, KEY_A]);
+    expect(existsSync(f.keyFile)).toBe(false);
+    const g = await fixture(`SF_PASSPORT_KEY=${KEY_B}\n`, KEY_A);
+    const lines = await setup(g.loaded);
+    expect([g.secretValue(), g.keyValue()]).toEqual([KEY_B, KEY_A]);
+    expect(lines.join("\n")).toContain("npm run migrate");
+    noKeyIn(lines, KEY_A, KEY_B);
   });
 });
 
 describe("the migrate passport key step", () => {
-  it("--status --json lists the step in pending while the two differ, and not once they agree", async () => {
+  it("--status --json lists the step while passport.key holds a key SF_PASSPORT_KEY lacks, and not once it holds it", async () => {
     const f = await fixture("SF_PASSPORT_KEY=\n", KEY_A);
-    const status = await runMigrate(f.loaded, ["--status", "--json"]);
-    expect(status.code).toBe(0);
-    expect((JSON.parse(status.out[0]!) as { pending: string[] }).pending).toContain(PASSPORT_KEY_STEP);
+    expect(await pendingOf(f.loaded)).toContain(PASSPORT_KEY_STEP);
     writeFileSync(f.loaded.secretsFile, `SF_PASSPORT_KEY=${KEY_A}\n`);
-    const agreed = await runMigrate(f.loaded, ["--status", "--json"]);
-    expect((JSON.parse(agreed.out[0]!) as { pending: string[] }).pending).not.toContain(PASSPORT_KEY_STEP);
+    expect(await pendingOf(f.loaded)).not.toContain(PASSPORT_KEY_STEP);
+  });
+
+  it("no passport.key: nothing pending, and apply changes nothing", async () => {
+    const f = await fixture(`SF_PASSPORT_KEY=${KEY_B}\n`);
+    expect(await pendingOf(f.loaded)).not.toContain(PASSPORT_KEY_STEP);
+    const before = f.snapshot();
+    const r = await runMigrate(f.loaded, ["--no-drain"]);
+    expect(r.code).toBe(0);
+    expect(f.snapshot()).toEqual(before);
+    expect(existsSync(f.keyFile)).toBe(false);
   });
 
   it("--dry-run prints the step and changes no file", async () => {
@@ -121,39 +129,30 @@ describe("the migrate passport key step", () => {
     noKeyIn(r.out, KEY_A);
   });
 
-  it("apply copies passport.key into SF_PASSPORT_KEY, reads it back and exits 0", async () => {
+  it("apply copies passport.key into SF_PASSPORT_KEY, reads it back, deletes passport.key and exits 0", async () => {
     const f = await fixture("OTHER=x\nSF_PASSPORT_KEY=\n", KEY_A);
     const r = await runMigrate(f.loaded, ["--no-drain"]);
     expect(r.code).toBe(0);
     expect(f.secretValue()).toBe(KEY_A);
-    expect(f.keyValue()).toBe(KEY_A);
+    expect(existsSync(f.keyFile)).toBe(false);
     expect(readFileSync(f.loaded.secretsFile, "utf8")).toContain("OTHER=x\n");
-    expect(r.out).toContain(`${PASSPORT_KEY_STEP}: done: copy passport.key into SF_PASSPORT_KEY; both hold the same key`);
+    expect(r.out).toContain(`${PASSPORT_KEY_STEP}: done: copy passport.key into SF_PASSPORT_KEY, then delete passport.key`);
     noKeyIn(r.out, KEY_A);
+    expect(await pendingOf(f.loaded)).not.toContain(PASSPORT_KEY_STEP);
   });
 
-  it("apply writes passport.key (0600) from SF_PASSPORT_KEY when only the secret file holds it", async () => {
-    const f = await fixture(`SF_PASSPORT_KEY=${KEY_B}\n`);
+  it("apply deletes a passport.key that SF_PASSPORT_KEY already holds", async () => {
+    const f = await fixture(`SF_PASSPORT_KEY=${KEY_A}\n`, KEY_A);
     const r = await runMigrate(f.loaded, ["--no-drain"]);
     expect(r.code).toBe(0);
-    expect(f.keyValue()).toBe(KEY_B);
-    expect(statSync(f.keyFile).mode & 0o777).toBe(0o600);
-  });
-
-  it("apply makes one new key in both when neither holds one", async () => {
-    const f = await fixture("SF_PASSPORT_KEY=\n");
-    const r = await runMigrate(f.loaded, ["--no-drain"]);
-    expect(r.code).toBe(0);
-    expect(f.secretValue()).toMatch(HEX_KEY);
-    expect(f.keyValue()).toBe(f.secretValue());
-    noKeyIn(r.out, f.keyValue());
+    expect(f.secretValue()).toBe(KEY_A);
+    expect(existsSync(f.keyFile)).toBe(false);
   });
 
   it("different values: pending, and migrate refuses with exit 1 and changes no file", async () => {
     const f = await fixture(`SF_PASSPORT_KEY=${KEY_B}\n`, KEY_A);
     const before = f.snapshot();
-    const status = await runMigrate(f.loaded, ["--status", "--json"]);
-    expect((JSON.parse(status.out[0]!) as { pending: string[] }).pending).toContain(PASSPORT_KEY_STEP);
+    expect(await pendingOf(f.loaded)).toContain(PASSPORT_KEY_STEP);
     const dry = await runMigrate(f.loaded, ["--dry-run"]);
     expect(dry.out.some((l) => l.startsWith(`${PASSPORT_KEY_STEP}: pending: would refuse`))).toBe(true);
     const r = await runMigrate(f.loaded, ["--no-drain"]);
@@ -177,8 +176,7 @@ describe("the migrate passport key step", () => {
   it("no secret file: the step is off, not pending, and holds no update", async () => {
     const f = await fixture("", KEY_A);
     rmSync(f.loaded.secretsFile);
-    const status = await runMigrate(f.loaded, ["--status", "--json"]);
-    expect((JSON.parse(status.out[0]!) as { pending: string[] }).pending).not.toContain(PASSPORT_KEY_STEP);
+    expect(await pendingOf(f.loaded)).not.toContain(PASSPORT_KEY_STEP);
     const r = await runMigrate(f.loaded, ["--no-drain"]);
     expect(r.code).toBe(0);
     expect(r.out.some((l) => l.startsWith(`${PASSPORT_KEY_STEP}: off`))).toBe(true);
@@ -202,15 +200,25 @@ describe("the declared name, setup's prompt and doctor", () => {
     expect(neededSecrets(f.loaded, false).map((d) => d.name)).not.toContain(PASSPORT_KEY);
   });
 
-  it("doctor prints one SF_PASSPORT_KEY line: ok when both agree, else a FAIL naming npm run migrate, never a value", async () => {
+  it("doctor prints one SF_PASSPORT_KEY line, ok when the key is set and 32 characters or more, whatever passport.key holds", async () => {
     const f = await fixture(`SF_PASSPORT_KEY=${KEY_B}\n`, KEY_A);
     const on = { enforced: true, why: "" };
     const checks = await doctorChecks(f.loaded, { github: false, sandbox: async () => ({ reads: on, writes: on, network: on }) });
     const lines = checks.filter((c) => c.msg.includes(PASSPORT_KEY));
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatchObject({ ok: false, fix: "run npm run migrate" });
+    expect(lines[0]).toMatchObject({ ok: true });
     noKeyIn(checks.map((c) => c.msg), KEY_A, KEY_B);
-    writeFileSync(f.loaded.secretsFile, `SF_PASSPORT_KEY=${KEY_A}\n`);
-    expect(await passportKeyCheck(f.loaded, PASSPORT_KEY, parseEnvFile)).toMatchObject({ ok: true, msg: "SF_PASSPORT_KEY and passport.key hold the same key" });
+    writeFileSync(f.loaded.secretsFile, `SF_PASSPORT_KEY=${"c".repeat(32)}\n`);
+    expect((await passportKeyCheck(f.loaded.secretsFile, PASSPORT_KEY)).ok).toBe(true);
+  });
+
+  it("an empty or short SF_PASSPORT_KEY is not ok, with its own plain sentence; the value never shows", async () => {
+    const none = await passportKeyCheck((await fixture("", KEY_A)).loaded.secretsFile, PASSPORT_KEY);
+    expect(none).toMatchObject({ ok: false, plain: PASSPORT_KEY_PLAIN.none });
+    noKeyIn([none.msg, none.fix ?? "", none.plain ?? ""], KEY_A);
+    const shortKey = "d".repeat(31);
+    const short = await passportKeyCheck((await fixture(`SF_PASSPORT_KEY=${shortKey}\n`)).loaded.secretsFile, PASSPORT_KEY);
+    expect(short).toMatchObject({ ok: false, plain: PASSPORT_KEY_PLAIN.short });
+    noKeyIn([short.msg, short.fix ?? "", short.plain ?? ""], shortKey);
   });
 });

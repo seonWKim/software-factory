@@ -8,7 +8,7 @@ import { PassportToolBroker } from "../../src/impl/broker/passport-broker.js";
 import { FakeClock } from "../../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../../src/impl/egress/pattern-egress-scanner.js";
 import type { EgressScanner, ScanResult } from "../../src/shared/egress-scanner.js";
-import type { SecretStore } from "../../src/shared/secret-store.js";
+import type { Secret, SecretName, SecretStore } from "../../src/shared/secret-store.js";
 import type { ToolBroker, ToolDescriptor, ToolResult } from "../../src/shared/tool-broker.js";
 import { type Contexts, type PluginKind, REGISTRY, type Registry, INTEGRATION_KINDS, withPlugin } from "../../src/plugins.js";
 import { fakeRepoLookup } from ".././helpers/fakes/config.js";
@@ -74,7 +74,12 @@ describe("plugin registry: integrations switch at runtime, and nothing else does
 });
 
 describe("plugin registry: guards can be switched", () => {
-  class TestSecrets extends MapSecrets {}
+  /** MapSecrets with a 40-character SF_PASSPORT_KEY, so Identity starts. */
+  class TestSecrets extends MapSecrets {
+    override async get(name: SecretName): Promise<Secret | null> {
+      return name === "SF_PASSPORT_KEY" ? { name, reveal: () => "k".repeat(40), toJSON: () => `[secret ${name}]` } : super.get(name);
+    }
+  }
   class TestScanner implements EgressScanner {
     async scan(): Promise<ScanResult> {
       return { clean: true };

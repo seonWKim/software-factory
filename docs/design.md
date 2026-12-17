@@ -1,34 +1,35 @@
 # Software factory: design index
 
-Read this index, then only topics you touch. Add a line only for a new topic. "ยง5" means `05-*`.
+Read only topics you touch. New topic: add a line.
 
 ## 1. Shape
-- [shape](design/01-shape.md): intake to gate.
+- [shape](design/01-shape.md): shape.
 
 ## 2. Work item
 - [item](design/02-work-item.md): one shape.
-- [files](design/02-attachments.md): triage context.
+- [files](design/02-attachments.md): context.
 - [task](design/02-tasks.md): `task add`.
 - [add](design/02-tasks-quick-add.md): quick-add.
-- [projects](design/02-tasks-projects.md): of tasks.
+- [projects](design/02-tasks-projects.md): tasks.
 - [build](design/02-tasks-build.md): Build this.
-- [edit](design/02-tasks-edit.md): and delete.
+- [edit](design/02-tasks-edit.md): delete.
 - [page](design/02-tasks-page.md): Tasks page.
 - [calendar](design/02-tasks-calendar.md): sync.
 
 ## 3. Risk
-- [risk](design/03-risk.md): tier, safety ratchet.
-- [main](design/03-main-checks.md): red main, suite.
+- [risk](design/03-risk.md): tier.
+- [main](design/03-main-checks.md): red main.
 
 ## 4. Agents
-- [agents](design/04-agents.md): roles, models.
+- [agents](design/04-agents.md): roles.
 - [review](design/04-review.md): findings.
-- [gate](design/04-gate-commands.md): human commands.
-- [inbox](design/04-app-requests.md): app requests.
+- [gate](design/04-gate-commands.md): commands.
+- [inbox](design/04-app-requests.md): requests.
 - [spec](design/04-spec-gate-commands.md): answers.
 - [answers](design/04-spec-answers.md): `+paths`.
 - [commands](design/04-chat-commands.md): commands.
 - [chat](design/04-chat-agent.md): tools.
+- [writes](design/04-chat-writes.md): writes.
 - [turn](design/04-chat-turn.md): loop.
 - [memory](design/04-chat-memory.md): memory.
 - [status](design/04-chat-status.md): status.
@@ -37,14 +38,17 @@ Read this index, then only topics you touch. Add a line only for a new topic. "ย
 - [verdict](design/04-verdicts.md): `/verdict`.
 - [issue](design/04-closing-source-issue.md): closing.
 - [push](design/04-pre-push-gates.md): pre-push gates.
-- [step](design/04-pre-push-agent-gates.md): agent-step gates.
-- [merge](design/04-pre-push-merge-gates.md): merge-side gates.
-- [tests](design/04-pre-push-tests.md): and checks.
+- [step](design/04-pre-push-agent-gates.md): agent.
+- [merge](design/04-pre-push-merge-gates.md): merge.
+- [tests](design/04-pre-push-tests.md): checks.
 - [triage](design/04-triage.md): answer checks.
+- [pins](design/04-triage-pins.md): pins.
+- [checks](design/04-triage-checks.md): checks.
+- [options](design/04-triage-decisions.md): options.
 - [path](design/04-companions.md): companions.
-- [split](design/04-split-specs.md): size, phases.
+- [split](design/04-split-specs.md): size.
 - [goals](design/04-goal-splits.md): judge.
-- [shots](design/04-screenshots.md): UI screenshots.
+- [shots](design/04-screenshots.md): shots.
 
 ## 5. Coordination
 - [claims](design/05-coordination.md): leases.
@@ -52,13 +56,13 @@ Read this index, then only topics you touch. Add a line only for a new topic. "ย
 - [edges](design/05-depends-on.md): `Depends on:`.
 - [cycles](design/05-coordinator.md): coordinator.
 - [retries](design/05-restarts.md): stalls.
-- [runs](design/05-run-failures.md): how they fail.
+- [runs](design/05-run-failures.md): failures.
 - [asks](design/05-restart-asks.md): for paths.
 - [pauses](design/05-restart-pauses.md): claims.
-- [alarms](design/05-alarms.md): repeat errors.
+- [alarms](design/05-alarms.md): repeats.
 - [holds](design/05-alarm-holds.md): by alarms.
-- [sandbox](design/05-sandbox.md): run folders, tools.
-- [guards](design/05-tool-guards.md): tools, writes.
+- [sandbox](design/05-sandbox.md): folders.
+- [guards](design/05-tool-guards.md): writes.
 - [pool](design/05-sandbox-pool.md): sandboxes.
 - [conflict](design/05-merge-conflict.md): `/resolve`.
 - [CI](design/05-ci-gate.md): gate.
@@ -71,6 +75,7 @@ Read this index, then only topics you touch. Add a line only for a new topic. "ย
 - [labels](design/05-status-labels.md): status.
 - [standing](design/05-standing-approvals.md): asks.
 - [desktop](design/05-computer-use.md): computer use.
+- [browser](design/05-browser.md): headless.
 
 ## 6. Measurement
 - [stats](design/06-measurement.md): feedback.
@@ -88,7 +93,7 @@ Read this index, then only topics you touch. Add a line only for a new topic. "ย
 - [UI](design/07-design-learnings.md): corrections.
 
 ## 8. Operations
-- [logs](design/08-log-files.md): size limit, rotation.
+- [logs](design/08-log-files.md): rotation.
 - [plugins](design/08-plugins.md): registry.
 - [update](design/08-self-update.md): drain.
 - [settings](design/08-settings.md): layered.
@@ -96,12 +101,13 @@ Read this index, then only topics you touch. Add a line only for a new topic. "ย
 - [page](design/08-settings-page.md): Settings.
 - [identity](design/08-permissions.md): limits.
 - [owner](design/08-owner-check.md): one check.
+- [setup](design/08-setup-steps.md): steps.
 - [one](design/08-enterprise.md): owner.
 - [contexts](design/08-contexts.md): folders.
 - [teardown](design/08-teardown.md): command.
 - [retention](design/08-retention.md): daily pass.
 - [activity](design/08-activity.md): events.
-- [cleanup](design/08-cleanup.md): closed leftovers.
+- [cleanup](design/08-cleanup.md): leftovers.
 - [schedules](design/08-schedules.md): and runs.
 - [actions](design/08-schedules-actions.md): schedules.
 - [steps](design/08-automation.md): automation.
@@ -110,23 +116,23 @@ Read this index, then only topics you touch. Add a line only for a new topic. "ย
 
 ## 9. Status page
 - [status](design/09-status-page.md): page.
-- [asks](design/09-needs-you.md): rank, count.
+- [asks](design/09-needs-you.md): rank.
 - [Health](design/09-health.md): panel.
-- [app](design/09-dashboard-app.md): dashboard index.
+- [app](design/09-dashboard-app.md): index.
 - [shell](design/09-dashboard-shell.md): sidebar.
 - [bar](design/09-dashboard-top-bar.md): top bar.
 - [shared](design/09-dashboard-components.md): pieces.
-- [dialogs](design/09-dashboard-dialogs.md): menus, toasts.
+- [dialogs](design/09-dashboard-dialogs.md): menus.
 - [search](design/09-dashboard-search.md): `โK`.
 - [API](design/09-dashboard-api.md): serving.
-- [registry](design/09-api-registry.md): capabilities, OpenAPI.
+- [registry](design/09-api-registry.md): OpenAPI.
 - [Activity](design/09-dashboard-activity.md): page.
 - [my day](design/09-my-day.md): extension.
 - [Runners](design/09-dashboard-runners.md): page.
 - [Chat](design/09-dashboard-chat.md): page.
-- [composer](design/09-dashboard-chat-composer.md): images, Stop.
-- [replies](design/09-dashboard-chat-replies.md): Copy, Regenerate.
-- [decision](design/09-dashboard-chat-decision.md): Needs you, mode.
+- [composer](design/09-dashboard-chat-composer.md): images.
+- [replies](design/09-dashboard-chat-replies.md): Copy.
+- [decision](design/09-dashboard-chat-decision.md): Needs you.
 - [card](design/09-dashboard-chat-card.md): Chat Card.
 - [Tasks](design/09-dashboard-tasks.md): list.
 - [rows](design/09-dashboard-task-rows.md): `ItemRow`.
@@ -143,9 +149,9 @@ Read this index, then only topics you touch. Add a line only for a new topic. "ย
 - [Proposals](design/09-dashboard-proposals.md): page.
 - [Settings](design/09-dashboard-settings.md): page.
 - [Plugins](design/09-dashboard-plugins.md): Integrations.
-- [system](design/09-dashboard-system.md): Work, Failures.
+- [system](design/09-dashboard-system.md): Work.
 - [Spend](design/09-dashboard-spend-data.md): Data.
-- [workers](design/09-dashboard-workers.md): timeline, graph.
+- [workers](design/09-dashboard-workers.md): graph.
 - [evals](design/09-dashboard-evals.md): page.
 - [item](design/09-dashboard-item.md): page.
 - [commands](design/09-dashboard-item-commands.md): of an item.
@@ -155,16 +161,16 @@ Read this index, then only topics you touch. Add a line only for a new topic. "ย
 - [Thread](design/09-dashboard-item-thread.md): item.
 - [actions](design/09-dashboard-item-actions.md): item.
 - [banner](design/09-status-banner.md): supervisor.
-- [notices](design/09-notifications.md): for the owner.
+- [notices](design/09-notifications.md): owner.
 - [Mac](design/09-desktop-app.md): app.
-- [brand](design/09-brand-and-tokens.md): design tokens.
+- [brand](design/09-brand-and-tokens.md): tokens.
 - [controls](design/09-controls.md): Button, Tabs.
 - [audit](design/09-dashboard-complexity.md): of pages.
 
 ## 10. Events
-- [events](design/10-event-driven.md): tables, steps.
+- [events](design/10-event-driven.md): tables.
 - [queue](design/10-merge-queue.md): merges.
-- [bus](design/10-event-bus.md): sql, dead letters.
+- [bus](design/10-event-bus.md): sql.
 - [outbound](design/10-event-outbound.md): delivery.
 
 ## 11. Packs, ledger
@@ -175,3 +181,5 @@ Read this index, then only topics you touch. Add a line only for a new topic. "ย
 
 ## 12. Channels
 - [channels](design/12-notification-channels.md): picker.
+
+<!-- @companion-of docs/design/**: a new design topic file needs its index line -->

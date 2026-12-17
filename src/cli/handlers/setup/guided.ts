@@ -5,9 +5,9 @@
 // tier are runtime settings, set through `factory settings`. After each finished step its name goes to the
 // progress record, so the next run offers to continue from the step that did not finish.
 
-import { mkdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { CliIdentity, CliWiring, FactoryStore, Loaded } from "../../command.js";
+import type { CliIdentity, CliWiring, Loaded } from "../../command.js";
 import { resolveSettings } from "../../../core/settings.js"; import { AUTO_MERGE_TIER_MAX, MODES, type Mode } from "../../../shared/settings-keys.js";
 import { ProfileStore, checkDisplayName } from "../../../identity/index.js";
 import { storeSql } from "../../../impl/store/sql/store-sql.js";
@@ -15,10 +15,7 @@ import {
   CONNECT_COMMANDS,
   type ConnectContext,
   MAX_TOKEN_DAYS,
-  type SetupIo,
   type SetupState,
-  type SetupStep,
-  type StepResult,
   canaryStep,
   checksStep,
   connectCalendar,
@@ -27,7 +24,6 @@ import {
   openBrowser,
   pluginSetupStep,
   restoreOverrides,
-  runStep,
   secretFileStep,
   secretsToPrompt,
   setSecret,
@@ -37,7 +33,24 @@ import { type CommandCall, loadCommands } from "../../index.js";
 import { gitOriginUrl, gitUserName, loadedIdentity, writeConfigFile } from "../../support.js";
 import { type Ask, defaultsAsk, readHidden, terminalAsk } from "./ask.js";
 import { applyChoices, configDiffLines, currentChoices, currentRepo, editConfigText, parseGithubRepo, parseRepoAnswer, parseSlackChannels, repoChanges } from "./config-edit.js";
+import { MERGE_DRIVER, mergeDriverStep } from "./merge-driver.js";
 import { clearProgress, readProgress, writeProgress } from "./progress.js";
+import { improveScheduleStep, summaryScheduleStep } from "./schedule-steps.js";
+import {
+  type SetupAnswers,
+  type SetupIo,
+  type SetupQuestion,
+  type SetupStep,
+  type StepResult,
+  SetupRefusal,
+  askQuestions,
+  checkedRun,
+  replayAsk,
+  runStep,
+  stepHeader,
+  yesNoQuestion,
+} from "./step.js";
+import { openStore } from "./store.js";
 
 interface GuidedOptions {
   rotate: SetupState["rotate"];
@@ -78,8 +91,16 @@ export function terminalIo(yes: boolean): SetupIo {
  * Runs `steps` in order through the one step frame. A progress record from an earlier run that stopped offers
  * "Continue from step N?" (or start over). After each ✓ step the record gets its name; a step that says `stop`
  * ends the run there. When every step finished with ✓ the record is deleted. The exit code: 0 only then.
+ * A step with declared questions that is not secret asks them in the terminal first, then runs through `callStep`
+ * with those answers: by default `runSetupStep` in process, the input the dashboard sends to `setup.step`. A secret
+ * step, or one without declared questions, runs in the terminal as it asks.
  */
-export async function runSetup<S extends SetupState>(steps: readonly SetupStep<S>[], s: S, io: SetupIo): Promise<number> {
+export async function runSetup(
+  steps: readonly SetupStep<GuidedState>[],
+  s: GuidedState,
+  io: SetupIo,
+  callStep: (name: string, answers: SetupAnswers) => Promise<StepResult> = (name, answers) => runSetupStep(name, answers, s, io.print, steps),
+): Promise<number> {
   let progress = (await readProgress(s.loaded.stateDir)) ?? { done: [] };
   const next = steps.findIndex((st) => !progress.done.includes(st.name));
   let from = 0;
@@ -97,11 +118,14 @@ export async function runSetup<S extends SetupState>(steps: readonly SetupStep<S
   const failed: number[] = [];
   for (let i = from; i < steps.length; i++) {
     const step = steps[i]!;
-    const r = await runStep(i + 1, step, s, io);
-    if (r.ok) {
-      progress = { done: [...progress.done.filter((d) => d !== step.name), step.name], github: s.github };
-      await writeProgress(s.loaded.stateDir, progress);
-    } else failed.push(i + 1);
+    let r: StepResult;
+    if (step.secret || !step.questions) r = await runStep(i + 1, step, s, io);
+    else {
+      stepHeader(i + 1, step, io.print);
+      r = await callStep(step.name, await askQuestions(step.questions, (await step.defaults?.(s)) ?? {}, io.ask));
+    }
+    if (r.ok) progress = await recordDone(s.loaded.stateDir, progress.done, step.name, s.github);
+    else failed.push(i + 1);
     if (r.stop) return 1;
   }
   if (failed.length > 0) {
@@ -111,6 +135,39 @@ export async function runSetup<S extends SetupState>(steps: readonly SetupStep<S
   await clearProgress(s.loaded.stateDir);
   io.print(`\nReady. Start the factory with \`npm run factory -- dev\`, then label an issue "${s.loaded.config.intake_label}".`);
   return 0;
+}
+
+/** Writes `name` as the last done step (once) with the GitHub answer into the progress record; returns the record. */
+export async function recordDone(stateDir: string, done: readonly string[], name: string, github: boolean) {
+  const progress = { done: [...done.filter((d) => d !== name), name], github };
+  await writeProgress(stateDir, progress);
+  return progress;
+}
+
+/**
+ * Runs the step `name` of `steps` once with `answers` by question id (`replayAsk`), through the step frame's check
+ * (`checkedRun`), printing to `print`: what `setup.step` runs and what `runSetup` calls for each non-secret step.
+ * Refuses (SetupRefusal) an unknown step, a secret one, one without declared questions, and an answer its question
+ * does not take. Nothing here reads a secret: the io's hidden input throws.
+ */
+export async function runSetupStep(
+  name: string,
+  answers: SetupAnswers,
+  state: GuidedState,
+  print: (line: string) => void = () => undefined,
+  steps: readonly SetupStep<GuidedState>[] = SETUP_STEPS,
+): Promise<StepResult> {
+  const step = steps.find((x) => x.name === name);
+  if (!step) throw new SetupRefusal(`no setup step "${name}"`);
+  if (step.secret || !step.questions) throw new SetupRefusal(`setup step "${name}" runs only in the terminal: npm run setup`);
+  const io: SetupIo = {
+    ask: replayAsk(step.questions, answers),
+    secret: async () => {
+      throw new Error("setup.step reads no secret");
+    },
+    print,
+  };
+  return checkedRun(step, state, io);
 }
 
 /** factory.config.json as text and parsed. */
@@ -132,7 +189,7 @@ async function writeChoices(
   if (changes.size === 0) return { ok: true, line: `${what} (${file}: no change)` };
   io.print(`   Changes to ${file}:`);
   for (const line of configDiffLines(config.raw, changes)) io.print(`     ${line}`);
-  if (!(await io.ask.yesNo("   Write them?", true))) {
+  if (!(await io.ask.yesNo(`   ${WRITE_QUESTION.prompt}`, true))) {
     return { ok: true, line: `${what}; ${file} not written, ${declined}` };
   }
   const reloaded = await writeConfigFile(s.ctx.load, file, config.text, editConfigText(config.text, changes));
@@ -143,31 +200,50 @@ async function writeChoices(
 
 const currentOf = (s: SetupState, raw: Record<string, never>) => currentChoices(raw, s.loaded.config.local_only !== true);
 
+/** The config write after the diff. Asked first, it answers the diff the step then shows. */
+const WRITE_QUESTION = yesNoQuestion("write", "Write the changes to factory.config.json, if any?");
+
+/** The Plugins step's questions, in the order it asks them. */
+const PLUGINS_Q = {
+  github: yesNoQuestion("github", "Sync with GitHub (issues, labels, pushes and PRs)?"),
+  repo: {
+    id: "repo", kind: "text", prompt: "GitHub repository the factory works on (owner/name)", default: "", when: { id: "github", is: "yes" },
+    check: (a) => (parseRepoAnswer(a) ? null : "not owner/name (letters, digits, - . _)"),
+  },
+  slack: yesNoQuestion("slack", "Take work from Slack threads?", "no"),
+  slack_channels: {
+    id: "slack_channels", kind: "text", prompt: "Slack channel IDs (C…, comma separated; SET_UP.md, Slack)", default: "", when: { id: "slack", is: "yes" },
+    check: (a) => {
+      const p = parseSlackChannels(a);
+      return !p.ok ? `not a channel ID: ${p.bad}` : p.channels.length === 0 ? "at least one channel ID" : null;
+    },
+  },
+} satisfies Record<string, SetupQuestion>;
+
+const yesNoText = (v: boolean) => (v ? "yes" : "no");
+
 const pluginsStep: SetupStep<GuidedState> = {
   name: "plugins",
   title: "Plugins",
   why: "Local intake, specs, branches, review and merge always work. GitHub and Slack are optional sync plugins.",
+  questions: [...Object.values(PLUGINS_Q), WRITE_QUESTION],
+  async defaults(s) {
+    const config = await readConfig(s.loaded);
+    const current = currentOf(s, config.raw);
+    const repo = parseGithubRepo(await gitOriginUrl(s.loaded.root)) ?? currentRepo(config.raw);
+    return { github: yesNoText(current.github), repo: repo ? `${repo.owner}/${repo.name}` : "", slack: yesNoText(current.slack), slack_channels: current.slack_channels.join(", ") };
+  },
   async run(s, io) {
     const config = await readConfig(s.loaded);
     const current = currentOf(s, config.raw);
-    const github = await io.ask.yesNo("   Sync with GitHub (issues, labels, pushes and PRs)?", current.github);
+    const dflt = await pluginsStep.defaults!(s);
+    const github = await io.ask.yesNo(`   ${PLUGINS_Q.github.prompt}`, current.github);
     let repoAnswer: ReturnType<typeof parseRepoAnswer> = null;
-    if (github) {
-      const dflt = parseGithubRepo(await gitOriginUrl(s.loaded.root)) ?? currentRepo(config.raw);
-      const answer = await io.ask.text(
-        "   GitHub repository the factory works on (owner/name)",
-        dflt ? `${dflt.owner}/${dflt.name}` : "",
-        (a) => (parseRepoAnswer(a) ? null : "not owner/name (letters, digits, - . _)"),
-      );
-      repoAnswer = parseRepoAnswer(answer);
-    }
-    const slack = await io.ask.yesNo("   Take work from Slack threads?", current.slack);
+    if (github) repoAnswer = parseRepoAnswer(await io.ask.text(`   ${PLUGINS_Q.repo.prompt}`, dflt.repo!, PLUGINS_Q.repo.check));
+    const slack = await io.ask.yesNo(`   ${PLUGINS_Q.slack.prompt}`, current.slack);
     let channels = current.slack_channels;
-    if (slack && (io.ask.interactive || channels.length === 0)) {
-      const answer = await io.ask.text("   Slack channel IDs (C…, comma separated; SET_UP.md, Slack)", channels.join(", "), (a) => {
-        const p = parseSlackChannels(a);
-        return !p.ok ? `not a channel ID: ${p.bad}` : p.channels.length === 0 ? "at least one channel ID" : null;
-      });
+    if (slack) {
+      const answer = await io.ask.text(`   ${PLUGINS_Q.slack_channels.prompt}`, channels.join(", "), PLUGINS_Q.slack_channels.check);
       const parsed = parseSlackChannels(answer);
       channels = parsed.ok ? parsed.channels : [];
     }
@@ -217,6 +293,7 @@ const secretsStep: SetupStep<GuidedState> = {
   name: "secrets",
   title: "Secrets",
   why: "The credentials the selected plugins declare; each missing one is asked with hidden input and written only to the secret file.",
+  secret: true,
   async run({ loaded, github, rotate, ctx }, io) {
     const declared = neededSecrets(loaded, github);
     io.print(`   Needed: ${declared.map((d) => d.name).join(", ") || "none"}`);
@@ -251,26 +328,32 @@ const secretsStep: SetupStep<GuidedState> = {
   },
 };
 
+const DATABASE_Q = yesNoQuestion("create", "Create or update the SQLite store under the state folder?");
+
 const databaseStep: SetupStep<GuidedState> = {
   name: "database",
   title: "Database",
   why: "Where the factory keeps its work: a SQLite file on this machine, no server.",
+  questions: [DATABASE_Q],
   async run(s, io) {
-    if (!(await io.ask.yesNo(`   Create or update the SQLite store under ${join(s.loaded.stateDir, "db")}?`, true))) {
+    if (!(await io.ask.yesNo(`   ${DATABASE_Q.prompt}`, true))) {
       return { ok: false, stop: true, line: "no store: the factory needs one (run npm run setup again)" };
     }
     const store = await openStore(s.loaded, io.print, s.ctx.wiring);
     if (!store) return { ok: false, stop: true, line: "the store is not ready: fix the line above, then run npm run setup again" };
     await store.close();
-    return { ok: true, line: "SQLite store ready" };
+    return { ok: true, line: `SQLite store ready under ${join(s.loaded.stateDir, "db")}` };
   },
 };
+
+const RESTORE_Q = yesNoQuestion("restore", "Restore the settings the last teardown saved, if this store has none?");
 
 /** Puts back once the settings overrides a teardown saved (design 08-teardown); a store with settings keeps its own. */
 const savedSettingsStep: SetupStep<GuidedState> = {
   name: "saved-settings", title: "Saved settings", why: "Runtime settings saved by a teardown come back once into a new store.",
+  questions: [RESTORE_Q],
   async run({ loaded, ctx }, io) {
-    if (!(await io.ask.yesNo("   Restore the settings the last teardown saved, if this store has none?", true))) return { ok: true, line: "not restored" };
+    if (!(await io.ask.yesNo(`   ${RESTORE_Q.prompt}`, true))) return { ok: true, line: "not restored" };
     const store = await openStore(loaded, io.print, ctx.wiring);
     if (!store) return { ok: false, line: "skipped: the store is not ready" };
     return { ok: true, line: await restoreOverrides(store, teardownSaveDir(loaded)).finally(() => store.close()) };
@@ -289,6 +372,14 @@ interface YouDeps {
   now: string;
 }
 
+const NAME_Q: SetupQuestion = {
+  id: "display_name", kind: "text", prompt: "Your display name (shown next to your ID in the CLI and UI)", default: "",
+  check: (a) => {
+    const c = checkDisplayName(a);
+    return c.ok ? null : c.reason;
+  },
+};
+
 /**
  * "You" (owner decision 2026-11-08): the person's ID stays the CLI identity; setup asks for a display name, prefilled
  * from git user.name, and Identity stores it once against that ID. The first person becomes the owner, as on a first
@@ -306,10 +397,7 @@ export async function registerYou(d: YouDeps): Promise<{ ok: boolean; lines: str
     };
   }
   const existing = await d.profiles.get(user);
-  const answer = await d.ask.text("   Your display name (shown next to your ID in the CLI and UI)", existing?.display_name ?? d.gitName ?? "", (a) => {
-    const c = checkDisplayName(a);
-    return c.ok ? null : c.reason;
-  });
+  const answer = await d.ask.text(`   ${NAME_Q.prompt}`, existing?.display_name ?? d.gitName ?? "", NAME_Q.check);
   const checked = checkDisplayName(answer);
   const lines: string[] = [];
   if (checked.ok) {
@@ -327,6 +415,13 @@ const youStep: SetupStep<GuidedState> = {
   name: "you",
   title: "You",
   why: "Your display name, stored once against your ID; the first person to register becomes the owner.",
+  questions: [NAME_Q],
+  /** The stored display name, else git user.name (what registerYou offers). */
+  async defaults({ loaded, ctx }) {
+    const store = await openStore(loaded, () => undefined, ctx.wiring);
+    const stored = store && (await new ProfileStore(storeSql(store)).get((await loadedIdentity(loaded)).user).finally(() => store.close()));
+    return { display_name: stored?.display_name ?? (await gitUserName(loaded.root)) ?? "" };
+  },
   async run({ loaded, ctx }, io) {
     const store = await openStore(loaded, io.print, ctx.wiring);
     if (!store) return { ok: false, line: "skipped: the store is not ready (run npm run migrate if the line above says so, then npm run setup)" };
@@ -354,125 +449,31 @@ interface ModeChoice {
 
 const BUILT_IN_MODE: ModeChoice = { mode: "manual", auto_merge_max_tier: 0 };
 
+const TIERS = Array.from({ length: AUTO_MERGE_TIER_MAX + 1 }, (_, i) => String(i));
+const MODE_Q = {
+  mode: { id: "mode", kind: "choose", prompt: "Mode", options: MODES, default: BUILT_IN_MODE.mode },
+  tier: {
+    id: "auto_merge_max_tier", kind: "choose", prompt: "auto_merge_max_tier: the highest tier auto mode merges by itself (0: none)", options: TIERS,
+    default: String(BUILT_IN_MODE.auto_merge_max_tier),
+  },
+} satisfies Record<string, SetupQuestion>;
+
 const modeStep: SetupStep<GuidedState> = {
   name: "mode",
   title: "Mode",
   why: "manual: a person approves every spec and merges every change. auto: the factory approves and merges below tier 4, off the gate list.",
+  questions: Object.values(MODE_Q),
+  async defaults(s) {
+    const now = (await currentMode(s.loaded, () => undefined, s.ctx.wiring)) ?? BUILT_IN_MODE;
+    return { mode: now.mode, auto_merge_max_tier: String(now.auto_merge_max_tier) };
+  },
   async run(s, io) {
     const now = (await currentMode(s.loaded, io.print, s.ctx.wiring)) ?? BUILT_IN_MODE;
-    const mode = await io.ask.choose("   Mode", MODES, now.mode);
-    const tiers = Array.from({ length: AUTO_MERGE_TIER_MAX + 1 }, (_, i) => String(i));
-    const tier = Number(await io.ask.choose("   auto_merge_max_tier: the highest tier auto mode merges by itself (0: none)", tiers, String(now.auto_merge_max_tier)));
+    const mode = await io.ask.choose(`   ${MODE_Q.mode.prompt}`, MODES, now.mode);
+    const tier = Number(await io.ask.choose(`   ${MODE_Q.tier.prompt}`, TIERS, String(now.auto_merge_max_tier)));
     return applyMode(s.ctx, s.loaded, { mode, auto_merge_max_tier: tier }, io.print);
   },
 };
-
-type ScheduleInput = Parameters<CliWiring["addSchedule"]>[1];
-
-/** A schedule only setup adds (design 08-schedules-actions): its ID, title, action and cadence. */
-interface SetupSchedule {
-  id: string;
-  title: string;
-  action: NonNullable<ScheduleInput["action"]>;
-  cadence: ScheduleInput["cadence"];
-  /** The cadence in words, for the line that says it was added. */
-  when: string;
-}
-
-/** The schedule setup adds when `improver.daily_trigger` is off (design 08-schedules): it owns the daily improve run. */
-const IMPROVE_SCHEDULE: SetupSchedule = {
-  id: "improve-daily", title: "Daily improve run", action: { kind: "improve", settings: {} }, cadence: { kind: "daily", spec: "09:00" }, when: "daily at 09:00",
-};
-
-/**
- * The two summary schedules (design 08-schedules-actions): each fires every 15 minutes, and the summary action posts
- * only for the latest slot at or before its time, so a changed `summary_morning_time` or `summary_evening_time` still
- * moves the next post.
- */
-const SUMMARY_SCHEDULES: readonly SetupSchedule[] = (["morning", "evening"] as const).map((part) => ({
-  id: `summary-${part}`, title: `${part[0]!.toUpperCase()}${part.slice(1)} summary`, action: { kind: "summary", settings: {} },
-  cadence: { kind: "interval", spec: "15" }, when: "every 15 minutes",
-}));
-
-interface SetupScheduleDeps {
-  wiring: Pick<CliWiring, "addSchedule" | "dailyTriggerOn">;
-  store: Pick<FactoryStore, "listSchedules" | "addSchedule" | "getOwner">;
-  plugins: Pick<Loaded["plugins"], "schedule_action">;
-  /** The machine's IANA zone: the schedule's wall clock. */
-  zone: string;
-  now: Date;
-  print(line: string): void;
-}
-
-export interface ImproveScheduleDeps extends SetupScheduleDeps {
-  config: Pick<Loaded["config"], "improver">;
-}
-
-/**
- * Adds `s` in `zone`, created by the owner, once: nothing when its ID is stored. A schedule runs only when
- * `plugins.schedule_action` is routed, so with none it warns and still adds it.
- */
-async function addSetupSchedule(d: SetupScheduleDeps, s: SetupSchedule): Promise<StepResult> {
-  if ((await d.store.listSchedules()).some((x) => x.id === s.id)) return { ok: true, line: `schedule ${s.id} is already stored` };
-  const owner = await d.store.getOwner();
-  if (owner === null) return { ok: false, line: "no owner yet: register in the You step, then run npm run setup again" };
-  if (d.plugins.schedule_action !== "routed") {
-    d.print(`   warning: plugins.schedule_action is not "routed", so ${s.id} does not run until it is`);
-  }
-  const { when, ...fields } = s;
-  const r = await d.wiring.addSchedule(d.store, { ...fields, zone: d.zone, created_by: owner }, d.now);
-  return r.ok ? { ok: true, line: `added schedule ${s.id} (${s.title}, ${when} ${d.zone})` } : { ok: false, line: `schedule ${s.id} not added: ${r.problem}` };
-}
-
-/**
- * Adds the Daily improve run schedule (ID `improve-daily`, action `improve`, daily at 09:00 in `zone`, created by the
- * owner) once, when `improver.daily_trigger` is off; nothing when the flag is on or the ID is stored.
- */
-export async function addImproveSchedule(d: ImproveScheduleDeps): Promise<StepResult> {
-  if (d.wiring.dailyTriggerOn(d.config.improver)) return { ok: true, line: "improver.daily_trigger is on: the controller queues the daily improve run, no schedule added" };
-  return addSetupSchedule(d, IMPROVE_SCHEDULE);
-}
-
-/** Adds `summary-morning` and `summary-evening`, each once; stops at the first one not added. */
-export async function addSummarySchedules(d: SetupScheduleDeps): Promise<StepResult> {
-  const lines: string[] = [];
-  for (const s of SUMMARY_SCHEDULES) {
-    const r = await addSetupSchedule(d, s);
-    if (!r.ok) return r;
-    lines.push(r.line);
-  }
-  return { ok: true, line: lines.join("; ") };
-}
-
-/** A setup step that opens the store and runs `add` with the machine's zone and the clock's time. */
-function scheduleStep(name: string, title: string, why: string, question: string, add: (d: ImproveScheduleDeps) => Promise<StepResult>): SetupStep<GuidedState> {
-  return {
-    name, title, why,
-    async run(s, io) {
-      if (!(await io.ask.yesNo(question, true))) return { ok: false, line: "not checked (run npm run setup again)" };
-      const store = await openStore(s.loaded, io.print, s.ctx.wiring);
-      if (!store) return { ok: false, line: "skipped: the store is not ready" };
-      try {
-        return await add({
-          wiring: s.ctx.wiring, store, config: s.loaded.config, plugins: s.loaded.plugins, print: io.print,
-          zone: Intl.DateTimeFormat().resolvedOptions().timeZone, now: (await new s.ctx.wiring.Plugins(s.loaded).clock()).now(),
-        });
-      } finally {
-        await store.close();
-      }
-    },
-  };
-}
-
-const improveScheduleStep = scheduleStep(
-  "improve-schedule", "Daily improve run", "With improver.daily_trigger off, a schedule queues the daily improve run instead of the controller.",
-  "   Check the daily improve run schedule now?", addImproveSchedule,
-);
-
-const summaryScheduleStep = scheduleStep(
-  "summary-schedules", "Morning and evening summaries", "Two schedules post what merged, what waits for you and what failed, at the summary times in Settings.",
-  "   Check the summary schedules now?", addSummarySchedules,
-);
 
 /** Every step of `npm run setup`, in order. A step's number is its place here, so it is the same on every run. */
 export const SETUP_STEPS: readonly SetupStep<GuidedState>[] = [
@@ -488,22 +489,9 @@ export const SETUP_STEPS: readonly SetupStep<GuidedState>[] = [
   pluginSetupStep,
   checksStep,
   canaryStep,
+  // merge-driver.ts asks this one question; it is declared here, with the steps.
+  { ...mergeDriverStep, questions: [yesNoQuestion("write", `Write the ${MERGE_DRIVER.name} merge driver into this repository's git config?`)] },
 ];
-
-/** The store, opened and migrated; null (with the reason printed) when it is not ready yet. */
-async function openStore(loaded: Loaded, print: (line: string) => void, wiring: Pick<CliWiring, "buildStatsStore">) {
-  await mkdir(join(loaded.stateDir, "db"), { recursive: true, mode: 0o700 });
-  let store: FactoryStore | null = null;
-  try {
-    store = await wiring.buildStatsStore(loaded);
-    await store.migrate();
-    return store;
-  } catch (err) {
-    await store?.close();
-    print(`   the store is not ready: ${err instanceof Error ? err.message.slice(0, 200) : String(err)}`);
-    return null;
-  }
-}
 
 /** The global mode and auto-merge tier in effect (stored override, else the built-in default); null when the store is not ready. */
 async function currentMode(loaded: Loaded, print: (line: string) => void, wiring: CliWiring): Promise<ModeChoice | null> {
