@@ -22,7 +22,7 @@ import { BaseBehindOrigin, type SandboxHandle } from "../shared/sandbox.js";
 import { STORE_BRANCH, type ToolCallContext } from "../shared/tool-broker.js";
 import { checkWrapperSource } from "./toolchain-seeds.js";
 // Git helpers live in runner-git.ts; Worker keeps one-line delegates because bundle.ts, runs/ and test stubs call w.git*.
-import { withoutGenerated } from "./generated.js"; import { distrustAgentGit, git, gitDirs, gitRaw, gitWith, liveUntracked, mergeIO, progressRecorder, trustedBase } from "./runner-git.js";
+import { withoutGenerated } from "./generated.js"; import { distrustAgentGit, git, gitDirs, gitRaw, gitWith, liveUntracked, mergeIO, trustedBase } from "./runner-git.js"; import { progressRecorder } from "../shared/run-progress.js";
 import { sweepRunFilesEvery } from "./run-files.js";
 import { executeHeld } from "./runner-held.js";
 import { HOOK_REFUSED, agent, type PackGrantRefusal, readOnlyOverlaps, storeSql, storeSqlOrNull, packChecks, packGate } from "./runner-agent.js";
