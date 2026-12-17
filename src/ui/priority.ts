@@ -63,6 +63,8 @@ export interface PriorityInput {
   asked_by?: RunKind | null;
   /** The owner's dashboard command stored and not carried out by the controller yet (list.ts pendingOf), else null. */
   pending?: Pending | null;
+  /** The plan at the gate changes no file, so an approval is refused (shared/commands.ts noFilesRefusal): the owner must act, not approve. */
+  changes_nothing?: boolean;
 }
 
 /**
@@ -106,7 +108,7 @@ export function levelOf(i: PriorityInput, now: Date, lease_ms: number): Level {
   if (isClosedPhase(p)) return closedLevel(i);
   if (i.pending) return "queued";
   if (p === "merge_pending") return "ready_to_merge";
-  if (p === "spec_pending" || p === "max_revisions") return "needs_approval";
+  if (p === "spec_pending" || p === "max_revisions") return i.changes_nothing ? "needs_you" : "needs_approval";
   if (p === "agent_needs_human" && i.asked_by === "triage") return "needs_triage";
   if (FAILED_PHASES.has(p)) return "failed";
   if (PERSON_PHASES.has(p)) return "needs_you";

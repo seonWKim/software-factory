@@ -8,6 +8,7 @@ import { chats } from "./en/chats.js";
 import { data } from "./en/data.js";
 import { evals } from "./en/evals.js";
 import { health } from "./en/health.js";
+import { importSetup } from "./en/import.js";
 import { item } from "./en/item.js";
 import { plugins } from "./en/plugins.js";
 import { proposals } from "./en/proposals.js";
@@ -35,6 +36,7 @@ export const en = {
   ...data,
   ...evals,
   ...health,
+  ...importSetup,
   ...item,
   ...plugins,
   ...proposals,

@@ -25,7 +25,7 @@
 // line naming an added task after it); the pieces are unscanned, the caller scans them (chat.send, through the
 // registry's stream). The turn's messages are still stored only when it ends, whole.
 // A reply that names an item or task id the model was not given and the store does not hold (inventedIds,
-// chat-reply.ts) is rejected: one more model call per turn, within CHAT_MAX_STEPS, gets it with feedback, then the
+// chat-reply.ts) is rejected: one more model call per turn, within the turn's token budget, gets it with feedback, then the
 // turn answers CHAT_INVENTED_ID_NOTE. A rejected reply is never stored, and its invented id never reaches `onText`.
 // With replace_last_turn (chat.send's Edit, design 04-chat-agent), the turn runs on the history before the session's
 // newest user message and what follows its reply (a notice), and its answered append removes that message and its reply
@@ -45,7 +45,7 @@
 // schedules.add through callWriteTool, which the permission gate holds for Confirm in every mode, under the ID
 // `sch_<turn id>` (the same turn sent again stores nothing). The block is checked first by createSchedule on an empty
 // dry store; one that fails, or a message with two blocks, makes no card and the reply gives the reason.
-// continueChatTurn (chat.continue) resumes one through the same step loop with a fresh CHAT_MAX_STEPS budget: the
+// continueChatTurn (chat.continue) resumes one through the same step loop with a fresh token budget: the
 // stored tool results are the model's history and no stored call runs again, the writes keep the stopped turn's id
 // (tk_<turn id>; pi_ and sa_<turn id>_<n> counted after the stored calls), and its spend is its own row, `<turn id>_c<n>` for the nth resume.
 
@@ -64,7 +64,7 @@ import type { Schedule } from "../shared/stores/schedule.js";
 import type { Timestamp } from "../shared/types.js";
 
 export { CHAT_DETAIL_MAX, type ChatDeps, type ChatFailure, type ChatStopped, type ChatTurnResult } from "./chat-turn-types.js";
-export { CHAT_MAX_STEPS, CHAT_MODEL_CLASS, chatTools } from "./chat-turn-loop.js";
+export { CHAT_MAX_TOKENS, CHAT_MODEL_CLASS, CHAT_TURN_TOKEN_BUDGET, chatTools } from "./chat-turn-loop.js";
 
 /** The index of the session's newest user message (the owner's), -1 when it has none. */
 export const lastUserMessage = (history: readonly LLMMessage[]): number => history.findLastIndex((m) => m.role === "user");
@@ -153,8 +153,7 @@ async function scheduleBlockTurn(d: ChatDeps, turn_id: string, text: string): Pr
 
 /**
  * Resumes the stopped turn `turn_id` of `session_id` from its stored `trajectory` (chat.continue, design
- * 04-chat-agent): the session's messages, then the trajectory's, are the model's history, with a fresh CHAT_MAX_STEPS
- * budget; no stored tool call runs again. Its writes keep `turn_id` as their key, its spend row is `<turn id>_c<n>`.
+ * 04-chat-agent): the session's messages, then the trajectory's, are the model's history, with a fresh token budget; no stored tool call runs again. Its writes keep `turn_id` as their key, its spend row is `<turn id>_c<n>`.
  * Answered, it appends the trajectory's messages and the new ones; stopped again, it returns the longer trajectory.
  * A session with a later owner message is a seq_taken failure, calling no model; one stored while it runs stays, before the turn.
  */

@@ -302,3 +302,18 @@ describe("ui priority: rank reason and held asks (design 09-status-page)", () =>
     }
   });
 });
+
+describe("ui priority: a plan that changes nothing (design 09-status-page)", () => {
+  for (const reason of ["spec_pending", "max_revisions"]) {
+    const base = item("plan", { stage: "READY", blocked_on: "human", blocked_reason: reason });
+    it(`${reason} with changes_nothing is needs_you, not needs_approval`, () => {
+      const level = levelOf({ ...base, changes_nothing: true }, NOW, LEASE);
+      expect(level).toBe("needs_you");
+      expect(level).not.toBe("needs_approval");
+    });
+    it(`${reason} without the flag stays needs_approval`, () => {
+      expect(levelOf(base, NOW, LEASE)).toBe("needs_approval");
+      expect(levelOf({ ...base, changes_nothing: false }, NOW, LEASE)).toBe("needs_approval");
+    });
+  }
+});

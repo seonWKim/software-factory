@@ -1,6 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { API, type ImportItem, type ImportResult, getPluginsImport, postPluginsImport } from "../api.js";
+import { API, type ImportItem, type ImportResult, type Session, getPluginsImport, postPluginsImport, useApi } from "../api.js";
+import { type SetupStateOutput, setupState, setupStep } from "../api/generated.js";
 import { BrandMark } from "../components/ui/brand.js";
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
@@ -16,9 +17,11 @@ import { t } from "../i18n/index.js";
 // The import dialog (design 11-plugin-import): four steps over GET /api/v1/plugins/import and POST /api/v1/plugins/import.
 // 1 Skills and 2 MCP servers each show one row per source (Claude Code, Codex) with the items found there that are not
 // imported yet and not refused; selecting a row selects them all. 3 Review posts every selected item in one request;
-// 4 Done counts the results. It is opened from the Plugins tabs and from Settings › General.
+// 4 Done counts the results; 5 lists the non-secret steps of `factory setup` (setup.state, run one by one with setup.step;
+// secret steps stay in the terminal). It is opened from the Plugins tabs and from Settings › General, and by itself once
+// on first run (FirstRunImport).
 
-type Step = 1 | 2 | 3 | 4;
+type Step = 1 | 2 | 3 | 4 | 5;
 type Kind = ImportItem["kind"];
 type Source = ImportItem["source"];
 
@@ -33,10 +36,54 @@ const rowKey = (kind: Kind, source: Source) => `${kind}\n${source}`;
 const importable = (i: ImportItem) => !i.imported && i.refused.length === 0;
 
 /** The step's name for the counter and the heading of the last two steps. */
-const FINAL: Record<3 | 4, { title: MessageKey; line: MessageKey }> = {
+const FINAL: Record<3 | 4 | 5, { title: MessageKey; line: MessageKey }> = {
   3: { title: "plugins.importReviewTitle", line: "plugins.importReviewLine" },
   4: { title: "plugins.importDoneTitle", line: "plugins.importDoneLine" },
+  5: { title: "import.setupTitle", line: "import.setupLine" },
 };
+
+const SETUP_KEY = ["setup.state"];
+
+/** Step 5: each non-secret setup step with its Run button; a step the progress record names is marked done. */
+function SetupSteps({ token }: { token: string }) {
+  const client = useQueryClient();
+  const q = useQuery({ queryKey: SETUP_KEY, queryFn: () => setupState({}), staleTime: 0, gcTime: 0 });
+  const [running, setRunning] = useState<string | null>(null);
+  const [notes, setNotes] = useState<Readonly<Record<string, string>>>({});
+  if (q.isError) return <ErrorNote error={q.error} onRetry={() => void q.refetch()} />;
+  if (!q.data) return <p className="text-sm text-text-2">{t("import.loading")}</p>;
+  const steps = q.data.steps.filter((s) => !s.secret);
+  if (steps.length === 0) return <p className="text-sm">{t("import.setupNone")}</p>;
+  const run = async (name: string) => {
+    setRunning(name);
+    const r = await setupStep(token, { name });
+    setRunning(null);
+    const v = r.value;
+    setNotes((n) => ({ ...n, [name]: r.ok && v.ok ? "" : t("import.failed", { line: v.error ?? v.line ?? "" }) }));
+    if (r.ok && v.ok) client.setQueryData<SetupStateOutput>(SETUP_KEY, (old) => (old ? { ...old, done: v.done } : old));
+  };
+  return (
+    <ul className={`divide-y divide-border ${LIST_BOX}`}>
+      {steps.map((s) => {
+        const done = q.data.done.includes(s.name);
+        return (
+          <li key={s.name} data-setup-step={s.name} className="flex items-center justify-between gap-3 px-3 py-2">
+            <span className="flex min-w-0 flex-col">
+              <span>{s.title}</span>
+              <span className="text-xs text-text-2">{s.why}</span>
+              {notes[s.name] && <span className="text-xs text-bad">{notes[s.name]}</span>}
+            </span>
+            {done ? (
+              <span className="text-sm text-text-2">{t("import.done")}</span>
+            ) : (
+              <Button variant="ghost" disabled={running !== null} onClick={() => void run(s.name)}>{t("import.run", { title: s.title })}</Button>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 /** One row of a step: the items of one kind found in one source. */
 function SourceRow({ kind, source, items, checked, busy, onToggle }: { kind: (typeof STEPS)[1 | 2]; source: Source; items: readonly ImportItem[]; checked: boolean; busy: boolean; onToggle: () => void }) {
@@ -117,7 +164,7 @@ export function ImportDialog({ start, token, onDone, onClose }: { start: "skills
     onDone(r.results);
   };
 
-  const head = current ?? FINAL[step as 3 | 4];
+  const head = current ?? FINAL[step as 3 | 4 | 5];
   const body = () => {
     if (step === 3) {
       return (
@@ -141,6 +188,7 @@ export function ImportDialog({ start, token, onDone, onClose }: { start: "skills
       );
     }
     if (step === 4) return <Tiles results={results} />;
+    if (step === 5) return <SetupSteps token={token} />;
     if (q.isError) return <ErrorNote error={q.error} onRetry={() => void q.refetch()} />;
     if (!q.data) return <Loading rows={2} label="loading.pluginsImport" onRetry={() => void q.refetch()} />;
     const shown = SOURCES.filter((s) => found.some((i) => i.kind === current!.kind && i.source === s));
@@ -173,8 +221,9 @@ export function ImportDialog({ start, token, onDone, onClose }: { start: "skills
   };
 
   const footer =
-    step === 4 ? (
+    step >= 4 ? (
       <ButtonRow className="justify-end">
+        {step === 4 && <Button variant="ghost" onClick={() => setStep(5)}>{t("import.next")}</Button>}
         <Button variant="primary" onClick={onClose}>{t("plugins.close")}</Button>
       </ButtonRow>
     ) : (
@@ -196,7 +245,7 @@ export function ImportDialog({ start, token, onDone, onClose }: { start: "skills
       <div className="flex flex-col gap-4 sm:flex-row">
         <Panel />
         <div className="flex min-w-0 flex-1 flex-col gap-3">
-          <p className={SUB_TITLE}>{t("plugins.importStep", { n: step })}</p>
+          <p className={SUB_TITLE}>{step === 5 ? t("import.step") : t("plugins.importStep", { n: step })}</p>
           <h2 className={CARD_TITLE}>{t(head.title)}</h2>
           <p className="text-sm text-pretty text-text-2">{t(head.line)}</p>
           {body()}
@@ -204,4 +253,20 @@ export function ImportDialog({ start, token, onDone, onClose }: { start: "skills
       </div>
     </ModalPanel>
   );
+}
+
+/**
+ * First run, derived from the store with no stored flag: no setup step is done and no import is stored. The dialog opens
+ * once per page load; closing it, or doing either, ends the first run for the next load.
+ */
+export function FirstRunImport() {
+  const session = useApi<Session>(API.session, false).data;
+  const token = session?.csrf_token ?? "";
+  const [closed, setClosed] = useState(false);
+  const state = useQuery({ queryKey: SETUP_KEY, queryFn: () => setupState({}), staleTime: Infinity, enabled: token !== "" });
+  const noStep = state.data !== undefined && state.data.done.length === 0;
+  const imports = useQuery({ queryKey: [API.pluginsImport, "first-run"], queryFn: () => getPluginsImport(token), staleTime: Infinity, enabled: noStep });
+  const first = noStep && imports.data !== undefined && !imports.data.items.some((i) => i.imported);
+  if (closed || !first) return null;
+  return <ImportDialog start="skills" token={token} onDone={() => undefined} onClose={() => setClosed(true)} />;
 }
