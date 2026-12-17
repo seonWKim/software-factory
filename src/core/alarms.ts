@@ -263,13 +263,13 @@ async function sessionIdleStep(d: AlarmDeps, now: Date, hours: number): Promise<
   return stored;
 }
 
-/** Each running run but an interactive session's (`session_idle` covers it), idle `minutes` or more since its last progress (its start when none): one `run_stalled` alert per stall, keyed on the run and that stamp. Alerts only: no hold, no pause (design 05-alarms). */
+/** Each running run, interactive sessions included (`session_idle` is a separate alarm), idle `minutes` or more since its last progress (its start when none): one `run_stalled` alert per stall, keyed on the run and that stamp. Alerts only: no hold, no pause (design 05-alarms). */
 async function runStallStep(d: AlarmDeps, now: Date, minutes: number): Promise<Alert[]> {
   const stored: Alert[] = [];
   for (const r of await d.store.listRunningProgress()) {
     const stamp = r.last_progress_at ?? r.started_at;
     const idle = stamp === null ? NaN : (now.getTime() - Date.parse(stamp)) / 60_000;
-    if (r.kind === INTERACTIVE || !(idle >= minutes)) continue; // NaN (an unreadable time) alerts nothing
+    if (!(idle >= minutes)) continue; // NaN (an unreadable time) alerts nothing
     const count = Math.floor(idle), detail = `run ${r.run_id} on item ${r.work_item_id} has made no progress for ${count} minutes; last tool: ${r.last_tool ?? "none"}`;
     await recordScanned(d, { pattern: "run_stalled", pattern_key: `run_stalled:${r.run_id}:${stamp}`, error_code: "run_stalled", count, detail }, RUN_STALL_DEDUPE_MS, { run_id: r.run_id }, stored);
   }
