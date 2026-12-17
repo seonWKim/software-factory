@@ -31,6 +31,7 @@ import { RULES } from "./capabilities/rules.js";
 import { SCHEDULES } from "./capabilities/schedules.js";
 import { SESSIONS } from "./capabilities/sessions.js";
 import { SETTINGS } from "./capabilities/settings.js";
+import { SETUP } from "./capabilities/setup.js";
 import { STATUS } from "./capabilities/status.js";
 import { SUGGESTIONS } from "./capabilities/suggestions.js";
 import { MIGRATE } from "./capabilities/migrate.js";
@@ -68,6 +69,7 @@ export const DECLARATIONS: readonly Declared[] = [
   ...SCHEDULES,
   ...SESSIONS,
   ...SETTINGS,
+  ...SETUP,
   ...STATUS,
   ...SUGGESTIONS,
   ...SYSTEM_LOAD,

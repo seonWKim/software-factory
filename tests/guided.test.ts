@@ -4,7 +4,7 @@
 // (design 08-schedules-actions) through the same helper. A fake store; no model and no remote service.
 
 import { describe, expect, it } from "vitest";
-import { addImproveSchedule, addSummarySchedules, type ImproveScheduleDeps } from "../src/cli/handlers/setup/guided.js";
+import { addImproveSchedule, addSummarySchedules, type ImproveScheduleDeps } from "../src/cli/handlers/setup/schedule-steps.js";
 import { buildCliWiring } from "../src/cli-wiring.js";
 import { improverConfig } from "../src/core/proposals.js";
 import type { NewSchedule, Schedule } from "../src/shared/stores/schedule.js";
