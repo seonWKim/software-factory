@@ -7,6 +7,7 @@ import { isCovered } from "../src/shared/policy.js";
 import { conflictAsk } from "../src/worker/runs/implement/conflict-ask.js";
 import { triageSpec } from "./helpers/fakes/config.js";
 import { DEFAULT_TEST_GLOBS, MANY, RATCHET, TESTS, askFor, done, factory } from "./helpers/auto-grant-fixture.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // An implement run's needs-human ask for test paths only is granted without the owner (design 05-restart-asks,
 // 2026-11-15): the owner's `/retry +paths` transition, applied by the controller with the system actor, up to 3
@@ -108,7 +109,7 @@ describe("an implement run that asks only for test paths", () => {
   it("two workers handling the same request produce one retry; the second is refused by the version fence and queues no second run", async () => {
     const f = await factory((n) => (n === 1 ? askFor(TESTS) : done));
     const before = await f.approve();
-    expect(await f.worker.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.worker.tick())).toBe(true);
     const [run] = await f.runs("implement");
     expect(run).toMatchObject({ status: "succeeded", acknowledged_at: null });
     const other = f.controller();
@@ -136,7 +137,7 @@ describe("an implement run that asks only for test paths", () => {
   it("counts the grants from stored state changes: a new controller on the same store does not grant past the budget", async () => {
     const f = await factory(() => askFor(TESTS));
     await f.approve();
-    expect(await f.worker.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.worker.tick())).toBe(true);
     await f.c.tickRuns();
     expect(await f.grants()).toHaveLength(1);
     f.restart();

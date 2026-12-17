@@ -10,6 +10,7 @@ import { cleanScanner, silent } from "../helpers/fakes/config.js";
 import { pipeline } from "../helpers/harness.js";
 import { issue, system } from "../helpers/store.js";
 import { tempDir } from "../helpers/temp-dir.js";
+import { requestThenTick } from "../helpers/request-then-tick.js";
 
 // RFC 0015 M7, a run's push and PR: the implement run's last step stores its branch in the factory repo and records
 // keyed push and pr intents; outbound pushes and opens the PR; the PR delivery puts the PR on the item and queues
@@ -68,9 +69,9 @@ describe("an implement run's push and PR leave through outbound", () => {
   it("a PR outbound delivered before the run's result was applied goes on the item with the result", async () => {
     const f = await pipeline();
     const it0 = await f.submit();
-    await f.w1.tick(); // triage
+    await requestThenTick(f.store, f.clock, () => f.w1.tick()); // triage
     await f.controller.tickRuns();
-    await f.w1.tick(); // implement: its intents are stored, its result not applied yet
+    await requestThenTick(f.store, f.clock, () => f.w1.tick()); // implement: its intents are stored, its result not applied yet
     // Outbound (another tick, another replica) delivers the push and the PR first.
     await f.store.db.run("UPDATE outbound_actions SET delivered_at = ?, outcome = 'sent', delivered_ref = CASE WHEN action = 'pr' THEN '42' ELSE NULL END WHERE action IN ('push', 'pr')", [
       f.clock.now().toISOString(),
@@ -116,9 +117,9 @@ describe("an implement run's push and PR leave through outbound", () => {
   it("a PR delivered while the run's result is decided (its handler found the item not waiting yet) still goes on the item", async () => {
     const f = await pipeline();
     const it0 = await f.submit();
-    await f.w1.tick(); // triage
+    await requestThenTick(f.store, f.clock, () => f.w1.tick()); // triage
     await f.controller.tickRuns();
-    await f.w1.tick(); // implement: its intents are stored, its result not applied yet
+    await requestThenTick(f.store, f.clock, () => f.w1.tick()); // implement: its intents are stored, its result not applied yet
     const results = await f.controller.unit("run-results");
     const k = (results as unknown as { c: { k: { actionByKey(key: string): Promise<{ delivered_ref: string | null } | null> } } }).c.k;
     const read = k.actionByKey.bind(k);
@@ -148,9 +149,9 @@ describe("an implement run's push and PR leave through outbound", () => {
       scanner: cleanScanner, replica_id: "otherhost:1", git_host: { id: "otherhost", flush_all: false },
     });
     const it0 = await f.submit();
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     await other.tickRuns();
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     await other.tickRuns();
     expect(await f.item(it0)).toMatchObject({ blocked_on: "outbound", blocked_reason: "pr_pending" });
     expect(f.forge.pushes).toEqual([]);
@@ -178,7 +179,7 @@ describe("an update or resolve run's push leaves through outbound", () => {
     const f = await pipeline();
     f.forge.pushErrors = [new Error("network_unavailable: could not reach github.com")];
     const it0 = await resolving(f);
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     await f.controller.tickRuns();
     const [run] = await f.runs(it0, "resolve");
     expect(run!.outcome).toMatchObject({ status: "succeeded", data: { result: "pushed", push_intent: expect.stringMatching(/^push:/) } });
@@ -201,7 +202,7 @@ describe("an update or resolve run's push leaves through outbound", () => {
   it("a push delivered before the resolve result is applied queues the review with the result", async () => {
     const f = await pipeline();
     const it0 = await resolving(f);
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     await f.store.db.run("UPDATE outbound_actions SET delivered_at = ?, outcome = 'sent' WHERE action = 'push'", [f.clock.now().toISOString()]);
     await f.controller.tickRuns();
     expect(await f.item(it0)).toMatchObject({ stage: "REVIEW", blocked_on: "none" });
