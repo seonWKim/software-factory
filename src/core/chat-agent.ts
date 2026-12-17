@@ -41,6 +41,10 @@
 // A turn that stops on too_many_steps or model_cut_off returns its trajectory (its scanned messages with their seqs),
 // unless its message carried images, which are never kept for it, or it replaced the last turn (an Edit, whose
 // removal only an answered append makes); chat.send stores it on the turn's row.
+// A message whose text holds one schedule YAML block (schedule-yaml.ts) makes no model call: the block runs as one
+// schedules.add through callWriteTool, which the permission gate holds for Confirm in every mode, under the ID
+// `sch_<turn id>` (the same turn sent again stores nothing). The block is checked first by createSchedule on an empty
+// dry store; one that fails, or a message with two blocks, makes no card and the reply gives the reason.
 // continueChatTurn (chat.continue) resumes one through the same step loop with a fresh CHAT_MAX_STEPS budget: the
 // stored tool results are the model's history and no stored call runs again, the writes keep the stopped turn's id
 // (tk_<turn id>; pi_ and sa_<turn id>_<n> counted after the stored calls), and its spend is its own row, `<turn id>_c<n>` for the nth resume.
@@ -52,6 +56,12 @@ import { type ChatImage } from "../shared/stores/attachments.js";
 import type { AgentStep } from "./chat-steps.js";
 import { clean, runSteps, toLLM } from "./chat-turn-loop.js";
 import type { ChatDeps, ChatTurnResult } from "./chat-turn-types.js";
+import { callWriteTool, canGate } from "./chat-agent-tools.js";
+import { type ScheduleAdminStore, createSchedule } from "./schedule.js";
+import { scheduleCard } from "./schedule-draft.js";
+import { readScheduleYaml, scheduleBlocks } from "./schedule-yaml.js";
+import type { Schedule } from "../shared/stores/schedule.js";
+import type { Timestamp } from "../shared/types.js";
 
 export { CHAT_DETAIL_MAX, type ChatDeps, type ChatFailure, type ChatStopped, type ChatTurnResult } from "./chat-turn-types.js";
 export { CHAT_MAX_STEPS, CHAT_MODEL_CLASS, chatTools } from "./chat-turn-loop.js";
@@ -95,6 +105,13 @@ export async function chatTurn(
   if (replaced < 0) return { ok: false, reason: "seq_taken", ...named };
   const turn_id = d.newTurnId();
   const turn: NewChatMessage[] = [{ seq, role: "user", content: text, ...(sent.length > 0 && { images: sent }) }];
+  const block = sent.length === 0 && !opts.replace_last_turn ? await scheduleBlockTurn(d, turn_id, text) : null;
+  if (block !== null) {
+    const reply = block.reply;
+    if (!(await clean(d.scanner, "ui", reply))) return { ok: false, reason: "withheld" };
+    turn.push({ seq: seq + 1, role: "assistant", content: reply });
+    return (await d.store.appendChatMessages(session_id, turn, { once_from: seq })) ? { ok: true, reply, cost_usd: null, ...(block.held && { held: [block.held] }) } : { ok: false, reason: "seq_taken" };
+  }
   // The checked images are stored now, with no seq, so add_task can pass them by ID; the append gives them their seq, and a turn that stores no message removes them.
   if (sent.length > 0) await d.store.storeChatImages?.(session_id, sent);
   let stored = false;
@@ -107,6 +124,31 @@ export async function chatTurn(
   } finally {
     if (!stored && sent.length > 0) await d.store.dropChatImages?.(sent.map((i) => i.id));
   }
+}
+
+/** The store a schedule block is checked against: it holds nothing and stores nothing. */
+const DRY_STORE: ScheduleAdminStore = {
+  listSchedules: async () => [], listScheduleRuns: async () => [], updateSchedule: async () => false, deleteSchedule: async () => false, scheduleNow: () => "" as Timestamp,
+  addSchedule: async (s) => s as unknown as Schedule,
+};
+
+/** The reply, and the held card, of a message holding schedule YAML; null when it holds none, or the turn cannot hold a write. */
+async function scheduleBlockTurn(d: ChatDeps, turn_id: string, text: string): Promise<{ reply: string; held?: { id: string; tool: string; summary: string } } | null> {
+  const blocks = scheduleBlocks(text);
+  if (blocks.length === 0 || !d.writes || !canGate(d.store)) return null;
+  if (blocks.length > 1) return { reply: "No schedule was drafted: one message takes one schedule block." };
+  const read = readScheduleYaml(blocks[0]!);
+  if (!read.ok) return { reply: `No schedule was drafted: ${read.reason}.` };
+  const id = `sch_${turn_id}`;
+  const checked = await createSchedule(DRY_STORE, id, read.fields, d.writes.owner, d.clock.now());
+  if (!checked.ok) return { reply: `No schedule was drafted: ${checked.problem}.` };
+  const tool = callWriteTool({ store: d.store, scanner: d.scanner, now: () => d.clock.now() }, d.writes, turn_id);
+  const r = await tool.call({ id: "schedules.add", input: { ...read.input, id } });
+  if (!r.ok) return { reply: `No schedule was added: ${r.message}` };
+  const c = r.content as { outcome?: string; held_write?: string };
+  if (c.outcome !== "held" || typeof c.held_write !== "string") return { reply: `Schedule ${id} was added.` };
+  const card = scheduleCard(read.fields);
+  return { reply: `${card}\nConfirm to add schedule ${id}, or Cancel.`, held: { id: c.held_write, tool: "call_write", summary: card } };
 }
 
 /**

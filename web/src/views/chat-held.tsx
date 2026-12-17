@@ -60,7 +60,7 @@ function Confirmed({ id, text }: { id: string; text: string }) {
     refetchInterval: (q) => (q.state.data?.state === "refused" || Date.now() > until ? false : POLL_MS),
   }).data;
   if (r?.state !== "refused") return <OutcomeText outcome={{ tone: "status", text }} />;
-  return <OutcomeText outcome={{ tone: "error", text: r.reason ? t("chat.held.refusedWhy", { reason: plainRefusal(r.reason) }) : t("chat.held.refused") }} />;
+  return <OutcomeText outcome={{ tone: "error", text: r.reason ? t("chat.held.refusedWhy", { reason: plainRefusal(null) }) : t("chat.held.refused") }} />;
 }
 
 type RowProps = { h: HeldWrite; token: string | undefined; onAnswered: (id: string, state: NonNullable<HeldWrite["state"]>) => void };

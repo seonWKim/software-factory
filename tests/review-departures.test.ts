@@ -18,6 +18,7 @@ import { alice, cleanScanner, issueRef, mallory, prompts, silent } from "./helpe
 import { AWS_SHAPED, started } from "./helpers/harness.js";
 import { PROJECT_KEY } from "./helpers/store.js";
 import { READY, harness as uiHarness } from "./helpers/ui-approve-merge-harness.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 const LINE = "the list shows ten rows";
 const DEPARTURE = `"${LINE}": built with twenty rows, because ten hides the newest item`;
@@ -47,7 +48,7 @@ async function session(o: { findings?: { kind: string; text: string }[] } = {}) 
   const step = async () => {
     for (let i = 0; i < 3; i++) await h.deliver();
     // Reviews only: an implement run stays queued for the test to see.
-    while ((await h.runs(id, "review")).some((r) => r.status === "queued") && (await worker.tick())) await h.deliver();
+    while ((await h.runs(id, "review")).some((r) => r.status === "queued") && (await requestThenTick(h.store, h.clock, () => worker.tick()))) await h.deliver();
   };
   const reviewed = async () => {
     const r = await h.sessions.finish({});

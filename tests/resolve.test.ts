@@ -9,6 +9,7 @@ import type { EgressScanner } from "../src/shared/egress-scanner.js";
 import { pipeline } from "./helpers/harness.js";
 import { runComments } from "./helpers/fakes/config.js";
 import { issue, system } from "./helpers/store.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // Pure rules of automatic conflict resolution (design §5 Merge conflict, decided 2026-11-02).
 
@@ -183,7 +184,7 @@ describe("a resolve run whose checks fail", () => {
   it("stores failing_tests and output_tail in its failed outcome, and the item comment names the failing tests", async () => {
     const f = await failing();
     const item = await withResolve(f, ["src/", "tests/"], (id) => `${id}:resolve:l0:r1`);
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     const run = (await f.runs(item, "resolve"))[0]!;
     expect(run.outcome).toMatchObject({
       status: "failed", error_code: "tests_failed", conflicts: ["src/a.ts"],
@@ -207,7 +208,7 @@ describe("a resolve run whose checks fail", () => {
     };
     const f = await failing(`${OUTPUT}\nSECRETISH`, flagging);
     const item = await withResolve(f, ["src/", "tests/"], (id) => `${id}:resolve:l0:r1`);
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     const run = (await f.runs(item, "resolve"))[0]!;
     expect(run.outcome).toMatchObject({ status: "failed", error_code: "tests_failed", output_tail: null });
     expect(run.outcome).toHaveProperty("failing_tests", ["tests/a.test.ts > keeps both sides", "tests/b.test.ts > counts"]);
@@ -216,12 +217,12 @@ describe("a resolve run whose checks fail", () => {
   it("the next automatic attempt's prompt contains the failing tests and the output tail", async () => {
     const f = await failing();
     const item = await withResolve(f, ["src/", "tests/"], (id) => autoResolveKey(id, "basesha", 1));
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     await f.controller.tickRuns();
     expect((await f.runs(item, "resolve")).map((r) => r.idempotency_key)).toEqual([
       autoResolveKey(item.id, "basesha", 1), autoResolveKey(item.id, "basesha", 2),
     ]);
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     const prompts = f.runner.specs.filter((s) => s.role === "resolve").map((s) => s.prompt);
     expect(prompts[0]).not.toContain("The last resolve attempt failed");
     expect(prompts[1]).toContain("## The last resolve attempt failed its checks");
@@ -233,7 +234,7 @@ describe("a resolve run whose checks fail", () => {
   it("a person's /resolve after a failed one gets the failing tests and the output tail in its prompt", async () => {
     const f = await failing();
     const item = await withResolve(f, ["src/", "tests/"], (id) => `${id}:resolve:l0:r1`);
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     await f.controller.tickRuns();
     const cur = (await f.store.getWorkItem(item.id))!;
     const moved = await f.store.transition({
@@ -241,7 +242,7 @@ describe("a resolve run whose checks fail", () => {
       enqueue: { kind: "resolve", idempotency_key: `${item.id}:resolve:l0:r2`, input: { notes: "" } },
     });
     expect(moved.ok).toBe(true);
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     const prompts = f.runner.specs.filter((s) => s.role === "resolve").map((s) => s.prompt);
     expect(prompts).toHaveLength(2);
     expect(prompts[1]).toContain("- `tests/a.test.ts > keeps both sides`");
@@ -251,7 +252,7 @@ describe("a resolve run whose checks fail", () => {
   it("failing only in test files outside the allowed paths asks for those paths and pushes nothing", async () => {
     const f = await failing();
     const item = await withResolve(f, ["src/"], (id) => `${id}:resolve:l0:r1`);
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     const run = (await f.runs(item, "resolve"))[0]!;
     expect(run.outcome).toMatchObject({ status: "succeeded", data: { needs_human: { paths: ["tests/a.test.ts", "tests/b.test.ts"] } } });
     expect(run.outcome?.status === "succeeded" && String((run.outcome.data.needs_human as { reason: string }).reason)).toContain("outside the allowed paths");
