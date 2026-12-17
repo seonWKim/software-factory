@@ -170,7 +170,7 @@ export const work = {
   "run.judge": "Judge",
   "run.routine": "Routine",
   "coordinator.title": "Automatic merges",
-  "coordinator.description": "The factory merges low-risk changes that are ready, without asking you. It checks every 15 minutes.",
+  "coordinator.description": "The factory merges low risk changes that are ready, without asking you. It checks every 15 minutes.",
   "coordinator.label": "Coordinator",
   "coordinator.switch": "Merge ready changes automatically",
   "coordinator.every": "Checks every 15 minutes.",
