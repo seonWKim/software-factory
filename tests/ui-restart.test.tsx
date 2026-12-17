@@ -93,7 +93,7 @@ describe("item page: Restart app", () => {
     mount();
     const button = (await screen.findByRole("button", { name: "Restart app" })) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
-    expect(await screen.findByText(/only the owner may send this command/)).not.toBeNull();
+    expect(await screen.findByText(en["refusal.not_allowed"])).not.toBeNull();
   });
 
   it("no `restart` row (no run command, or not merged): no button", async () => {

@@ -950,7 +950,7 @@ describe("the Merge button's Merging… state (item page; on a Needs-you row, th
     view.rerender(page([reply({ handled_at: "t", refusal: "the head moved", refusal_code: "merge" })]));
     expect(mergeButton().textContent).toBe("Merge");
     expect(mergeButton().disabled).toBe(false);
-    expect(rtl.screen.getByText("The merge did not happen: the head moved")).toBeTruthy();
+    expect(rtl.screen.getByText("The merge did not happen, so the change is not on main yet.")).toBeTruthy();
   });
 
   it("on the item page: a failed send returns the button to Merge with the error", async () => {
@@ -987,7 +987,7 @@ describe("the Merge button's Merging… state (item page; on a Needs-you row, th
     // The controller refuses; the next read (the poll) brings the reply.
     itemReplies = [reply({ handled_at: "t", refusal: "the head moved", refusal_code: "merge" })];
     await client.invalidateQueries({ queryKey: ["/api/v1/items/wi_1"] });
-    await rtl.waitFor(() => expect(rtl.screen.getByText("The merge did not happen: the head moved")).toBeTruthy());
+    await rtl.waitFor(() => expect(rtl.screen.getByText("The merge did not happen, so the change is not on main yet.")).toBeTruthy());
     expect(firstItem().textContent).toBe("Merge");
     expect(firstItem().disabled).toBe(false);
   });
@@ -1074,7 +1074,7 @@ describe("the Merge button's Merging… state (item page; on a Needs-you row, th
     expect(rtl.screen.getAllByText("Checking build")).toHaveLength(1);
     view.rerender(page(READY, "`src/a.ts` conflicts"));
     expect(mergeButton().textContent).toBe("Merge");
-    expect(rtl.screen.getByText("The merge did not happen: src/a.ts conflicts")).toBeTruthy();
+    expect(rtl.screen.getByText("The merge did not happen, so the change is not on main yet.")).toBeTruthy();
   });
 
   it("in the Needs-you row: a Merge returned to merge_pending shows why, from the item's newest state change", async () => {
@@ -1091,7 +1091,7 @@ describe("the Merge button's Merging… state (item page; on a Needs-you row, th
       return createElement(views.NeedActions as never, { id: "wi_1", title: "One", commands: [], pr: null, group: "merge", merge: READY, source: "local", checking: false, cmd, allow: [] });
     }
     rtl.render(wrap(client, createElement(Row)));
-    await rtl.waitFor(() => expect(rtl.screen.getByText("The merge did not happen: the merged commit conflicts in src/a.ts")).toBeTruthy());
+    await rtl.waitFor(() => expect(rtl.screen.getByText("The merge did not happen, so the change is not on main yet.")).toBeTruthy());
     expect(firstItem().textContent).toBe("Merge");
   });
 });

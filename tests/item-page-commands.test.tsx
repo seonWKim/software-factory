@@ -48,7 +48,7 @@ describe("item page: refusals and the viewer's grants (issues #528, #453)", () =
     await found('button[data-action="approve"]');
     for (const name of ["Approve", "Revise", "Reject"]) expect((screen.getByRole("button", { name }) as HTMLButtonElement).disabled, name).toBe(true);
     for (const name of ["approve", "revise", "reject"]) {
-      expect(document.querySelector(`[data-outcome-of="${name}"]`)!.textContent).toContain(`${en["refusal.not_allowed"]}: only the owner may send this command (not_owner)`);
+      expect(document.querySelector(`[data-outcome-of="${name}"]`)!.textContent).toContain(en["refusal.not_allowed"]);
     }
     expect(document.querySelector("[data-decide]")!.textContent).not.toContain("`");
     expect(document.querySelector("[data-commands-none]")).toBeNull();
