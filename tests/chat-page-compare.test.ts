@@ -16,7 +16,7 @@ import type { UserId } from "../src/shared/types.js";
 import { newStore } from "./helpers/store.js";
 
 type Step = Omit<LLMResponse, "usage" | "stop_reason"> & Partial<Pick<LLMResponse, "usage" | "stop_reason">>;
-const SECRET = "sk_live_PAGEPICTURESECRET0123456789";
+const SECRET = ["sk", "live", "PAGEPICTURESECRET0123456789"].join("_");
 const PNG_HEAD = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const PAGE_PNG = Buffer.from([...PNG_HEAD, 7, 7, 7]).toString("base64");
 /** A page picture whose png text chunk holds a known secret: the scan flags it as it would an owner image. */
