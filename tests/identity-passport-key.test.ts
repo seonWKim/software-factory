@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { startProcessIdentity } from "../src/compose.js";
 import * as identity from "../src/identity/index.js";
 import { PASSPORT_KEY, type SecretProvider, startIdentity } from "../src/identity/index.js";
+import { KEY_NOT_SAVED } from "../src/identity/passport/keys.js";
 import { loadConfig } from "../src/load-config.js";
 import { Plugins } from "../src/plugin-set.js";
 import { TimeBasedTickGenerator } from "../src/shared/ticks/plugins/time-based/time-based-tick-generator.js";
@@ -11,8 +12,8 @@ import { newStore } from "./helpers/store.js";
 import { tempDir } from "./helpers/temp-dir.js";
 
 // Identity signs with the SecretStore's SF_PASSPORT_KEY (design 08-permissions, Key): startIdentity loads it at
-// startup, after the passport service's first tick, and fails with its ticks stopped when the key is missing or
-// shorter than 32 characters. It reads and writes no passport.key file.
+// startup, after the passport service's first tick, and fails with its ticks stopped when the key is missing (a plain
+// refusal naming npm run migrate, design 09-health) or shorter than 32 characters. It reads and writes no passport.key file.
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -56,10 +57,10 @@ describe("startIdentity's passport key", () => {
     }
   });
 
-  it("a missing key fails startup naming SF_PASSPORT_KEY, its ticks stopped", async () => {
+  it("a missing key fails startup with the plain refusal naming npm run migrate, its ticks stopped", async () => {
     const runs = watchTicks();
     const { store } = await newStore();
-    await expect(startIdentity({ db: store.db, secrets: secretsWith(null) })).rejects.toThrow(/SF_PASSPORT_KEY is not set/);
+    await expect(startIdentity({ db: store.db, secrets: secretsWith(null) })).rejects.toThrow(KEY_NOT_SAVED);
     expect(runs).toEqual([expect.objectContaining({ finished: true })]);
     expect(runs[0]!.signal.aborted).toBe(true);
   });
@@ -121,9 +122,9 @@ describe("a process's Identity on the env-file SecretStore", () => {
     expect(existsSync(join(loaded.stateDir, "passport.key"))).toBe(false);
   });
 
-  it("with no key in the secret file, fails naming SF_PASSPORT_KEY and creates no passport.key", async () => {
+  it("with no key in the secret file, fails with the plain refusal and creates no passport.key", async () => {
     const { loaded, run } = await start("OTHER=x\n");
-    await expect(run()).rejects.toThrow(/SF_PASSPORT_KEY/);
+    await expect(run()).rejects.toThrow(KEY_NOT_SAVED);
     expect(existsSync(join(loaded.stateDir, "passport.key"))).toBe(false);
   });
 });

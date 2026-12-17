@@ -6,6 +6,7 @@
 import { randomBytes } from "node:crypto";
 import { readFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
+import type { Check } from "../../core/health-check.js";
 import { secretName } from "../../shared/secret-store.js";
 import { parseEnvFile } from "./env-file-secret-store.js";
 
@@ -121,16 +122,37 @@ export function statePassportKeyStep(at: KeyPlaces, name: string, writeSecret: W
  * Health's sentences for the passport key row (design 09-health): no variable name, command or file name.
  */
 export const PASSPORT_KEY_PLAIN = {
+  unsaved: "The factory's signing key isn't saved yet. Details: how to save it.",
   none: "The factory has no signing key yet. Details: how to make one.",
   short: "The factory's signing key is too short to be safe. Details: how to make a new one.",
+  differ: "The factory has two different signing keys. Details: how to keep one.",
 };
 
-/** Doctor's one `name` line: ok when the key is set and 32 characters or more. Never prints the value. */
-export async function passportKeyCheck(secretsFile: string, name: string): Promise<{ ok: boolean; msg: string; fix?: string; plain?: string }> {
-  const { secret } = await readSecret(secretsFile, name);
-  if (secret === null) return { ok: false, msg: `${name} is not set`, fix: "run npm run setup", plain: PASSPORT_KEY_PLAIN.none };
+/** Doctor's and Health's next step for each passport key state, in plain words (design 09-health). */
+export const PASSPORT_KEY_FIX = {
+  unsaved: "Run npm run migrate, then restart the factory.",
+  none: "Run npm run setup, then restart the factory.",
+  differ: "Make the two copies the same, then run npm run migrate.",
+};
+
+/**
+ * Doctor's one `name` line, at the level startup acts on (design 09-health): FAIL when the line is missing (`unsaved`
+ * when passport.key holds a key, `none` when neither does) or shorter than 32 characters, since startup refuses then;
+ * a warn when passport.key holds a different key (`differ`: identity starts with the line's key); ok otherwise,
+ * passport.key gone or the same. Never prints a value.
+ */
+export async function passportKeyCheck(at: KeyPlaces, name: string): Promise<Check> {
+  const { secret, key } = await readSources(at, name);
+  if (secret === null) {
+    const state = key === null ? "none" : "unsaved";
+    const msg = key === null ? `${name} is not set` : `${name} is not set; ${LOCAL_KEY_FILE} holds the key`;
+    return { ok: false, msg, fix: PASSPORT_KEY_FIX[state], plain: PASSPORT_KEY_PLAIN[state] };
+  }
   if (secret.length < MIN_KEY_LENGTH) {
     return { ok: false, msg: `${name} is shorter than ${MIN_KEY_LENGTH} characters`, fix: `empty ${name} in the secret file, then run npm run setup to make a new key`, plain: PASSPORT_KEY_PLAIN.short };
+  }
+  if (key !== null && key !== secret) {
+    return { ok: false, warn: true, msg: `${name} and ${LOCAL_KEY_FILE} do not hold the same key`, fix: PASSPORT_KEY_FIX.differ, plain: PASSPORT_KEY_PLAIN.differ };
   }
   return { ok: true, msg: `${name} is set (${MIN_KEY_LENGTH} characters or more)` };
 }

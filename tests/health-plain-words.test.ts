@@ -76,7 +76,7 @@ describe("health: the passport key row", () => {
     const dir = tempDir("sf-health-passport-");
     for (const [line, plain] of [["", PASSPORT_KEY_PLAIN.none], ["SF_PASSPORT_KEY=short", PASSPORT_KEY_PLAIN.short]] as const) {
       writeFileSync(join(dir, "secrets.env"), `${line}\n`);
-      const check = await passportKeyCheck(join(dir, "secrets.env"), "SF_PASSPORT_KEY");
+      const check = await passportKeyCheck({ stateDir: dir, secretsFile: join(dir, "secrets.env") }, "SF_PASSPORT_KEY");
       expect(check).toMatchObject({ ok: false, plain });
       const { msg, fix } = check;
       const [row] = reportRows([check]);

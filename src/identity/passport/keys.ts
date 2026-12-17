@@ -11,6 +11,13 @@ export interface SecretProvider {
 
 const MIN_KEY_LENGTH = 32;
 
+/**
+ * Startup's refusal when the current key is missing (design 09-health): plain words and the commands that fix it, so
+ * `factory dev` and `factory ui` say what to run. Doctor calls the same state FAIL.
+ */
+export const KEY_NOT_SAVED =
+  "The factory's signing key isn't saved yet. Run npm run migrate, then start the factory again. If migrate says there is no secret file, run npm run setup first.";
+
 /** A key's version id: derived from the key, so it names one key without revealing it. */
 function signingKey(material: string): SigningKey {
   const sign = (data: string): string => createHmac("sha256", material).update(data).digest("hex");
@@ -32,7 +39,7 @@ export function secretKeyring(secrets: SecretProvider, names: { current: string;
   return {
     async current() {
       const k = await load(names.current);
-      if (!k) throw new Error(`passport key ${names.current} is not set`);
+      if (!k) throw new Error(KEY_NOT_SAVED);
       return k;
     },
     async get(id) {
