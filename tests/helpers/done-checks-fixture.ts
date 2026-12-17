@@ -18,6 +18,7 @@ import { FakeSource } from "./fakes/source.js";
 import { alice, cleanScanner, config, issueRef, recordingLog } from "./fakes/config.js";
 import { git, gitTemplate } from "./git-fixture.js";
 import { newStore } from "./store.js";
+import { requestThenTick } from "./request-then-tick.js";
 
 // Shared fixture of the done-check tests (done-checks-run, -missing-file, -round): the item's done checks run in the
 // check round before push (design 04-pre-push-gates, RFC 0024 WP3 phase 2).
@@ -125,7 +126,7 @@ export async function setup(o: { done_checks: DoneCheck[]; implement: AgentStep;
   });
   const step = async () => {
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   const src = issueRef(7);

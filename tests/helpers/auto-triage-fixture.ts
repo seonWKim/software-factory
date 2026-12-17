@@ -12,6 +12,7 @@ import { alice, cleanScanner, config, issueRef, prompts, silent } from "./fakes/
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./fakes/runner.js";
 import { FakeSource } from "./fakes/source.js";
 import { newStore } from "./store.js";
+import { requestThenTick } from "./request-then-tick.js";
 
 // The triage outcome with the mode on auto: the setup the triage test files share.
 export async function autoTriage(spec: Record<string, unknown>, sandbox?: Sandbox) {
@@ -29,7 +30,7 @@ export async function autoTriage(spec: Record<string, unknown>, sandbox?: Sandbo
   });
   source.queue.push({ kind: "item_requested", source: issueRef(1), requester: alice, title: "t", body: "b" });
   await controller.tickIntake();
-  expect(await worker.tick()).toBe(true);
+  expect(await requestThenTick(store, clock, () => worker.tick())).toBe(true);
   await controller.tickRuns();
   const it = (await store.getWorkItemBySource("github_issue", issueRef(1).id))!;
   return { it, store, source, changes: await store.listStateChanges(it.id) };
