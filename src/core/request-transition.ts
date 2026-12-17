@@ -161,8 +161,8 @@ export async function floorTierNeeded(r: ItemReads, it: WorkItem): Promise<numbe
  * checkpoint, a schedule's checkpoint (closed as completed), the floor block and the Rule of Two (their own
  * approvals), a split being filed (the approval that claimed it is answered: null), a dependency hold, a spec not
  * waiting, `+paths` on a split, the decision answers;
- * then the transition: a split's filing (`split`, the controller's), CLOSED when an answer picks an option marked
- * closes_item, else RUNNING with one implement run.
+ * then the transition: CLOSED when an answer picks an option marked closes_item (a split's too), else a split's
+ * filing (`split`, the controller's), else RUNNING with one implement run.
  */
 export async function approveCheck<A extends GateAnswer>(r: ItemReads, it: WorkItem, a: ApproveArgs<A>): Promise<ApproveChecked> {
   if (it.stage === "CLOSED") return { refuse: CLOSED_REFUSAL, code: "closed" };
@@ -188,13 +188,14 @@ export async function approveCheck<A extends GateAnswer>(r: ItemReads, it: WorkI
   // `N: <answer>` lines answer the spec's decisions (issue #526); a split's answers stay on its approval's tag.
   const ans = a.answers.split(a.note, spec?.decision_items ?? []);
   if ("refuse" in ans) return { refuse: ans.refuse, code: "decision_answer" };
-  if (phases) return { split: phases, note: ans.note, tag: ans.answers.length ? { ...a.tag, ...a.answers.detail(ans.answers) } : a.tag };
   // An answer picking an option marked closes_item (design 04-spec-gate-commands, 2026-11-30): closed, nothing queued.
+  // It wins over a split's phases (design 04-triage-decisions): nothing is claimed or filed before this point.
   const closing = closingAnswer(spec?.decision_items ?? [], ans.answers);
   if (closing) {
     const note = [closingNote(closing), ans.note].filter((l) => l).join("\n\n");
     return { patch: { stage: "CLOSED", close_reason: CLOSES_ITEM_REASON, blocked_on: "none", blocked_reason: null }, actor: a.actor, reason: "spec_approved", detail: { note, ...a.answers.detail(ans.answers) } };
   }
+  if (phases) return { split: phases, note: ans.note, tag: ans.answers.length ? { ...a.tag, ...a.answers.detail(ans.answers) } : a.tag };
   const uncovered = uncoveredOptionPaths(spec?.decision_items ?? [], ans.answers, [...it.allowed_paths, ...a.paths]);
   if (uncovered.length > 0) return { refuse: optionPathsRefusal(uncovered), code: "option_paths" };
   const w = a.widen(a.paths);
