@@ -16,6 +16,7 @@ import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fake
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config as baseConfig, issueRef, prompts, recordingLog, settingsWith, silent, triageSpec, waitFor } from "./helpers/fakes/config.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // Design 2026-11-03, "Settings change at runtime": each settable key takes effect at the point its row gives,
 // with no restart. Every override here is written to the store, as `factory settings set` does, and read back
@@ -57,7 +58,7 @@ async function harness(opts: { triage?: Fn; implement?: Fn; review?: Fn; config?
   /** Runs triage and lets the controller queue the implement run. */
   const toImplement = async () => {
     const it0 = await submit();
-    expect(await w1.tick()).toBe(true);
+    expect(await requestThenTick(store, clock, () => w1.tick())).toBe(true);
     await controller.tickRuns();
     return it0;
   };
@@ -71,7 +72,7 @@ describe("retry, attempt and loop keys apply at the controller's next decision",
   it("max_attempts", async () => {
     const h = await harness({ triage: failed });
     const it0 = await h.submit();
-    await h.w1.tick();
+    await requestThenTick(h.store, h.clock, () => h.w1.tick());
     await h.set("max_attempts", 1);
     await h.controller.tickRuns();
     expect(await h.item(it0)).toMatchObject({ blocked_on: "human", blocked_reason: "max_attempts" });
@@ -80,7 +81,7 @@ describe("retry, attempt and loop keys apply at the controller's next decision",
   it("max_attempts per project", async () => {
     const h = await harness({ triage: failed });
     const it0 = await h.submit();
-    await h.w1.tick();
+    await requestThenTick(h.store, h.clock, () => h.w1.tick());
     await h.set("max_attempts", 1, PROJECT_KEY);
     await h.controller.tickRuns();
     expect((await h.item(it0)).blocked_on).toBe("human");
@@ -89,7 +90,7 @@ describe("retry, attempt and loop keys apply at the controller's next decision",
   it("max_restart", async () => {
     const h = await harness({ triage: () => { throw new Error("harness crashed"); } });
     const it0 = await h.submit();
-    await h.w1.tick();
+    await requestThenTick(h.store, h.clock, () => h.w1.tick());
     await h.set("max_restart", 1);
     await h.controller.tickRuns();
     expect(await h.item(it0)).toMatchObject({ blocked_on: "human" });
@@ -99,7 +100,7 @@ describe("retry, attempt and loop keys apply at the controller's next decision",
   it("retry_base_ms", async () => {
     const h = await harness({ triage: failed });
     const it0 = await h.submit();
-    await h.w1.tick();
+    await requestThenTick(h.store, h.clock, () => h.w1.tick());
     const failedAt = h.clock.now().getTime();
     await h.set("retry_base_ms", 5_000);
     await h.controller.tickRuns();
@@ -109,10 +110,10 @@ describe("retry, attempt and loop keys apply at the controller's next decision",
   it("retry_max_ms", async () => {
     const h = await harness({ triage: failed, config: { settings: settingsWith({ max_attempts: 5 }) } });
     const it0 = await h.submit();
-    await h.w1.tick();
+    await requestThenTick(h.store, h.clock, () => h.w1.tick());
     await h.controller.tickRuns();
     h.clock.advance(h.config.retry_base_ms);
-    await h.w1.tick();
+    await requestThenTick(h.store, h.clock, () => h.w1.tick());
     const failedAt = h.clock.now().getTime();
     // The second wait would be 2 × retry_base_ms; the new cap cuts it.
     await h.set("retry_max_ms", 61_000);
@@ -123,9 +124,9 @@ describe("retry, attempt and loop keys apply at the controller's next decision",
   it("max_loops", async () => {
     const h = await harness({ review: () => ({ output: { verdict: "bug", tier: 2, findings: ["off by one"], summary: "s" } }) });
     const it0 = await h.toImplement();
-    await h.w1.tick(); // implement
+    await requestThenTick(h.store, h.clock, () => h.w1.tick()); // implement
     await h.controller.tickRuns();
-    await h.w1.tick(); // review finds a bug
+    await requestThenTick(h.store, h.clock, () => h.w1.tick()); // review finds a bug
     await h.set("max_loops", 1);
     await h.controller.tickRuns();
     expect((await h.item(it0)).blocked_on).toBe("human");
@@ -140,7 +141,7 @@ describe("diff, timeout and model keys apply at the next run that starts", () =>
       h.sandbox.numstat = "100\t0\tdocs/a.md\0";
       const it0 = await h.toImplement();
       await h.set("max_diff_lines", 50, project);
-      await h.w1.tick();
+      await requestThenTick(h.store, h.clock, () => h.w1.tick());
       expect((await h.runs(it0, "implement"))[0]!.outcome).toMatchObject({ status: "failed", error_code: "diff_too_large" });
     }
   });
@@ -150,7 +151,7 @@ describe("diff, timeout and model keys apply at the next run that starts", () =>
     h.sandbox.numstat = "1\t0\tdocs/a.md\x001\t0\tdocs/b.md\x001\t0\tdocs/c.md\0";
     const it0 = await h.toImplement();
     await h.set("max_diff_files", 2);
-    await h.w1.tick();
+    await requestThenTick(h.store, h.clock, () => h.w1.tick());
     expect((await h.runs(it0, "implement"))[0]!.outcome).toMatchObject({ status: "failed", error_code: "diff_too_large" });
   });
 
@@ -159,7 +160,7 @@ describe("diff, timeout and model keys apply at the next run that starts", () =>
     await h.toImplement();
     expect(h.runner.specs.at(-1)!.timeout_ms).toBe(h.config.run_timeout_ms);
     await h.set("run_timeout_ms", 1234);
-    await h.w1.tick();
+    await requestThenTick(h.store, h.clock, () => h.w1.tick());
     expect(h.runner.specs.at(-1)).toMatchObject({ role: "implement", timeout_ms: 1234 });
   });
 
@@ -168,7 +169,7 @@ describe("diff, timeout and model keys apply at the next run that starts", () =>
     await h.toImplement();
     expect(h.runner.specs.at(-1)!.first_output_ms).toBe(180_000);
     await h.set("first_output_ms", 4321);
-    await h.w1.tick();
+    await requestThenTick(h.store, h.clock, () => h.w1.tick());
     expect(h.runner.specs.at(-1)).toMatchObject({ role: "implement", first_output_ms: 4321 });
   });
 
@@ -181,7 +182,7 @@ describe("diff, timeout and model keys apply at the next run that starts", () =>
       },
     });
     const it0 = await h.toImplement();
-    await h.w1.tick();
+    await requestThenTick(h.store, h.clock, () => h.w1.tick());
     await setDuring;
     expect(h.runner.specs.at(-1)!.timeout_ms).toBe(h.config.run_timeout_ms);
     expect((await h.runs(it0, "implement"))[0]!.status).toBe("succeeded");
@@ -191,7 +192,7 @@ describe("diff, timeout and model keys apply at the next run that starts", () =>
     const h = await harness();
     const it0 = await h.submit();
     await h.set("models", { cheap: "live-cheap", standard: "live-standard", strong: "live-strong" });
-    await h.w1.tick();
+    await requestThenTick(h.store, h.clock, () => h.w1.tick());
     expect((await h.runs(it0, "triage"))[0]!.outcome).toMatchObject({ data: { model_class: "cheap", model: "live-cheap" } });
   });
 
@@ -199,7 +200,7 @@ describe("diff, timeout and model keys apply at the next run that starts", () =>
     const h = await harness();
     await h.submit();
     await h.set("model_by", { triage: "strong" });
-    await h.w1.tick();
+    await requestThenTick(h.store, h.clock, () => h.w1.tick());
     expect(h.runner.specs.at(-1)).toMatchObject({ role: "triage", model_class: "strong" });
   });
 });
@@ -245,7 +246,7 @@ describe("poll, tick, heartbeat and lease keys apply at the next tick or lease r
       return { output: triageSpec };
     };
     const it0 = await h.submit();
-    const tick = h.w1.tick();
+    const tick = requestThenTick(h.store, h.clock, () => h.w1.tick());
     await waitFor(async () => (await h.runs(it0))[0]?.status === "running", "run claimed");
     const claimed = (await h.runs(it0))[0]!;
     expect(claimed.lease!.expires_at).toBe(iso(h.clock.now().getTime() + h.config.lease_ms));
@@ -265,12 +266,20 @@ describe("poll, tick, heartbeat and lease keys apply at the next tick or lease r
   });
 
   it("lease_ms: the next claim takes a lease of the new length", async () => {
+    let release: () => void = () => {};
     const h = await harness();
+    h.runner.script.triage = async () => {
+      await new Promise<void>((r) => (release = r));
+      return { output: triageSpec };
+    };
     const it0 = await h.submit();
     await h.set("lease_ms", 45_000);
-    const claim = vi.spyOn(h.store, "claimRun");
-    await h.w1.tick();
-    expect(claim.mock.calls[0]![0].lease_ms).toBe(45_000);
+    // The worker claims on the bus, not through claimRun: the lease it took is what shows the new length.
+    const tick = requestThenTick(h.store, h.clock, () => h.w1.tick());
+    await waitFor(async () => (await h.runs(it0))[0]?.status === "running", "run claimed");
+    expect((await h.runs(it0))[0]!.lease!.expires_at).toBe(iso(h.clock.now().getTime() + 45_000));
+    release();
+    await tick;
     expect((await h.runs(it0))[0]!.status).toBe("succeeded");
   });
 });
@@ -378,15 +387,15 @@ describe("workers: the pool grows and shrinks with no restart", () => {
     });
     /** Item `i`'s run: still queued and never started, or claimed by w1. */
     const run = async (i: number) => (await store.listRuns(ids[i]!))[0]!;
-    await worker.tick();
+    await requestThenTick(store, clock, () => worker.tick());
     expect(await run(1)).toMatchObject({ status: "queued", attempt: 0 });
     expect((await store.listClaimDecisions(ids[1]!))[0]).toMatchObject({ decision: "held" });
     await store.setSettingOverride({ key: "hold_policy", project: "", value: JSON.stringify({ mode: "run" }), actor: "local:test" });
-    await worker.tick();
+    await requestThenTick(store, clock, () => worker.tick());
     expect((await run(1)).attempt).toBe(1);
     expect((await store.listClaimDecisions(ids[1]!))[0]).toMatchObject({ decision: "overlap_allowed", holder_work_item_id: ids[0] });
     await store.resetSettingOverride({ key: "hold_policy", project: "", actor: "local:test" });
-    await worker.tick();
+    await requestThenTick(store, clock, () => worker.tick());
     expect(await run(2)).toMatchObject({ status: "queued", attempt: 0 });
     expect((await store.listClaimDecisions(ids[2]!))[0]).toMatchObject({ decision: "held" });
   });
