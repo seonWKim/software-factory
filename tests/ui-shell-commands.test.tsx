@@ -10,8 +10,8 @@ import { AT, items, detail, RESPONSES, state, installShellFixtures, mount, cmd, 
 
 installShellFixtures();
 
-const reply = (seq: number, command: string, handled: boolean, refusal: string | null = null) =>
-  ({ seq, command, created_at: AT, handled_at: handled ? AT : null, refusal });
+const reply = (seq: number, command: string, handled: boolean, refusal: string | null = null, refusal_code: string | null = null) =>
+  ({ seq, command, created_at: AT, handled_at: handled ? AT : null, refusal, refusal_code });
 
 function mountCommands(commands = ["approve", "revise", "reject", "retry"].map(cmd), replies: ReturnType<typeof reply>[] = [], session: object | null = SESSION, nextActor = "human") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
@@ -183,10 +183,10 @@ describe("item commands", () => {
   });
 
   it("shows the last press's outcome only: a Reject sent after a refused Approve reads sent, with no refusal above it", () => {
-    const refused = reply(1, "approve", true, "You may not approve this item.");
+    const refused = reply(1, "approve", true, "You may not approve this item.", "not_allowed");
     const outcomes = () => [...document.querySelectorAll("[data-outcome-of]")].map((e) => e.textContent);
     mountCommands(["approve", "revise", "reject"].map(cmd), [refused]);
-    expect(outcomes()).toEqual(["You may not approve this item."]);
+    expect(outcomes()).toEqual(["Not sent: You may not approve this item."]);
     cleanup();
     mountCommands(["approve", "revise", "reject"].map(cmd), [refused, reply(2, "reject", false)]);
     expect(outcomes()).toEqual(["sent"]);
