@@ -70,6 +70,7 @@ describe("doctor's passport key check matches startup", () => {
     { state: "unsaved", secrets: "SF_PASSPORT_KEY=\n", key: KEY_A, status: "fail", fix: PASSPORT_KEY_FIX.unsaved },
     { state: "none", secrets: "OTHER=x\n", key: undefined, status: "fail", fix: PASSPORT_KEY_FIX.none },
     { state: "differ", secrets: `SF_PASSPORT_KEY=${KEY_B}\n`, key: KEY_A, status: "warn", fix: PASSPORT_KEY_FIX.differ },
+    // Owner's /retry answer on #1146: noFile is the normal state after migrate, so it stays ok with no fix.
     { state: "noFile", secrets: `SF_PASSPORT_KEY=${KEY_B}\n`, key: undefined, status: "ok", fix: undefined },
   ] as const;
 
