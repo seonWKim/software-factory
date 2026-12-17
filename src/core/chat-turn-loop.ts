@@ -5,22 +5,24 @@ import type { ChatTurnPhase, NewChatMessage } from "../interfaces/factory-store.
 import type { LLMMessage, LLMResponse } from "../shared/llm-provider.js";
 import type { ToolBroker, ToolDescriptor } from "../shared/tool-broker.js";
 import { chatCallContext } from "./chat-agent-tools.js";
+import { imageText } from "./attachments.js";
 import { digestMessages, namingMergedTotal } from "./chat-digest.js";
 import { windowHistory } from "./chat-history.js";
 import { CHAT_INVENTED_ID_NOTE, addedIn, contextFile, idGate, inventedIdFeedback, inventedIds, namingAdded, namingOpen, namingRefused, namingSources, resultsOf } from "./chat-reply.js";
 import { CHAT_SYSTEM } from "./chat-system.js";
 import { type AgentStep, errorOf, failedLabel, stepLabel } from "./chat-steps.js";
-import { type HeldInTurn, SHOW_CARDS, runTool, showCardsTool, toolPhase } from "./chat-tool-call.js";
+import { type HeldInTurn, SHOW_CARDS, type ToolPicture, runTool, showCardsTool, takePicture, toolPhase } from "./chat-tool-call.js";
 import { type ChatDeps, type ChatTurnResult, CHAT_DETAIL_MAX } from "./chat-turn-types.js";
 import { addedLine, builtIn, makeWriteTools, openLines, refusedLines } from "./chat-write-tools.js";
 import { redactDeep, redactMessage, redactText } from "./secret-guard.js";
 import { utcDay } from "./spend.js";
 
-/** The most model calls one turn makes; a turn still asking for tools after them stores nothing. */
-export const CHAT_MAX_STEPS = 6;
-export const CHAT_MAX_TOKENS = 1024;
+/** The output tokens of one chat model call; a call without usage counts this many toward the turn's budget. */
+export const CHAT_MAX_TOKENS = 4096;
+/** The tokens (input plus output of its calls and summaries) a turn spends before it stops on too_many_steps. */
+export const CHAT_TURN_TOKEN_BUDGET = 300000;
 /** The model class a chat turn calls: chat.mode names its model. */
-export const CHAT_MODEL_CLASS = "cheap";
+export const CHAT_MODEL_CLASS = "standard";
 
 /** A provider answer that did not end as the turn's failure, with the provider's error text when it is clean. */
 async function modelFailure(scanner: EgressScanner, stop: "max_tokens" | "refused" | "error", text: string): Promise<ChatTurnResult> {
@@ -44,9 +46,11 @@ export const toLLM = ({ role, content, tool_calls, tool_call_id, images }: LLMMe
 });
 
 /**
- * The step loop of a turn (chatTurn and continueChatTurn): at most CHAT_MAX_STEPS model calls on `before` and `turn`,
+ * The step loop of a turn (chatTurn and continueChatTurn): model calls on `before` and `turn` until the turn's tokens reach CHAT_TURN_TOKEN_BUDGET,
  * pushing each new message onto `turn`, then the turn's spend row under `spend_key`. Stopped on too_many_steps or
- * model_cut_off with `continues` not null, the result carries the trajectory (`turn` without images). Stores no message.
+ * model_cut_off with `continues` not null and no picture sent, the result carries the trajectory (`turn` without images).
+ * A tool's picture (takePicture) is scanned like an owner image and sent on a user message after its step's tool results,
+ * never pushed onto `turn`; a withheld one is named in images_withheld. Stores no message.
  */
 export async function runSteps(
   d: ChatDeps, session_id: string, turn_id: string, before: LLMMessage[], turn: NewChatMessage[],
@@ -88,19 +92,29 @@ export async function runSteps(
   let result: ChatTurnResult = { ok: false, reason: "too_many_steps" };
   const stopped: ChatTurnResult = { ok: false, reason: "stopped" };
   const summaries = new Map<number, string>();
+  // page_capture's pictures: those of the running step, then each step's on its user message, keyed by the turn index it follows the tool results at.
+  const sentNow: ToolPicture[] = [];
+  const pictures = new Map<number, LLMMessage[]>();
+  const picturesWithheld: string[] = [];
+  let picturesSent = 0;
   // The rejected reply and the feedback on it, for the next call only; undefined until the turn's one retry.
   let feedback: LLMMessage[] | undefined;
-  const spent = (u: LLMResponse["usage"]): void => {
+  const spent = (u: LLMResponse["usage"] | undefined): void => {
+    if (!u) {
+      usage.tokens += CHAT_MAX_TOKENS;
+      usage.cost_usd = null;
+      return;
+    }
     usage.tokens += u.input_tokens + u.output_tokens;
     usage.cost_usd = usage.cost_usd === null || u.cost_usd === null ? null : usage.cost_usd + u.cost_usd;
   };
-  for (let step = 0; step < CHAT_MAX_STEPS; step++) {
+  while (usage.tokens < CHAT_TURN_TOKEN_BUDGET) {
     if (signal?.aborted) {
       result = stopped;
       break;
     }
     await phase("writing");
-    const windowed = await windowHistory(d.llm, [...earlier, ...turn.slice(0, 1).map(toLLM), ...digest, ...turn.slice(1).map(toLLM)], summaries, signal);
+    const windowed = await windowHistory(d.llm, [...earlier, ...turn.slice(0, 1).map(toLLM), ...digest, ...turn.slice(1).flatMap((m, k) => [toLLM(m), ...(pictures.get(k + 2) ?? [])])], summaries, signal);
     if (windowed.usage) spent(windowed.usage);
     const messages = [...windowed.messages, ...(feedback?.splice(0) ?? [])];
     // What the model was given, the conversation too: an id in it is not invented. Its own words in this turn do not count.
@@ -117,7 +131,8 @@ export async function runSteps(
       result = stopped;
       break;
     }
-    spent(r.usage);
+    // A main call that reports no tokens counts as CHAT_MAX_TOKENS, so the budget always runs out.
+    spent(r.usage && r.usage.input_tokens + r.usage.output_tokens > 0 ? r.usage : undefined);
     if (signal?.aborted) {
       result = stopped;
       break;
@@ -137,7 +152,7 @@ export async function runSteps(
       const invented = await inventedIds(r.text, known, d.store);
       if (invented.length === 0) stream?.flush();
       else if (stream?.wrote()) onText?.("\n\n");
-      if (invented.length > 0 && feedback === undefined && step < CHAT_MAX_STEPS - 1) {
+      if (invented.length > 0 && feedback === undefined) {
         feedback = [{ role: "assistant", content: r.text }, { role: "user", content: inventedIdFeedback(invented) }];
         // A turn that made a write makes no more in its retry, so none is made twice.
         if (turn.some((m) => m.tool_calls?.some((c) => writes.some((w) => w.tool.descriptor.name === c.name)))) writes = [];
@@ -160,7 +175,12 @@ export async function runSteps(
       const began = d.clock.now().getTime();
       const step = (s: Omit<AgentStep, "id" | "ms">) => ({ id: call.id, ms: d.clock.now().getTime() - began, ...s });
       onStep?.(step({ label: stepLabel(call), state: "running" }));
-      const raw = await runTool(d.broker, allowed, ctx, call, [...writes.map((w) => w.tool), cards], held);
+      // A picture (page_capture's) is taken out first: its bytes are scanned as the owner's images are, never as text.
+      const taken = takePicture(call, await runTool(d.broker, allowed, ctx, call, [...writes.map((w) => w.tool), cards], held));
+      const shown = taken.picture !== undefined && (await clean(d.scanner, "ui", imageText(taken.picture)));
+      if (taken.picture && shown) sentNow.push(taken.picture);
+      else if (taken.picture) picturesWithheld.push(taken.picture.name);
+      const raw = taken.text(shown);
       if (!(await clean(d.scanner, "tool_result", raw))) {
         withheld = true;
         break;
@@ -178,9 +198,17 @@ export async function runSteps(
       result = { ok: false, reason: "withheld" };
       break;
     }
+    // The step's pictures go to the model on one user message after its tool results, in call order: never into `turn`, so never stored.
+    if (sentNow.length > 0) {
+      pictures.set(turn.length, [{ role: "user", content: `The pictures page_capture took, in call order: ${sentNow.map((p) => p.name).join(", ")}.`, images: sentNow.map(({ media_type, data }) => ({ media_type, data })) }]);
+      picturesSent += sentNow.length;
+      sentNow.length = 0;
+    }
   }
 
   await d.store.recordChatSpend({ turn_id: spend_key, session_id, day: utcDay(d.clock.now().getTime()), cost_usd: usage.cost_usd, tokens: usage.tokens });
-  if (result.ok || (result.reason !== "too_many_steps" && result.reason !== "model_cut_off") || continues === null) return result;
+  if (picturesWithheld.length > 0) result = { ...result, images_withheld: picturesWithheld };
+  // A turn that sent a picture keeps no trajectory, as one whose message carried images: a resume could not send it again.
+  if (result.ok || (result.reason !== "too_many_steps" && result.reason !== "model_cut_off") || continues === null || picturesSent > 0) return result;
   return { ...result, trajectory: { messages: turn.map(({ images: _images, ...m }) => m), continues } };
 }

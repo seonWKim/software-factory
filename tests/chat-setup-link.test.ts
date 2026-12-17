@@ -9,7 +9,7 @@ describe("chat's setup entry (design 04-chat-agent)", () => {
     expect(CHAT_SYSTEM).toContain('"set up Gongbang"');
     const r = rule().split(/\.(?= [A-Z]|$)/).slice(0, 3).join(".");
     expect(r).toContain('"import my Claude Code setup"');
-    expect(r).toMatch(/\]\(\/app\/settings\)/);
+    expect(r).toMatch(/\]\(\/app\/settings\?import=setup\)/);
     expect(r).toMatch(/Call no write tool/);
   });
 

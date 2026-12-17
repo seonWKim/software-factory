@@ -30,6 +30,8 @@ export interface CoordinationSettings {
   mechanical_weight: number;
   /** `generated`: files (or folders ending in `/`) a script writes; they weigh 0 and no hold names them. Absent: none. */
   generated?: readonly string[];
+  /** `generated_command`: the argv that rebuilds the `generated` files after a merge took the branch side of them (design 05-merge-conflict). Absent: off. */
+  generated_command?: readonly string[];
   /** `hold_policy`: what a cost hold does (issue #314). */
   hold_policy: HoldPolicy;
   /** `hotspot_mode`: whether a hold on a hotspot follows `hold_policy` or always stays held. */
