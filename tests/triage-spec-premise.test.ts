@@ -14,6 +14,7 @@ import { pipeline } from "./helpers/harness.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 import { plainRefusal } from "../web/src/api/item-commands.js";
 import { addedContext } from "../src/shared/stores/attachments.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // A spec's premise (design 04-spec-gate-commands, 2026-11-20): a spec whose files_to_change is empty changes no file
 // in this repo, so no surface approves it; a /retry on an item whose last change is over a day old re-checks the
@@ -128,7 +129,7 @@ describe("a spec that changes no file in this repo", () => {
   });
 
   it("a page says the refusal in plain words: no command, no field name", () => {
-    expect(plainRefusal(refusalText("/approve", NO_FILES_REFUSAL))).toBe("This plan changes nothing here, so there is nothing to build. Reject it to close it, or revise it to get a different plan.");
+    expect(plainRefusal("no_files", refusalText("/approve", NO_FILES_REFUSAL))).toBe("This plan changes nothing here, so there is nothing to build. Reject it to close it, or revise it to get a different plan.");
   });
 
   it("the dashboard's approve is refused while the request is handled, with the same text, and nothing changes", async () => {
@@ -190,7 +191,7 @@ describe("/retry on an item whose last change is over a day old", () => {
     const { f, it0 } = await failed();
     f.clock.advance(DAY + 1);
     await f.comment(it0, "/retry Add tests/flow.test.ts to the plan");
-    expect(await f.w1.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.w1.tick())).toBe(true);
     const prompt = f.runner.specs.filter((s) => s.role === "triage").at(-1)!.prompt;
     expect(prompt).toContain("## Added context (untrusted)");
     expect(prompt).toContain("Add tests/flow.test.ts to the plan");
@@ -204,7 +205,7 @@ describe("/retry on an item whose last change is over a day old", () => {
     await f.comment(it0, "/retry");
     f.runner.script.implement = () => ({ output: { summary: "s", next_steps: "n" } });
     // Only the triage run: the item waits at the gate.
-    expect(await f.w1.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.w1.tick())).toBe(true);
     await f.controller.tickRuns();
     expect(await f.item(it0)).toMatchObject({ stage: "READY", blocked_on: "human", blocked_reason: "spec_pending" });
     await f.comment(it0, "/approve");

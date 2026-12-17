@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../web/src/App.js";
+import { en } from "../web/src/i18n/en.js";
 
 // The Needs you section of the Tasks page (design 09-dashboard-app), which /app/ opens: its count, compact rows grouped
 // Merge, Approve, Answer or fix, one button per row with the other actions in its "⋯" menu, and j, k, Enter and p on the rows.
@@ -349,7 +350,7 @@ describe("a Merge row whose last Merge came back (the 2026-11-22 screenshot at a
     const alert = await within(r).findByRole("alert");
     expect(alert.closest("[data-row-error]")).toBeTruthy();
     expect(alert.closest("[data-row-menu]")).toBeNull();
-    expect(alert.textContent).toBe("d4d15050 could not merge: the head moved");
+    expect(alert.textContent).toBe(`${en["refusal.merge"]}: d4d15050 could not merge: the head moved`);
     expect(r.textContent).not.toMatch(/wi_[0-9a-z]+/);
     // The title is still the row's first line.
     expect(r.querySelector("a")!.textContent).toBe("North star in AGENTS.md");

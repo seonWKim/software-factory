@@ -21,6 +21,7 @@ import { FakeSandbox } from "./helpers/fakes/runner.js";
 import { pipeline } from "./helpers/harness.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { tempDir } from "./helpers/temp-dir.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // Host test slots in the test runs (design 04-pre-push-tests): a full test command (argv equal to repo.test_command)
 // or one narrowed to more than 100 test files, in a pre-push check, a merge check or a Stop check, runs under the
@@ -447,7 +448,7 @@ describe("the worker's checks", () => {
       enqueue: { kind: "merge-check", idempotency_key: "mc-1", input: { merge_check: { base_ref: "main", branches: [`factory/${item.id}`] } } },
     });
     if (!moved.ok) throw new Error("setup");
-    expect(await f.w1.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.w1.tick())).toBe(true);
     const run = (await f.runs(moved.item, "merge-check"))[0]!;
     expect(run.outcome).toMatchObject({ status: "succeeded", data: { result: "green" } });
     expect(held.find(([c]) => c === "npm test")?.[1]).toEqual([run.id]);

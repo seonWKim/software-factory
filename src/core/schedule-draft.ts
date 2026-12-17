@@ -11,7 +11,7 @@ import { fence } from "../shared/resolve.js";
 import { notesFolder } from "./schedule-grants.js";
 import { cadenceProblem } from "./schedule-cadence.js";
 import { CADENCE_KINDS, type CadenceKind } from "../shared/stores/schedule-cadence.js";
-import { SCHEDULE_ACTION_KINDS, type ScheduleAdminStore, type ScheduleCommand, type ScheduleFields, type ScheduleWriter, createSchedule, editSchedule, parseScheduleArgs, runScheduleCommand, scheduleActionOf, scheduleLine } from "./schedule.js";
+import { SCHEDULE_ACTION_KINDS, SCHEDULE_TOKEN_CAP, type ScheduleAdminStore, type ScheduleCommand, type ScheduleFields, type ScheduleWriter, createSchedule, editSchedule, parseScheduleArgs, runScheduleCommand, scheduleActionOf, scheduleLine } from "./schedule.js";
 import { type Schedule } from "../shared/stores/schedule.js";
 import type { UserId } from "../shared/types.js";
 
@@ -19,6 +19,20 @@ import type { UserId } from "../shared/types.js";
 export interface ScheduleProposal {
   id: string;
   fields: Required<Pick<ScheduleFields, "title" | "cadence" | "spec" | "zone" | "action" | "body">>;
+  /** The card line the owner confirms (scheduleCard). */
+  card: string;
+}
+
+/**
+ * The card line of a schedule to add: "When <cadence> <spec> (<zone>) → do <action> <title>: risk <low or high>, spend cap
+ * <tokens> tokens." Risk is low for build and high for any other action; the cap is the token cap the add stores (the
+ * default when none), and a USD cap shows only when the fields set one.
+ */
+export function scheduleCard(f: Pick<ScheduleFields, "title" | "cadence" | "spec" | "zone" | "action" | "token_cap" | "run_cap_usd" | "daily_cap_usd">): string {
+  const when = [f.cadence?.trim(), f.spec?.trim()].filter(Boolean).join(" ");
+  const usd = [f.run_cap_usd != null && `$${f.run_cap_usd} a run`, f.daily_cap_usd != null && `$${f.daily_cap_usd} a day`].filter(Boolean);
+  const risk = f.action?.trim() === "build" ? "low" : "high";
+  return `When ${when} (${f.zone?.trim() || "UTC"}) → do ${f.action?.trim()} ${f.title?.trim()}: risk ${risk}, spend cap ${(f.token_cap ?? SCHEDULE_TOKEN_CAP).toLocaleString("en-US")} tokens${usd.length > 0 ? ` and ${usd.join(", ")}` : ""}.`;
 }
 
 /** A revised text for a stored schedule: its build body, or its agent's or feedback's prompt. */
@@ -132,7 +146,8 @@ export async function draftSchedule(words: string, d: DraftDeps): Promise<DraftR
   const zone = named && wordsName(text, named) ? named : d.zone ?? machineZone();
   const problem = cadenceProblem({ kind: kind as CadenceKind, spec }, zone) ?? ((a) => ("problem" in a ? a.problem : null))(scheduleActionOf(action, body));
   if (problem) return refuse(`the model's proposal was refused: ${problem}`);
-  return ok({ id: `sch_${d.newId().replace(/[^A-Za-z0-9]/g, "").slice(0, 16)}`, fields: { title, cadence: kind, spec, zone, action, body } });
+  const fields = { title, cadence: kind, spec, zone, action, body };
+  return ok({ id: `sch_${d.newId().replace(/[^A-Za-z0-9]/g, "").slice(0, 16)}`, fields, card: scheduleCard(fields) });
 }
 
 /** The text improve revises: a build's body, an agent's or feedback's prompt; "" when it has none. */
@@ -245,7 +260,7 @@ async function runDraftCommand(d: DraftCliDeps, c: DraftCommand, user: UserId, i
     const r = await draftSchedule(c.words, deps);
     if (!r.ok) return fail(`schedule draft refused: ${r.reason}`);
     const f = r.value.fields;
-    const shown = [`proposed ${r.value.id}`, `  title: ${f.title}`, `  cadence: ${f.cadence} ${f.spec}`, `  zone: ${f.zone}`, `  action: ${f.action}`, `  text: ${f.body}`];
+    const shown = [`proposed ${r.value.id}`, r.value.card, `  title: ${f.title}`, `  cadence: ${f.cadence} ${f.spec}`, `  zone: ${f.zone}`, `  action: ${f.action}`, `  text: ${f.body}`];
     const asked = await confirm(shown, `Add schedule ${r.value.id}?`);
     if (asked) return asked;
     const added = await createSchedule(d.store, r.value.id, f, user, now());

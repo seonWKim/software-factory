@@ -21,7 +21,7 @@ import { parseTriage, type TriageOutput } from "./outputs.js";
 /*
  * Refusals (issue #528): one text per reason, said the same way on every surface. The controller's reply on an issue
  * and in a Slack thread, the dashboard's stored reply and `factory approve`'s own check all build them here; the
- * dashboard shows them without backticks (web/src/api.ts plainRefusal), the stored text keeps them.
+ * dashboard shows them without backticks (web/src/api/item-commands.ts plainRefusal), the stored text keeps them.
  */
 
 /** Block reasons whose step `/retry` reads from the stage (or, for the agent blocks, from the item's runs first). */
@@ -334,10 +334,12 @@ export function refusalText(command: string, reason: string): string {
  * A refusal's code, carried beside its text so a page matches the code, not the words (design 04-app-requests). The
  * first six are the shared texts below; the rest are request-path and over-cap refusals that carry their text inline.
  */
-export type RefusalCode =
-  | "closed" | "budget_checkpoint" | "dependency_hold" | "spec_not_waiting" | "no_files" | "recheck_paths"
-  | "note_blocked" | "paths_invalid" | "decision_answer" | "split_filing" | "split_paths" | "option_paths"
-  | "floor_tier" | "rule_of_two" | "over_cap_no_size" | "over_cap_note" | "merge" | "not_allowed";
+export const REFUSAL_CODES = [
+  "closed", "budget_checkpoint", "dependency_hold", "spec_not_waiting", "no_files", "recheck_paths",
+  "note_blocked", "paths_invalid", "decision_answer", "split_filing", "split_paths", "option_paths",
+  "floor_tier", "rule_of_two", "over_cap_no_size", "over_cap_note", "merge", "not_allowed",
+] as const;
+export type RefusalCode = (typeof REFUSAL_CODES)[number];
 
 /** The reason for any command on a closed item. */
 export const CLOSED_REFUSAL = "the work item is closed";
