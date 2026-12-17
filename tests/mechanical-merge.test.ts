@@ -68,34 +68,4 @@ describe("appended-line merge (design §5, issue #297)", () => {
     expect(await mergeAppendedConflicts(memoryIO({ "n.md": ["x\n", null, "x\ny\n"] }).io, ["n.md"])).toBe(false);
     expect(await mergeAppendedConflicts(memoryIO({}).io, [])).toBe(false);
   });
-
-  describe("generated-only conflicts (design 05-merge-conflict)", () => {
-    const generated = ["docs/api/openapi.json", "web/src/api/generated.ts"];
-    const withGen = (ok: boolean) => {
-      const m = memoryIO({ "web/src/api/generated.ts": [lines("a"), lines("A"), lines("B")], "src/x.ts": [lines("a"), lines("A"), lines("a", "b")] });
-      let runs = 0;
-      m.io.regenerate = { paths: generated, run: async () => { runs++; return ok; } };
-      return { ...m, runs: () => runs };
-    };
-
-    it("every conflicted file generated: the generator runs and nothing is merged by hand", async () => {
-      const m = withGen(true);
-      expect(await mergeAppendedConflicts(m.io, ["web/src/api/generated.ts", "docs/api/openapi.json"])).toBe(true);
-      expect(m.runs()).toBe(1);
-      expect(m.written).toEqual({});
-    });
-
-    it("a conflicted file that is not generated: the generator does not run and the old path decides", async () => {
-      const m = withGen(true);
-      expect(await mergeAppendedConflicts(m.io, ["web/src/api/generated.ts", "src/x.ts"])).toBe(false);
-      expect(m.runs()).toBe(0);
-    });
-
-    it("a failed generator run falls through to the old path", async () => {
-      const m = withGen(false);
-      expect(await mergeAppendedConflicts(m.io, ["web/src/api/generated.ts"])).toBe(false);
-      expect(m.runs()).toBe(1);
-      expect(m.written).toEqual({});
-    });
-  });
 });

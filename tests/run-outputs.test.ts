@@ -6,7 +6,7 @@ import type { AgentRunSpec } from "../src/shared/agent-runner.js";
 import type { ExecResult, Sandbox } from "../src/shared/sandbox.js";
 import type { Run, RunId, WorkItemId } from "../src/shared/types.js";
 import { outputRecorder } from "../src/worker/support.js";
-import { PROGRESS_RECORD_MS, folderState, progressRecorder, watchFolder } from "../src/worker/runner-git.js";
+import { PROGRESS_RECORD_MS, folderState, progressRecorder, watchFolder } from "../src/shared/run-progress.js";
 import { runProcess } from "../src/impl/process/run-process.js";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { Read } from "../src/worker/tools/index.js";
 import { claimNext } from "./helpers/bus-claim.js";
-import { pipeline } from "./helpers/harness.js";
+import { pipeline, started } from "./helpers/harness.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
 
 // Design 05-restarts, run progress: the worker stores when a run last made progress (`last_progress_at`) and the
@@ -103,7 +103,7 @@ describe("progressRecorder", () => {
     const { clock, d, run } = recorder();
     let outputs = 0;
     (d.store as unknown as { recordRunOutput: () => Promise<boolean> }).recordRunOutput = async () => { outputs++; return true; };
-    const output = outputRecorder(d, run, 600_000);
+    const output = outputRecorder(d as unknown as Parameters<typeof outputRecorder>[0], run, 600_000);
     output();
     clock.advance(29_999);
     output();
@@ -242,5 +242,57 @@ describe("folderState", () => {
       await rm(dir, { recursive: true, force: true });
       await rm(marker, { force: true });
     }
+  });
+});
+
+describe("an open interactive session records run progress (design 05-restarts)", () => {
+  async function open(stale = false) {
+    const h = await started();
+    let listing = "a 1";
+    let lists = 0;
+    const exec = h.sandbox.exec.bind(h.sandbox);
+    h.sandbox.exec = async (handle, cmd, o) => {
+      if (cmd[0] !== "find") return exec(handle, cmd, o);
+      lists++;
+      return { exit_code: 0, signal: null, stdout: listing, stderr: "", timed_out: false } as ExecResult;
+    };
+    const stop = new AbortController();
+    const done = h.sessions.heartbeat(stale ? { ...h.file, token: h.file.token + 99 } : h.file, stop.signal);
+    const tick = async (ms: number) => { h.clock.advance(ms); await flush(); };
+    return { h, stop, done, tick, lists: () => lists, change: (v: string) => { listing = v; } };
+  }
+
+  it("a changed run folder sets last_progress_at; an unchanged listing writes nothing", async () => {
+    const { h, stop, done, tick, change } = await open();
+    await tick(PROGRESS_RECORD_MS); // the first listing is the baseline
+    expect((await progressOf(h.store, h.file.run_id)).last_progress_at).toBeNull();
+    await tick(PROGRESS_RECORD_MS); // unchanged
+    expect((await progressOf(h.store, h.file.run_id)).last_progress_at).toBeNull();
+    change("a 2");
+    await tick(PROGRESS_RECORD_MS);
+    expect((await progressOf(h.store, h.file.run_id)).last_progress_at).toBe(h.clock.now().toISOString());
+    stop.abort();
+    await done;
+  });
+
+  it("after stop no further listing runs and no git command starts", async () => {
+    const { h, stop, done, tick, lists } = await open();
+    await tick(PROGRESS_RECORD_MS);
+    stop.abort();
+    expect(await done).toBe("stopped");
+    const before = lists(), git = h.sandbox.gitCalls.length;
+    await tick(PROGRESS_RECORD_MS * 3);
+    expect(lists()).toBe(before);
+    expect(h.sandbox.gitCalls.length).toBe(git);
+  });
+
+  it("after a refused renewal the watch ends too", async () => {
+    const { h, done, tick, lists } = await open(true);
+    await tick(PROGRESS_RECORD_MS);
+    expect(await done).toBe("ended");
+    const before = lists(), git = h.sandbox.gitCalls.length;
+    await tick(PROGRESS_RECORD_MS * 3);
+    expect(lists()).toBe(before);
+    expect(h.sandbox.gitCalls.length).toBe(git);
   });
 });

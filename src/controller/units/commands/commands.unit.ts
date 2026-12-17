@@ -307,7 +307,7 @@ export class CommandsUnit {
         withTag(await specDecision(x, await this.command(e, x, actor, note, tag, paths), () => this.specKindOf(x)), tag));
     }
     this.c.k.d.log.warn("command gave up after conflicts", { work_item_id: id, command: e.kind });
-    return null;
+    return "the work item changed too often while this was applied; nothing was changed, send the command again";
   }
 
   /** The spec kind a spec decision's standing-approval detail names (design 05-standing-approvals): phase, split or single. */

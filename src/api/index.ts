@@ -26,6 +26,7 @@ import { ITEMS_DETAIL } from "./capabilities/items-detail.js";
 import { LAND } from "./capabilities/land.js";
 import { LOGS } from "./capabilities/logs.js";
 import { OVERVIEW_BRIEF } from "./capabilities/overview-brief.js";
+import { PAGES } from "./capabilities/pages.js";
 import { PAUSES } from "./capabilities/pauses.js";
 import { PLUGINS } from "./capabilities/plugins.js";
 import { PROJECTS } from "./capabilities/projects.js";
@@ -64,6 +65,7 @@ export const DECLARATIONS: readonly Declared[] = [
   ...LAND,
   ...LOGS,
   ...OVERVIEW_BRIEF,
+  ...PAGES,
   ...PAUSES,
   ...PLUGINS,
   ...PROJECTS,

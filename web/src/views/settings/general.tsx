@@ -16,6 +16,7 @@ import { ModeDialog } from "./mode-dialog.js";
 import { stringItems, stringOf } from "./values.js";
 import { Card } from "../../components/ui/card.js";
 import { ImportDialog } from "../import-dialog.js";
+import { useUrlParam } from "../../lib/url-param.js";
 import { AppearanceSection } from "./appearance.js";
 
 /** The kinds of wait on the owner that `notice_kinds` lists, in its order, each with its switch's label. */
@@ -185,12 +186,19 @@ function ModeSection({ view }: { view: SettingsView }) {
 
 /** Import setup (design 11-plugin-import): the four-step dialog that brings skills and MCP servers over from Claude Code and Codex. */
 function ImportSection({ view }: { view: SettingsView }) {
-  const [open, setOpen] = useState(false);
+  // The chat's link /app/settings?import=setup opens the dialog on load; closing it clears the parameter.
+  const [param, setParam] = useUrlParam("import", (v) => v === "setup");
+  const [clicked, setClicked] = useState(false);
+  const open = clicked || param === "setup";
+  const close = () => {
+    setClicked(false);
+    setParam(null);
+  };
   return (
     <Card title={t("settings.importSetup")}>
       <p className={SETTINGS_INTRO}>{t("settings.importSetupIntro")}</p>
-      <Button variant="secondary" onClick={() => setOpen(true)}>{t("settings.importSetupOpen")}</Button>
-      {open && <ImportDialog start="skills" token={view.csrf_token} onDone={() => undefined} onClose={() => setOpen(false)} />}
+      <Button variant="secondary" onClick={() => setClicked(true)}>{t("settings.importSetupOpen")}</Button>
+      {open && <ImportDialog start="skills" token={view.csrf_token} onDone={() => undefined} onClose={close} />}
     </Card>
   );
 }

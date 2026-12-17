@@ -2,6 +2,7 @@ import { BaseBehindOrigin } from "../../../shared/sandbox.js";
 import { prNumber } from "../../../shared/change-ref.js";
 import { checkedLines, commandText } from "../../../shared/checks.js";
 import { AUTO_RESOLVE_LIMIT, branchFor } from "../../../shared/policy.js";
+import { onlyGenerated, rebuildGenerated, takeGenerated } from "../../generated.js";
 import { mergeAppendedConflicts } from "../../mechanical.js";
 import { NO_HOOKS, RunFailure, gitIdentity } from "../../support.js";
 import type { Worker } from "../../runner.js";
@@ -39,18 +40,26 @@ async function update(w: Worker, c: RunCall) {
       gitIdentity(w.cfg.agent_git_identity),
     );
     let mechanical: string[] | null = null;
+    let rebuilt: string[] | null = null;
     let conflicts: string[] = [];
     if (merge.exit_code !== 0) {
       conflicts = (await w.git(handle, ["diff", "--name-only", "-z", "--diff-filter=U"])).split("\0").filter(Boolean);
       if (conflicts.length === 0) throw new RunFailure("git_failed", `git merge: ${merge.stderr.trim()}`, true);
       // Only appended lines on both sides (issue #297): merged in code and committed, with no recorded conflict;
       // the checks below decide whether it is pushed.
-      if (await mergeAppendedConflicts(w.mergeIO(handle), conflicts)) {
+      // Only generated files conflict (design 05-merge-conflict): the branch side, the rebuild command, then the commit.
+      // Mixed with other files, the conflict result below is as before.
+      const generated = onlyGenerated(w, conflicts) ? await takeGenerated(w, handle, conflicts) : null;
+      if (generated?.rest.length === 0) {
+        await rebuildGenerated(w, handle, generated.taken, signal);
+        rebuilt = conflicts;
+        await w.gitWith(handle, [...NO_HOOKS, "commit", "--no-edit"], gitIdentity(w.cfg.agent_git_identity));
+      } else if (await mergeAppendedConflicts(w.mergeIO(handle), conflicts)) {
         mechanical = conflicts;
         await w.gitWith(handle, [...NO_HOOKS, "commit", "--no-edit"], gitIdentity(w.cfg.agent_git_identity));
       }
     }
-    if (merge.exit_code !== 0 && !mechanical) {
+    if (merge.exit_code !== 0 && !mechanical && !rebuilt) {
       await w.recordConflicts(item, base_sha, conflicts);
       await comment([
         `PR #${item.change_ref} could not be updated with ${repo.base_branch}: merging \`${baseRef}\` conflicts in these files.`,
@@ -80,9 +89,11 @@ async function update(w: Worker, c: RunCall) {
     // Stored and recorded as keyed intents (RFC 0015 M7): outbound pushes it and refreshes the PR body behind it.
     const push_intent = await w.pushBranch(c, handle.workdir, branch, merge_sha, () =>
       w.prRefresh(item, checkedLines(checks.results, { fixed: false })));
-    const how = mechanical
-      ? `with only appended lines on both sides in ${mechanical.map((f) => `\`${f}\``).join(", ")}, merged in code (base lines first),`
-      : "cleanly";
+    const how = rebuilt
+      ? `with conflicts only in generated files ${rebuilt.map((f) => `\`${f}\``).join(", ")}, rebuilt by \`${commandText([...w.cfg.coordination!.generated_command!])}\`,`
+      : mechanical
+        ? `with only appended lines on both sides in ${mechanical.map((f) => `\`${f}\``).join(", ")}, merged in code (base lines first),`
+        : "cleanly";
     await comment(
       `PR #${item.change_ref} updated with ${repo.base_branch}: merged \`${baseRef}\` (${base_sha.slice(0, 8)}) ${how} and ${passed} passed. A human merge is still required.`,
     );
