@@ -39,8 +39,11 @@
 // Before each model call, the messages pass windowHistory (src/core/chat-history.ts): fitted into
 // CHAT_HISTORY_BUDGET_TOKENS, with dropped turns replaced by a cheap-model summary whose cost the turn's spend adds.
 // A turn that stops on too_many_steps or model_cut_off returns its trajectory (its scanned messages with their seqs),
-// unless its message carried images, which are never kept for it, or it replaced the last turn (an Edit, whose
-// removal only an answered append makes); chat.send stores it on the turn's row.
+// unless its message carried images, which are never kept for it, or page_capture sent a picture in it, or it replaced
+// the last turn (an Edit, whose removal only an answered append makes); chat.send stores it on the turn's row.
+// page_capture's picture (pages.capture's PNG) is scanned as the owner's images are (imageText, channel ui) and goes to the
+// model as image input on a user message after that step's tool results, never into the session; a withheld one is named
+// in images_withheld, after the owner's.
 // A message whose text holds one schedule YAML block (schedule-yaml.ts) makes no model call: the block runs as one
 // schedules.add through callWriteTool, which the permission gate holds for Confirm in every mode, under the ID
 // `sch_<turn id>` (the same turn sent again stores nothing). The block is checked first by createSchedule on an empty
@@ -117,10 +120,13 @@ export async function chatTurn(
   let stored = false;
   try {
     const result = await runSteps(d, session_id, turn_id, [...history.slice(0, replaced), ...history.slice(after)].map(toLLM), turn, opts, images.length === 0 && !opts.replace_last_turn ? 0 : null, turn_id);
-    if (!result.ok) return { ...result, ...named };
+    // The owner's withheld images first, then the pictures a tool took that the scan withheld (page_capture's).
+    const all = [...(named.images_withheld ?? []), ...(result.images_withheld ?? [])];
+    const names = all.length > 0 ? { images_withheld: all } : {};
+    if (!result.ok) return { ...result, ...names };
     const old = history.slice(replaced, after);
     stored = await d.store.appendChatMessages(session_id, turn, { once_from: seq, ...(old.length > 0 && { replace: { from: old[0]!.seq, to: old.at(-1)!.seq } }) });
-    return stored ? { ...result, ...named } : { ok: false, reason: "seq_taken", ...named };
+    return stored ? { ...result, ...names } : { ok: false, reason: "seq_taken", ...names };
   } finally {
     if (!stored && sent.length > 0) await d.store.dropChatImages?.(sent.map((i) => i.id));
   }

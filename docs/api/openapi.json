@@ -9163,6 +9163,98 @@
         }
       }
     },
+    "/api/v1/pages/capture": {
+      "get": {
+        "operationId": "pages.capture",
+        "summary": "One fresh PNG of one page of the owner's running dashboard on this computer, as the merge screenshot run takes it (the whole page, nothing pressed): page is a sidebar page path or one of its tabs (tasks, tasks?tab=work, health, settings), width 390 or 1280, theme light or dark. 400 for a URL or any page off that list, or another width or theme; 503 when the browser or the capture script is not available. Nothing is cached.",
+        "tags": [
+          "pages"
+        ],
+        "x-permission": "read",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "width",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "theme",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "light",
+                "dark"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "png": {
+                      "type": "string",
+                      "contentEncoding": "base64"
+                    },
+                    "width": {
+                      "type": "integer"
+                    },
+                    "theme": {
+                      "type": "string",
+                      "enum": [
+                        "light",
+                        "dark"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "png",
+                    "width",
+                    "theme"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/alarms/dismiss": {
       "post": {
         "operationId": "pauses.dismiss-alarm",

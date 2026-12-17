@@ -1,10 +1,60 @@
 // One tool call of a chat turn (design 04-chat-agent): the phase it runs in, its run (a write here, a read through the
-// broker) and what the model reads of a write held for the owner.
+// broker), what the model reads of a write held for the owner, and page_capture, the read whose result holds a picture.
 
 import type { ChatTurnPhase } from "../interfaces/factory-store.js";
 import type { LLMToolCall } from "../shared/llm-provider.js";
 import type { ToolBroker, ToolCallContext } from "../shared/tool-broker.js";
-import type { ChatWriteTool } from "./chat-agent-tools.js";
+import { isRecord } from "../shared/is-record.js";
+import { SCREENSHOT_SIZES, SCREENSHOT_THEMES } from "../shared/screenshots.js";
+import type { ChatTool, ChatWriteTool, FeatureCaller } from "./chat-agent-tools.js";
+
+/** A caller's status as the tool's error code. */
+export const callError = (status: number): string => (status === 404 ? "not_found" : status === 405 ? "not_get" : status === 400 ? "bad_input" : "refused");
+
+/** The capability page_capture calls, and the chat tool's name. */
+export const PAGES_CAPTURE = "pages.capture";
+export const PAGE_CAPTURE = "page_capture";
+
+/** The picture a page_capture result carries: the step loop sends it to the model as image input and keeps only its name. */
+export interface ToolPicture { name: string; media_type: "image/png"; data: string }
+
+/**
+ * page_capture: one fresh PNG of a dashboard page on this computer (pages.capture through the chat's GET caller), as
+ * text naming it plus the picture, which the step loop scans and sends to the model beside the owner's images.
+ */
+export function pageCaptureTool(callFeature: FeatureCaller): ChatTool {
+  const widths = SCREENSHOT_SIZES.map((s) => s.width);
+  return {
+    name: PAGE_CAPTURE,
+    read_only: true,
+    description: "Takes one fresh picture of a page of the owner's dashboard on this computer, to compare it with a mockup or picture the owner sent: "
+      + "the picture comes after the tool results as an image. page is a dashboard page path such as tasks, tasks?tab=work, health or settings, never a URL; "
+      + `width ${widths.join(" or ")}; theme ${SCREENSHOT_THEMES.join(" or ")}. Answer the differences as a list, one per line.`,
+    input_schema: {
+      type: "object",
+      properties: {
+        page: { type: "string", description: "The page path under /app/, such as tasks or tasks?tab=work." },
+        width: { type: "integer", enum: widths, description: "The window width in CSS pixels." },
+        theme: { type: "string", enum: [...SCREENSHOT_THEMES], description: "The colour theme." },
+      },
+      required: ["page", "width", "theme"],
+      additionalProperties: false,
+    },
+    async call(args) {
+      const page = isRecord(args) && typeof args.page === "string" ? args.page : null;
+      if (page === null) return { ok: false, error_code: "bad_args", message: "page must be a dashboard page path" };
+      const { width, theme } = args as { width?: unknown; theme?: unknown };
+      const r = await callFeature(PAGES_CAPTURE, { page, width, theme });
+      if (r.status !== 200) {
+        const error = isRecord(r.value) && typeof r.value.error === "string" ? r.value.error : `${PAGES_CAPTURE} answered ${r.status}`;
+        return { ok: false, error_code: callError(r.status), message: error };
+      }
+      const v = r.value as { png: string; width: number; theme: string };
+      const picture: ToolPicture = { name: `page-${page.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "") || "floor"}-${v.width}-${v.theme}.png`, media_type: "image/png", data: v.png };
+      return { ok: true, content: { page, width: v.width, theme: v.theme, picture } };
+    },
+  };
+}
 
 /** The name of the tool that names the items a reply gets cards for (design 04-chat-agent). */
 export const SHOW_CARDS = "show_cards";
@@ -52,6 +102,23 @@ function heldForModel(content: unknown, tool: string, held: HeldInTurn[]): unkno
   const words = (v: unknown): v is string => typeof v === "string" && v !== "";
   if (typeof held_write === "string") held.push({ id: held_write, tool, ...(words(summary) && { summary }), ...(words(body) && { body }) });
   return { ...rest, message: HELD_FOR_CONFIRM };
+}
+
+/**
+ * A page_capture result split into its picture and the result's text without the bytes, where `picture` names it as
+ * sent after the tool results or as withheld by the scan; any other result has no picture and keeps its text.
+ */
+export function takePicture(call: LLMToolCall, raw: string): { picture?: ToolPicture; text: (sent: boolean) => string } {
+  const same = { text: () => raw };
+  if (call.name !== PAGE_CAPTURE) return same;
+  const v = JSON.parse(raw) as { picture?: Partial<ToolPicture> } | null;
+  const p = v?.picture;
+  if (typeof p?.name !== "string" || typeof p.data !== "string") return same;
+  const picture: ToolPicture = { name: p.name, media_type: "image/png", data: p.data };
+  return {
+    picture,
+    text: (sent) => JSON.stringify({ ...v, picture: sent ? `${p.name}: sent after these tool results as an image` : `${p.name}: withheld, the leak scan flagged it; it is not sent` }),
+  };
 }
 
 /**
