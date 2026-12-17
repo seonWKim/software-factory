@@ -249,9 +249,9 @@ describe("chat.mode's project and model", () => {
   };
 
   it("names the repository and the one selected Model plugin's model: its own, else the file's; none when several may answer", async () => {
-    expect(await read([provider("claude-cli", null)])).toMatchObject({ project: "shop", model: "haiku" });
-    expect(await read([provider("openai-compatible", { cheap: "small-1" })])).toMatchObject({ model: "small-1" });
-    expect(await read([provider("claude-cli", null), provider("openai-compatible", { cheap: "small-1" })])).not.toHaveProperty("model");
+    expect(await read([provider("claude-cli", null)])).toMatchObject({ project: "shop", model: "sonnet" });
+    expect(await read([provider("openai-compatible", { standard: "small-1" })])).toMatchObject({ model: "small-1" });
+    expect(await read([provider("claude-cli", null), provider("openai-compatible", { standard: "small-1" })])).not.toHaveProperty("model");
   });
 });
 
