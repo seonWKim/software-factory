@@ -8,7 +8,7 @@ import { GATE_HOOKS_DIR, HOOK_SPEC } from "../src/plugin-api.js";
 import { REGISTRY } from "../src/plugins.js";
 import type { ExecResult } from "../src/shared/sandbox.js";
 import type { ProcessRunner } from "../src/impl/sandbox/noop-sandbox.js";
-import { cacheKey, cachedInstall } from "../src/worker/install-cache.js";
+import { cacheKey, cachedInstall } from "../src/shared/install-cache.js";
 import {
   CONTAINER_DIR, ContainerEngineMissing, ContainerSandbox, type ContainerOptions, IMAGE_DISK_CAP_BYTES, LABEL, type Mount, PRUNE_EVERY_MS, RELAY_DIR, RELAY_TARGET, execArgv, innerSandboxOff, mountRefusal,
 } from "../src/impl/sandbox/container-sandbox.js";

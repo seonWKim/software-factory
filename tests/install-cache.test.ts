@@ -9,7 +9,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { RUN_DEPS_KEEP, cacheKey, cachedInstall, cloneArgv, prune } from "../src/worker/install-cache.js";
+import { RUN_DEPS_KEEP, cacheKey, cachedInstall, cloneArgv, prune } from "../src/shared/install-cache.js";
 import type { ExecResult, Sandbox, SandboxHandle } from "../src/shared/sandbox.js";
 import type { WorkerDeps } from "../src/worker/support.js";
 import type { Logger } from "../src/shared/log.js";

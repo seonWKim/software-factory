@@ -26,7 +26,7 @@ import { withoutGenerated } from "./generated.js"; import { distrustAgentGit, gi
 import { sweepRunFilesEvery } from "./run-files.js";
 import { executeHeld } from "./runner-held.js";
 import { HOOK_REFUSED, agent, type PackGrantRefusal, readOnlyOverlaps, storeSql, storeSqlOrNull, packChecks, packGate } from "./runner-agent.js";
-import { cachedInstall } from "./install-cache.js";
+import { cachedInstall } from "../shared/install-cache.js";
 import { LOCK_FILE, depsKept } from "../shared/kept-deps.js";
 import { AGENT_FAILED, HOST_SLEEP_MS, INDEX_SIZE, LIVE_REPORT_PATHS, type LocalRoute, NETWORK_PAUSED_BY, PAUSABLE_KINDS, type ResumePlan, RunFailure, RunPaused, type RunScratch, TEST_WORKERS_ENV, WARM_FAILED, WARM_KINDS, WORKER_INDEX_ENV, type WorkerDeps, continues, fenced, prTitle, type PrText, routeFor, runPushIntents, threadDelivery, testWorkerShare, toolsNamed, claimableKinds } from "./support.js";
 export { HOOK_REFUSED };

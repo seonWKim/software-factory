@@ -10,11 +10,12 @@
 // of the cache itself is a warning, never a run failure.
 
 import { randomUUID } from "node:crypto";
-import { sha256Hex } from "../shared/hash.js";
+import { sha256Hex } from "./hash.js";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
-import type { WorkerDeps } from "./support.js";
+import type { Logger } from "./log.js";
+import type { Sandbox, SandboxHandle } from "./sandbox.js";
 
 /** Entries kept in `run-deps/` after a new one is stored: the most recently used. */
 export const RUN_DEPS_KEEP = 3;
@@ -28,8 +29,14 @@ export function cloneArgv(platform: NodeJS.Platform, from: string, to: string): 
   return platform === "darwin" ? ["cp", "-c", "-R", "--", from, to] : ["cp", "--reflink=auto", "-R", "--", from, to];
 }
 
-type CacheDeps = Pick<WorkerDeps, "install_cache" | "sandbox" | "toolEnv" | "log" | "clock">;
-type SandboxHandle = Parameters<WorkerDeps["sandbox"]["exec"]>[0];
+/** What the cache needs of a worker's deps: its own narrow shape, so shared/ imports nothing above it. */
+export interface CacheDeps {
+  install_cache?: string;
+  sandbox: Pick<Sandbox, "exec">;
+  toolEnv: Readonly<Record<string, string>>;
+  log: Logger;
+  clock: { now(): Date };
+}
 
 /**
  * The cache entry's name: the lock file's hash, then, for a `command` (the warm step's), a hash of its argv, so two
