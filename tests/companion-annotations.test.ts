@@ -97,6 +97,21 @@ describe("the annotations of this repository", () => {
     expect(kindOf("tests/chat-commands-coverage.test.ts")).toEqual(["web/src/views/chat-commands.ts", "src/api/capabilities/*.ts"]);
   });
 
+  it("the file-level pairs moved from factory.config.json are annotations (design 04-companions, 2026-12-17)", async () => {
+    const all = await readAnnotations(git);
+    const tokens = (file: string) => all.filter((a) => a.file === file).map((a) => a.token).sort();
+    expect(tokens("tests/config-keys.test.ts")).toEqual(["src/config-keys.ts"]);
+    expect(tokens("docs/design.md")).toEqual(["docs/design/**"]);
+    expect(tokens("src/controller/table-docs.ts")).toEqual(["src/controller/migrations/**", "src/impl/store/sqlite/schema.ts"]);
+    expect(tokens("src/impl/store/sqlite/schema.ts")).toContain("src/interfaces/factory-store.ts");
+    expect(tokens("tests/store-contract.test.ts")).toContain("src/interfaces/factory-store.ts");
+  });
+
+  it("the companions design topic links its history file", () => {
+    expect(read("docs/design/04-companions.md")).toContain("history/04-companions.md");
+    expect(read("docs/design/history/04-companions.md")).toContain("decision changed 2026-12-17");
+  });
+
   it("a spec that adds a settable key gets both settings files", async () => {
     const all = await readAnnotations(git);
     const annotated = annotationCompanions(all, ["src/controller/settings/new-key.setting.ts"], ["settable-key"]);

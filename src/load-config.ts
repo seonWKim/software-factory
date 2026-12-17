@@ -21,7 +21,7 @@ import { checkStatePaths } from "./state-paths.js";
 import { DEFAULT_STATUS_LABEL_PREFIX } from "./shared/forge.js";
 import { CONFIG_ENV } from "./shared/updater.js";
 import { updaterConfig } from "./impl/updater/config.js";
-import { LOCAL_KEY_FILE } from "./identity/index.js";
+import { LOCAL_KEY_FILE } from "./impl/secrets/passport-key-step.js";
 import { type PackTool, withPackTools } from "./impl/broker/pack-tools.js";
 import type { RepoRef } from "./impl/github/github-client.js";
 import type { OpenAICompatibleConfig } from "./impl/openai/config.js";

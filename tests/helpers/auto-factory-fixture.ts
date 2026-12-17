@@ -27,6 +27,7 @@ import { parseModeArgs, runSettings } from "../../src/settings-cmd.js";
 import { answersDetail, splitAnswers } from "../../src/shared/command-notes.js";
 import { seedMergeRecord } from "./merge-record.js";
 import { tempDir } from "./temp-dir.js";
+import { requestThenTick } from "./request-then-tick.js";
 
 // Auto mode (design 03-risk, issue #444): a local factory over a real git repo, as in local-merge-flow.test.ts, with the
 // live settings read from the store each tick. The mode is flipped after the controller is built, so every test also
@@ -127,12 +128,12 @@ export async function autoFactory(opts: Opts = {}) {
   });
   const step = async () => {
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
     // The full suite's poll step (the role runs it each poll interval) queues its run; the worker runs it (and the run on
     // a reverted tip), the controller applies each result, then what its red main filed.
     await (await controller.unit("local-merge")).fullSuiteStep();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   let n = 0;

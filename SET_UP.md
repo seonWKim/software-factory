@@ -309,11 +309,11 @@ Five settings are gates that can differ per project: `max_attempts`, `max_diff_l
 
 ### Path companions
 
-Some files always change together: a store interface change needs the SQL store, the SQLite schema and the contract test, and a design decision lives in a topic file beside its index. Declare these in `factory.config.json` under the optional top-level key `path_companions`, so a triage spec that names one file also allows the others:
+Some files always change together. A file-level pair is an annotation: a comment line `@companion-of <glob or kind>: <what to add here>` in the companion file (for example `tests/config-keys.test.ts` carries `@companion-of src/config-keys.ts`), so a spec that names a matching file also allows it. A pair whose companion is a folder or a generated file, or that needs `with`, is declared in `factory.config.json` under the optional top-level key `path_companions` (deprecated, to be removed), so a triage spec that names one file also allows the others:
 
 ```json
 "path_companions": [
-  { "when": "src/interfaces/factory-store.ts", "also": ["src/impl/store/sql/sql-factory-store.ts", "src/impl/store/sqlite/schema.ts", "tests/store-contract.test.ts"] },
+  { "when": "src/interfaces/factory-store.ts", "also": ["src/impl/store/sql/"], "reason": "a store interface change needs the SQL store (new code in a new file under src/impl/store/sql/)" },
   { "when": "docs/design.md", "also": ["docs/design/"], "reason": "a design decision lives in a topic file beside the index" },
   { "when": "src/shared/types.ts", "with": ["src/worker/runs/"], "also": ["src/worker/settings/worker-kinds.setting.ts"], "reason": "a new run kind joins the worker_kinds setting" }
 ]
@@ -325,7 +325,7 @@ Some files always change together: a store interface change needs the SQL store,
 - **The spec line.** The spec comment's Files section lists each added path under "Added by `path_companions`", with the path that caused it: ``- `tests/store-contract.test.ts`: added because the spec names `src/interfaces/factory-store.ts` ``. An entry with a `reason` that added a path also puts `Added by companion rule: <reason>` under "Applied defaults", once per reason (when they would pass the limit of 10 applied defaults they share one line). A spec that matches nothing reads exactly as triage wrote it.
 - **On `/revise`.** A `/revise` reruns triage, so the revised spec gets the same companions and notes.
 
-The checked-in config declares the store interface, the config keys, both doc indexes, the generated files, the controller table docs, the SQL store's folder and the run-kind files, each with a reason. An `also` path on the gate list (`src/controller/`, the settings folders) makes the item's merge wait for a person even when the run does not edit it, so give such an entry a narrow `when` or a `with`. Changing `path_companions` changes `factory.config.json`, which is under a floor, so it needs a human merge.
+The checked-in config declares the store interface's SQL folder, both doc index folders, the generated files, the SQL store's folder and the run-kind files, each with a reason; the config keys test, the design index, the controller table docs, the SQLite schema and the contract test are annotations. An `also` path on the gate list (`src/controller/`, the settings folders) makes the item's merge wait for a person even when the run does not edit it, so give such an entry a narrow `when` or a `with`. Changing `path_companions` changes `factory.config.json`, which is under a floor, so it needs a human merge.
 
 ### CI and branch protection
 
