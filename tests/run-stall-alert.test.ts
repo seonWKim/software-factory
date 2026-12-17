@@ -96,4 +96,21 @@ describe("run_stalled alert", () => {
     const [a] = await poll(store, clock, flagged);
     expect(a!.detail).toBeNull();
   });
+
+  it("a run in its checks (last tool StructuredOutput) is not stalled while marks keep coming; a silent check alerts once", async () => {
+    const { store, clock } = await newStore();
+    const { run } = await running(store, clock);
+    await store.recordRunProgress(run.id, run.lease!.token, "StructuredOutput");
+    for (let i = 0; i < 4; i++) {
+      clock.advance((STALL - 5) * MIN);
+      await store.recordRunProgress(run.id, run.lease!.token, null); // a check mark names no tool
+      expect(await poll(store, clock)).toEqual([]);
+    }
+    clock.advance((STALL + 1) * MIN);
+    const [a, ...rest] = await poll(store, clock);
+    expect(rest).toEqual([]);
+    expect(a!.detail).toContain("last tool: StructuredOutput");
+    clock.advance(MIN);
+    expect(await poll(store, clock)).toEqual([]);
+  });
 });
