@@ -22,7 +22,7 @@ import { BaseBehindOrigin, type SandboxHandle } from "../shared/sandbox.js";
 import { STORE_BRANCH, type ToolCallContext } from "../shared/tool-broker.js";
 import { checkWrapperSource } from "./toolchain-seeds.js";
 // Git helpers live in runner-git.ts; Worker keeps one-line delegates because bundle.ts, runs/ and test stubs call w.git*.
-import { distrustAgentGit, git, gitDirs, gitRaw, gitWith, liveUntracked, mergeIO, trustedBase } from "./runner-git.js";
+import { withoutGenerated } from "./generated.js"; import { distrustAgentGit, git, gitDirs, gitRaw, gitWith, liveUntracked, mergeIO, trustedBase } from "./runner-git.js";
 import { sweepRunFilesEvery } from "./run-files.js";
 import { executeHeld } from "./runner-held.js";
 import { HOOK_REFUSED, agent, type PackGrantRefusal, readOnlyOverlaps, storeSql, storeSqlOrNull, packChecks, packGate } from "./runner-agent.js";
@@ -469,16 +469,15 @@ export class Worker {
     return round;
   }
 
-  mergeIO(handle: SandboxHandle, paths: readonly string[] = this.cfg.coordination?.generated ?? []): MergeIO {
-    return { ...mergeIO(this, handle), ...(paths.length ? { regenerate: { paths, run: () => this.d.sandbox.exec(handle, ["npm", "run", "gen:api"], { env: { ...this.d.toolEnv, ...this.slotEnv() } }).then((r) => r.exit_code === 0 && gitRaw(this, handle, ["add", "-A", "--", ...paths]).then((a) => a.exit_code === 0)).catch(() => false) } } : {}) };
-  }
+  mergeIO(handle: SandboxHandle): MergeIO { return mergeIO(this, handle); }
 
   /**
    * One recorded conflict on each file a base merge conflicted in (design §5, 2026-11-03): it raises the file's
    * coordination weight. Keyed on (item, base sha), so the update run, its automatic resolve and a sync step that
    * hit the same merge count once. Best effort: a failure is a warning and never fails the run.
    */
-  async recordConflicts(item: WorkItem, baseSha: string, paths: readonly string[]): Promise<void> {
+  async recordConflicts(item: WorkItem, baseSha: string, all: readonly string[]): Promise<void> {
+    const paths = withoutGenerated(this, all); if (paths.length === 0) return; // rebuilt, not a learned conflict (05-merge-conflict)
     try {
       await this.d.store.recordConflicts({ project: item.project, paths, event_key: `${item.id}:${baseSha}` });
     } catch (err) {

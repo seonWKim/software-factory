@@ -11,6 +11,7 @@ import { cachedInstall } from "../../install-cache.js";
 import { differs, unmerged } from "./implement-checks.js";
 import { freeMigrationStamps, nextMinute, takenStamps } from "../../../shared/migration-stamps.js";
 import { clashReason } from "../../../shared/migration-clash.js";
+import { rebuildGenerated, takeGenerated } from "../../generated.js";
 
 /**
  * Fetches origin/<base> into the clone from the factory repo (never the clone's own remote, design §5) and
@@ -47,7 +48,7 @@ export async function mergeBaseFirst(
   const ancestor = await w.gitRaw(handle, ["merge-base", "--is-ancestor", baseSha, "HEAD"]);
   if (ancestor.exit_code === 0) return { merged: false, baseSha, conflicts: [], left: [] };
   if (ancestor.exit_code !== 1) throw new RunFailure("git_failed", `git merge-base: ${ancestor.stderr.trim()}`, true);
-  const { conflicts, left } = await mergeIn(w, handle, baseSha, mergeMessage(w, item, baseSha), gitIdentity(w.cfg.agent_git_identity));
+  const { conflicts, left, taken } = await mergeIn(w, handle, baseSha, mergeMessage(w, item, baseSha), gitIdentity(w.cfg.agent_git_identity));
   if (left.length === 0) return { merged: true, baseSha, conflicts, left };
   const locked = conflicts.filter((f) => f === ".claude" || f.startsWith(".claude/"));
   if (locked.length > 0) {
@@ -58,6 +59,11 @@ export async function mergeBaseFirst(
     } };
   }
   await w.recordConflicts(item, baseSha, conflicts);
+  if (taken.length > 0) {
+    // The builder's commit would finish this merge with the generated files on the branch side and no rebuild: leave the merge to syncBase.
+    await w.gitRaw(handle, [...NO_HOOKS, "merge", "--abort"]);
+    return { merged: false, baseSha, conflicts: [], left: [] };
+  }
   return { merged: false, baseSha, conflicts, left };
 }
 
@@ -111,21 +117,24 @@ function mergeMessage(w: Worker, item: WorkItem, baseSha: string): string {
 /**
  * The base merge both mergeBaseFirst and syncBase start with: merges `baseSha` into the branch with a merge
  * commit, hooks off. Clean: committed, no conflicts. Only appended lines on both sides (issue #297): merged in
- * code, base lines first, and committed, so `left` is empty while `conflicts` names the files. Otherwise the
- * conflicts stay in the working tree and `left` holds them all.
+ * code, base lines first, and committed, so `left` is empty while `conflicts` names the files. Generated files
+ * (design 05-merge-conflict) take the branch side (`taken`); when nothing else is left, `generated_command` runs and
+ * the merge is committed. Otherwise the other conflicts stay in the working tree and `left` holds them.
  */
 async function mergeIn(
   w: Worker, handle: SandboxHandle, baseSha: string, message: string, identity: Record<string, string>,
-): Promise<{ conflicts: string[]; left: string[] }> {
+): Promise<{ conflicts: string[]; left: string[]; taken: string[] }> {
   const merge = await w.gitRaw(handle, [...NO_HOOKS, "merge", "--no-ff", "--no-edit", "-m", message, baseSha], identity);
-  if (merge.exit_code === 0) return { conflicts: [], left: [] };
+  if (merge.exit_code === 0) return { conflicts: [], left: [], taken: [] };
   const conflicts = await unmerged(w, handle);
   if (conflicts.length === 0) throw new RunFailure("git_failed", `git merge: ${merge.stderr.trim()}`, true);
-  if (await mergeAppendedConflicts(w.mergeIO(handle), conflicts)) {
+  const { taken, rest } = await takeGenerated(w, handle, conflicts);
+  if (rest.length === 0 || await mergeAppendedConflicts(w.mergeIO(handle), rest)) {
+    await rebuildGenerated(w, handle, taken);
     await w.gitWith(handle, [...NO_HOOKS, "commit", "--no-edit"], identity);
-    return { conflicts, left: [] };
+    return { conflicts, left: [], taken };
   }
-  return { conflicts, left: conflicts };
+  return { conflicts, left: rest, taken };
 }
 
 /**
@@ -167,15 +176,16 @@ export async function syncBase(
   const identity = gitIdentity(w.cfg.agent_git_identity);
   const branch = branchFor(item, w.cfg.branch_prefix);
   const message = mergeMessage(w, item, baseSha);
-  const { conflicts, left: open } = await mergeIn(w, handle, baseSha, message, identity);
+  const { conflicts: all, left: conflicts, taken } = await mergeIn(w, handle, baseSha, message, identity);
   // Merged in code (only appended lines): no agent step, and no recorded conflict, so no learned weight. The
   // pre-push gates and checks still run on the merged tree.
-  if (open.length === 0) {
-    if (conflicts.length > 0) w.d.log.info("merge conflict merged in code: only appended lines", { run_id: run.id, files: conflicts.join(", ") });
-    return { baseSha, merged: true, conflicts };
+  if (conflicts.length === 0) {
+    if (all.length > 0) w.d.log.info("merge conflict merged in code: only appended lines or generated files", { run_id: run.id, files: all.join(", ") });
+    return { baseSha, merged: true, conflicts: all };
   }
-  await w.recordConflicts(item, baseSha, conflicts);
-  const step = { run, item, handle, signal, gitDir, dirs, baseSha, conflicts, identity, model };
+  // `conflicts` are the files the agent merges; `all` also holds the generated ones, which the scope gate lets through.
+  await w.recordConflicts(item, baseSha, all);
+  const step = { run, item, handle, signal, gitDir, dirs, baseSha, conflicts, taken, identity, model };
   const failed = async (files: string[], why: string, transcript: string, fields?: CheckFailureFields) => {
     await restartMerge(w, handle, tip, branch);
     return mergeConflict(w, run, item, files, why, transcript, resumed, (e) => keep(e, tip, files), fields);
@@ -187,7 +197,7 @@ export async function syncBase(
     const earlierFailure = lastSyncFailure(await w.d.store.listRuns(item.id), run.id);
     const only = await resolveStep(w, step, baseRef, conflicts, "", earlierFailure);
     if (only.failure !== null) return failed(conflicts, `the resolve step failed: ${only.failure}`, only.transcript, only.fields);
-    return commitSync(w, handle, baseSha, conflicts, only.pending, identity);
+    return commitSync(w, handle, baseSha, all, only.pending, identity);
   }
   const touched = (await w.git(handle, [
     "log", "--no-merges", `--max-count=${MAX_CONFLICT_COMMITS}`, "--format=%H %s", `${fork}..${baseSha}`, "--", ...conflicts,
@@ -207,16 +217,22 @@ export async function syncBase(
     ].join("\n"),
     output_schema: IMPLEMENT_SCHEMA,
   });
-  if (first.failure === null) return commitSync(w, handle, baseSha, conflicts, first.pending, identity);
+  if (first.failure === null) return commitSync(w, handle, baseSha, all, first.pending, identity);
 
   // Retry as a resolve step (decision changed 2026-11-02): same run, nothing pushed in between.
   if (!resolvable) return failed(conflicts, `${first.failure} (no resolve prompt for a retry)`, first.transcript);
   await restartMerge(w, handle, tip, branch);
   const again = await w.gitRaw(handle, [...NO_HOOKS, "merge", "--no-ff", "--no-edit", "-m", message, baseSha], identity);
   if (again.exit_code === 0) return { baseSha, merged: true, conflicts: [] };
-  const left = await unmerged(w, handle);
-  if (left.length === 0) throw new RunFailure("git_failed", `git merge: ${again.stderr.trim()}`, true);
-  const second = await resolveStep(w, { ...step, conflicts: left }, baseRef, left, ["", "## Earlier attempt in this run", "", `A first resolution step failed the factory's checks: ${first.failure}. The branch was put back on the work item's last commit and the base merged again, so the conflicts above are fresh. You do not need to stage or commit; the factory stages the conflicting files and tracked changes, then checks and commits the merge.`,
+  const afterMerge = await unmerged(w, handle);
+  if (afterMerge.length === 0) throw new RunFailure("git_failed", `git merge: ${again.stderr.trim()}`, true);
+  const retaken = await takeGenerated(w, handle, afterMerge);
+  const left = retaken.rest;
+  if (left.length === 0) {
+    await rebuildGenerated(w, handle, retaken.taken, signal);
+    return commitSync(w, handle, baseSha, all, true, identity);
+  }
+  const second = await resolveStep(w, { ...step, conflicts: left, taken: retaken.taken }, baseRef, left, ["", "## Earlier attempt in this run", "", `A first resolution step failed the factory's checks: ${first.failure}. The branch was put back on the work item's last commit and the base merged again, so the conflicts above are fresh. You do not need to stage or commit; the factory stages the conflicting files and tracked changes, then checks and commits the merge.`,
     ...(await conflictRetryLines(w, first.checks)),
   ].join("\n"));
   if (second.failure !== null) {
@@ -224,7 +240,7 @@ export async function syncBase(
     if (ask) return { needs_human: ask };
     return failed(left, `${first.failure}; the retry as a resolve step failed too: ${second.failure}`, second.transcript, second.fields ?? first.fields);
   }
-  return commitSync(w, handle, baseSha, left, second.pending, identity);
+  return commitSync(w, handle, baseSha, all, second.pending, identity);
 }
 
 /** The resolve step on a conflicted merge: the resolve prompt with each conflicting file's text, then `earlier`. */
@@ -275,7 +291,7 @@ async function conflictStep(
   w: Worker,
   s: {
     run: Run; item: WorkItem; handle: SandboxHandle; signal: AbortSignal; gitDir: string; dirs: string;
-    baseSha: string; conflicts: string[]; identity: Record<string, string>; model: ModelClass;
+    baseSha: string; conflicts: string[]; taken: string[]; identity: Record<string, string>; model: ModelClass;
   },
   name: "merge" | "resolve",
   spec: Pick<AgentRunSpec, "prompt" | "output_schema">,
@@ -317,6 +333,8 @@ async function conflictStep(
   if (markers.exit_code === 0) return done(`conflict markers left in: ${markers.stdout.trim().split("\n").join(", ")}`);
   if (markers.exit_code !== 1) throw new RunFailure("git_failed", `git grep: ${markers.stderr.trim()}`, true);
 
+  // The generated files take the branch side and are rebuilt from the resolution, before the checks see them.
+  if (pending) await rebuildGenerated(w, handle, s.taken, signal);
   // The check list (design §4): one list everywhere, stopping at the first failure.
   const head = (await w.git(handle, ["rev-parse", "HEAD"])).trim();
   const checks = await w.runCheckList(run, handle, signal);
