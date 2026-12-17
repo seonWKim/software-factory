@@ -7,7 +7,7 @@ import { FILL_2, INSET_ROW, ROW_HOVER, ROW_OPEN, useWide } from "../components/u
 import { CHIP_TITLE, ChipButton, Popover } from "../components/ui/popover.js";
 import { t } from "../i18n/index.js";
 import { cn } from "../lib/cn.js";
-import { CalendarActionsContext, EventButton, colourOf, titleOf } from "./calendar-event.js";
+import { CalendarActionsContext, CalendarNamesContext, EventButton, colourOf, titleOf } from "./calendar-event.js";
 import { dayLabel } from "./tasks/groups.js";
 
 // The Calendar page's week and month (design 09-dashboard-tasks-calendar): plain grids inside the page's one Card,
@@ -106,9 +106,10 @@ function AgentChip({ event, showSource }: { event: CalendarEvent; showSource: bo
  * list) cuts the title at 2 lines under the time; else (Month) it is one line cut with an ellipsis.
  */
 function EventChip({ event, showSource, wrap = false }: { event: CalendarEvent; showSource: boolean; wrap?: boolean }) {
+  const nameOf = useContext(CalendarNamesContext);
   if (event.kind === "agent") return <AgentChip event={event} showSource={showSource} />;
   const colour = colourOf(event.source);
-  const source = showSource ? <span data-raw> · {event.source}</span> : null;
+  const source = showSource ? <span> · {nameOf(event.source)}</span> : null;
   if (event.all_day) {
     return (
       <EventButton event={event} showSource={showSource} className={cn(INSET_ROW, "items-center px-1.5 text-xs font-medium text-surface hover:brightness-95 aria-expanded:brightness-90", wrap && "py-1", colour)}>

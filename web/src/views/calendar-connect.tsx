@@ -13,6 +13,11 @@ import { cn } from "../lib/cn.js";
 // A calendar's sign-in from the dashboard, the one copy of it: Settings' Calendar section (settings-calendar.tsx) connects
 // with it, and Reconnect on the Calendar page's failed-sync notice and on the Needs you row runs the same sign-in.
 
+/** The name the page shows for calendar `source`: its plugin's label, else the source name (no read yet, or no such plugin). */
+export function calendarLabel(view: CalendarView | undefined, source: string): string {
+  return view?.plugins?.find((p) => p.name === source)?.label ?? source;
+}
+
 /**
  * The sign-in of calendar plugin `name`: `connect` posts it and opens the consent page the server answers in a new tab.
  * When the server asks for the owner's own client, `dialog` takes the values; they leave the state once sent. Every
@@ -94,7 +99,7 @@ export function useReconnect(source: string, { banner = false, button: look = {}
   const token = useApi<Session>(API.session, false).data?.csrf_token;
   const view = useApi<CalendarView>(API.calendar).data;
   const plugin = view?.plugins?.find((p) => p.name === source);
-  const label = plugin?.label ?? source;
+  const label = calendarLabel(view, source);
   const { busy, error, consent, connect, dialog } = useCalendarConnect(source, token);
   // A listed calendar with no sign-in of its own here: nothing a button could start.
   if (view && !plugin) return { button: null, note: null, label };
