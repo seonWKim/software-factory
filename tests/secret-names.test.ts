@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import migrate from "../src/cli/handlers/migrate/migrate.command.js";
 import type { CommandContext } from "../src/cli/command.js";
 import { PASSPORT_KEY } from "../src/identity/index.js";
-import { PASSPORT_KEY_PLAIN, PASSPORT_KEY_STEP, passportKeyCheck } from "../src/impl/secrets/passport-key-step.js";
+import { PASSPORT_KEY_FIX, PASSPORT_KEY_PLAIN, PASSPORT_KEY_STEP, passportKeyCheck } from "../src/impl/secrets/passport-key-step.js";
 import { type Loaded, loadConfig } from "../src/load-config.js";
 import { Plugins } from "../src/plugin-set.js";
 import { declaredSecretNames } from "../src/plugins.js";
@@ -200,24 +200,31 @@ describe("the declared name, setup's prompt and doctor", () => {
     expect(neededSecrets(f.loaded, false).map((d) => d.name)).not.toContain(PASSPORT_KEY);
   });
 
-  it("doctor prints one SF_PASSPORT_KEY line, ok when the key is set and 32 characters or more, whatever passport.key holds", async () => {
+  it("doctor prints one SF_PASSPORT_KEY line: ok when the key is set and 32 characters or more, a warn when passport.key differs", async () => {
     const f = await fixture(`SF_PASSPORT_KEY=${KEY_B}\n`, KEY_A);
     const on = { enforced: true, why: "" };
     const checks = await doctorChecks(f.loaded, { github: false, sandbox: async () => ({ reads: on, writes: on, network: on }) });
     const lines = checks.filter((c) => c.msg.includes(PASSPORT_KEY));
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatchObject({ ok: true });
+    expect(lines[0]).toMatchObject({ ok: false, warn: true, fix: PASSPORT_KEY_FIX.differ, plain: PASSPORT_KEY_PLAIN.differ });
     noKeyIn(checks.map((c) => c.msg), KEY_A, KEY_B);
+    writeFileSync(f.loaded.secretsFile, `SF_PASSPORT_KEY=${KEY_A}\n`);
+    expect((await passportKeyCheck(f.loaded, PASSPORT_KEY)).ok).toBe(true);
+    rmSync(f.keyFile);
     writeFileSync(f.loaded.secretsFile, `SF_PASSPORT_KEY=${"c".repeat(32)}\n`);
-    expect((await passportKeyCheck(f.loaded.secretsFile, PASSPORT_KEY)).ok).toBe(true);
+    expect((await passportKeyCheck(f.loaded, PASSPORT_KEY)).ok).toBe(true);
   });
 
-  it("an empty or short SF_PASSPORT_KEY is not ok, with its own plain sentence; the value never shows", async () => {
-    const none = await passportKeyCheck((await fixture("", KEY_A)).loaded.secretsFile, PASSPORT_KEY);
-    expect(none).toMatchObject({ ok: false, plain: PASSPORT_KEY_PLAIN.none });
-    noKeyIn([none.msg, none.fix ?? "", none.plain ?? ""], KEY_A);
+  it("an empty or short SF_PASSPORT_KEY is a FAIL, with its own plain sentence and next step; the value never shows", async () => {
+    const unsaved = await passportKeyCheck((await fixture("", KEY_A)).loaded, PASSPORT_KEY);
+    expect(unsaved).toMatchObject({ ok: false, fix: PASSPORT_KEY_FIX.unsaved, plain: PASSPORT_KEY_PLAIN.unsaved });
+    expect(unsaved.warn).toBeUndefined();
+    noKeyIn([unsaved.msg, unsaved.fix ?? "", unsaved.plain ?? ""], KEY_A);
+    const none = await passportKeyCheck((await fixture("")).loaded, PASSPORT_KEY);
+    expect(none).toMatchObject({ ok: false, fix: PASSPORT_KEY_FIX.none, plain: PASSPORT_KEY_PLAIN.none });
+    expect(none.warn).toBeUndefined();
     const shortKey = "d".repeat(31);
-    const short = await passportKeyCheck((await fixture(`SF_PASSPORT_KEY=${shortKey}\n`)).loaded.secretsFile, PASSPORT_KEY);
+    const short = await passportKeyCheck((await fixture(`SF_PASSPORT_KEY=${shortKey}\n`)).loaded, PASSPORT_KEY);
     expect(short).toMatchObject({ ok: false, plain: PASSPORT_KEY_PLAIN.short });
     noKeyIn([short.msg, short.fix ?? "", short.plain ?? ""], shortKey);
   });

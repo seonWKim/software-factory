@@ -99,7 +99,7 @@ export async function doctorChecks(loaded: Loaded, opts: { github?: boolean; san
   const plugins = new Plugins(loaded);
   const secrets = await plugins.secrets(); // one check per declared secret (or group of alternatives), one for SF_PASSPORT_KEY
   checks.push(...(await secretChecks(neededSecrets(loaded, github), secrets, SECRET_WORDS)));
-  checks.push(await passportKeyCheck(loaded.secretsFile, PASSPORT_KEY), anthropicKeyCheck(process.env.ANTHROPIC_API_KEY));
+  checks.push(await passportKeyCheck(loaded, PASSPORT_KEY), anthropicKeyCheck(process.env.ANTHROPIC_API_KEY));
 
   const claude = await runProcess(["claude", "--version"], { cwd: loaded.root, env: baseEnv() }).catch(() => null);
   checks.push({ ok: claude?.exit_code === 0, msg: `claude CLI: ${claude?.stdout.trim() || "not found"}`, fix: "install Claude Code and put `claude` on PATH" });
