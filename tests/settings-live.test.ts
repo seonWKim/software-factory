@@ -17,7 +17,6 @@ import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config as baseConfig, issueRef, prompts, recordingLog, settingsWith, silent, triageSpec, waitFor } from "./helpers/fakes/config.js";
 import { requestThenTick } from "./helpers/request-then-tick.js";
-import { BusClaim } from "../src/worker/claim.js";
 
 // Design 2026-11-03, "Settings change at runtime": each settable key takes effect at the point its row gives,
 // with no restart. Every override here is written to the store, as `factory settings set` does, and read back
@@ -270,13 +269,10 @@ describe("poll, tick, heartbeat and lease keys apply at the next tick or lease r
     const h = await harness();
     const it0 = await h.submit();
     await h.set("lease_ms", 45_000);
-    // The requested run is leased by the bus claim, not the claimRun fallback: that claim carries the lease length.
-    // Cleared before the tick, so the run scheduler step's own request-only claim is not the call checked.
-    const claim = vi.spyOn(BusClaim.prototype, "claim");
-    await requestThenTick(h.store, h.clock, () => (claim.mockClear(), h.w1.tick()));
+    const claim = vi.spyOn(h.store, "claimRun");
+    await requestThenTick(h.store, h.clock, () => h.w1.tick());
     expect(claim.mock.calls[0]![0].lease_ms).toBe(45_000);
     expect((await h.runs(it0))[0]!.status).toBe("succeeded");
-    claim.mockRestore();
   });
 });
 
