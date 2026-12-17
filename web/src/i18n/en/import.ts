@@ -4,7 +4,7 @@ export const importSetup = {
   "import.step": "Import setup · setup steps",
   "import.next": "Set up the rest",
   "import.setupTitle": "Set up Gongbang",
-  "import.setupLine": "These steps need no secret. Keys are added in the terminal with npm run setup.",
+  "import.setupLine": "These steps need no secret. Keys are added in the terminal, never here.",
   "import.setupNone": "Nothing else to set up here.",
   "import.run": "Run {title}",
   "import.done": "Done",
