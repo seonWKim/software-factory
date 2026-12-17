@@ -74,6 +74,14 @@ export async function watchFolder(clock: Clock, signal: AbortSignal, read: () =>
   }
 }
 
+/**
+ * A tool call an interactive session handles (its finish's STORE_BRANCH): one direct write of progress with the tool's
+ * name, since the finish runs in its own process. Best effort: a failed write never stops the call.
+ */
+export async function recordSessionTool(d: { store: Store }, file: { run_id: RunId; token: number }, tool: string): Promise<void> {
+  await d.store.recordRunProgress(file.run_id, file.token, tool).catch(() => undefined);
+}
+
 /** An interactive session's progress watch: records progress on a run folder change until `signal` aborts or the returned stop is called. No git. */
 export function watchSessionFolder(
   d: ListCtx["d"] & { store: Store; clock: Clock },

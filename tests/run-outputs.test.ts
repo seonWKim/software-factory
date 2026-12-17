@@ -6,7 +6,7 @@ import type { AgentRunSpec } from "../src/shared/agent-runner.js";
 import type { ExecResult, Sandbox } from "../src/shared/sandbox.js";
 import type { Run, RunId, WorkItemId } from "../src/shared/types.js";
 import { outputRecorder } from "../src/worker/support.js";
-import { PROGRESS_RECORD_MS, folderState, progressRecorder, watchFolder } from "../src/worker/runner-git.js";
+import { PROGRESS_RECORD_MS, folderState, progressRecorder, watchFolder } from "../src/core/run-progress.js";
 import { runProcess } from "../src/impl/process/run-process.js";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -103,7 +103,7 @@ describe("progressRecorder", () => {
     const { clock, d, run } = recorder();
     let outputs = 0;
     (d.store as unknown as { recordRunOutput: () => Promise<boolean> }).recordRunOutput = async () => { outputs++; return true; };
-    const output = outputRecorder(d, run, 600_000);
+    const output = outputRecorder(d as unknown as Parameters<typeof outputRecorder>[0], run, 600_000);
     output();
     clock.advance(29_999);
     output();

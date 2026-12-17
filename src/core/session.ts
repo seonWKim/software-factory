@@ -17,7 +17,7 @@ import type { FactoryStore, SessionUpdate, StartSessionInput, StartSessionResult
 import type { Sandbox, SandboxHandle } from "../shared/sandbox.js";
 import { PREFLIGHT, STORE_BRANCH, type ToolBroker, type ToolCallContext } from "../shared/tool-broker.js";
 import type { SessionReservation } from "../shared/stores/sessions.js";
-import { watchSessionFolder } from "./run-progress.js";
+import { recordSessionTool, watchSessionFolder } from "./run-progress.js";
 import { type SessionEnds, isTokenCount, openSession, pickSession, withTokens } from "./session-open.js";
 
 // `factory session` (design §5, 2026-11-01): the owner's own LLM session on an item, as one `interactive` run. `finish`
@@ -413,7 +413,7 @@ export class Sessions {
     // M7), as an implement run's, and the controller puts the PR on the item when that delivery completes.
     // The broker checks the call against the run's passport, minted in this process from the lease token, revoked after.
     await this.mintPassport(file, item);
-    await this.d.store.recordRunProgress(file.run_id, file.token, STORE_BRANCH).catch(() => undefined); // one direct write (design 05-restarts)
+    await recordSessionTool(this.d, file, STORE_BRANCH); // design 05-restarts
     const store = await broker.call(ctx, STORE_BRANCH, { workdir: handle.workdir, branch: file.branch, base_ref: cfg.repo.base_branch })
       .finally(() => this.revokePassport(file, "session finish called the broker"));
     if (!store.ok) return this.refuseFinish(file, [`push: ${store.error_code}: ${store.message}`.slice(0, 500)]);
