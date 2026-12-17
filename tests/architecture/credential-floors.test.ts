@@ -32,9 +32,14 @@ const EXEMPT: Record<string, string> = {
   "src/impl/source/slack-api.ts": "follow-up: reads the Slack bot and app tokens",
   "src/cli/handlers/setup/setup.command.ts": "follow-up: names the secrets to rotate (moved from src/main.ts)",
   "src/setup.ts": "follow-up: writes and checks secrets during setup",
-  "src/cli-wiring.ts": "wiring only: hands the passport key's secret name and the env-file parser to the migrate step; reads no value",
-  "src/identity/plugins/local/local-key.ts": "follow-up: reads and writes the passport key; its tier-4 floor lands with the phase that moves identity to the secret store (wi_ce2f882e)",
+  "src/cli-wiring.ts": "wiring only: hands the passport key's secret name and setup's setSecret to the migrate step; reads no value",
 };
+
+/** The one source file that reads the old passport.key file (the migrate passport key step). */
+const PASSPORT_KEY_READER = "src/impl/secrets/passport-key-step.ts";
+
+/** Names the passport.key file as a string literal: the only way a source file can open it. */
+const namesPassportKeyFile = (text: string): boolean => /["'`]passport\.key["'`]/.test(text);
 
 type SourceFile = { path: string; text: string };
 
@@ -88,6 +93,17 @@ describe("credential readers sit under a tier-4 floor (docs/design/03-risk.md)",
       expect(readsCredentials(text!), `${path} no longer reads credentials: remove it from EXEMPT`).toBe(true);
       expect(floored(path, FLOORS), `${path} is floored now: remove it from EXEMPT`).toBe(false);
     }
+  });
+
+  it("the passport key step sits under the tier-4 floor src/impl/secrets/ with no EXEMPT entry, and no other file reads passport.key", () => {
+    const step = FILES.find((f) => f.path === PASSPORT_KEY_READER);
+    expect(step, `${PASSPORT_KEY_READER} is missing`).toBeDefined();
+    expect(FLOORS).toContainEqual({ prefix: "src/impl/secrets/", tier: CREDENTIAL_TIER });
+    expect(readsCredentials(step!.text)).toBe(true);
+    expect(floored(PASSPORT_KEY_READER, FLOORS)).toBe(true);
+    expect(PASSPORT_KEY_READER in EXEMPT).toBe(false);
+    expect(FILES.filter((f) => namesPassportKeyFile(f.text)).map((f) => f.path)).toEqual([PASSPORT_KEY_READER]);
+    expect(FILES.some((f) => f.path === "src/identity/plugins/local/local-key.ts")).toBe(false);
   });
 
   it("a credential-reading file added outside the floors fails the check", () => {

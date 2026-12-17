@@ -4,6 +4,7 @@ import { expect } from "vitest";
 import { config } from "./fakes/config.js";
 import { pipeline } from "./harness.js";
 import { issue, system } from "./store.js";
+import { requestThenTick } from "./request-then-tick.js";
 
 export const FAIL = " FAIL  tests/a.test.ts > suite > flaky\n FAIL  tests/b.test.ts > other > case\n";
 export type Reply = { exit: number; out?: string } | "throw";
@@ -38,7 +39,7 @@ export async function rerunRun(replies: Record<string, Reply[]>, o: { ui?: true;
     },
   });
   if (!moved.ok) throw new Error("setup");
-  expect(await f.w1.tick()).toBe(true);
+  expect(await requestThenTick(f.store, f.clock, () => f.w1.tick())).toBe(true);
   const outcome = (await f.runs(moved.item, "merge-check"))[0]!.outcome;
   return { commands: f.sandbox.commands, gitCalls: f.sandbox.gitCalls, outcome, data: outcome?.status === "succeeded" ? outcome.data : {} };
 }

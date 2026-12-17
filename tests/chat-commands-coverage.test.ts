@@ -112,6 +112,8 @@ const NOT_IN_CHAT: readonly { id: string; reason: string }[] = [
   E("settings.set-steps-hosts", GAP),
   E("settings.steps-hosts", "the settings page's list of hosts"),
   E("settings.write", GAP),
+  E("setup.state", "the setup dialog's step list and progress"),
+  E("setup.step", "the setup dialog runs one step with its form answers"),
   E("suggestions.answer", GAP),
   E("supervisor.read", "the supervisor page's state"),
   E("supervisor.write", "the supervisor page's controls"),

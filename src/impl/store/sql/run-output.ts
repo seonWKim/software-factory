@@ -2,8 +2,8 @@
 // that holds the run's lease, read by the controller's stall step. SqlFactoryStore extends this class, so these
 // methods add no line to that file's budget.
 
-import type { RunOutputStore } from "../../../shared/stores/run-outputs.js";
-import type { RunId, Timestamp } from "../../../shared/types.js";
+import type { RunOutputStore, RunningProgress } from "../../../shared/stores/run-outputs.js";
+import type { RunId, RunKind, Timestamp, WorkItemId } from "../../../shared/types.js";
 import type { SqlDriver } from "../../../state/index.js";
 import { SqlReservationStore } from "./reservations.js";
 import { SQL_DRIVER } from "./store-sql.js";
@@ -37,5 +37,13 @@ export class SqlRunOutputStore extends SqlReservationStore implements RunOutputS
   async latestRunningOutput(): Promise<Timestamp | null> {
     const [row] = await this.db.all("SELECT MAX(last_output_at) AS at FROM worker_runs WHERE status = 'running'");
     return (row?.at as Timestamp | null | undefined) ?? null;
+  }
+
+  async listRunningProgress(): Promise<RunningProgress[]> {
+    const rows = await this.db.all("SELECT id, work_item_id, kind, started_at, last_progress_at, last_tool FROM worker_runs WHERE status = 'running' ORDER BY started_at, id");
+    return rows.map((r) => ({
+      run_id: r.id as RunId, work_item_id: r.work_item_id as WorkItemId, kind: r.kind as RunKind,
+      started_at: (r.started_at as Timestamp | null) ?? null, last_progress_at: (r.last_progress_at as Timestamp | null) ?? null, last_tool: (r.last_tool as string | null) ?? null,
+    }));
   }
 }

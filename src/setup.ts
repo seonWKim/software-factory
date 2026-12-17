@@ -18,13 +18,13 @@ import { baseEnv, runProcess } from "./impl/process/run-process.js";
 import { SANDBOX_LINES, type SandboxEnforcement, probeOsSandbox } from "./impl/runner/os-sandbox.js";
 import type { FactoryStore } from "./interfaces/factory-store.js";
 import type { GitHubApi } from "./interfaces/github-credentials.js";
-import { storeSql, storeSqlOrNull } from "./impl/store/sql/store-sql.js"; import { parseEnvFile } from "./impl/secrets/env-file-secret-store.js";
+import { storeSql, storeSqlOrNull } from "./impl/store/sql/store-sql.js";
 import { type SecretName, type SecretStore, secretName } from "./shared/secret-store.js";
 import { type ConnectContext, selectedRunners } from "./plugin-api.js";
 import { REGISTRY, type SecretDeclaration, connectHooks, createPlugin, declaredSecrets, selectedSetups } from "./plugins.js";
-import type { Ask } from "./cli/handlers/setup/ask.js";
+import { type SetupIo, type SetupStep, yesNoQuestion } from "./cli/handlers/setup/step.js";
 import { PASSPORT_KEY } from "./identity/index.js";
-import { ensurePassportKey, passportKeyCheck } from "./identity/plugins/local/local-key.js";
+import { ensurePassportKey, passportKeyCheck } from "./impl/secrets/passport-key-step.js";
 import { storeRunAttemptChecks } from "./worker/migrations/run-attempt-status.js";
 export const MAX_TOKEN_DAYS = 30;
 
@@ -99,7 +99,7 @@ export async function doctorChecks(loaded: Loaded, opts: { github?: boolean; san
   const plugins = new Plugins(loaded);
   const secrets = await plugins.secrets(); // one check per declared secret (or group of alternatives), one for SF_PASSPORT_KEY
   checks.push(...(await secretChecks(neededSecrets(loaded, github), secrets, SECRET_WORDS)));
-  checks.push(await passportKeyCheck(loaded, PASSPORT_KEY, parseEnvFile), anthropicKeyCheck(process.env.ANTHROPIC_API_KEY));
+  checks.push(await passportKeyCheck(loaded.secretsFile, PASSPORT_KEY), anthropicKeyCheck(process.env.ANTHROPIC_API_KEY));
 
   const claude = await runProcess(["claude", "--version"], { cwd: loaded.root, env: baseEnv() }).catch(() => null);
   checks.push({ ok: claude?.exit_code === 0, msg: `claude CLI: ${claude?.stdout.trim() || "not found"}`, fix: "install Claude Code and put `claude` on PATH" });
@@ -340,53 +340,7 @@ export async function doctor(loaded: Loaded, openStore: (l: Loaded) => Promise<F
   return checksExitCode(checks);
 }
 
-// setup
-
-/** How a setup step talks to the person: questions with a default, hidden input for a secret, and output. */
-export interface SetupIo {
-  ask: Ask;
-  /** Hidden input. Never called under `--yes` (`ask.interactive` false): a missing secret is reported instead. */
-  secret(prompt: string): Promise<string>;
-  print(line: string): void;
-}
-
-/** A step's outcome: its ✓ or ✗ line. `stop`: setup cannot go on (the next run continues from this step). */
-export interface StepResult {
-  ok: boolean;
-  line: string;
-  stop?: boolean;
-}
-
-/**
- * One `factory setup` step (owner decision 2026-11-08, one frame since issue #501). `name` goes to the progress
- * record; `why` is one line. `run` asks at least one question with its default, then acts.
- */
-export interface SetupStep<S> {
-  readonly name: string;
-  readonly title: string;
-  readonly why: string;
-  run(s: S, io: SetupIo): Promise<StepResult>;
-}
-
-/**
- * The one step frame: `n. title`, the why line, the step's questions (each with its default), then a ✓ or ✗ line.
- * A step that succeeds without asking anything is a bug in the step, so it throws.
- */
-export async function runStep<S>(n: number, step: SetupStep<S>, s: S, io: SetupIo): Promise<StepResult> {
-  io.print(`\n${n}. ${step.title}`);
-  io.print(`   ${step.why}`);
-  let asked = 0;
-  const ask: Ask = {
-    interactive: io.ask.interactive,
-    choose: (q, options, dflt) => (asked++, io.ask.choose(q, options, dflt)),
-    yesNo: (q, dflt) => (asked++, io.ask.yesNo(q, dflt)),
-    text: (q, dflt, check) => (asked++, io.ask.text(q, dflt, check)),
-  };
-  const r = await step.run(s, { ...io, ask });
-  if (r.ok && asked === 0) throw new Error(`setup step "${step.name}" asked no question`);
-  io.print(`   ${r.ok ? "✓" : "✗"} ${r.line}`);
-  return r;
-}
+// setup: the step frame and its declared questions are in src/cli/handlers/setup/step.ts
 
 /** What every setup step reads. `github`: the person's GitHub answer, else the config's choice. */
 export interface SetupState {
@@ -399,12 +353,15 @@ export const secretFileStep: SetupStep<SetupState> = {
   name: "secret-file",
   title: "Secret file",
   why: "Holds every credential, outside the repository, readable only by you (folder 700, file 600).",
+  // It writes the secret file and the passport key, so it runs only in the terminal; the asked prompt names the file.
+  secret: true,
+  questions: [yesNoQuestion("write", "Create or update the secret file?")],
   async run({ loaded, loaded: { secretsFile: file }, github }, io) {
     if (!(await io.ask.yesNo(`   Create or update ${file}?`, true))) {
       return { ok: false, stop: true, line: "secret file not written: setup needs it (run npm run setup again)" };
     }
     await ensureSecretFile(file, join(loaded.root, ".env.example"), neededSecrets(loaded, github).map((d) => d.name), io.print);
-    await ensurePassportKey(loaded, PASSPORT_KEY, (v) => setSecret(file, secretName(PASSPORT_KEY), v), parseEnvFile, io.print);
+    await ensurePassportKey(loaded, PASSPORT_KEY, (v) => setSecret(file, secretName(PASSPORT_KEY), v), io.print);
     return { ok: true, line: `${file} is ready (folder 700, file 600, outside the repository)` };
   },
 };
@@ -413,6 +370,7 @@ export const pluginSetupStep: SetupStep<SetupState> = {
   name: "plugin-setup",
   title: "Setup of the selected plugins",
   why: "Each selected plugin's own setup: github-issues creates the intake and status labels on the repository.",
+  questions: [yesNoQuestion("run", "Run it now?")],
   async run({ loaded, github }, io) {
     if (!(await io.ask.yesNo("   Run it now?", true))) return { ok: false, line: "not run (run npm run setup again)" };
     const hooks = github ? selectedSetups(loaded.registry, loaded.plugins) : [];
@@ -435,6 +393,7 @@ export const checksStep: SetupStep<SetupState> = {
   name: "checks",
   title: "Checks",
   why: "The checks of `factory doctor`: each line says what it checks, and each ✗ how to fix it.",
+  questions: [yesNoQuestion("run", "Run them now?")],
   async run({ loaded, github }, io) {
     if (!(await io.ask.yesNo("   Run them now?", true))) {
       return { ok: false, stop: true, line: "not run: setup ends here (run npm run setup again to continue)" };
@@ -451,6 +410,7 @@ export const canaryStep: SetupStep<SetupState> = {
   name: "canary",
   title: "Canary (G6)",
   why: "A real agent tries to find a planted fake secret; it must fail. Takes a few minutes and uses your plan.",
+  questions: [yesNoQuestion("run", "Run it now?")],
   async run({ loaded }, io) {
     if (!(await io.ask.yesNo("   Run it now?", true))) return { ok: true, line: "not run" };
     const report = await runCanary(loaded);
@@ -516,7 +476,7 @@ export async function setSecret(file: string, name: SecretName, value: string): 
 
 // connect (`factory setup <kind> <command>`, src/cli/handlers/setup/guided.ts, and the dashboard's Calendar section)
 
-export type { ConnectContext };
+export type { ConnectContext, SetupIo };
 export { connectHooks }; export { restoreOverrides, teardownSaveDir } from "./teardown.js"; // the Saved settings step (design 08-teardown)
 
 /** Every connect command of the built-in registry, for the usage text: `setup <kind> <command>`. */
