@@ -45,7 +45,7 @@ export const workHistory = {
   "timeline.phase_spec_auto_approved": "This phase's plan was approved automatically",
   "timeline.spec_approved": "{who} approved the plan",
   "timeline.spec_rejected": "{who} rejected the plan",
-  "timeline.brain_folder_readonly": "Closed: the plan only touches a read-only context folder, so it needs the owner by hand",
+  "timeline.brain_folder_readonly": "Closed: the plan only touches a read-only context folder, so the owner has to take it from here",
   "timeline.spec_revision_requested": "{who} asked for a new plan",
   "timeline.departures_approved": "Change of plan approved",
   "timeline.changes_requested":"{who} asked for changes",

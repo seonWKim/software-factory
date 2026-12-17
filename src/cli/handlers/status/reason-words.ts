@@ -33,6 +33,7 @@ export const TIMELINE_WORDS: Record<string, string> = {
   update_conflict: "The change conflicts with the main branch",
   update_tests_failed: "Checks failed after the update",
   auto_resolve_started: "Started fixing a conflict",
+  brain_folder_readonly: "Closed: the plan only touches a read-only context folder, so the owner has to take it from here",
   auto_resolve_retry: "Trying again to fix a conflict",
   resolved: "The conflict was fixed",
   resolve_failed: "Fixing the conflict failed",
