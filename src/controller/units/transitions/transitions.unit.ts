@@ -19,6 +19,9 @@ import { controllerUnit } from "../context.js";
 type ThreadEntry = ReturnType<typeof threadEntry>;
 /** A decision whose implement or review run is held at a budget checkpoint instead of queued. */
 type Hold = Omit<TransitionInput, "id" | "expected_version" | "enqueue"> & { checkpoint: NewBudgetCheckpoint };
+/** The refusal when every try hit a version conflict: the command is not applied, and the reply says so. */
+const GAVE_UP_REFUSAL = "the work item changed too often while this was applied; nothing was changed, send the command again";
+
 /** Patch fields that can change an item's status or where it is shown. */
 const STATUS_FIELDS = ["stage", "blocked_on", "blocked_reason", "close_reason", "change_ref"] as const;
 
@@ -121,7 +124,7 @@ export class TransitionsUnit {
       }
     }
     this.c.k.d.log.warn("transition gave up after conflicts", { work_item_id: id });
-    return null;
+    return GAVE_UP_REFUSAL;
   }
 
   /** Why `d`'s run may not be queued on `it` now, or null. Reads the item's state changes only for a three-fact role. */
