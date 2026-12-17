@@ -224,7 +224,8 @@ async function applyNow(d: UiDeps, r: AppCommandRequest, item: WorkItem): Promis
  */
 async function overCapApprove(d: UiDeps, item: WorkItem): Promise<boolean> {
   const it = (await d.store.getWorkItem(item.id)) ?? item, runs = await d.store.listRuns(it.id);
-  return overCap(it, runs, await d.store.listStateChanges(it.id), latestSpec(runs), await projectCaps(d, it.project)) !== null;
+  const changes = await d.store.listStateChanges(it.id);
+  return overCap(it, runs, changes, latestSpec(runs, changes), await projectCaps(d, it.project)) !== null;
 }
 
 /** A project's size caps as the controller reads them (storedProjectCaps): the over-cap checks of the request path and the item API. */
@@ -246,7 +247,7 @@ async function noFilesApprove(
   d: UiDeps, allowed: NonNullable<UiCommands["allowed"]>, r: AppCommandRequest, item: WorkItem,
 ): Promise<{ outcome: "refused"; item: WorkItem; label: null; refusal: string; code: RefusalCode | null } | null> {
   const it = (await d.store.getWorkItem(item.id)) ?? item;
-  const reason = noFilesRefusal(it, await d.store.listRuns(it.id));
+  const reason = noFilesRefusal(it, await d.store.listRuns(it.id), await d.store.listStateChanges(it.id));
   if (reason === null || !(await allowed("approve_spec")).allow) return null;
   const refusal = refusalText("/approve", reason);
   await d.store.markAppCommandRequest(r.seq, refusal, "no_files");
@@ -390,10 +391,11 @@ export async function itemCommands(
   const reason = grant.allow ? null : await text(grant.reason);
   const reason_code = grant.allow ? null : "not_allowed" as const;
   const asked = await askedPaths(it, runs, text);
-  const nothing = noFilesRefusal(it, runs) !== null;
-  const cmds = commandsFor(itemCommandState(it, runs)).filter((c) => APP_COMMANDS.includes(c.name) && !(nothing && c.name === "approve"));
-  // Its state changes say how often the item stopped with its current blocked_reason, and hold its one-time cap (none read when neither is asked).
+  // Its state changes say how often the item stopped with its current blocked_reason, hold its one-time cap and name
+  // its ignored triage runs (latestSpec, read only at the gate, which has a blocked_reason); none read when none is asked.
   const changes = (it.blocked_reason !== null || caps) && grant.changes ? await grant.changes(it.id) : [];
+  const nothing = noFilesRefusal(it, runs, changes) !== null;
+  const cmds = commandsFor(itemCommandState(it, runs)).filter((c) => APP_COMMANDS.includes(c.name) && !(nothing && c.name === "approve"));
   const stops = it.blocked_reason !== null ? stopCount(it, changes) : 0;
   const rows: ItemCommandRow[] = cmds.map((c) => ({
     name: c.name, usage: c.usage, description: c.description, allowed: grant.allow, reason, reason_code,
@@ -409,7 +411,7 @@ export async function itemCommands(
 
 /** The over-cap figures of an Approve on `it` (overCap): its size, the caps in force and the one-time cap; null when not over or no size was recorded. */
 function overCapRow(it: WorkItem, runs: readonly Run[], changes: readonly StateChange[], caps: SplitLimits): OverCapSizes | null {
-  const over = overCap(it, runs, changes, latestSpec(runs), caps);
+  const over = overCap(it, runs, changes, latestSpec(runs, changes), caps);
   return over && "at" in over ? { sizes: over.sizes, caps: over.caps, one_time_cap: over.one_time_cap } : null;
 }
 
@@ -435,12 +437,12 @@ export async function needsYouCommands(
 /**
  * The item API's `spec` (issue #526): the In short and the decisions of a spec waiting for approval (or at the
  * revision limit), from the latest applied triage run's stored output; null for any other item. Every text passes
- * `text` (the Withholder). Store reads only: the caller passes the item's runs.
+ * `text` (the Withholder). Store reads only: the caller passes the item's runs and state changes (an ignored run is no plan).
  */
-export async function waitingSpec(it: WorkItem, runs: readonly Run[], text: (v: string | null) => Promise<string | null>) {
+export async function waitingSpec(it: WorkItem, runs: readonly Run[], text: (v: string | null) => Promise<string | null>, changes: readonly StateChange[]) {
   const phase = phaseOf(it);
   if (phase !== "spec_pending" && phase !== "max_revisions") return null;
-  const spec = latestSpec(runs);
+  const spec = latestSpec(runs, changes);
   if (!spec) return null;
   const decisions = [];
   for (const d of spec.decision_items ?? []) {

@@ -36,6 +36,7 @@ import { NO_HOOKS, RunFailure, failingTestNames, gitIdentity } from "../../suppo
 import type { Worker } from "../../runner.js";
 import { DEFAULT_TIMEOUTS, defineRunKind, type RunCall } from "../../run-kind.js";
 import { cachedInstall } from "../../install-cache.js";
+import { bothChangedSources, generatedCommand, onlyGenerated, takeGenerated } from "../../generated.js";
 import { type NodeChoice, chooseNode, offNode, onNode, projectNode } from "./node-version.js";
 import { checkJdk, projectJdk } from "./jdk-version.js";
 import { installKept } from "./kept-install.js";
@@ -129,8 +130,12 @@ async function mergeCheck(w: Worker, c: RunCall): Promise<Record<string, unknown
     const batch = run.idempotency_key.includes(BATCH_KEY);
     const dropped: { branch: string; conflicts: string[] }[] = [];
     const included: string[] = [];
+    // Generated files (design 05-merge-conflict): rebuilt after the install step when a conflict in them took one side,
+    // or when the base and a merged branch each changed sources.
+    let rebuild = false;
     for (const branch of branches) {
       heads[branch] = (await w.git(handle, ["rev-parse", "--verify", "--end-of-options", `origin/${branch}^{commit}`])).trim();
+      const bothChanged = await bothChangedSources(w, handle, `origin/${branch}`);
       const merge = await w.gitRaw(
         handle,
         [...NO_HOOKS, "merge", "--no-ff", "--no-edit", "-m", `Merge ${branch} (merge check)`, `origin/${branch}`],
@@ -138,10 +143,17 @@ async function mergeCheck(w: Worker, c: RunCall): Promise<Record<string, unknown
       );
       if (merge.exit_code === 0) {
         included.push(branch);
+        rebuild ||= bothChanged;
         continue;
       }
       const conflicts = (await w.git(handle, ["diff", "--name-only", "-z", "--diff-filter=U"])).split("\0").filter(Boolean);
       if (conflicts.length === 0) throw new RunFailure("git_failed", `git merge: ${merge.stderr.trim()}`, true);
+      if (onlyGenerated(w, conflicts) && (await takeGenerated(w, handle, conflicts)).rest.length === 0) {
+        await w.gitWith(handle, [...NO_HOOKS, "commit", "--no-edit"], gitIdentity(w.cfg.agent_git_identity));
+        included.push(branch);
+        rebuild = true;
+        continue;
+      }
       if (!batch) return { result: "red", why: "conflict", branch, conflicts, base_sha };
       await w.gitRaw(handle, [...NO_HOOKS, "merge", "--abort"], gitIdentity(w.cfg.agent_git_identity));
       dropped.push({ branch, conflicts });
@@ -180,6 +192,11 @@ async function mergeCheck(w: Worker, c: RunCall): Promise<Record<string, unknown
     }
     // install_commands run in their folders: only the install command's own node_modules is known to match.
     end = { failed: false, deps_installed: !w.cfg.repo.install_commands };
+    const command = generatedCommand(w);
+    if (rebuild && command) {
+      const built = await runOn([[...command]]);
+      if (built.failed) return red(built.failed);
+    }
     // The test selection on the merged result: HEAD is merged_sha, so the diff is base_sha...merged_sha.
     const whole = w.checkTools.checkCommands(w.cfg.repo);
     const sel = full ? { commands: whole, selection: null } : await w.checkTools.selectedChecks(w.cfg.repo, whole, (args) => w.git(handle, args), base_sha, (line) => w.d.log.info(line, { run_id: run.id }));

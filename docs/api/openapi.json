@@ -2263,6 +2263,25 @@
                           },
                           "body": {
                             "type": "string"
+                          },
+                          "keep_going": {
+                            "type": "object",
+                            "properties": {
+                              "hours": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "hours"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -2841,6 +2860,246 @@
         }
       }
     },
+    "/api/v1/chat/keep-going": {
+      "get": {
+        "operationId": "chat.keep-going",
+        "summary": "The Keep going window that runs now (its id and end, an ISO time), or null; the areas of the POST features that declare without_asking (what runs without asking in it); the chat's own tools the gate runs in it (chat_runs) and holds in it (chat_asks), read from the gate in mode full; the longest a start may ask for, in hours. A read.",
+        "tags": [
+          "chat"
+        ],
+        "x-permission": "owner",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "window": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "ends_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "ends_at"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "without_asking": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "chat_runs": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "chat_asks": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "max_hours": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "window",
+                    "without_asking",
+                    "chat_runs",
+                    "chat_asks",
+                    "max_hours"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/chat/keep-going/end": {
+      "post": {
+        "operationId": "chat.keep-going.end",
+        "summary": "End now: the running Keep going window ends at once (its end set to now), so the stored mode applies again and the one report is posted on the factory's next pass. Not held, never run from a chat turn; ended false when none runs.",
+        "tags": [
+          "chat"
+        ],
+        "x-permission": "owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ended": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ended"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/chat/keep-going/start": {
+      "post": {
+        "operationId": "chat.keep-going.start",
+        "summary": "Start the Keep going window: for hours (default 1, above 0 and at most 4) the chat's ordinary writes run without asking, then the stored mode applies again. While one runs it is extended: the same id, its end now plus the hours. More than 4 hours is a 400 and nothing is written. From the chat it is held for the owner's Start on its card in every mode: the model can ask for the card, never start the window.",
+        "tags": [
+          "chat"
+        ],
+        "x-permission": "owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "hours": {
+                    "type": "number"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "window": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "ends_at": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "ends_at"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "extended": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "window",
+                    "extended"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/chat/mode": {
       "get": {
         "operationId": "chat.mode",
@@ -3216,6 +3475,25 @@
                           },
                           "body": {
                             "type": "string"
+                          },
+                          "keep_going": {
+                            "type": "object",
+                            "properties": {
+                              "hours": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "hours"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -3644,6 +3922,25 @@
                                   },
                                   "body": {
                                     "type": "string"
+                                  },
+                                  "keep_going": {
+                                    "type": "object",
+                                    "properties": {
+                                      "hours": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "hours"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 },
                                 "required": [
@@ -3948,6 +4245,25 @@
                           },
                           "body": {
                             "type": "string"
+                          },
+                          "keep_going": {
+                            "type": "object",
+                            "properties": {
+                              "hours": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "hours"
+                            ],
+                            "additionalProperties": false
                           },
                           "seq": {
                             "type": "integer"
@@ -9138,6 +9454,98 @@
               "application/json": {
                 "schema": {
                   "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pages/capture": {
+      "get": {
+        "operationId": "pages.capture",
+        "summary": "One fresh PNG of one page of the owner's running dashboard on this computer, as the merge screenshot run takes it (the whole page, nothing pressed): page is a sidebar page path or one of its tabs (tasks, tasks?tab=work, health, settings), width 390 or 1280, theme light or dark. 400 for a URL or any page off that list, or another width or theme; 503 when the browser or the capture script is not available. Nothing is cached.",
+        "tags": [
+          "pages"
+        ],
+        "x-permission": "read",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "width",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "theme",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "light",
+                "dark"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "png": {
+                      "type": "string",
+                      "contentEncoding": "base64"
+                    },
+                    "width": {
+                      "type": "integer"
+                    },
+                    "theme": {
+                      "type": "string",
+                      "enum": [
+                        "light",
+                        "dark"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "png",
+                    "width",
+                    "theme"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }

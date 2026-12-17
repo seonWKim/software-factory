@@ -404,8 +404,8 @@ export const NO_FILES_REFUSAL = "the plan changes no file in this repo (its file
 /** Whether `spec` changes no file in this repo: one spec (not a split) whose files_to_change is empty. */
 export const changesNoFile = (spec: TriageOutput | null): boolean => spec !== null && !spec.phases && spec.files_to_change.length === 0;
 
-/** NO_FILES_REFUSAL when `it` waits at the spec gate on a spec that changes no file, else null. The caller passes the runs. */
-export const noFilesRefusal = (it: WorkItem, runs: readonly Run[]): string | null => (awaitingSpec(it) && changesNoFile(latestSpec(runs)) ? NO_FILES_REFUSAL : null);
+/** NO_FILES_REFUSAL when `it` waits at the spec gate on a spec that changes no file, else null. The caller passes the runs and state changes (latestSpec). */
+export const noFilesRefusal = (it: WorkItem, runs: readonly Run[], changes: readonly StateChange[]): string | null => (awaitingSpec(it) && changesNoFile(latestSpec(runs, changes)) ? NO_FILES_REFUSAL : null);
 
 /** The reason for `/retry +paths` on an item whose `/retry` re-checks its premise first (design 04-spec-gate-commands, 2026-11-20). */
 export const RECHECK_PATHS_REFUSAL = "the item's last change is more than a day old, so `/retry` re-checks its premise with a new triage run first, and `+paths` does not apply to that; reply `/retry` without `+paths`, then `/approve +paths <path>...` on the new spec";
@@ -438,13 +438,19 @@ export function approveRefusal(it: ItemState): string | null {
   return specNotWaiting(s.phase);
 }
 
+/** The `reason` of the state change that acks a triage run the item no longer waits for. */
+export const IGNORED = "run_ignored";
+
 /**
  * The spec an `/approve` answers (issue #526): the one the item's latest applied, successful triage run wrote, read
  * from the run's stored output; null when there is none or it no longer parses. Store reads only: the caller passes
- * the item's runs.
+ * the item's runs and state changes.
+ * Runs the controller acked as ignored (it finished after the item left NEW, so its spec was never commented) are skipped:
+ * the state changes name them.
  */
-export function latestSpec(runs: readonly Run[]): TriageOutput | null {
-  const run = runs.filter((r) => r.kind === "triage" && r.outcome?.status === "succeeded" && r.acknowledged_at !== null).at(-1);
+export function latestSpec(runs: readonly Run[], changes: readonly StateChange[]): TriageOutput | null {
+  const skipped = new Set(changes.filter((c) => c.reason === IGNORED).map((c) => c.detail?.run_id));
+  const run = runs.filter((r) => r.kind === "triage" && r.outcome?.status === "succeeded" && r.acknowledged_at !== null && !skipped.has(r.id)).at(-1);
   if (run?.outcome?.status !== "succeeded") return null;
   const parsed = parseTriage(run.outcome.data.spec);
   return parsed.ok ? parsed.value : null;

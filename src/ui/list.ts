@@ -190,7 +190,7 @@ export function priorityInput(
     ...holdOf(decision, run, waiting.waiting_on_number),
     asked_by: blockingRunKind(it.blocked_reason, runs) ?? null,
     pending,
-    changes_nothing: noFilesRefusal(it, runs) !== null,
+    changes_nothing: noFilesRefusal(it, runs, changes) !== null,
   };
 }
 

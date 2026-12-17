@@ -2,7 +2,12 @@
 // allowed paths in place, in one state change; the session finish's scope gate and the next implement attempt read the
 // widened list from the store. Fakes only: sandbox, broker, runner, source and auth; the SQLite store and controller are real.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { Worker } from "../src/worker/index.js";
+import { NoKeepAwake } from "../src/impl/awake/no-keep-awake.js";
+import { FakeRunner, MemoryStorage } from "./helpers/fakes/runner.js";
+import { FakeForge } from "./helpers/fakes/forge.js";
+import { prompts, triageSpec } from "./helpers/fakes/config.js";
 import { ControllerRole } from "../src/runtime/roles/controller-role.js";
 import { OwnerAuth } from "../src/core/authorize.js";
 import { COMMANDS, commandSpec } from "../src/core/commands.js"; import { parseComment, withholdReplyLines } from "../src/shared/commands.js";
@@ -209,5 +214,72 @@ describe("the /paths forms", () => {
 
   it("an agent's own `/paths +` line is withheld, as its `/retry +` lines are", () => {
     expect(withholdReplyLines("done\n/paths +src/x.ts")).toBe("done");
+  });
+});
+
+const retryPaths = (it: WorkItem, n: string, note: string): SourceEvent =>
+  ({ kind: "retry_requested", source: it.source, comment_id: n, requester: alice, note } as SourceEvent);
+
+/** A controller with the repeated-failure rule on (the default), whose implement run times out the same way twice. */
+async function heldAtRepeatedFailure() {
+  const clock = new FakeClock();
+  const { store } = await newStore(clock);
+  const source = new FakeSource();
+  const runner = new FakeRunner({
+    triage: () => ({ output: triageSpec }),
+    implement: () => ({ status: "timed_out", error: "the agent ran out of time", transcript: "tail" }),
+    review: () => ({ output: { verdict: "pass", tier: 2, findings: [], summary: "s" } }),
+  });
+  const controller = new ControllerRole({ store, source, forge: new FakeForge(), auth: new FakeAuth(), clock, config, log: silent, scanner: cleanScanner });
+  const worker = new Worker({
+    id: "w1" as never, store, sandbox: new FakeSandbox(), runner, broker: new FakeBroker(), storage: new MemoryStorage(), clock, config, prompts,
+    log: silent, scanner: cleanScanner, toolEnv: { PATH: "/usr/bin" }, awake: new NoKeepAwake(),
+  });
+  const step = async () => {
+    await controller.tickIntake();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
+    await controller.tickRuns();
+  };
+  const src = issueRef(7);
+  source.queue.push({ kind: "item_requested", source: src, requester: alice, title: "t", body: "b" });
+  await step();
+  source.queue.push({ kind: "spec_approved", source: src, comment_id: "9001", approver: alice });
+  await step();
+  clock.advance(config.retry_max_ms);
+  await step();
+  const it0 = (await store.getWorkItemBySource("github_issue", src.id))!;
+  const item = async () => (await store.getWorkItem(it0.id))!;
+  expect(await item()).toMatchObject({ blocked_on: "human", blocked_reason: "repeated_failure" });
+  const refusal = (n: string) => source.comments.find((c) => c.marker === `<!-- factory:refused:${n} -->`)?.body;
+  return { store, source, controller, step, item, it0, refusal };
+}
+
+describe("/retry +paths at repeated_failure", () => {
+  it("adds the uncovered path in the state change that queues the retry run, which reads it", async () => {
+    const f = await heldAtRepeatedFailure();
+    const before = await f.item();
+    f.source.queue.push(retryPaths(f.it0, "9100", "+paths src/new/file.ts\nthe fix needs it"));
+    await f.controller.tickIntake();
+    const after = await f.item();
+    expect(after).toMatchObject({ blocked_on: "none", blocked_reason: null });
+    expect(after.allowed_paths).toEqual([...before.allowed_paths, "src/new/file.ts"]);
+    const change = (await f.store.listStateChanges(f.it0.id)).at(-1)!;
+    expect(change).toMatchObject({ reason: "retry_requested", changes: { allowed_paths: { to: after.allowed_paths } } });
+    const queued = (await f.store.listRuns(f.it0.id)).filter((r) => r.status === "queued");
+    expect(queued.map((r) => r.kind)).toEqual(["implement"]);
+    // The run reads the item as stored when it starts.
+    expect((await f.store.getWorkItem(f.it0.id))!.allowed_paths).toContain("src/new/file.ts");
+    expect(f.refusal("9100")).toBeUndefined();
+  });
+
+  it("a retry that gives up after version conflicts is refused with a reply, and nothing changes", async () => {
+    const f = await heldAtRepeatedFailure();
+    const before = await f.item();
+    const spy = vi.spyOn(f.store, "transition").mockResolvedValue({ ok: false, reason: "version_conflict" } as never);
+    f.source.queue.push(retryPaths(f.it0, "9101", "+paths src/new/file.ts"));
+    await f.controller.tickIntake();
+    spy.mockRestore();
+    expect(await f.item()).toEqual(before);
+    expect(f.refusal("9101")).toContain("send the command again");
   });
 });

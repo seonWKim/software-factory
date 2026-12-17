@@ -446,7 +446,7 @@ async function item(c: ApiCtx, token: WorkItemId) {
     })),
     /** The item's thread, oldest first (thread.ts), its verdicts included: every body through the Withholder. */
     thread: await threadRows(s, it.id, it.source.type, async (v) => (await c.text(v))!, changes),
-    commands: await itemCommands(it, runs, await actorGrant(c.d, "approve_spec")(), (v) => c.text(v), await projectCaps(c.d, it.project)), spec: await waitingSpec(it, runs, (v) => c.text(v)), // the viewer's (#453)
+    commands: await itemCommands(it, runs, await actorGrant(c.d, "approve_spec")(), (v) => c.text(v), await projectCaps(c.d, it.project)), spec: await waitingSpec(it, runs, (v) => c.text(v), changes), // the viewer's (#453)
     replies: await itemReplies(c.d, it.id, (v) => c.text(v)), proposals: await itemProposals(c.d, it.id, (v) => c.text(v)), // pending, from the thread's markers
     ...(await screenshotFields(runs, (v, ch) => c.text(v, ch))), // the Changes tab (design 04-screenshots)
   };
