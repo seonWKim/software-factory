@@ -30,7 +30,9 @@ describe("scheduleYaml and readScheduleYaml", () => {
   });
 
   it("reads numbers, null, comments and single quotes", () => {
-    expect(read("# note\\ntitle: 'it''s'\\ntoken_cap: 100\\nrun_cap_usd: null")).toMatchObject({ ok: false });
+    expect(read("# note\ntitle: 'it''s'\ntoken_cap: 100\nrun_cap_usd: null")).toMatchObject({
+      ok: true, fields: { title: "it's", token_cap: 100, run_cap_usd: null },
+    });
   });
 
   it.each([
