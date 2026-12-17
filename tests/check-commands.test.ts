@@ -10,6 +10,7 @@ import { config, runComments } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
 import { issue, system } from "./helpers/store.js";
 import { tempDir } from "./helpers/temp-dir.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // repo.check_commands (design §4, decided 2026-11-03): one list of checks, run before every push, in the
 // implement, update and resolve runs. Absent: [repo.test_command].
@@ -170,7 +171,7 @@ describe("update and resolve runs run the check list", () => {
     const f = await pipeline({ config: { repo: { ...config.repo, check_commands: checks } } });
     f.sandbox.ancestorExit = 1;
     const item = await withRun(f, "update");
-    expect(await f.w1.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.w1.tick())).toBe(true);
     expect(gateCommands(f)).toEqual(["npm run typecheck", "npm test"]);
     const run = (await f.runs(item, "update"))[0]!;
     expect(run.outcome).toMatchObject({ status: "succeeded", data: { result: "pushed" } });
@@ -184,7 +185,7 @@ describe("update and resolve runs run the check list", () => {
     f.sandbox.ancestorExit = 1;
     f.sandbox.exits["npm run typecheck"] = 2;
     const item = await withRun(f, "update");
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     expect(gateCommands(f)).toEqual(["npm run typecheck"]);
     const run = (await f.runs(item, "update"))[0]!;
     expect(run.outcome).toMatchObject({
@@ -197,7 +198,7 @@ describe("update and resolve runs run the check list", () => {
   it("resolve: install_command first, then every check, then the push", async () => {
     const f = await pipeline({ config: { repo: { ...config.repo, check_commands: checks } } });
     const item = await withRun(f, "resolve");
-    expect(await f.w1.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.w1.tick())).toBe(true);
     expect(gateCommands(f)).toEqual(["npm ci", "npm run typecheck", "npm test"]);
     const run = (await f.runs(item, "resolve"))[0]!;
     expect(run.outcome).toMatchObject({ status: "succeeded", data: { result: "pushed" } });
@@ -207,7 +208,7 @@ describe("update and resolve runs run the check list", () => {
     const f = await pipeline({ config: { repo: { ...config.repo, check_commands: checks } } });
     f.sandbox.exits["npm test"] = 1;
     const item = await withRun(f, "resolve");
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     expect(gateCommands(f)).toEqual(["npm ci", "npm run typecheck", "npm test"]);
     const run = (await f.runs(item, "resolve"))[0]!;
     expect(run.outcome).toMatchObject({ status: "failed", error_code: "tests_failed", detail: "`npm test` exited 1" });

@@ -3,6 +3,7 @@ import { AUTO_GRANT, GATE_GRANT } from "../src/controller/units/run-results/auto
 import { gatePathsOnly } from "../src/core/auto-grant.js";
 import { system } from "./helpers/store.js";
 import { TESTS, askFor, done, factory } from "./helpers/auto-grant-fixture.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // The gate grant (design 03-risk, owner decision 2026-12-05): an implement run's ask for annotated gate files on a
 // tier 3 or above item is granted by the controller, at most 3 gate files per item, counted apart from the
@@ -130,7 +131,7 @@ describe("the merge review", () => {
       enqueue: { kind: "merge-check", idempotency_key: "mc-1", input: { merge_check: { base_ref: "main", branches: [`factory/${it1.id}`] } } },
     });
     if (!moved.ok) throw new Error("setup");
-    await f.worker.tick();
+    await requestThenTick(f.store, f.clock, () => f.worker.tick());
     const [run] = await f.runs("merge-check");
     const implement = (await f.runs("implement")).map((r) => r.id);
     expect(run!.outcome).toMatchObject({

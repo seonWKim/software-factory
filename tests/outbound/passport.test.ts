@@ -7,6 +7,7 @@ import { ManualTickGenerator } from "../../src/shared/ticks/plugins/manual/manua
 import { FakeAuth } from "../helpers/fakes/runner.js";
 import { cleanScanner, silent } from "../helpers/fakes/config.js";
 import { pipeline } from "../helpers/harness.js";
+import { requestThenTick } from "../helpers/request-then-tick.js";
 
 // RFC 0015 §8 (M9): outbound sends under its service passport. Every write is `use_tool` on its target by
 // `service:outbound`, audited; a refused one is not sent. These fail if outbound writes with no decision, under
@@ -26,9 +27,9 @@ function controllerWith(f: F, outbound_auth: NonNullable<ConstructorParameters<t
 /** Triage and implement on w1, the results applied by `c`, whose outbound delivers the implement run's push and PR. */
 async function implemented(f: F, c: ControllerRole) {
   const it0 = await f.submit();
-  await f.w1.tick();
+  await requestThenTick(f.store, f.clock, () => f.w1.tick());
   await c.tickRuns();
-  await f.w1.tick();
+  await requestThenTick(f.store, f.clock, () => f.w1.tick());
   await c.tickRuns();
   return it0;
 }
