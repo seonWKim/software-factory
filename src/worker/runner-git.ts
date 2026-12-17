@@ -1,3 +1,4 @@
+import { folderState, progressRecorder, watchFolder } from "../shared/run-progress.js";
 import type { Run } from "../shared/types.js";
 import type { WorkerDeps } from "./support.js";
 import { NO_HOOKS, RunFailure, TRUSTED_GIT_ENV, gitVerb, untrustedGitConfig } from "./support.js";
@@ -74,73 +75,9 @@ export async function liveUntracked(w: GitCtx, handle: SandboxHandle): Promise<S
 }
 
 /**
- * The listing behind folderState: every file's path, size and change time under the run folder, from `find` and
- * `stat` (GNU flags first, then BSD), never git and never a shell. `.git/objects` and `node_modules` are skipped;
- * links are not followed.
- */
-const FOLDER_FIND = ["find", ".", "(", "-path", "./.git/objects", "-o", "-name", "node_modules", ")", "-prune", "-o", "-type", "f", "-exec", "stat"];
-const STAT_FORMATS = [["-c", "%n %s %Y"], ["-f", "%N %z %m"]];
-
-/**
- * The run folder's state (its `sbx_<hex>` checkout) for the progress watch (design 05-restarts): each file's size and
- * modification time, from a plain listing. While the agent runs, the worker starts no git command there, since the
- * agent's .git/config may name a program (a clean filter, an include) before distrustAgentGit has removed it. Any
- * change to it is progress. Null when the folder cannot be listed: then that check is skipped. Never a failure.
- */
-export async function folderState(w: GitCtx, handle: SandboxHandle): Promise<string | null> {
-  for (const format of STAT_FORMATS) {
-    const r = await w.d.sandbox.exec(handle, [...FOLDER_FIND, ...format, "{}", "+"], { env: w.d.toolEnv }).catch(() => null);
-    if (r?.exit_code === 0) return r.stdout.split("\n").sort().join("\n");
-  }
-  return null;
-}
-
-/** At most one write of a run's last progress per this many ms; also the run folder check's period (design 05-restarts). */
-export const PROGRESS_RECORD_MS = 30_000;
-
-/**
- * The run's progress recorder for one agent step (design 05-restarts): called on model output, on a tool call start
- * with the tool's name, and on a run folder change. Stores the run's last progress time (and newest tool) through the
- * store, at once on the first call, then at most once per PROGRESS_RECORD_MS. A tool started inside that window is
- * not written; the next write carries the newest name. Best effort: a failed write lets the next call try.
- */
-export function progressRecorder(d: Pick<WorkerDeps, "store" | "clock">, run: Pick<Run, "id" | "lease">): (tool?: string) => void {
-  let last = -Infinity, tool: string | null = null;
-  return (name) => {
-    if (name) tool = name;
-    const now = d.clock.now().getTime();
-    if (!run.lease || now - last < PROGRESS_RECORD_MS) return;
-    last = now;
-    const carried = tool;
-    tool = null;
-    d.store.recordRunProgress(run.id, run.lease.token, carried).catch(() => { last = -Infinity; tool ??= carried; });
-  };
-}
-
-/**
- * The run folder check (design 05-restarts): every PROGRESS_RECORD_MS of the injected clock, reads the folder's state
- * and calls `changed` when it differs from the last one read. The first read waits one period, so a step shorter than
- * that runs no listing. Stops when `signal` aborts. An unreadable state is skipped.
- */
-export async function watchFolder(clock: WorkerDeps["clock"], signal: AbortSignal, read: () => Promise<string | null>, changed: () => void): Promise<void> {
-  let before: string | null = null;
-  while (!signal.aborted) {
-    try {
-      await clock.sleep(PROGRESS_RECORD_MS, signal);
-    } catch {
-      return;
-    }
-    const now = await read().catch(() => null);
-    if (signal.aborted) return;
-    if (now === null) continue;
-    if (before !== null && now !== before) changed();
-    before = now;
-  }
-}
-
-/**
  * One agent step's progress (design 05-restarts): `on_output` calls `output` (the run's last model output time,
  * unchanged) and records progress with the started tool's name; the run folder is checked until `stop()` or `signal`.
+ * The listing, recorder and watch live in shared/run-progress.ts, which a session shares.
  */
 export function stepProgress(w: GitCtx & { readonly d: Pick<WorkerDeps, "store" | "clock"> }, run: Pick<Run, "id" | "lease">, handle: SandboxHandle, signal: AbortSignal, output: () => void) {
   const progress = progressRecorder(w.d, run), done = new AbortController();
