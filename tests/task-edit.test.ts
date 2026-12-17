@@ -202,6 +202,14 @@ describe("factory task sub", () => {
     expect(await store.getTask("tk_id2")).toMatchObject({ title: "pack", parent_task_id: "tk_id1" });
   });
 
+  it("lists the words it did not understand after the task line, from the CLI and from chat", async () => {
+    const { cli, chat } = await setup();
+    await cli("add", "move");
+    const line = "Not understood, kept in the title: friday";
+    expect(await cli("sub", "tk_id1", "Order", "grout", "friday")).toEqual({ code: 0, lines: ["tk_id2\tOrder grout friday\tsub of tk_id1", line] });
+    expect((await chat("task sub tk_id1 Order grout friday")).lines.slice(1)).toEqual([line]);
+  });
+
   it("completing a parent leaves its sub-tasks open; completing a sub-task leaves its parent open", async () => {
     const { store, cli } = await setup();
     await cli("add", "move");

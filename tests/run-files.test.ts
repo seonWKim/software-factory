@@ -5,16 +5,17 @@ import { afterEach, describe, expect, it } from "vitest";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { ClaudeCodeRunner } from "../src/impl/runner/claude-code-runner.js";
 import type { Run, RunStatus } from "../src/shared/types.js";
-import { RUN_FILES_GRACE_MS, sweepRunFiles } from "../src/worker/run-files.js";
+import { RUN_FILES_GRACE_MS, UNKNOWN_RUN_FILES_GRACE_MS, sweepRunFiles } from "../src/worker/run-files.js";
 import { recordingLog } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
 
 // Design 08-cleanup, agent homes: the claude-code runner keeps a home and a gate hook folder per run on this host.
 // They go when the worker stores the run's final outcome, and a sweep removes those of finished runs unchanged for
-// RUN_FILES_GRACE_MS. A queued or running run, or one the store does not know, keeps its files.
+// RUN_FILES_GRACE_MS. A queued or running run keeps its files; a run id the store does not know loses them after UNKNOWN_RUN_FILES_GRACE_MS.
 
 const NOW = "2026-12-06T12:00:00.000Z";
 const OLD = new Date(Date.parse(NOW) - RUN_FILES_GRACE_MS - 60_000);
+const VERY_OLD = new Date(Date.parse(NOW) - UNKNOWN_RUN_FILES_GRACE_MS - 60_000);
 
 let root = "";
 afterEach(() => {
@@ -50,11 +51,11 @@ describe("run files: removed when the stored run is final", () => {
 });
 
 describe("run files: the sweep", () => {
-  it("removes a finished run's home and hook folder, keeps a running or queued run's and an unknown one's", async () => {
+  it("removes a finished run's home and hook folder, keeps a running or queued run's, whatever their age", async () => {
     const { runner, home, hooks } = runnerOver();
-    for (const id of ["run_done", "run_running", "run_queued", "coordinator-20261127T202141Z"]) made(home(id), OLD);
+    for (const id of ["run_done", "run_running", "run_queued"]) made(home(id), VERY_OLD);
     made(hooks("run_done"), OLD);
-    made(hooks("run_running"), OLD);
+    made(hooks("run_running"), VERY_OLD);
     const statuses: Record<string, RunStatus> = { run_done: "succeeded", run_running: "running", run_queued: "queued" };
     const store = { getRun: async (id: string) => (statuses[id] ? ({ id, status: statuses[id] } as Run) : null) };
     const removed = await sweepRunFiles({ runner, store: store as never, clock: new FakeClock(NOW), log: recordingLog() });
@@ -64,7 +65,19 @@ describe("run files: the sweep", () => {
     expect(existsSync(home("run_running"))).toBe(true);
     expect(existsSync(hooks("run_running"))).toBe(true);
     expect(existsSync(home("run_queued"))).toBe(true);
-    expect(existsSync(home("coordinator-20261127T202141Z"))).toBe(true);
+  });
+
+  it("removes an unknown run id's home and hook folder after 24 hours, keeps it within them, and a second sweep removes nothing", async () => {
+    const { runner, home, hooks } = runnerOver();
+    made(home("coordinator-old"), VERY_OLD);
+    made(hooks("coordinator-old"), VERY_OLD);
+    made(home("coordinator-new"), OLD);
+    const d = { runner, store: { getRun: async () => null } as never, clock: new FakeClock(NOW), log: recordingLog() };
+    expect(await sweepRunFiles(d)).toBe(1);
+    expect(existsSync(home("coordinator-old"))).toBe(false);
+    expect(existsSync(hooks("coordinator-old"))).toBe(false);
+    expect(existsSync(home("coordinator-new"))).toBe(true);
+    expect(await sweepRunFiles(d)).toBe(0);
   });
 
   it("keeps a finished run's home that changed within the grace period", async () => {

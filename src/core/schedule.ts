@@ -195,6 +195,9 @@ export interface ScheduleFields extends GrantFields {
 /** The writes, each the owner's only. */
 export type ScheduleWrite = "add" | "edit" | "pause" | "resume" | "run" | "delete";
 
+/** One owner write done elsewhere (the CLI's calls of the schedules capabilities), answering as writeSchedule does. */
+export type ScheduleWriter = (verb: ScheduleWrite, id: string, fields: ScheduleFields) => Promise<ScheduleResult>;
+
 const ONLY_PAGE = "only a check-page schedule takes --url, --instruction, --run-cap and --daily-cap";
 const ON_MERGE_ONLY = `${ON_MERGE} goes only with --action check-page`;
 const PAGE_FIELDS = ["instruction", "url", "run_cap_usd", "daily_cap_usd"] as const;
@@ -410,7 +413,7 @@ const runLine = (r: ScheduleRun): string =>
   [r.occurrence_at, r.outcome, r.recorded_at, `${r.tokens ?? 0} tokens`, r.cost_usd === undefined ? "no cost" : `$${r.cost_usd}`].join("\t");
 
 /** Runs one `factory schedule` command as `user`; a write first asks `isOwner` (which may make `user` the owner). */
-export async function runScheduleCommand(store: ScheduleAdminStore, c: ScheduleCommand, user: UserId, isOwner: () => Promise<boolean>): Promise<{ code: number; lines: string[] }> {
+export async function runScheduleCommand(store: ScheduleAdminStore, c: ScheduleCommand, user: UserId, isOwner: () => Promise<boolean>, writer?: ScheduleWriter): Promise<{ code: number; lines: string[] }> {
   const fail = (line: string) => ({ code: 1, lines: [line] });
   if (c.verb === "list") {
     const all = await store.listSchedules({ check_pages: true });
@@ -422,7 +425,7 @@ export async function runScheduleCommand(store: ScheduleAdminStore, c: ScheduleC
     return { code: 0, lines: runs.length === 0 ? [`no runs of ${c.id}`] : runs.map(runLine) };
   }
   if (!(await isOwner())) return fail(`schedule ${c.verb} refused: only the owner manages schedules; you are ${user}`);
-  const r = await writeSchedule(store, c.verb, c.id, c.fields, user, new Date(store.scheduleNow()));
+  const r = writer ? await writer(c.verb, c.id, c.fields) : await writeSchedule(store, c.verb, c.id, c.fields, user, new Date(store.scheduleNow()));
   if (!r.ok) return fail(`schedule ${c.verb} ${c.id} refused: ${r.problem}`);
   const done = { add: "added", edit: "edited", pause: "paused", resume: "resumed", run: "set to run on the next tick:", delete: "deleted (its past runs stay)" }[c.verb];
   return { code: 0, lines: [`${done} ${scheduleLine(r.schedule)}`] };

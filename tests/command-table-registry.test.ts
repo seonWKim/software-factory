@@ -8,7 +8,7 @@ import { REGISTRY } from "../src/api/index.js";
  * The entries whose capability is not their `<noun>s.<verb>`: `task add` stores a plain task, as tasks.create does;
  * `task create` (a work item) and `task list` (work items, then tasks) are other commands than tasks.create and tasks.list.
  */
-const NOT_BY_NAME: Readonly<Record<string, string | null>> = { "task add": "tasks.create", "task create": null, "task list": null };
+const NOT_BY_NAME: Readonly<Record<string, string | null>> = { "task add": "tasks.create", "task create": null, "task list": null, "schedule pause": "schedules.enable", "schedule resume": "schedules.enable" };
 
 /** The capability an entry maps to: the one it declares, else `<noun> <verb>` is `<noun>s.<verb>` (`schedule list` is `schedules.list`). */
 const capabilityOf = (name: string): string | null => {

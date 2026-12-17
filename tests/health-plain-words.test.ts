@@ -3,7 +3,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { checkLine, SECRET_WORDS, secretChecks } from "../src/setup.js";
 import { credentialPlain, sandboxChecks as linesToChecks } from "../src/core/health-check.js";
-import { PASSPORT_KEY_PLAIN } from "../src/identity/plugins/local/local-key.js";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { PASSPORT_KEY_PLAIN, passportKeyCheck } from "../src/impl/secrets/passport-key-step.js";
+import { tempDir } from "./helpers/temp-dir.js";
 import { MODEL_CREDENTIAL } from "../src/impl/claude/claude-shared.js";
 import { SANDBOX_LINES, type SandboxEnforcement } from "../src/impl/runner/os-sandbox.js";
 import { MemorySecretStore } from "./helpers/fakes/secrets.js";
@@ -69,13 +72,15 @@ describe("health: the model credential and sandbox checks in plain words", () =>
 });
 
 describe("health: the passport key row", () => {
-  const msg = "SF_PASSPORT_KEY and passport.key do not hold the same key";
-  const fix = "run npm run migrate";
-  it("shows a plain sentence, with the raw text and the fix behind Details", () => {
-    for (const warn of [true, false]) {
-      const plain = PASSPORT_KEY_PLAIN[warn ? "unsaved" : "differ"];
-      const [row] = reportRows([{ ok: false, warn, msg, fix, plain }]);
-      expect(row!.status).toBe(warn ? "warn" : "fail");
+  it("shows a plain sentence, with the raw text and the fix behind Details", async () => {
+    const dir = tempDir("sf-health-passport-");
+    for (const [line, plain] of [["", PASSPORT_KEY_PLAIN.none], ["SF_PASSPORT_KEY=short", PASSPORT_KEY_PLAIN.short]] as const) {
+      writeFileSync(join(dir, "secrets.env"), `${line}\n`);
+      const check = await passportKeyCheck(join(dir, "secrets.env"), "SF_PASSPORT_KEY");
+      expect(check).toMatchObject({ ok: false, plain });
+      const { msg, fix } = check;
+      const [row] = reportRows([check]);
+      expect(row!.status).toBe("fail");
       expect(row!.msg).toBe(plain);
       for (const raw of [/SF_[A-Z_]+/, /passport\.key/, /npm run/]) expect(row!.msg).not.toMatch(raw);
       expect(row!.detail).toBe(`${msg}\n${fix}`);

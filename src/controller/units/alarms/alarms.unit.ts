@@ -48,6 +48,7 @@ export class AlarmsUnit {
         probe_interval_ms: c.probe_interval_ms ?? STALL_DEFAULTS.probe_interval_ms,
         spend: { daily_usd: live["spend.daily_budget_usd"], weekly_usd: live["spend.weekly_budget_usd"] },
         session_idle_hours: live.session_idle_hours,
+        stall_minutes: c.stall_minutes ?? STALL_DEFAULTS.stall_minutes,
       },
     );
     // Only a crash loop stops auto mode (design 03-risk); an agent-run alarm held its items in the step, and a spend
