@@ -5,6 +5,7 @@ import type { ExecResult } from "../src/shared/sandbox.js";
 import { type FakeSandbox } from "./helpers/fakes/runner.js";
 import { pipeline } from "./helpers/harness.js";
 import { PROJECT_KEY } from "./helpers/store.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 /** One conflicted file's index stages: the common ancestor, the work branch (HEAD) and the merged-in base. */
 interface Stages {
@@ -124,7 +125,7 @@ describe("mechanical merges (design §5, issue #297)", () => {
       },
     });
     await f.unmergeable();
-    expect(await f.w1.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.w1.tick())).toBe(true);
     await f.controller.tickRuns();
     // All or nothing: the appendable file was not written either.
     expect(g.index).toEqual({});
@@ -141,14 +142,14 @@ describe("mechanical merges (design §5, issue #297)", () => {
     const stages: Record<string, Stages> = { "docs/design.md": { ancestor: "- a\n", base: "- a\n- b\n", branch: "- A\n" } };
     const g = gitIndex(f.sandbox, { stages });
     await f.unmergeable();
-    expect(await f.w1.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.w1.tick())).toBe(true);
     await f.controller.tickRuns();
     expect((await f.runs(f.it, "resolve")).map((r) => r.status)).toEqual(["queued"]);
     // By the time the resolve run merges, the branch's side only appends too.
     stages["docs/design.md"] = APPENDED;
     f.broker.calls.length = 0; // in place: the fake forge logs outbound's writes to this array
     const record = vi.spyOn(f.store, "recordConflicts");
-    expect(await f.w1.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.w1.tick())).toBe(true);
     await f.controller.tickRuns();
     expect(g.index["docs/design.md"]).toBe(MERGED);
     expect(f.agentCalls("resolve")).toBe(0);

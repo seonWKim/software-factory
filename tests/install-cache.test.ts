@@ -17,6 +17,7 @@ import type { ToolchainConfig } from "../src/shared/config-types.js";
 import { config } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
 import { issue, system } from "./helpers/store.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 const hashOf = (lock: string) => createHash("sha256").update(lock).digest("hex").slice(0, 16);
 
@@ -319,7 +320,7 @@ describe("install cache: the merge check, the resolve gates and the warm step us
       enqueue: { kind: "merge-check", idempotency_key: `mc-${n}`, input: { merge_check: { base_ref: "main", branches: [`factory/${item.id}`] } } },
     });
     if (!moved.ok) throw new Error("setup");
-    expect(await f.w1.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.w1.tick())).toBe(true);
     return (await f.runs(moved.item, "merge-check"))[0]!.outcome;
   }
 
@@ -344,7 +345,7 @@ describe("install cache: the merge check, the resolve gates and the warm step us
       enqueue: { kind: "resolve", idempotency_key: `${item.id}:resolve:l0:r1`, input: { notes: "" } },
     });
     if (!moved.ok) throw new Error("setup");
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     return (await f.runs(moved.item, "resolve"))[0]!.outcome;
   }
 
