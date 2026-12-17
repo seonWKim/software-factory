@@ -69,8 +69,15 @@ function causes(err: unknown): unknown[] {
 interface BriefRow { id: string; title: string | null; can_merge: boolean }
 interface ListRow { id: string; title: string | null; blocked_on?: unknown; merge?: { enabled?: unknown } | null }
 
-/** A held write as its card shows it. */
-export const HELD = { id: string(), tool: string(), summary: optional(string()), body: optional(string()) };
+/** A held write as its card shows it, with keep_going on a held chat.keep-going.start: the hours it asks for, null when over the cap
+ *  (design 04-chat-agent; rules in src/core/chat-keep-going.ts). */
+export const HELD = { id: string(), tool: string(), summary: optional(string()), body: optional(string()), keep_going: optional(object({ hours: nullable(number()) })) };
+
+/** The POST capabilities call_write answers as no such feature: End now runs only from the owner's own click. */
+const NOT_FROM_CHAT: readonly string[] = ["chat.keep-going.end"];
+
+/** The Keep going rules, imported inside each run so scripts/gen-api.mjs never loads them. */
+export const keepGoing = () => import("../../core/chat-keep-going.js");
 
 /** chat.send's and chat.continue's answer. */
 export const TURN_OUTPUT = object({
@@ -120,8 +127,8 @@ export async function turnRunner(
     owner,
     declared: (id: string) => {
       const cap = registry.capabilities.find((x) => x.id === id && x.method === "POST");
-      // A permission "source" route is the machine's, never the chat's: it answers as no such feature.
-      return cap && cap.permission !== "source" ? { reversible: cap.reversible === true, without_asking: cap.without_asking === true } : null;
+      // A permission "source" route is the machine's, never the chat's, and End now is the owner's own click: each answers as no such feature.
+      return cap && cap.permission !== "source" && !NOT_FROM_CHAT.includes(cap.id) ? { reversible: cap.reversible === true, without_asking: cap.without_asking === true } : null;
     },
     // A credential file reads as missing here too (projects.read-file takes a path).
     call: async (id: string, input: Record<string, unknown>) =>
@@ -168,7 +175,7 @@ export async function turnRunner(
     const trajectory = result !== null && !result.ok ? result.trajectory : undefined;
     const withheld = result?.images_withheld;
     const rows = result?.ok ? read.rows() : [];
-    const held = result?.ok ? result.held : undefined;
+    const held = result?.ok && result.held ? await (await keepGoing()).withKeepGoingCards(store, result.held) : undefined;
     const built = result?.ok ? result.built : undefined;
     // A card that cannot be built leaves the cards out, never the reply; only an answered turn builds them.
     const items = result?.ok ? await itemCards(read.items(), [...(result.shown ?? []), ...namedIn(result.reply, read.items())], (id) => itemDetail(c, id)).catch(() => undefined) : undefined;

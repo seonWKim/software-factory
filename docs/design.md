@@ -101,7 +101,6 @@ Read only topics you touch. New topic: add a line.
 - [page](design/08-settings-page.md): Settings.
 - [identity](design/08-permissions.md): limits.
 - [owner](design/08-owner-check.md): one check.
-- [setup](design/08-setup-steps.md): steps.
 - [one](design/08-enterprise.md): owner.
 - [contexts](design/08-contexts.md): folders.
 - [teardown](design/08-teardown.md): command.

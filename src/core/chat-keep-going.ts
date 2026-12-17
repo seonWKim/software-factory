@@ -99,7 +99,7 @@ export async function endAnswer(store: Writes, a: { actor: string | null | undef
 }
 
 /** What a Keep going card shows: the hours asked, or null when they are over the cap (its Start would be refused). */
-interface KeepGoingCard { hours: number | null }
+export interface KeepGoingCard { hours: number | null }
 
 /** A held chat write's Keep going card, read from its arguments (`call write` <capability> <input JSON>); undefined for another write. */
 export function keepGoingCardOf(args: readonly string[]): KeepGoingCard | undefined {
