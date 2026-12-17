@@ -142,7 +142,7 @@ export function QueuedFeedbackList({ timeline }: { timeline: ItemDetail["timelin
  */
 export function menuEntry(id: string, c: ItemCommand, off: boolean, onSelect: () => void): MenuItem {
   return {
-    label: c.allowed ? commandLabel(c.name) : `${commandLabel(c.name)}: ${plainRefusal(c.reason ?? "not allowed")}`,
+    label: c.allowed ? commandLabel(c.name) : `${commandLabel(c.name)}: ${plainRefusal(c.reason_code ?? "not_allowed", c.reason)}`,
     disabled: off || !c.allowed,
     action: c.name,
     item: id,
@@ -478,7 +478,7 @@ export const NEED_BUTTON = "min-w-22 justify-center";
  * refused as already there is no error: the row says Merging… (useMergeReply).
  */
 export const sendErrorTexts = (local: Record<string, LocalSend>): string[] =>
-  Object.values(local).flatMap((l) => ("error" in l ? [l.error] : l.refusal && !alreadyQueued(l.refusal) ? [plainRefusal(l.refusal)] : []));
+  Object.values(local).flatMap((l) => ("error" in l ? [l.error] : l.refusal && !alreadyQueued(l.refusal) ? [plainRefusal(l.refusal_code, l.refusal)] : []));
 
 /** The errors of a row's failed sends and refused transitions, one alert each. */
 export function SendErrors({ local }: { local: Record<string, LocalSend> }) {
@@ -507,7 +507,7 @@ export function useMergeReply(id: string, group: NeedActionsProps["group"], merg
   const queued = group === "merge" && mergeInFlight(merge);
   const reply = mergeSent ? mergeOutcome(detail.data?.replies) : null;
   const returned = group === "merge" && merge?.enabled ? mergeReturned(detail.data) : null;
-  const latest: Outcome = returned && reply?.tone !== "error" ? { tone: "error", text: plainRefusal(returned) } : reply;
+  const latest: Outcome = returned && reply?.tone !== "error" ? { tone: "error", text: plainRefusal("merge", returned) } : reply;
   const requeued = group === "merge" && latest?.tone === "error" && alreadyQueued(latest.text);
   const outcome: Outcome = requeued ? null : latest;
   // Merging… from the click until the controller's reply (handled or refused) arrives, then the merge's progress.

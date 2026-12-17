@@ -12,6 +12,7 @@ import { config } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
 import { issue, system } from "./helpers/store.js";
 import { tempDir } from "./helpers/temp-dir.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
 const REAL = JSON.parse(readFileSync(join(REPO_ROOT, "factory.config.json"), "utf8")) as Record<string, unknown> & {
@@ -97,7 +98,7 @@ describe("merge check run: gate entries in their folders", () => {
       enqueue: { kind: "merge-check", idempotency_key: "mc-1", input: { merge_check: { base_ref: "main", branches: [`factory/${item.id}`] } } },
     });
     if (!moved.ok) throw new Error("setup");
-    expect(await f.w1.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.w1.tick())).toBe(true);
     const run = (await f.runs(moved.item, "merge-check"))[0]!;
     return { ran, outcome: run.outcome };
   }

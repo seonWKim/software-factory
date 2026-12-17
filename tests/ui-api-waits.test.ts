@@ -284,7 +284,7 @@ describe("ui api: pauses and Needs-you reasons (issue: floor banner)", () => {
     const of = (all: NeedRow[], id: string) => all.find((r) => r.id === id)!.commands!;
 
     let all = await rows();
-    expect(of(all, items.approve.id)).toEqual(["approve", "reject", "revise"].map((name) => ({ name, usage: expect.any(String), description: expect.any(String), allowed: true, reason: null })));
+    expect(of(all, items.approve.id)).toEqual(["approve", "reject", "revise"].map((name) => ({ name, usage: expect.any(String), description: expect.any(String), allowed: true, reason: null, reason_code: null })));
     expect(of(all, failed.id).map((c) => c.name)).toEqual(["reject", "revise", "retry"]);
     expect(of(all, checkpoint.id).map((c) => c.name)).toEqual(["reject"]);
     // Waiting for its merge, with a PR: reject (any open phase), then verdict, which changes no state but has its own form in the row.
@@ -296,7 +296,7 @@ describe("ui api: pauses and Needs-you reasons (issue: floor banner)", () => {
     grant = { allow: false, reason: "no_role" };
     all = await rows();
     for (const c of of(all, items.approve.id)) {
-      expect(c).toMatchObject({ allowed: false, reason: "only the owner may send this command (`no_role`)" });
+      expect(c).toMatchObject({ allowed: false, reason: "only the owner may send this command (`no_role`)", reason_code: "not_allowed" });
     }
   });
 
