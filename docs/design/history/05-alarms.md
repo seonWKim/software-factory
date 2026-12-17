@@ -1,5 +1,6 @@
 ## History
 
+- **`run_stalled` left interactive sessions to `session_idle`** (decision changed 2026-12-18, phase 5 of the stall alert). Before: the run stall check skipped runs of kind interactive, so a stalled session got no `run_stalled` alert.
 - **No read beyond the 5 pushes** (decision changed 2026-12-14, wi_065d65de, "A start the 5 pushes do not reach is read back once"). Before: the first failing commit bullet said "with no read beyond the 5 pushes": a start the 5 pushes did not reach stayed "or earlier" and was never looked up.
 - **The first failing commit was the oldest red push of the 5 read** (decision changed 2026-12-14, "Each red check keeps its own start in the alarm's detail"). Before: one start for the whole alarm, so after more than 5 failing pushes it was the oldest red push seen, not the true start, and a check that turned red later shared it.
 - **An idle session** (new decision 2026-12-14, "An idle interactive session raises one alarm: `session_idle`"). It replaced no earlier decision: before it, a session could hold queued runs for days and no alarm said so.
