@@ -22,7 +22,7 @@ import { BaseBehindOrigin, type SandboxHandle } from "../shared/sandbox.js";
 import { STORE_BRANCH, type ToolCallContext } from "../shared/tool-broker.js";
 import { checkWrapperSource } from "./toolchain-seeds.js";
 // Git helpers live in runner-git.ts; Worker keeps one-line delegates because bundle.ts, runs/ and test stubs call w.git*.
-import { distrustAgentGit, git, gitDirs, gitRaw, gitWith, liveUntracked, mergeIO, trustedBase } from "./runner-git.js";
+import { distrustAgentGit, git, gitDirs, gitRaw, gitWith, liveUntracked, mergeIO, progressRecorder, trustedBase } from "./runner-git.js";
 import { sweepRunFilesEvery } from "./run-files.js";
 import { executeHeld } from "./runner-held.js";
 import { HOOK_REFUSED, agent, type PackGrantRefusal, readOnlyOverlaps, storeSql, storeSqlOrNull, packChecks, packGate } from "./runner-agent.js";
@@ -461,8 +461,10 @@ export class Worker {
    * (worker index, test workers), plus `o.env`. That env never reaches an agent. Stops at the first failure. `o.commands`: the list to run; absent, the configured checks. `o.slot` (the pre-push and merge checks): the full test command runs under the run's host test slot (true, or a map to the configured command).
    */
   async runCheckList(run: Run, handle: SandboxHandle, signal: AbortSignal, o: { commands?: readonly GateEntry[]; cwd?: string; env?: Record<string, string>; slot?: true | ((entry: GateEntry) => GateEntry) } = {}): Promise<CheckRound> {
+    const progress = progressRecorder(this.d, run);
+    progress(); // the check round counts as progress (design 05-restarts); a slot wait writes nothing more
     const round = await this.testSlots.run(run, o.commands ?? checkCommands(this.cfg.repo), signal, o.slot, (commands, sig) => runChecks({
-      sandbox: this.d.sandbox, handle, commands, ...(o.cwd === undefined ? {} : { cwd: o.cwd }),
+      on_command: () => progress(), sandbox: this.d.sandbox, handle, commands, ...(o.cwd === undefined ? {} : { cwd: o.cwd }),
       env: { ...this.d.toolEnv, ...this.slotEnv(), ...o.env }, timeout_ms: this.cfg.run_timeout_ms, signal: sig, redact: [],
     })).catch((err: unknown) => { throw signal.aborted ? new RunFailure("lease_lost", "run aborted", true) : err; });
     if (signal.aborted) throw new RunFailure("lease_lost", "run aborted", true);

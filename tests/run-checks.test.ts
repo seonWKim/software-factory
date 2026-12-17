@@ -31,3 +31,29 @@ describe("runChecks: failing_tests", () => {
     expect((await failing(many)).failed!.failing_tests).toHaveLength(10);
   });
 });
+
+describe("runChecks: on_command", () => {
+  const sandboxOf = (exits: (number | "throw")[]) => {
+    let i = 0;
+    return { exec: async (): Promise<ExecResult> => {
+      const e = exits[i++]!;
+      if (e === "throw") throw new Error("no sandbox");
+      return { exit_code: e, stdout: "", stderr: "", timed_out: false } as ExecResult;
+    } } as unknown as Sandbox;
+  };
+  const run = (exits: (number | "throw")[], on_command: () => void) => runChecks({
+    sandbox: sandboxOf(exits), handle, commands: [["a"], ["b"], ["c"]], env: {}, timeout_ms: 1000, signal: new AbortController().signal, redact: [], on_command,
+  });
+
+  it("is called after each command that finishes, whatever its outcome", async () => {
+    let n = 0;
+    await run([0, 0, 0], () => n++);
+    expect(n).toBe(3);
+    n = 0;
+    await run([0, 1, 0], () => n++); // stops at the failure
+    expect(n).toBe(2);
+    n = 0;
+    await run(["throw"], () => n++);
+    expect(n).toBe(1);
+  });
+});
