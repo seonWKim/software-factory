@@ -265,7 +265,7 @@ export class Sessions {
     // The run folder watch (design 05-restarts): a listing, never git; stopped with the loop.
     const watching = new AbortController(), run = { id: file.run_id, lease: { token: file.token } };
     const w = { d: this.d, cfg: this.d.config }, progress = progressRecorder(this.d, run);
-    void watchFolder(this.d.clock, AbortSignal.any([signal, watching.signal]), () => folderState(w, file.folder), () => progress());
+    void watchFolder(this.d.clock, AbortSignal.any([signal, watching.signal]), () => folderState(w, { id: file.folder.id, workdir: file.folder.workdir }), () => progress());
     try { return await this.renew(file, signal); } finally { watching.abort(); }
   }
 
