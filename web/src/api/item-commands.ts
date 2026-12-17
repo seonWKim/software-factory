@@ -169,8 +169,9 @@ const REFUSAL_KEYS = {
 } as const satisfies Record<RefusalCode, string>;
 
 /**
- * A refusal as the page shows it (design 09-dashboard-item-actions): the plain wording of its code, never the
- * controller's words, which name commands and fields, for every code (the text is not shown). A null code, or one this page does not know (stored before codes existed), says `refusal.none`.
+ * A refusal as the page shows it (design 09-dashboard-item-actions): the plain wording of its code and nothing
+ * else, for every code. The controller's text names commands and fields, so it is never shown. A null code, or one
+ * this page does not know (stored before codes existed), says `refusal.none`.
  */
 export function plainRefusal(code: string | null | undefined, text?: string | null): string {
   if (code == null || !(REFUSAL_CODES as readonly string[]).includes(code)) return t("refusal.none");
