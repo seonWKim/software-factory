@@ -508,7 +508,11 @@ export function useMergeReply(id: string, group: NeedActionsProps["group"], merg
   const reply = mergeSent ? mergeOutcome(detail.data?.replies) : null;
   const returned = group === "merge" && merge?.enabled ? mergeReturned(detail.data) : null;
   const latest: Outcome = returned && reply?.tone !== "error" ? { tone: "error", text: plainRefusal("merge", returned) } : reply;
-  const requeued = group === "merge" && latest?.tone === "error" && alreadyQueued(latest.text);
+  // The queue's own words are read from the raw refusal: the page shows only the code's wording.
+  const mergeReplies = (detail.data?.replies ?? []).filter((r) => r.command === "merge");
+  const newest = mergeReplies.reduce<CommandReply | null>((a, r) => (a && a.seq > r.seq ? a : r), null);
+  const rawRefusal = local.merge && "refusal" in local.merge && (!newest || newest.seq <= (local.merge as { seq: number }).seq) ? local.merge.refusal : newest?.refusal;
+  const requeued = group === "merge" && latest?.tone === "error" && alreadyQueued(reply?.tone === "error" ? rawRefusal : returned);
   const outcome: Outcome = requeued ? null : latest;
   // Merging… from the click until the controller's reply (handled or refused) arrives, then the merge's progress.
   const merging = group === "merge" && (busy || awaitsReply(outcome) || queued || requeued);

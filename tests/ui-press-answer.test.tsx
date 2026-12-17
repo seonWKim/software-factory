@@ -113,7 +113,7 @@ describe("Approve from ⌘K", () => {
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "approve" } });
     fireEvent.click(await screen.findByText(/^Approve.*Fix the build/));
     await waitFor(() => expect(closed).toHaveBeenCalled());
-    expect(document.querySelector("[data-toast]")!.textContent).toBe("Not sent: /approve was not applied: only the owner may send this command.");
+    expect(document.querySelector("[data-toast]")!.textContent).toBe("You are not allowed to send this, so nothing changed.");
   });
 });
 

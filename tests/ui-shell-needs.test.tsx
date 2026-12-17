@@ -8,6 +8,7 @@ import { NeedsList } from "../web/src/views/task-work.js";
 import { FactoryBanner } from "../web/src/views/pages.js";
 import { API, type Items, type ItemRow, useApi } from "../web/src/api.js";
 import { STATUS_MS } from "../web/src/components/ui/dialog.js";
+import { en } from "../web/src/i18n/en.js";
 import { AT, overview, row, items, runs, RESPONSES, state, installShellFixtures, cmd, SESSION, cap, button, rowOf, settle } from "./ui-shell-fixtures.js";
 
 installShellFixtures();
@@ -248,7 +249,7 @@ describe("Needs-you command buttons (issue #453)", () => {
     for (const name of ["Approve", "Reject"]) {
       const item = screen.getByRole("menuitem", { name: new RegExp(`^${name}`) }) as HTMLButtonElement;
       expect(item.disabled, name).toBe(true);
-      expect(item.textContent).toContain("only the owner may send this command (not_owner)");
+      expect(item.textContent).toContain(en["refusal.not_allowed"]);
       expect(item.textContent).not.toContain("`");
     }
     fireEvent.click(screen.getByRole("menuitem", { name: /^Approve/ }));
