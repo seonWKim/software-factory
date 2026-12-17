@@ -1,9 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Copy } from "lucide-react";
+import { useMemo } from "react";
 import { useApi } from "../api/client.js";
 import { type CoordinatorAction, type CoordinatorView, useCoordinator } from "../api/coordinator.js";
 import type { Session } from "../api/overview.js";
 import { API } from "../api/routes.js";
+import type { Items } from "../api/items.js";
 import { Badge } from "../components/ui/badge.js";
 import { Button } from "../components/ui/button.js";
 import { Card } from "../components/ui/card.js";
@@ -21,7 +23,6 @@ import { Link } from "../nav.js";
 import { itemPath } from "../pages.js";
 import { localDateTime, relativeTime } from "../lib/format.js";
 import { useNow } from "./common.js";
-import { useItemTitles } from "./failures.js";
 import { Outcome, useWrite } from "./settings-file-keys.js";
 
 // The Coordinator card of the Work page (design 09-dashboard-system): above the work list, the coordinator's switch
@@ -104,6 +105,15 @@ function Body({ view, now, busy, onSwitch, titles }: { view: CoordinatorView; ti
       {view.actions.map((a) => <ActionRow key={`${a.cycle_id}:${a.seq}`} a={a} now={now} titles={titles} />)}
     </ul>
   );
+}
+
+/**
+ * Each work item's title by ID. It reads the closed-inclusive list the Work tab's tree reads (same query, so one request
+ * per poll), because a merged task is closed and the plain list leaves it out.
+ */
+function useItemTitles(): ReadonlyMap<string, string> {
+  const items = useApi<Items>(`${API.items}?closed=1`);
+  return useMemo(() => new Map((items.data?.items ?? []).flatMap((i) => (i.title ? [[i.id, i.title] as const] : []))), [items.data]);
 }
 
 /** The Coordinator card: its switch, current activity, next check and recent actions. */
