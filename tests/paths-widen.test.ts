@@ -21,6 +21,7 @@ import { alice, cleanScanner, config, issueRef, mallory, silent } from "./helper
 import { pipeline } from "./helpers/harness.js";
 import { PROJECT_KEY, issue, newStore, system } from "./helpers/store.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 const paths = (it: WorkItem, n: string, note: string, requester = alice): SourceEvent =>
   ({ kind: "paths_requested", source: it.source, comment_id: n, requester, note });
@@ -29,7 +30,7 @@ const paths = (it: WorkItem, n: string, note: string, requester = alice): Source
 async function implementing() {
   const f = await pipeline();
   const it0 = await f.submit();
-  await f.w1.tick(); // triage
+  await requestThenTick(f.store, f.clock, () => f.w1.tick()); // triage
   await f.controller.tickRuns(); // spec auto-approved: implement queued
   expect(await f.item(it0)).toMatchObject({ stage: "RUNNING", blocked_on: "none", allowed_paths: [".github/workflows/"] });
   const snapshot = async () => JSON.stringify([await f.item(it0), await f.store.listStateChanges(it0.id), await f.runs(it0)]);

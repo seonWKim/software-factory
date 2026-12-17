@@ -114,7 +114,7 @@ export async function factory(backend: (typeof BACKENDS)[number], changes: reado
     git(repo, ...ident, "commit", "--quiet", "-m", `main: ${file}`);
     git(repo, "checkout", "--quiet", "--detach");
   };
-  return { commitOnMain, repo, store, controller, worker, step, toMergePending, merge, mergeAll, entriesOf, checkRuns };
+  return { commitOnMain, repo, store, clock, controller, worker, step, toMergePending, merge, mergeAll, entriesOf, checkRuns };
 }
 
 export type Factory = Awaited<ReturnType<typeof factory>>;
