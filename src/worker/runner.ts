@@ -463,8 +463,7 @@ export class Worker {
   async runCheckList(run: Run, handle: SandboxHandle, signal: AbortSignal, o: { commands?: readonly GateEntry[]; cwd?: string; env?: Record<string, string>; slot?: true | ((entry: GateEntry) => GateEntry) } = {}): Promise<CheckRound> {
     const progress = progressRecorder(this.d, run); progress(); // a check round counts as progress (design 05-restarts)
     const round = await this.testSlots.run(run, o.commands ?? checkCommands(this.cfg.repo), signal, o.slot, (commands, sig) => runChecks({
-      on_command: () => progress(), sandbox: this.d.sandbox, handle, commands, ...(o.cwd === undefined ? {} : { cwd: o.cwd }),
-      env: { ...this.d.toolEnv, ...this.slotEnv(), ...o.env }, timeout_ms: this.cfg.run_timeout_ms, signal: sig, redact: [],
+      on_command: () => progress(), sandbox: this.d.sandbox, handle, commands, ...(o.cwd === undefined ? {} : { cwd: o.cwd }), env: { ...this.d.toolEnv, ...this.slotEnv(), ...o.env }, timeout_ms: this.cfg.run_timeout_ms, signal: sig, redact: [],
     })).catch((err: unknown) => { throw signal.aborted ? new RunFailure("lease_lost", "run aborted", true) : err; });
     if (signal.aborted) throw new RunFailure("lease_lost", "run aborted", true);
     return round;
