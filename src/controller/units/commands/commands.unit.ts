@@ -14,7 +14,6 @@ import { type Actor, RECURRING_FAILURE, type RunKind, type StateChangeDetail, ty
 import type { AppCommandRequest, CliCommand } from "../../../interfaces/factory-store.js";
 import type { SourceEvent } from "../../../shared/source-adapter.js";
 import { answersDetail, splitAnswers } from "../../../shared/command-notes.js";
-import { GAVE_UP_REFUSAL } from "../transitions/transitions.unit.js";
 import { type Decision, type Refusal, type Widening, NO_WIDENING, type CommandEvent, COMMAND, MAX_CONFLICT_RETRIES, FLOOR_TIER, RULE_OF_TWO, CONFLICT_PENDING, SOURCE_CLOSE_PENDING, SYSTEM, retry, retryWip, footerAfter, alreadyAllowed } from "../support.js";
 import type { Ctx } from "../context.js";
 import { controllerUnit } from "../context.js";
@@ -308,7 +307,7 @@ export class CommandsUnit {
         withTag(await specDecision(x, await this.command(e, x, actor, note, tag, paths), () => this.specKindOf(x)), tag));
     }
     this.c.k.d.log.warn("command gave up after conflicts", { work_item_id: id, command: e.kind });
-    return GAVE_UP_REFUSAL;
+    return "the work item changed too often while this was applied; nothing was changed, send the command again";
   }
 
   /** The spec kind a spec decision's standing-approval detail names (design 05-standing-approvals): phase, split or single. */

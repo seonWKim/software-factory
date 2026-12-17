@@ -19,10 +19,10 @@ import { controllerUnit } from "../context.js";
 type ThreadEntry = ReturnType<typeof threadEntry>;
 /** A decision whose implement or review run is held at a budget checkpoint instead of queued. */
 type Hold = Omit<TransitionInput, "id" | "expected_version" | "enqueue"> & { checkpoint: NewBudgetCheckpoint };
-/** Patch fields that can change an item's status or where it is shown. */
 /** The refusal when every try hit a version conflict: the command is not applied, and the reply says so. */
-export const GAVE_UP_REFUSAL = "the work item changed too often while this was applied; nothing was changed, send the command again";
+const GAVE_UP_REFUSAL = "the work item changed too often while this was applied; nothing was changed, send the command again";
 
+/** Patch fields that can change an item's status or where it is shown. */
 const STATUS_FIELDS = ["stage", "blocked_on", "blocked_reason", "close_reason", "change_ref"] as const;
 
 /**
