@@ -4,7 +4,7 @@
 import type { ChatTurnPhase } from "../interfaces/factory-store.js";
 import type { LLMToolCall } from "../shared/llm-provider.js";
 import type { ToolBroker, ToolCallContext } from "../shared/tool-broker.js";
-import type { ChatWriteTool } from "./chat-agent-tools.js";
+import { type ChatWriteTool, PAGE_CAPTURE, type ToolPicture } from "./chat-agent-tools.js";
 
 /** The name of the tool that names the items a reply gets cards for (design 04-chat-agent). */
 export const SHOW_CARDS = "show_cards";
@@ -52,6 +52,23 @@ function heldForModel(content: unknown, tool: string, held: HeldInTurn[]): unkno
   const words = (v: unknown): v is string => typeof v === "string" && v !== "";
   if (typeof held_write === "string") held.push({ id: held_write, tool, ...(words(summary) && { summary }), ...(words(body) && { body }) });
   return { ...rest, message: HELD_FOR_CONFIRM };
+}
+
+/**
+ * A page_capture result split into its picture and the result's text without the bytes, where `picture` names it as
+ * sent after the tool results or as withheld by the scan; any other result has no picture and keeps its text.
+ */
+export function takePicture(call: LLMToolCall, raw: string): { picture?: ToolPicture; text: (sent: boolean) => string } {
+  const same = { text: () => raw };
+  if (call.name !== PAGE_CAPTURE) return same;
+  const v = JSON.parse(raw) as { picture?: Partial<ToolPicture> } | null;
+  const p = v?.picture;
+  if (typeof p?.name !== "string" || typeof p.data !== "string") return same;
+  const picture: ToolPicture = { name: p.name, media_type: "image/png", data: p.data };
+  return {
+    picture,
+    text: (sent) => JSON.stringify({ ...v, picture: sent ? `${p.name}: sent after these tool results as an image` : `${p.name}: withheld, the leak scan flagged it; it is not sent` }),
+  };
 }
 
 /**

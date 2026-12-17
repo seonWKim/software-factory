@@ -1,5 +1,5 @@
 // The chat's tools (design 04-chat-agent): the chat's own ToolBroker, serving read-only tools only, the four
-// feature-map read tools and call_feature, and the chat's four writes, add_task, plugins_import,
+// feature-map read tools, call_feature and page_capture (pages.capture's picture, which call_feature refuses), and the chat's four writes, add_task, plugins_import,
 // suggestion_answer and computer_goal (chat-computer-goal.ts), which chatTurn
 // calls itself (never through the broker). Each feature-map tool wraps the feature map (src/api/feature-map.ts, design
 // 09-api-registry) through an injected reader, so the tools come from the registry's declarations and no list of
@@ -32,6 +32,7 @@ import { COMMAND_TABLE, type TableCommand } from "../shared/command-table.js";
 import { parseQuickAdd } from "./quick-add.js";
 import { ProjectRefused, taskBody } from "./tasks.js";
 import { isRecord } from "../shared/is-record.js";
+import { SCREENSHOT_SIZES, SCREENSHOT_THEMES } from "../shared/screenshots.js";
 import { CALL_FEATURE_MAX_CHARS, CALL_FEATURE_ROWS, trimResult } from "./trim-result.js";
 
 /** The feature map's answer for a path under /api/v1/feature-map/ (readFeatureMap over a registry), else null. */
@@ -164,6 +165,7 @@ export function callFeatureTool(callFeature: FeatureCaller, now: () => Date): Ch
       if (!isRecord(input)) return { ok: false, error_code: "bad_args", message: "input must be an object" };
       const fields = isRecord(args) ? (args.fields ?? []) : [];
       if (!Array.isArray(fields) || !fields.every((f) => typeof f === "string")) return { ok: false, error_code: "bad_args", message: "fields must be a list of strings" };
+      if (id === PAGES_CAPTURE) return { ok: false, error_code: "bad_args", message: `${PAGES_CAPTURE} answers a picture, which call_feature cannot pass on: call ${PAGE_CAPTURE} instead.` };
       const r = await callFeature(id, input);
       if (r.status !== 200) {
         const error = isRecord(r.value) && typeof r.value.error === "string" ? r.value.error : `${id} answered ${r.status}`;
@@ -176,8 +178,54 @@ export function callFeatureTool(callFeature: FeatureCaller, now: () => Date): Ch
   };
 }
 
-/** The chat's tools: the four feature-map tools, then call_feature. */
-export const chatToolsOf = (read: FeatureMapReader, callFeature: FeatureCaller, now: () => Date): ChatTool[] => [...featureMapTools(read), callFeatureTool(callFeature, now)];
+/** The capability page_capture calls, and the chat tool's name. */
+export const PAGES_CAPTURE = "pages.capture";
+export const PAGE_CAPTURE = "page_capture";
+
+/** The picture a page_capture result carries: the step loop sends it to the model as image input and keeps only its name. */
+export interface ToolPicture { name: string; media_type: "image/png"; data: string }
+
+/**
+ * page_capture: one fresh PNG of a dashboard page on this computer (pages.capture through the chat's GET caller), as
+ * text naming it plus the picture, which the step loop scans and sends to the model beside the owner's images.
+ */
+export function pageCaptureTool(callFeature: FeatureCaller): ChatTool {
+  const widths = SCREENSHOT_SIZES.map((s) => s.width);
+  return {
+    name: PAGE_CAPTURE,
+    read_only: true,
+    description: "Takes one fresh picture of a page of the owner's dashboard on this computer, to compare it with a mockup or picture the owner sent: "
+      + "the picture comes after the tool results as an image. page is a dashboard page path such as tasks, tasks?tab=work, health or settings, never a URL; "
+      + `width ${widths.join(" or ")}; theme ${SCREENSHOT_THEMES.join(" or ")}. Answer the differences as a list, one per line.`,
+    input_schema: {
+      type: "object",
+      properties: {
+        page: { type: "string", description: "The page path under /app/, such as tasks or tasks?tab=work." },
+        width: { type: "integer", enum: widths, description: "The window width in CSS pixels." },
+        theme: { type: "string", enum: [...SCREENSHOT_THEMES], description: "The colour theme." },
+      },
+      required: ["page", "width", "theme"],
+      additionalProperties: false,
+    },
+    async call(args) {
+      const page = isRecord(args) && typeof args.page === "string" ? args.page : null;
+      if (page === null) return { ok: false, error_code: "bad_args", message: "page must be a dashboard page path" };
+      const { width, theme } = args as { width?: unknown; theme?: unknown };
+      const r = await callFeature(PAGES_CAPTURE, { page, width, theme });
+      if (r.status !== 200) {
+        const error = isRecord(r.value) && typeof r.value.error === "string" ? r.value.error : `${PAGES_CAPTURE} answered ${r.status}`;
+        return { ok: false, error_code: callError(r.status), message: error };
+      }
+      const v = r.value as { png: string; width: number; theme: string };
+      const picture: ToolPicture = { name: `page-${page.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "") || "floor"}-${v.width}-${v.theme}.png`, media_type: "image/png", data: v.png };
+      return { ok: true, content: { page, width: v.width, theme: v.theme, picture } };
+    },
+  };
+}
+
+/** The chat's tools: the four feature-map tools, call_feature, then page_capture. */
+export const chatToolsOf = (read: FeatureMapReader, callFeature: FeatureCaller, now: () => Date): ChatTool[] =>
+  [...featureMapTools(read), callFeatureTool(callFeature, now), pageCaptureTool(callFeature)];
 
 /**
  * The chat's broker: serves only read-only tools, so a chat turn, which has no run, lease or passport, can call

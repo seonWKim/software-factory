@@ -77,6 +77,7 @@ const NOT_IN_CHAT: readonly { id: string; reason: string }[] = [
   E("notices.list", "the notices bell"),
   E("overview.read", "the overview page's data; overview.brief is the chat's"),
   E("packs.approvals", GAP),
+  E("pages.capture", "a picture for the model, which the chat's page_capture tool takes; no / command shows one"),
   E("plugins.import", GAP),
   E("plugins.import-list", "the import page's list"),
   E("plugins.list", "the plugins page's list"),
