@@ -99,7 +99,7 @@ describe("the Coordinator card", () => {
     expect(bare).toEqual([]);
     expect(within(details).getByText("merge")).toBeTruthy();
     expect(within(c).getByText("Automatic merges")).toBeTruthy();
-    expect(within(c).getByText("The factory merges changes with little risk that are ready, without asking you. It checks every 15 minutes.")).toBeTruthy();
+    expect(within(c).getByText("The factory merges low-risk changes that are ready, without asking you. It checks every 15 minutes.")).toBeTruthy();
   });
 
   it("falls back to Untitled item when no title is found", async () => {
