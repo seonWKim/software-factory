@@ -4,6 +4,7 @@ import type { AgentRunResult, AgentRunSpec } from "../src/shared/agent-runner.js
 import type { Run } from "../src/shared/types.js";
 import { alice, waitFor } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // Design §5 Restarts: four implement failures are never retried automatically, since the same spec fails the
 // same way. Each blocks the item on a human with run_failed:implement:<code> and one comment; /retry runs it again.
@@ -97,9 +98,9 @@ for (const c of CASES) {
     it("applying the failed run twice posts one comment and blocks once", async () => {
       const { f } = await make();
       const it0 = await f.submit();
-      await f.w1.tick(); // triage
+      await requestThenTick(f.store, f.clock, () => f.w1.tick()); // triage
       await f.controller.tickRuns(); // → implement queued
-      await f.w1.tick(); // implement fails
+      await requestThenTick(f.store, f.clock, () => f.w1.tick()); // implement fails
       const [done] = await f.store.listUnacknowledgedRuns(10);
       await Promise.all([f.controller.applyRun(done!), f.controller.applyRun(done!)]);
       await f.controller.applyRun(done!);

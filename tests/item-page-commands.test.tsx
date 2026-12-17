@@ -2,6 +2,7 @@
 // @ts-nocheck -- tsconfig.test.json has no DOM or JSX; like the other ui tests this file typechecks under the web config.
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { en } from "../web/src/i18n/en.js";
 import { AT, base, found, installDialogStub, installItemPageFixtures, mountItem as mount } from "./ui-shell-fixtures.js";
 
 // The item page command box (design §9, issues #528, #453): refusals and the viewer's grants, the command box and pending proposals.
@@ -10,7 +11,7 @@ installItemPageFixtures();
 installDialogStub();
 
 describe("item page: refusals and the viewer's grants (issues #528, #453)", () => {
-  const cmd = (name: string) => ({ name, usage: `/${name}`, description: name, allowed: true, reason: null });
+  const cmd = (name: string) => ({ name, usage: `/${name}`, description: name, allowed: true, reason: null, reason_code: null });
   const STORED = "`/approve` was not applied: the plan is not waiting for approval (the item is triaging).";
   const NOT_OWNER = "only the owner may send this command (`not_owner`)";
 
@@ -31,22 +32,23 @@ describe("item page: refusals and the viewer's grants (issues #528, #453)", () =
   }
 
   it("a refusal shows as plain text beside its control, with no backticks; the stored text keeps them", async () => {
-    const replies = [{ seq: 3, command: "approve", created_at: AT, handled_at: AT, refusal: STORED }];
+    const replies = [{ seq: 3, command: "approve", created_at: AT, handled_at: AT, refusal: STORED, refusal_code: "spec_not_waiting" }];
     serve({ commands: [cmd("approve")], replies });
     mount("/app/items/wi_g");
     const row = await found('[data-outcome-of="approve"]');
     const shown = await waitFor(() => within(row).getByRole("alert"));
-    expect(shown.textContent).toBe("/approve was not applied: the plan is not waiting for approval (the item is triaging).");
+    expect(shown.textContent).toBe(en["refusal.spec_not_waiting"]);
+    expect(shown.textContent).not.toContain("`");
     expect(replies[0]!.refusal).toBe(STORED);
   });
 
   it("a command the owner check refuses is a disabled button with the controller's reason below the row, in plain text", async () => {
-    serve({ commands: ["approve", "reject", "revise"].map((n) => ({ ...cmd(n), allowed: false, reason: NOT_OWNER })) });
+    serve({ commands: ["approve", "reject", "revise"].map((n) => ({ ...cmd(n), allowed: false, reason: NOT_OWNER, reason_code: "not_allowed" })) });
     mount("/app/items/wi_g");
     await found('button[data-action="approve"]');
     for (const name of ["Approve", "Revise", "Reject"]) expect((screen.getByRole("button", { name }) as HTMLButtonElement).disabled, name).toBe(true);
     for (const name of ["approve", "revise", "reject"]) {
-      expect(document.querySelector(`[data-outcome-of="${name}"]`)!.textContent).toContain("only the owner may send this command (not_owner)");
+      expect(document.querySelector(`[data-outcome-of="${name}"]`)!.textContent).toContain(`${en["refusal.not_allowed"]}: only the owner may send this command (not_owner)`);
     }
     expect(document.querySelector("[data-decide]")!.textContent).not.toContain("`");
     expect(document.querySelector("[data-commands-none]")).toBeNull();

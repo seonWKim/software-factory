@@ -5,6 +5,7 @@ import type { EgressScanner } from "../src/shared/egress-scanner.js";
 import { config } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
 import { issue, system } from "./helpers/store.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // The UI check at merge (design §4, issue: run check:responsive at merge, not in the sandbox): a merge-check run whose
 // merged result changes a path under `repo.ui_check.paths` runs `repo.ui_check.command` after the install command and
@@ -39,7 +40,7 @@ describe("merge check run: the UI check (fake sandbox)", () => {
       enqueue: { kind: "merge-check", idempotency_key: "mc-1", input: { merge_check: { base_ref: "main", branches: [`factory/${item.id}`] } } },
     });
     if (!moved.ok) throw new Error("setup");
-    expect(await f.w1.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.w1.tick())).toBe(true);
     const run = (await f.runs(moved.item, "merge-check"))[0]!;
     const diffs = f.sandbox.gitCalls.filter((c) => c.startsWith("diff --name-only") && !c.includes("--diff-filter=U"));
     const data = run.outcome?.status === "succeeded" ? run.outcome.data : {};
@@ -140,7 +141,7 @@ describe("merge check run: a failing check names its tests and keeps the output 
       enqueue: { kind: "merge-check", idempotency_key: "mc-1", input: { merge_check: { base_ref: "main", branches: [`factory/${item.id}`] } } },
     });
     if (!moved.ok) throw new Error("setup");
-    expect(await f.w1.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.w1.tick())).toBe(true);
     return (await f.runs(moved.item, "merge-check"))[0]!.outcome;
   }
 
