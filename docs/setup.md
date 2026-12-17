@@ -100,6 +100,16 @@ git -C <repo> status --ignored | grep .env  # nothing: no secret file in the rep
 - **Resume.** After each finished step setup writes `<state_dir>/setup-progress.json` (mode 600): the finished step names and your GitHub answer, never a secret value. A later run asks `Continue from step N?` or `start over`. A setup that finishes with every step `✓` deletes the file.
 - **Check lines.** Every check says what it checks, and every FAIL (`✗` in setup) says how to fix it. `✓ ANTHROPIC_API_KEY not set (good: agents use CLAUDE_CODE_OAUTH_TOKEN)` is the good state; when it is set, the line is a FAIL that says to run `unset ANTHROPIC_API_KEY`.
 
+## Passport key
+
+`SF_PASSPORT_KEY` is the one signing key. It is a random 32-byte key as 64 hex characters, in the secret file.
+
+`npm run setup` writes it. A set value is left alone. An empty one takes the old key file's key when that file exists, else a new key is made. Setup prints no key.
+
+`npm run migrate` copies an old `passport.key` from the state folder into an empty `SF_PASSPORT_KEY`. It reads both back and deletes `passport.key` only when both hold the same key. When the two keys differ, migrate exits 1 and changes nothing. You choose which key to keep.
+
+Startup fails when `SF_PASSPORT_KEY` is missing or shorter than 32 characters.
+
 ## Starting over
 
 The flow to reset a machine is **pull → teardown → setup**: `git pull`, then `make teardown` (`npm run factory -- teardown`), then `make setup`. Run `make teardown ARGS=--dry-run` first to see the list; nothing changes.

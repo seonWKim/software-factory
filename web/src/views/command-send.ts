@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { API, type CommandReply, type ItemCommand, type ItemDetail, type ItemRow, POLL_MS, type RequestState, type Session, getJson, mergeInFlight, plainRefusal, postCommand, useApi } from "../api.js";
+import type { RefusalCode } from "../../../src/shared/commands.js";
 import { t } from "../i18n/index.js";
 
 // The send hook and outcome helpers of the item commands (design 09-dashboard-item-commands), shared by the item
@@ -13,11 +14,11 @@ type Outcome = { tone: "error" | "status"; text: string } | null;
  * What this page did with a command since it loaded: the request it sent (with the row's `label` when the server
  * applied it at once, or the `refusal` it answered with), or the error its send got.
  */
-export type LocalSend = { seq: number; label?: string | null; refusal?: string | null } | { error: string };
+export type LocalSend = { seq: number; label?: string | null; refusal?: string | null; refusal_code?: RefusalCode | null } | { error: string };
 
 /** The text beside a button the viewer's grants do not allow: the controller's reason, in plain words. */
 export function notAllowed(c: ItemCommand): Outcome {
-  return { tone: "status", text: plainRefusal(c.reason ?? "not allowed") };
+  return { tone: "status", text: plainRefusal(c.reason_code ?? "not_allowed", c.reason) };
 }
 
 /**
@@ -27,12 +28,12 @@ export function notAllowed(c: ItemCommand): Outcome {
 export function commandOutcome(replies: readonly CommandReply[], command: string, local?: LocalSend): Outcome {
   if (local && "error" in local) return { tone: "error", text: local.error };
   const latest = replies.filter((r) => r.command === command).reduce<CommandReply | null>((a, r) => (a && a.seq > r.seq ? a : r), null);
-  if (local?.refusal && (!latest || latest.seq <= local.seq)) return { tone: "error", text: plainRefusal(local.refusal) };
+  if (local?.refusal && (!latest || latest.seq <= local.seq)) return { tone: "error", text: plainRefusal(local.refusal_code, local.refusal) };
   // Applied at once: its label until a newer request's reply, or a refusal of this one, arrives.
   if (local?.label && (!latest || latest.seq <= local.seq) && !latest?.refusal) return { tone: "status", text: local.label };
   if (local && (!latest || latest.seq < local.seq)) return { tone: "status", text: t("commands.sent") };
   if (!latest) return null;
-  if (latest.refusal) return { tone: "error", text: plainRefusal(latest.refusal) };
+  if (latest.refusal) return { tone: "error", text: plainRefusal(latest.refusal_code, latest.refusal) };
   return { tone: "status", text: latest.handled_at === null ? t("commands.sent") : t("commands.done") };
 }
 
@@ -64,10 +65,10 @@ export function useReplies(id: string, on: boolean): readonly CommandReply[] | u
 }
 
 /** The controller's answer to send `l` among `replies`: its refusal (null: applied); undefined while there is none. */
-export function answerTo(l: LocalSend, replies: readonly CommandReply[] | undefined): { refusal: string | null } | undefined {
+export function answerTo(l: LocalSend, replies: readonly CommandReply[] | undefined): { refusal: string | null; refusal_code: RefusalCode | null } | undefined {
   if (!unanswered(l)) return undefined;
   const r = replies?.find((x) => x.seq === l.seq);
-  return r && (r.refusal !== null || r.handled_at !== null) ? { refusal: r.refusal } : undefined;
+  return r && (r.refusal !== null || r.handled_at !== null) ? { refusal: r.refusal, refusal_code: r.refusal_code ?? null } : undefined;
 }
 
 /** The fields of the item's row and page that a request's state changes; a Merge under way also turns its button. */
@@ -103,7 +104,7 @@ export function useCommandSend(id: string) {
         const { [key]: _answered, ...rest } = m;
         return to ? { ...rest, [key]: to } : rest;
       });
-      if (answer.refusal !== null) settle({ ...l, refusal: answer.refusal });
+      if (answer.refusal !== null) settle({ ...l, refusal: answer.refusal, refusal_code: answer.refusal_code });
       else void reread().then(() => settle(null));
     }
   }, [replies, local]);
@@ -115,7 +116,7 @@ export function useCommandSend(id: string) {
     const key = proposal ?? command;
     try {
       const r = await postCommand(token, id, command, note, proposal);
-      setLocal((m) => ({ ...m, [key]: r.ok ? { seq: r.seq, label: r.state?.label ?? null, refusal: r.refusal ?? null } : { error: r.error } }));
+      setLocal((m) => ({ ...m, [key]: r.ok ? { seq: r.seq, label: r.state?.label ?? null, refusal: r.refusal ?? null, refusal_code: r.refusal_code ?? null } : { error: r.error } }));
       if (r.ok && r.state) {
         const patch = statePatch(r.state);
         client.setQueryData<ItemDetail>([API.item(id)], (old) => (old ? { ...old, item: { ...old.item, ...patch } } : old));

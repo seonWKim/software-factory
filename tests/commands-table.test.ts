@@ -180,7 +180,7 @@ describe("command table", () => {
     // The item API offers it with the local description, under the same grant as approve.
     const it = item("local", null) as unknown as WorkItem;
     const rows = await itemCommands(it, [], { allow: false, reason: "no role" }, async (v) => v);
-    expect(rows.find((r) => r.name === "revise")).toEqual({ name: "revise", usage: "/revise <feedback>", description: shown.description, allowed: false, reason: "no role" });
+    expect(rows.find((r) => r.name === "revise")).toEqual({ name: "revise", usage: "/revise <feedback>", description: shown.description, allowed: false, reason: "no role", reason_code: "not_allowed" });
     expect((await itemCommands(it, [], { allow: true }, async (v) => v)).find((r) => r.name === "revise")?.allowed).toBe(true);
     expect(commandTableMarkdown()).toContain(`. ${revise.local_description}. ${revise.triaging_description} |`);
     expect(commandTableMarkdown()).toContain("; on a local item with no PR: waiting for a human merge, waiting for the owner's yes to a departure from the spec; on its PR: ");

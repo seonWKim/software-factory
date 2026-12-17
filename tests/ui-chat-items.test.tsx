@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type FunctionComponent, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { en } from "../web/src/i18n/en.js";
 
 // Item cards under a chat reply (design 09-dashboard-chat-replies): one card per item, one bulk card, and no send before a click.
 const PAGE_MODULE = "../web/src/views/chat-page.js";
@@ -35,11 +36,11 @@ beforeEach(() => {
     if (u.pathname === "/api/v1/chat/command" && init?.method === "POST") {
       const body = JSON.parse(String(init.body)) as (typeof commandCalls)[number];
       commandCalls.push(body);
-      if (refuse.includes(body.item)) return json(200, { seq: 1, command: body.command, outcome: "refused", refusal: "1 conflicting file" });
+      if (refuse.includes(body.item)) return json(200, { seq: 1, command: body.command, outcome: "refused", refusal: "1 conflicting file", refusal_code: "merge" });
       return json(200, { seq: 1, command: body.command, ...(body.item in later ? { outcome: "queued" } : { outcome: "applied" }) });
     }
     const asked = /^\/api\/v1\/items\/(.+)$/.exec(u.pathname)?.[1];
-    if (asked !== undefined && asked in later) return json(200, { item: { id: asked }, replies: [{ seq: 1, command: "x", created_at: AT, handled_at: AT, refusal: later[asked] }] });
+    if (asked !== undefined && asked in later) return json(200, { item: { id: asked }, replies: [{ seq: 1, command: "x", created_at: AT, handled_at: AT, refusal: later[asked], refusal_code: later[asked] === null ? null : /^`\/merge`/.test(later[asked]!) ? "merge" : "over_cap_note" }] });
     if (u.pathname === "/api/v1/items") return json(200, { as_of: AT, total: 0, items: [], facets: {}, counts: {} });
     return json(404, { error: "Not found." });
   }));
@@ -133,7 +134,7 @@ describe("item cards in a chat reply", () => {
     const again = await within(bulk).findByRole("button", { name: "Merge 1" }, SLOW);
     const row = (id: string) => bulk.querySelector(`[data-bulk-row="${id}"]`)!.textContent;
     expect(commandCalls.map((c) => c.item)).toEqual(["wi_a", "wi_b", "wi_c"]);
-    expect(row("wi_a")).toContain("1 conflicting file");
+    expect(row("wi_a")).toContain(`${en["refusal.merge"]}: 1 conflicting file`);
     expect(row("wi_b")).toContain("Merging…");
     expect(row("wi_c")).toContain("Merging…");
     refuse = [];
@@ -159,7 +160,7 @@ describe("item cards in a chat reply", () => {
     await ask("What needs me today?");
     const card = await el("[data-chat-item-card]");
     fireEvent.click(within(card).getByRole("button", { name: "Retry" }));
-    await waitFor(() => expect(card.textContent).toContain("/retry was not applied: the change is over its size limit."), SLOW);
+    await waitFor(() => expect(card.textContent).toContain(en["refusal.over_cap_note"]), SLOW);
     expect(within(card).getByRole("button", { name: "Retry" })).toBeTruthy();
     expect(card.querySelector("[data-decision-result]")).toBeNull();
   });
@@ -172,7 +173,7 @@ describe("item cards in a chat reply", () => {
     fireEvent.click(within(bulk).getByRole("button", { name: "Merge 3" }));
     await within(bulk).findByRole("button", { name: "Merge 1" }, SLOW);
     const row = (id: string) => bulk.querySelector(`[data-bulk-row="${id}"]`)!.textContent;
-    expect(row("wi_a")).toContain("/merge was not applied: a check failed.");
+    expect(row("wi_a")).toContain(`${en["refusal.merge"]}: /merge was not applied: a check failed.`);
     expect(row("wi_b")).toContain("Merging…");
   });
 

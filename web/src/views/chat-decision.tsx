@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { type ChatCommandInput, type ChatSendOutput, chatCommand, chatDecision, chatMode, itemsChanges } from "../api/generated.js";
-import { type ItemCommand, plainRefusal } from "../api/item-commands.js";
+import { type ItemCommand, plainRefusal, plainText } from "../api/item-commands.js";
 import { type Why, showsMerge } from "../api/items.js";
 import { Badge } from "../components/ui/badge.js";
 import { Button } from "../components/ui/button.js";
@@ -84,9 +84,9 @@ const MODE_WORDS: Readonly<Record<string, true>> = { "chat.mode.ask_all": true, 
 export type SendResult = ({ refusal: string } | { outcome: Outcome }) & { asked?: number };
 
 /** The result of one answer: refused (status or outcome), else applied, or sent for the controller. */
-export function resultOf(res: { ok: boolean; status: number; value: { error?: string; outcome?: string; refusal?: string | null } }): SendResult {
-  if (!res.ok) return { refusal: res.status === 503 ? t("chat.decisionOff") : plainRefusal(res.value.error ?? "") };
-  if (res.value.outcome === "refused") return { refusal: plainRefusal(res.value.refusal ?? "") };
+export function resultOf(res: { ok: boolean; status: number; value: { error?: string; outcome?: string; refusal?: string | null; refusal_code?: string | null } }): SendResult {
+  if (!res.ok) return { refusal: res.status === 503 ? t("chat.decisionOff") : plainText(res.value.error ?? "") };
+  if (res.value.outcome === "refused") return { refusal: plainRefusal(res.value.refusal_code, res.value.refusal) };
   return { outcome: { tone: "status", text: res.value.outcome === "applied" || res.value.outcome === "already_done" ? t("chat.decisionApplied") : t("commands.sent") } };
 }
 
@@ -110,7 +110,7 @@ function useLaterAnswer(item: string, result: SendResult | null | undefined, set
     if (!answer || !result) return;
     // "sent" ends as Done; a Merge keeps "Merging…", since the controller merges after it took the command.
     const outcome = "outcome" in result && !awaitsReply(result.outcome) ? result.outcome : { tone: "status" as const, text: t("chat.decisionApplied") };
-    settle(answer.refusal !== null ? { refusal: plainRefusal(answer.refusal) } : { outcome });
+    settle(answer.refusal !== null ? { refusal: plainRefusal(answer.refusal_code, answer.refusal) } : { outcome });
   }, [asked, replies]);
 }
 
@@ -193,7 +193,7 @@ export function ChatDecision({ item, token }: { item: string; token: string | un
           ))}
         </ButtonRow>
       ) : null}
-      {blocked ? <OutcomeText outcome={{ tone: "status", text: plainRefusal(blocked.reason ?? "") }} /> : null}
+      {blocked ? <OutcomeText outcome={{ tone: "status", text: plainRefusal(blocked.reason_code ?? "not_allowed", blocked.reason) }} /> : null}
       <div className="space-y-2">
         <label htmlFor={field} className="text-xs text-text-2">{t("chat.decisionReply")}</label>
         <Textarea id={field} rows={2} value={reply} onChange={(e) => setReply(e.target.value)} className="w-full" />

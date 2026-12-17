@@ -290,7 +290,7 @@ describe("ui app: the Merge button", () => {
       timeline: [],
       runs: [],
       commands: [{ name: "retry", usage: "/retry", description: "retry", allowed: true, reason: null }],
-      replies: refusal === null ? [] : [{ seq: 3, command: "merge", created_at: AT, handled_at: AT, refusal }],
+      replies: refusal === null ? [] : [{ seq: 3, command: "merge", created_at: AT, handled_at: AT, refusal, refusal_code: "merge" }],
     };
     const client = new QueryClient();
     client.setQueryData([API.item("wi_1")], detail);
@@ -320,7 +320,7 @@ describe("ui app: the Merge button", () => {
   it("shows the latest merge refusal beside the button", () => {
     const row = mergeRow(page("local", ENABLED, "`merge` was not applied: `factory/wi_1` does not merge cleanly."))!;
     expect(row).toContain('role="alert"');
-    expect(row).toContain("does not merge cleanly");
+    expect(row).toContain("The merge did not happen: merge was not applied: factory/wi_1 does not merge cleanly.");
   });
 
   it("a merge send posts { command: merge } with the token and no note", async () => {

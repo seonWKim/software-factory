@@ -35,9 +35,12 @@ export function ComposerFooter({ project, model, hint, memory }: { project: stri
   const names = [project, model && modelName(model)].filter(Boolean).join(" · ");
   return (
     <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 px-4 py-2 text-xs sm:justify-between">
-      <Chip pressed={memory.on} onClick={memory.toggle} data-chat-memory title={t("chat.memoryHint")} className="min-h-7! px-2 text-xs">
-        {t("chat.memory")}
-      </Chip>
+      <div className="flex min-w-0 flex-col items-start gap-1">
+        <Chip pressed={memory.on} onClick={memory.toggle} data-chat-memory className="min-h-7! px-2 text-xs">
+          {t("chat.memory")}: {t(memory.on ? "chat.memoryOn" : "chat.memoryOff")}
+        </Chip>
+        <p data-chat-memory-hint className="max-w-prose text-text-2">{t("chat.memoryHint")}</p>
+      </div>
       {names !== "" && <p data-chat-context data-raw className="max-w-full min-w-0 truncate text-text-2">{names}</p>}
       {/* The keys need a keyboard: a device with no hover pointer (a phone, a tablet) has none, so the hint is hidden there. */}
       <p id={hint} data-chat-keys className="text-center text-balance text-text-3 sm:ml-auto [@media(hover:none)]:hidden">{t("chat.hint")}</p>

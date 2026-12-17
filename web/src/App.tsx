@@ -16,6 +16,7 @@ import { startTheme } from "./theme.js";
 import { ChatPage } from "./views/chat-page.js";
 import { DataPage } from "./views/data.js";
 import { EvalsPage, skillName } from "./views/evals.js";
+import { FirstRunImport } from "./views/import-dialog.js";
 import { HealthPage, ItemPage } from "./views/pages.js";
 import { PluginsPage } from "./views/plugins.js";
 import { SettingsPage } from "./views/settings.js";
@@ -142,6 +143,7 @@ export function App() {
           </div>
         </div>
         {dialog === "search" && <SearchDialog navigate={navigate} onClose={() => setDialog(null)} />}
+        <FirstRunImport />
         {dialog === "help" && <HelpDialog onClose={() => setDialog(null)} />}
       </div>
     </NavProvider>
