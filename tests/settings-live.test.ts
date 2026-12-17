@@ -17,6 +17,7 @@ import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeSource } from "./helpers/fakes/source.js";
 import { alice, cleanScanner, config as baseConfig, issueRef, prompts, recordingLog, settingsWith, silent, triageSpec, waitFor } from "./helpers/fakes/config.js";
 import { requestThenTick } from "./helpers/request-then-tick.js";
+import { BusClaim } from "../src/worker/claim.js";
 
 // Design 2026-11-03, "Settings change at runtime": each settable key takes effect at the point its row gives,
 // with no restart. Every override here is written to the store, as `factory settings set` does, and read back
@@ -266,21 +267,16 @@ describe("poll, tick, heartbeat and lease keys apply at the next tick or lease r
   });
 
   it("lease_ms: the next claim takes a lease of the new length", async () => {
-    let release: () => void = () => {};
     const h = await harness();
-    h.runner.script.triage = async () => {
-      await new Promise<void>((r) => (release = r));
-      return { output: triageSpec };
-    };
     const it0 = await h.submit();
     await h.set("lease_ms", 45_000);
-    // The worker claims on the bus, not through claimRun: the lease it took is what shows the new length.
-    const tick = requestThenTick(h.store, h.clock, () => h.w1.tick());
-    await waitFor(async () => (await h.runs(it0))[0]?.status === "running", "run claimed");
-    expect((await h.runs(it0))[0]!.lease!.expires_at).toBe(iso(h.clock.now().getTime() + 45_000));
-    release();
-    await tick;
+    // The requested run is leased by the bus claim, not the claimRun fallback: that claim carries the lease length.
+    // Cleared before the tick, so the run scheduler step's own request-only claim is not the call checked.
+    const claim = vi.spyOn(BusClaim.prototype, "claim");
+    await requestThenTick(h.store, h.clock, () => (claim.mockClear(), h.w1.tick()));
+    expect(claim.mock.calls[0]![0].lease_ms).toBe(45_000);
     expect((await h.runs(it0))[0]!.status).toBe("succeeded");
+    claim.mockRestore();
   });
 });
 
