@@ -3,7 +3,7 @@
 
 import { type Declared, declare, refuse } from "../registry.js";
 import { array, boolean, integer, nullable, number, object, optional, string } from "../schema.js";
-import { previewOf } from "./chat.js";
+import { previewOf } from "./chat-items.js";
 
 /** chats.recent's rows when no limit is given, and the most it gives. */
 export const CHATS_LIMIT = 20;
