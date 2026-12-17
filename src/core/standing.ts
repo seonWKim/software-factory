@@ -242,7 +242,7 @@ const WAITING_SCAN = 100;
  * owner answers) and its project's floors from `layers`.
  */
 export async function waitingForRule(
-  r: Pick<FactoryStore, "listWorkItemsWhere" | "listRuns">,
+  r: Pick<FactoryStore, "listWorkItemsWhere" | "listRuns" | "listStateChanges">,
   layers: SettingsLayers,
   /** The owner's stored answers for the item's spec (shared/command-notes ownerAnswersFor; core does not import shared). */
   answersOf: (it: WorkItem) => Promise<readonly { answer: string | null }[]>,
@@ -250,7 +250,7 @@ export async function waitingForRule(
   const out: WorkItem[] = [];
   for (const it of await r.listWorkItemsWhere({ stage: "READY", blocked_on: "human", blocked_reason: "spec_pending", limit: WAITING_SCAN })) {
     if (it.tier !== STANDING_TIER) continue;
-    const spec = latestSpec(await r.listRuns(it.id));
+    const spec = latestSpec(await r.listRuns(it.id), await r.listStateChanges(it.id));
     if (!spec) continue;
     const answers = await answersOf(it);
     const held = changesNoFile(spec) || droppedValues(spec, it.issue_text).length + droppedAnswers(spec, answers).length > 0;

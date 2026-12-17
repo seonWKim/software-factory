@@ -14,14 +14,15 @@ import { parseProposalMarker } from "../src/core/interpret.js";
 import { type PageAction, stopCount } from "../src/ui/commands.js";
 import { HealthMonitor } from "../src/ui/health.js";
 import { type ApiDeps, type UiDeps, respond } from "../src/ui/server.js";
-import { refusalText } from "../src/shared/commands.js";
+import { IGNORED, latestSpec, refusalText } from "../src/shared/commands.js";
+import { claimNext } from "./helpers/bus-claim.js";
 import { REVISE_APPLIED } from "../src/controller/units/commands/queued-revise.js";
 import { runLocalCli } from "../src/core/local-cli.js";
 import { newCsrfToken } from "../src/ui/settings-api.js";
 import { FakeAuth } from "./helpers/fakes/runner.js";
 import { FakeSource } from "./helpers/fakes/source.js";
-import { alice, cleanScanner, config, issueRef, silent, waitFor } from "./helpers/fakes/config.js";
-import { PROJECT_KEY, newStore } from "./helpers/store.js";
+import { alice, cleanScanner, config, issueRef, silent, triageSpec, waitFor } from "./helpers/fakes/config.js";
+import { PROJECT_KEY, newStore, w1 } from "./helpers/store.js";
 import { classifierAnswer } from "./helpers/classifier.js";
 import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 
@@ -478,6 +479,32 @@ describe("the item API's commands: by phase and by the viewer's grants (issue #5
     expect(names(await listed(page(h, me), it1))).toEqual(["reject", "revise"]);
   });
 
+  it("the item page and `task show` list exactly the stored decisions `/approve` checks: a later ignored triage run is no plan", async () => {
+    const h = await harness({ localAuth: true });
+    const me = "local:me@example.com" as UserId;
+    const it1 = await h.itemIn({}, 1);
+    const D1 = { question: "Fail the job, or only warn?", reason: "r", options: ["Fail the job", "Only warn"], default: "Fail the job", owner_only: false };
+    const D2 = { question: "Name the step?", reason: "r", options: [], default: "scope", owner_only: false };
+    const triage = async (key: string, decisions: unknown[]) => {
+      await h.store.enqueueRun({ work_item_id: it1.id, kind: "triage", idempotency_key: `${it1.id}:triage:${key}` });
+      const r = (await claimNext(h.store, h.clock, w1, ["triage"]))!;
+      await h.store.completeRun(r.id, r.lease!.token, { status: "succeeded", summary: "s", data: { spec: { ...triageSpec, decisions } } });
+      h.clock.advance(1000);
+      await h.controller.tickRuns();
+    };
+    await triage("plan", [D1, D2]);
+    expect(await h.store.getWorkItem(it1.id)).toMatchObject({ stage: "READY", blocked_reason: "spec_pending" });
+    await triage("late", [D1]); // finishes after the plan was commented: the controller ignores it
+    const runs = await h.store.listRuns(it1.id), changes = await h.store.listStateChanges(it1.id);
+    expect(changes.map((c) => c.reason)).toContain(IGNORED);
+    const stored = latestSpec(runs, changes)?.decision_items?.map((d) => d.text);
+    expect(stored).toEqual([D1.question, D2.question]);
+    type Spec = { spec: { decisions: { question: string }[] } | null };
+    expect(((await listed(page(h, me), it1)) as unknown as Spec).spec?.decisions.map((d) => d.question)).toEqual(stored);
+    const plan = JSON.parse((await respond(page(h, me), { method: "GET", url: `/api/v1/items/${encodeURIComponent(it1.id)}/plan`, host: HOST })).body) as { decisions: { question: string }[] };
+    expect(plan.decisions.map((d) => d.question)).toEqual(stored);
+  });
+
   it("the item page lists a /revise queued while implementing until it is applied, and no longer after revise_applied", async () => {
     const h = await harness({ localAuth: true });
     const me = "local:me@example.com" as UserId;
@@ -923,7 +950,7 @@ describe("the Merge button's Merging… state (item page; on a Needs-you row, th
     view.rerender(page([reply({ handled_at: "t", refusal: "the head moved", refusal_code: "merge" })]));
     expect(mergeButton().textContent).toBe("Merge");
     expect(mergeButton().disabled).toBe(false);
-    expect(rtl.screen.getByText("The merge did not happen: the head moved")).toBeTruthy();
+    expect(rtl.screen.getByText("The merge did not happen, so the change is not on main yet.")).toBeTruthy();
   });
 
   it("on the item page: a failed send returns the button to Merge with the error", async () => {
@@ -960,7 +987,7 @@ describe("the Merge button's Merging… state (item page; on a Needs-you row, th
     // The controller refuses; the next read (the poll) brings the reply.
     itemReplies = [reply({ handled_at: "t", refusal: "the head moved", refusal_code: "merge" })];
     await client.invalidateQueries({ queryKey: ["/api/v1/items/wi_1"] });
-    await rtl.waitFor(() => expect(rtl.screen.getByText("The merge did not happen: the head moved")).toBeTruthy());
+    await rtl.waitFor(() => expect(rtl.screen.getByText("The merge did not happen, so the change is not on main yet.")).toBeTruthy());
     expect(firstItem().textContent).toBe("Merge");
     expect(firstItem().disabled).toBe(false);
   });
@@ -1047,7 +1074,7 @@ describe("the Merge button's Merging… state (item page; on a Needs-you row, th
     expect(rtl.screen.getAllByText("Checking build")).toHaveLength(1);
     view.rerender(page(READY, "`src/a.ts` conflicts"));
     expect(mergeButton().textContent).toBe("Merge");
-    expect(rtl.screen.getByText("The merge did not happen: src/a.ts conflicts")).toBeTruthy();
+    expect(rtl.screen.getByText("The merge did not happen, so the change is not on main yet.")).toBeTruthy();
   });
 
   it("in the Needs-you row: a Merge returned to merge_pending shows why, from the item's newest state change", async () => {
@@ -1064,7 +1091,7 @@ describe("the Merge button's Merging… state (item page; on a Needs-you row, th
       return createElement(views.NeedActions as never, { id: "wi_1", title: "One", commands: [], pr: null, group: "merge", merge: READY, source: "local", checking: false, cmd, allow: [] });
     }
     rtl.render(wrap(client, createElement(Row)));
-    await rtl.waitFor(() => expect(rtl.screen.getByText("The merge did not happen: the merged commit conflicts in src/a.ts")).toBeTruthy());
+    await rtl.waitFor(() => expect(rtl.screen.getByText("The merge did not happen, so the change is not on main yet.")).toBeTruthy());
     expect(firstItem().textContent).toBe("Merge");
   });
 });

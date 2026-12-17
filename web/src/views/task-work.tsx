@@ -261,21 +261,22 @@ export function NeedsList({ items, checks = [] }: { items: readonly Item[]; chec
 /** The time of a held ask's "Held until HH:MM" rank reason; null when the ask is not held. */
 const heldTime = (it: Item): string | null => (it.held ? /^Held until (.+)$/.exec(it.rank_reason ?? "")?.[1] ?? null : null);
 
-/** The merge's risk badge: its stored verdict (failed, reverted), else "Not reviewed". */
-function riskOf(verdict: string | null | undefined): { key: "tasks.riskFailed" | "tasks.riskReverted" | "tasks.riskUnreviewed"; level: string | undefined; help?: "tasks.riskFailedHelp" | "tasks.riskRevertedHelp" } {
-  if (verdict === "failed") return { key: "tasks.riskFailed", level: "failed", help: "tasks.riskFailedHelp" };
-  if (verdict === "reverted") return { key: "tasks.riskReverted", level: "failed", help: "tasks.riskRevertedHelp" };
-  return { key: "tasks.riskUnreviewed", level: undefined };
+/** The merge's risk badge: its stored verdict (failed, reverted); null for any other, which is no badge. */
+function riskOf(verdict: string | null | undefined): { key: "tasks.riskFailed" | "tasks.riskReverted"; help: "tasks.riskFailedHelp" | "tasks.riskRevertedHelp" } | null {
+  if (verdict === "failed") return { key: "tasks.riskFailed", help: "tasks.riskFailedHelp" };
+  if (verdict === "reverted") return { key: "tasks.riskReverted", help: "tasks.riskRevertedHelp" };
+  return null;
 }
 
 type Merge = UnreviewedMerges["merges"][number];
 
 /**
  * One merged PR as a row: its title as the link to the PR (as stored, `data-raw`; "PR #436" for a row recorded before
- * titles were kept), then "#436", its risk badge (`risk`), and its checks and review links. The repository is not on
+ * titles were kept), then "#436", a "New" badge when it merged after the last visit (`isNew`), its risk badge, and its
+ * checks and review links. The repository is not on
  * the row: the list names it once per group when merges from more than one appear.
  */
-function MergeRow({ m, risk }: { m: Merge; risk: boolean }) {
+function MergeRow({ m, isNew }: { m: Merge; isNew: boolean }) {
   const label = m.title ?? t("tasks.mergeLink", { ref: m.change_ref });
   const r = riskOf(m.check_verdict);
   const raw = m.title ? { "data-raw": true, title: m.title } : {};
@@ -286,7 +287,8 @@ function MergeRow({ m, risk }: { m: Merge; risk: boolean }) {
       details={
         <>
           {m.title && <span data-ref className="tabular-nums">{t("tasks.mergeRef", { ref: m.change_ref })}</span>}
-          {risk && <span data-risk><span title={r.help && t(r.help)}><Badge level={r.level}>{t(r.key)}</Badge></span></span>}
+          {isNew && <span data-new><Badge>{t("tasks.mergeNew")}</Badge></span>}
+          {r && <span data-risk><span title={t(r.help)}><Badge level="failed">{t(r.key)}</Badge></span></span>}
           {m.checks_url && <a href={m.checks_url} target="_blank" rel="noreferrer" className={LINK_CLASS}>{t("tasks.checksLink")}</a>}
           {m.review_url && <a href={m.review_url} target="_blank" rel="noreferrer" className={LINK_CLASS}>{t("tasks.reviewLink")}</a>}
         </>
@@ -295,20 +297,20 @@ function MergeRow({ m, risk }: { m: Merge; risk: boolean }) {
   );
 }
 
-const MergeRows = ({ merges, label, risk }: { merges: readonly Merge[]; label: string; risk: boolean }) => (
+const MergeRows = ({ merges, label, since }: { merges: readonly Merge[]; label: string; since: number }) => (
   <ul aria-label={label} className={`divide-y divide-border ${LIST_BOX}`}>
-    {merges.map((m) => <MergeRow key={`${m.project}:${m.change_ref}`} m={m} risk={risk} />)}
+    {merges.map((m) => <MergeRow key={`${m.project}:${m.change_ref}`} m={m} isNew={Date.parse(m.recorded_at) > since} />)}
   </ul>
 );
 
 /** The merges in one list; with merges from more than one repository, one group per repository under its name, in first-seen order. */
-function MergeList({ merges, title, description, risk }: { merges: readonly Merge[]; title: string; description: string; risk: boolean }) {
+function MergeList({ merges, title, since }: { merges: readonly Merge[]; title: string; since: number }) {
   const repos = [...new Set(merges.map((m) => m.project ?? ""))];
   return (
-    <Card title={title} description={description} badge={<span data-count className="text-sm text-text-3 tabular-nums">{merges.length}</span>}>
-      {repos.length < 2 ? <MergeRows merges={merges} label={title} risk={risk} /> : repos.map((repo) => (
+    <Card title={title} description={t("tasks.sampleHelp", { count: merges.length })} badge={<span data-count className="text-sm text-text-3 tabular-nums">{merges.length}</span>}>
+      {repos.length < 2 ? <MergeRows merges={merges} label={title} since={since} /> : repos.map((repo) => (
         <CardSection key={repo} title={repo || t("format.unknown")}>
-          <MergeRows merges={merges.filter((m) => (m.project ?? "") === repo)} label={`${title}: ${repo || t("format.unknown")}`} risk={risk} />
+          <MergeRows merges={merges.filter((m) => (m.project ?? "") === repo)} label={`${title}: ${repo || t("format.unknown")}`} since={since} />
         </CardSection>
       ))}
     </Card>
@@ -316,26 +318,20 @@ function MergeList({ merges, title, description, risk }: { merges: readonly Merg
 }
 
 /**
- * The merged-without-you and worth-sampling cards (design 09-dashboard-tasks): the PRs that merged with no work item.
- * The first lists those since the owner's last look (this browser's local storage; a first visit the last 7 days); the
- * second all of them, failed or reverted first, then newest first. A merge is urgent: no review time holds it.
- * The last look is read once at mount and stored then, so these cards keep their rows while the page is open.
+ * The merged-but-never-checked card (design 09-dashboard-tasks-needs): the PRs that merged with no work item, each
+ * once, failed or reverted first, then newest first. A merge recorded after the owner's last look (this browser's
+ * local storage; a first visit the last 7 days) has a "New" badge. A merge is urgent: no review time holds it.
+ * The last look is read once at mount and stored then, so the badges stay while the page is open.
  */
 function MergeCards() {
   const merges = useApi<UnreviewedMerges>(API.unreviewedMerges, 30_000).data?.merges;
   const [since] = useState(() => lastLook(Date.now()));
   useEffect(() => markLook(Date.now()), []);
   if (!merges || merges.length === 0) return null;
-  const fresh = merges.filter((m) => Date.parse(m.recorded_at) > since);
   const bad = (m: Merge) => (m.check_verdict === "failed" || m.check_verdict === "reverted" ? 0 : 1);
   // Array.sort is stable: the API's newest-first order holds within each verdict.
   const sample = [...merges].sort((a, b) => bad(a) - bad(b));
-  return (
-    <>
-      {fresh.length > 0 && <MergeList merges={fresh} title={t("tasks.mergedWithoutYou")} description={t("tasks.mergedAwayHelp")} risk={false} />}
-      <MergeList merges={sample} title={t("tasks.worthSampling")} description={t("tasks.sampleHelp")} risk />
-    </>
-  );
+  return <MergeList merges={sample} title={t("tasks.worthSampling")} since={since} />;
 }
 
 /**

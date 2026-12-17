@@ -15,6 +15,8 @@ import { issue, newStore, system } from "./helpers/store.js";
 import { join } from "node:path";
 import { DECLARATIONS } from "../src/api/index.js";
 import { FileSessionFiles } from "../src/session-cmd.js";
+import { storeSql } from "../src/impl/store/sql/store-sql.js";
+import { STORE_BRANCH } from "../src/shared/tool-broker.js";
 import { INTERACTIVE, SESSION_ABANDONED } from "../src/shared/policy.js";
 import type { RunId, Timestamp, UserId, WorkItemId } from "../src/shared/types.js";
 import { HealthMonitor } from "../src/ui/health.js";
@@ -45,19 +47,29 @@ async function openSession(cap: SplitLimits | null) {
   if (!r.ok) throw new Error(r.reason);
   expect((await sessions.start({ target: item.id, person: alice })).ok).toBe(true);
   sandbox.numstat = "1501\t0\tsrc/a/x.ts\0"; // one line over the project's max_diff_lines
-  return sessions;
+  return { sessions, store, sandbox, item };
 }
 
 describe("session finish: the item's size caps", () => {
   it("without a one-time cap: the project's max_diff_lines refuses the finish", async () => {
-    const r = await (await openSession(null)).finish({});
+    const r = await (await openSession(null)).sessions.finish({});
     expect(r.ok).toBe(false);
     expect(r.lines.join("\n")).toContain("size: the diff changes 1501 lines (limit max_diff_lines = 1500)");
   });
 
   it("with a one-time cap: the item's cap is the limit", async () => {
-    const r = await (await openSession({ max_diff_lines: 3000, max_diff_files: 60 })).finish({});
+    const r = await (await openSession({ max_diff_lines: 3000, max_diff_files: 60 })).sessions.finish({});
     expect(r.lines.join("\n")).not.toContain("size:");
+  });
+
+  it("a finish that passes its gates records STORE_BRANCH as the run's last_tool (design 05-restarts)", async () => {
+    const { sessions, store, sandbox, item } = await openSession(null);
+    sandbox.numstat = "1\t0\tsrc/a/x.ts\0";
+    const run = (await store.listRuns(item.id)).find((r) => r.kind === INTERACTIVE)!;
+    const r = await sessions.finish({});
+    expect(r.lines.join("\n")).not.toContain("refused");
+    const [row] = await storeSql(store).all("SELECT last_tool FROM worker_runs WHERE id = ?", [run.id]);
+    expect(row).toEqual({ last_tool: STORE_BRANCH });
   });
 });
 

@@ -307,7 +307,7 @@ export class CommandsUnit {
         withTag(await specDecision(x, await this.command(e, x, actor, note, tag, paths), () => this.specKindOf(x)), tag));
     }
     this.c.k.d.log.warn("command gave up after conflicts", { work_item_id: id, command: e.kind });
-    return null;
+    return "the work item changed too often while this was applied; nothing was changed, send the command again";
   }
 
   /** The spec kind a spec decision's standing-approval detail names (design 05-standing-approvals): phase, split or single. */
@@ -424,7 +424,7 @@ export class CommandsUnit {
     if (this.c.unit("routines").holds(it)) return this.c.unit("routines").answerCap(e.kind, it, actor);
     if (e.kind === "spec_approved") {
       if (waitsOnGoal(it)) return this.c.unit("phases").approveGoal(it, actor);
-      const runs = await this.c.k.reader.listRuns(it.id), noFiles = noFilesRefusal(it, runs), over = overCap(it, runs, await this.c.k.reader.listStateChanges(it.id), latestSpec(runs), this.c.k.settings(it.project)), tooLarge = over !== null && "at" in over && over.at === "too_large";
+      const runs = await this.c.k.reader.listRuns(it.id), changes = await this.c.k.reader.listStateChanges(it.id), noFiles = noFilesRefusal(it, runs, changes), over = overCap(it, runs, changes, latestSpec(runs, changes), this.c.k.settings(it.project)), tooLarge = over !== null && "at" in over && over.at === "too_large";
       const a = tooLarge ? retry(it, actor, "implement", note, paths.length > 0 ? this.widen(it, paths) : null, (k) => this.c.unit("run-results").kindLabel(k), retryWip(runs)) : noFiles ? { refuse: noFiles } : await approveCheck(this.c.k.reader, it, { actor, note, paths, comment_id: e.comment_id, tag, widen: (p) => this.widen(it, p), answers: NOTE_ANSWERS });
       return a && "split" in a ? this.c.unit("phases").approveSplit(it, a.split, actor, a.note, e.comment_id, a.tag) : overCapApproval(over, actor, note, a);
     }

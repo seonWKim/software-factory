@@ -46,7 +46,7 @@ export const ITEMS_DETAIL: readonly Declared[] = [
     run: async (c, i) => {
       const w = await c.d.store.getWorkItem(i.id as never);
       if (w === null) return refuse(404, "Not found.");
-      const spec = latestSpec(await c.d.store.listRuns(w.id));
+      const spec = latestSpec(await c.d.store.listRuns(w.id), await c.d.store.listStateChanges(w.id));
       // waiting is items.get's own why.next_actor; a detail that cannot be read leaves it false, the plan still answers.
       const detail = await viaApi(c, "/api/v1/items/:id", i).catch(() => null);
       const waiting = detail !== null && !("status" in detail) && (detail.item as { why?: { next_actor?: unknown } } | undefined)?.why?.next_actor === "human";
@@ -74,7 +74,7 @@ export const ITEMS_DETAIL: readonly Declared[] = [
       const w = new Withholder(c.d.scanner);
       const plain = async (v: string | null) => (v === null ? null : (await w.plain(v)).text);
       const plans = new Map(await Promise.all(stored.map(async (it): Promise<[string, PlanTexts]> => [
-        it.id, { in_short: await plain(latestSpec(runs.filter((r) => r.work_item_id === it.id))?.in_short ?? null), request: await plain(it.issue_text ?? it.problem) },
+        it.id, { in_short: await plain(latestSpec(runs.filter((r) => r.work_item_id === it.id), await store.listStateChanges(it.id))?.in_short ?? null), request: await plain(it.issue_text ?? it.problem) },
       ])));
       return queueOutlook({ as_of, items, plans });
     },

@@ -4,8 +4,8 @@
 // (conflict resolve) and notices.ts (needs-human, floor, empty diff, pauses, spec revision, unchanged head).
 
 import { prNumber } from "../../../shared/change-ref.js";
-import { NO_FILES_REFUSAL, changesNoFile, commandFooter, commandState, withholdReplyLines } from "../../../shared/commands.js"; import { retryPathsReply } from "../../../shared/command-paths.js";
-import { CLOSES_ITEM_REASON, type NeedsHuman, type ReviewOutput, SPEC_CONFLICT, type TriageOutput, findingLine, parseNeedsHuman, parseReview, parseTriage, specFindings } from "../../../shared/outputs.js"; import { doneCheckCommands } from "../../../shared/checks.js";
+import { IGNORED, NO_FILES_REFUSAL, changesNoFile, commandFooter, commandState, withholdReplyLines } from "../../../shared/commands.js"; import { retryPathsReply } from "../../../shared/command-paths.js";
+import { CLOSES_ITEM_REASON, type NeedsHuman, type ReviewOutput, SPEC_CONFLICT, type TriageOutput, findingLine, parseNeedsHuman, parseReview, parseTriage, specFindings } from "../../../shared/outputs.js"; import { brainFolderOnly, contextFolderOf } from "../../../shared/context-paths.js"; import { doneCheckCommands } from "../../../shared/checks.js";
 import { AGENT_NEEDS_HUMAN, AUTO_ACTOR, AUTO_RESOLVE_LIMIT, autoApproveRefusal, REPEATED_FAILURE, type FailureClass, failureLine, repeatsFastInfraFailure, repeatsLastFailure, preflightCheck, PREFLIGHT_ACCESS, autoResolveAttempts, autoResolveKey, effectiveTier, failureClass, floorTier, isCovered, needsSpecApproval, nextAutoResolveAttempt, parseAutoResolveKey, retryDelayMs, retryKey, retryNotBefore, GITHUB_RATE_LIMITED, runKey, sameStep, STALL_STREAK_HOLD, stallStreak, takenOver, FORGE_AUTH, NO_AUTO_RETRY, CHECKS_ENV, CHECKS_ENV_LIMIT, SESSION_RELEASED, freeMigrationStamps, takenStamps } from "../../../shared/policy.js";
 import { FIX_SPEC_APPROVED, gatePathTouched } from "../../../core/improver.js"; import { autoApprovalDetail, defaultAnswers, ownerAnswersFor } from "../../../shared/command-notes.js";
 import { isScreenshotStep, queueScreenshots, screenshotStep } from "./screenshots.js";
@@ -110,6 +110,9 @@ async function alreadyDone(c: Ctx, it: WorkItem, run: Run, text: string, tokens:
   };
 }
 
+/** A finished run the item no longer waits for: acked, and named, so no reader takes its output for the plan (`latestSpec`). */
+const ignored = (run: Run): Decision => ({ patch: {}, actor: SYSTEM, reason: IGNORED, detail: { run_id: run.id }, ack_run: run.id });
+
 /** Applies finished runs: triage, implement, review, update and resolve outcomes, failures, retries and blocks. */
 export class RunResultsUnit {
   constructor(private readonly c: Ctx) {}
@@ -166,7 +169,7 @@ export class RunResultsUnit {
       // The run's full token count (design §6 Measurement); old succeeded rows keep the data.tokens they stored.
       const tokens = it.token_cost + runTokenCount(run);
       if (!run.outcome || run.outcome.status !== "succeeded") return this.c.unit("model-probe").stallScope(run, await this.applyFailedRun(it, run));
-      if (!this.c.unit("transitions").expects(it, run.kind)) return ack("run_ignored");
+      if (!this.c.unit("transitions").expects(it, run.kind)) return ignored(run);
       const data = run.outcome.data;
       // The agent asked for a human (decided 2026-11-07): a finished run with data, never retried on its own.
       if ((run.kind === "implement" || run.kind === "review" || run.kind === "resolve") && data.needs_human != null) {
@@ -201,6 +204,12 @@ export class RunResultsUnit {
           if (!parsed.ok) return this.retryOrBlock(it, run, "task", "invalid_output");
           const kept = keptGrants(await this.c.k.reader.listStateChanges(it.id), parsed.value.allowed_paths), spec = { ...parsed.value, allowed_paths: [...parsed.value.allowed_paths, ...kept] }; // earlier grants stay, and count for the floor (design 04-triage, 2026-12-13)
           const floor = floorTier(spec.allowed_paths, floors);
+          if (brainFolderOnly([...spec.allowed_paths, ...spec.files_to_change], this.c.k.cfg.contexts)) { // the factory cannot write a context folder: close for the owner (design 04-triage)
+            const folder = contextFolderOf([...spec.allowed_paths, ...spec.files_to_change]);
+            const url = await this.c.unit("outbox").comment(it, `spec:${run.id}`,
+              renderSpec(spec, effectiveTier(spec.tier, floor, it.tier), { floor, previous: it.tier, added, kept }, `Needs owner by hand: every path is in the read-only context folder \`${folder}\`, which the factory cannot write. The plan is above; closed as \`brain_folder_readonly\`.`, { approved: true }), "spec_comment_url");
+            return { patch: { stage: "CLOSED", close_reason: "brain_folder_readonly", blocked_on: "none", blocked_reason: null, spec_comment_url: url }, actor: SYSTEM, reason: "brain_folder_readonly", ack_run: run.id };
+          }
           const tier = effectiveTier(spec.tier, floor, it.tier);
           const fields = {
             problem: spec.problem,
@@ -456,7 +465,7 @@ export class RunResultsUnit {
       await preflightAccessComment(this.c, it, run);
     }
     // A run a transition cancelled with no outcome (a close, a block, or a `/retry +paths` that queued its replacement) is no failure to retry.
-    if (takenOver(run) || (run.status === "cancelled" && !run.outcome) || !this.c.unit("transitions").expects(it, run.kind)) return { patch: {}, actor: SYSTEM, reason: "run_ignored", ack_run: run.id };
+    if (takenOver(run) || (run.status === "cancelled" && !run.outcome) || !this.c.unit("transitions").expects(it, run.kind)) return ignored(run);
     const code = failedCode(run);
     if (run.kind === "resolve") return resolveFailed(this.c, it, run, code);
     if (run.kind === "interactive") return sessionReleased(it, run, code);

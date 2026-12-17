@@ -69,13 +69,13 @@ async function selected(c: CapabilityCtx): Promise<string | null> {
 }
 
 /** The on source's name, or the 404 while none is on. */
-const onSource = async (c: CapabilityCtx): Promise<string | Refusal> => (await selected(c)) ?? refuse(404, NO_SOURCE);
+export const onSource = async (c: CapabilityCtx): Promise<string | Refusal> => (await selected(c)) ?? refuse(404, NO_SOURCE);
 
 /** The registered ActivitySource plugin names: the ones the integrations entry may name (src/plugins.ts checkIntegrations). */
 const availableSources = async (): Promise<string[]> => Object.keys((await import("../../plugins.js")).REGISTRY.activity_source.plugins);
 
 /** The enabled source the pairing token names, or the refusal: 401 for a missing or unknown token, 403 for a source turned off. */
-async function pairedSource(c: CapabilityCtx, token: string | undefined): Promise<string | Refusal> {
+export async function pairedSource(c: CapabilityCtx, token: string | undefined): Promise<string | Refusal> {
   if (token === undefined || token === "") return refuse(401, "A pairing token is required.");
   const { tokenHash } = await import("../../identity/passport/token.js");
   const paired = await c.d.store.findActivitySourceByTokenHash(tokenHash(token));

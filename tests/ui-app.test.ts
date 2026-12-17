@@ -320,7 +320,7 @@ describe("ui app: the Merge button", () => {
   it("shows the latest merge refusal beside the button", () => {
     const row = mergeRow(page("local", ENABLED, "`merge` was not applied: `factory/wi_1` does not merge cleanly."))!;
     expect(row).toContain('role="alert"');
-    expect(row).toContain("The merge did not happen: merge was not applied: factory/wi_1 does not merge cleanly.");
+    expect(row).toContain("The merge did not happen, so the change is not on main yet.");
   });
 
   it("a merge send posts { command: merge } with the token and no note", async () => {

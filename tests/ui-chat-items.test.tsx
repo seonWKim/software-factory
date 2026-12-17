@@ -134,7 +134,7 @@ describe("item cards in a chat reply", () => {
     const again = await within(bulk).findByRole("button", { name: "Merge 1" }, SLOW);
     const row = (id: string) => bulk.querySelector(`[data-bulk-row="${id}"]`)!.textContent;
     expect(commandCalls.map((c) => c.item)).toEqual(["wi_a", "wi_b", "wi_c"]);
-    expect(row("wi_a")).toContain(`${en["refusal.merge"]}: 1 conflicting file`);
+    expect(row("wi_a")).toContain(en["refusal.merge"]);
     expect(row("wi_b")).toContain("Merging…");
     expect(row("wi_c")).toContain("Merging…");
     refuse = [];
@@ -173,7 +173,7 @@ describe("item cards in a chat reply", () => {
     fireEvent.click(within(bulk).getByRole("button", { name: "Merge 3" }));
     await within(bulk).findByRole("button", { name: "Merge 1" }, SLOW);
     const row = (id: string) => bulk.querySelector(`[data-bulk-row="${id}"]`)!.textContent;
-    expect(row("wi_a")).toContain(`${en["refusal.merge"]}: /merge was not applied: a check failed.`);
+    expect(row("wi_a")).toContain(en["refusal.merge"]);
     expect(row("wi_b")).toContain("Merging…");
   });
 

@@ -189,6 +189,23 @@ describe("split spec flow", () => {
     expect((await f.runsOf(item)).map((r) => r.kind)).toEqual(["triage", "implement"]);
   });
 
+  it("a split spec whose chosen answer closes the item closes it as wont_do, files no sub-issues and queues no implement run", async () => {
+    const f = await setup();
+    const item = await f.intake(72);
+    const decisions = [{
+      question: "Build the Chrome backend?", reason: "It is the big part.", options: ["yes", "No: keep them headless; close this item"], default: "yes", owner_only: false,
+      option_changes: [{ option: "No: keep them headless; close this item", extra_paths: [], done_when: [], closes_item: true }],
+    }];
+    await f.finish("triage", f.triaged({ ...bigSpec(2), decisions }));
+    await f.approve(issueRef(72), "1: No: keep them headless; close this item");
+    expect(await f.get(item)).toMatchObject({ stage: "CLOSED", close_reason: "wont_do", blocked_on: "none" });
+    expect(f.source.subIssues).toEqual([]);
+    expect(f.source.subIssueCalls).toBe(0);
+    expect((await f.runsOf(item)).map((r) => r.kind)).toEqual(["triage"]);
+    const approved = (await f.store.listStateChanges(item.id)).find((c) => c.reason === "spec_approved");
+    expect(approved).toBeDefined();
+  });
+
   it("a large estimate without phases waits at the spec gate with its size checkpoint note", async () => {
     const f = await setup();
     const item = await f.intake(72);

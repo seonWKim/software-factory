@@ -22,11 +22,11 @@ import { BaseBehindOrigin, type SandboxHandle } from "../shared/sandbox.js";
 import { STORE_BRANCH, type ToolCallContext } from "../shared/tool-broker.js";
 import { checkWrapperSource } from "./toolchain-seeds.js";
 // Git helpers live in runner-git.ts; Worker keeps one-line delegates because bundle.ts, runs/ and test stubs call w.git*.
-import { distrustAgentGit, git, gitDirs, gitRaw, gitWith, liveUntracked, mergeIO, trustedBase } from "./runner-git.js";
+import { withoutGenerated } from "./generated.js"; import { distrustAgentGit, git, gitDirs, gitRaw, gitWith, liveUntracked, mergeIO, trustedBase } from "./runner-git.js"; import { progressRecorder } from "../shared/run-progress.js";
 import { sweepRunFilesEvery } from "./run-files.js";
 import { executeHeld } from "./runner-held.js";
 import { HOOK_REFUSED, agent, type PackGrantRefusal, readOnlyOverlaps, storeSql, storeSqlOrNull, packChecks, packGate } from "./runner-agent.js";
-import { cachedInstall } from "./install-cache.js";
+import { cachedInstall } from "../shared/install-cache.js";
 import { LOCK_FILE, depsKept } from "../shared/kept-deps.js";
 import { AGENT_FAILED, HOST_SLEEP_MS, INDEX_SIZE, LIVE_REPORT_PATHS, type LocalRoute, NETWORK_PAUSED_BY, PAUSABLE_KINDS, type ResumePlan, RunFailure, RunPaused, type RunScratch, TEST_WORKERS_ENV, WARM_FAILED, WARM_KINDS, WORKER_INDEX_ENV, type WorkerDeps, continues, fenced, prTitle, type PrText, routeFor, runPushIntents, threadDelivery, testWorkerShare, toolsNamed, claimableKinds } from "./support.js";
 export { HOOK_REFUSED };
@@ -461,24 +461,23 @@ export class Worker {
    * (worker index, test workers), plus `o.env`. That env never reaches an agent. Stops at the first failure. `o.commands`: the list to run; absent, the configured checks. `o.slot` (the pre-push and merge checks): the full test command runs under the run's host test slot (true, or a map to the configured command).
    */
   async runCheckList(run: Run, handle: SandboxHandle, signal: AbortSignal, o: { commands?: readonly GateEntry[]; cwd?: string; env?: Record<string, string>; slot?: true | ((entry: GateEntry) => GateEntry) } = {}): Promise<CheckRound> {
+    const progress = progressRecorder(this.d, run); progress(); // a check round counts as progress (design 05-restarts)
     const round = await this.testSlots.run(run, o.commands ?? checkCommands(this.cfg.repo), signal, o.slot, (commands, sig) => runChecks({
-      sandbox: this.d.sandbox, handle, commands, ...(o.cwd === undefined ? {} : { cwd: o.cwd }),
-      env: { ...this.d.toolEnv, ...this.slotEnv(), ...o.env }, timeout_ms: this.cfg.run_timeout_ms, signal: sig, redact: [],
+      on_command: () => progress(), sandbox: this.d.sandbox, handle, commands, ...(o.cwd === undefined ? {} : { cwd: o.cwd }), env: { ...this.d.toolEnv, ...this.slotEnv(), ...o.env }, timeout_ms: this.cfg.run_timeout_ms, signal: sig, redact: [],
     })).catch((err: unknown) => { throw signal.aborted ? new RunFailure("lease_lost", "run aborted", true) : err; });
     if (signal.aborted) throw new RunFailure("lease_lost", "run aborted", true);
     return round;
   }
 
-  mergeIO(handle: SandboxHandle, paths: readonly string[] = this.cfg.coordination?.generated ?? []): MergeIO {
-    return { ...mergeIO(this, handle), ...(paths.length ? { regenerate: { paths, run: () => this.d.sandbox.exec(handle, ["npm", "run", "gen:api"], { env: { ...this.d.toolEnv, ...this.slotEnv() } }).then((r) => r.exit_code === 0 && gitRaw(this, handle, ["add", "-A", "--", ...paths]).then((a) => a.exit_code === 0)).catch(() => false) } } : {}) };
-  }
+  mergeIO(handle: SandboxHandle): MergeIO { return mergeIO(this, handle); }
 
   /**
    * One recorded conflict on each file a base merge conflicted in (design §5, 2026-11-03): it raises the file's
    * coordination weight. Keyed on (item, base sha), so the update run, its automatic resolve and a sync step that
    * hit the same merge count once. Best effort: a failure is a warning and never fails the run.
    */
-  async recordConflicts(item: WorkItem, baseSha: string, paths: readonly string[]): Promise<void> {
+  async recordConflicts(item: WorkItem, baseSha: string, all: readonly string[]): Promise<void> {
+    const paths = withoutGenerated(this, all); if (paths.length === 0) return; // rebuilt, not a learned conflict (05-merge-conflict)
     try {
       await this.d.store.recordConflicts({ project: item.project, paths, event_key: `${item.id}:${baseSha}` });
     } catch (err) {

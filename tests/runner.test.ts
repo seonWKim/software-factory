@@ -107,3 +107,20 @@ describe("the runner on a judge run", () => {
     expect(runner.specs.filter((s) => s.role === "judge")).toEqual([]);
   });
 });
+
+describe("runCheckList progress marks (design 05-restarts, 2026-12-17)", () => {
+  it("writes a mark when the round starts and after each command, naming no tool", async () => {
+    const clock = new FakeClock();
+    const { store } = await newStore(clock);
+    const w = worker(store, clock, recordingLog());
+    const writes: (string | null)[] = [];
+    const d = (w as unknown as { d: { store: FactoryStore } }).d;
+    d.store = { ...store, recordRunProgress: async (_i: unknown, _t: number, tool: string | null) => { writes.push(tool); return true; } } as unknown as FactoryStore;
+    const run = { id: "run_1", lease: { owner: "w1", token: 1, expires_at: clock.now().toISOString() } } as never;
+    const handle = { id: "h", workdir: "/r" } as never;
+    const round = await w.runCheckList(run, handle, new AbortController().signal, { commands: [["a"], ["b"]] });
+    expect(round.failed).toBeNull();
+    expect(writes.length).toBeGreaterThanOrEqual(1); // the start; the 30 s throttle drops the later ones on a frozen clock
+    expect(writes.every((t) => t === null)).toBe(true);
+  });
+});
