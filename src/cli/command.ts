@@ -217,7 +217,7 @@ export interface CliWiring {
   readonly uiPort: (ui: Loaded["file"]["ui"]) => number;
   /** The names of the selected intake sources. */
   readonly selectedSources: (plugins: Loaded["plugins"]) => readonly string[];
-  /** The migrate passport key step: passport.key and SF_PASSPORT_KEY in step (src/identity/plugins/local/local-key.ts). */
+  /** The migrate passport key step: copies an old passport.key into SF_PASSPORT_KEY, then deletes it (src/impl/secrets/passport-key-step.ts). */
   readonly passportKeyStep: (loaded: Loaded) => {
     readonly name: string;
     pending(): Promise<boolean>;
