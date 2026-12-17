@@ -225,14 +225,14 @@ describe("ui api: item commands POST (issue #227)", () => {
 });
 
 describe("ui api: item commands and replies on GET /api/v1/items/:id (issue #227)", () => {
-  type Detail = { commands: { name: string; usage: string; description: string; allowed: boolean; reason: string | null }[]; replies: Record<string, unknown>[] };
+  type Detail = { commands: { name: string; usage: string; description: string; allowed: boolean; reason: string | null; reason_code: string | null }[]; replies: Record<string, unknown>[] };
 
   it("commands are the footer table's commands for the item's state the page can send: never /help or /link", async () => {
     const { d, store, items } = await seeded();
     for (const it of Object.values(items)) {
       const cur = (await store.getWorkItem(it.id))!;
       const body = await json<Detail>(d, `/api/v1/items/${encodeURIComponent(it.id)}`);
-      const want = commandsFor(commandState(cur)).filter((c) => c.name !== "help").map((c) => ({ name: c.name, usage: c.usage, description: c.description, allowed: true, reason: null }));
+      const want = commandsFor(commandState(cur)).filter((c) => c.name !== "help").map((c) => ({ name: c.name, usage: c.usage, description: c.description, allowed: true, reason: null, reason_code: null }));
       expect(body.commands, it.id).toEqual(want);
       // Every listed command is one the commands route accepts, so no button can only be refused.
       for (const c of body.commands) expect(APP_COMMANDS, `${it.id} ${c.name}`).toContain(c.name);
@@ -257,8 +257,8 @@ describe("ui api: item commands and replies on GET /api/v1/items/:id (issue #227
     expect(JSON.stringify(body.replies)).not.toContain(note);
     expect(body.thread.filter((e) => e.kind === "approve").map((e) => e.body)).toEqual([note]);
     expect(body.replies).toEqual([
-      { seq: a.seq, command: "approve", created_at: a.created_at, handled_at: null, refusal: null },
-      { seq: b.seq, command: "retry", created_at: b.created_at, handled_at: clock.now().toISOString(), refusal: "[withheld: github_token]" },
+      { seq: a.seq, command: "approve", created_at: a.created_at, handled_at: null, refusal: null, refusal_code: null },
+      { seq: b.seq, command: "retry", created_at: b.created_at, handled_at: clock.now().toISOString(), refusal: "[withheld: github_token]", refusal_code: null },
     ]);
     expect((await json<Detail>(d, `/api/v1/items/${encodeURIComponent(items.queued.id)}`)).replies).toEqual([]);
   });

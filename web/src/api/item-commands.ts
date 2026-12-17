@@ -146,6 +146,28 @@ export function plainText(text: string): string {
   return text.replace(/`/g, "").replace(/\bwi_([0-9a-z]{8})[0-9a-z]*\b/g, "$1");
 }
 
+/** Each code's wording key, written out so the catalog check sees every use. */
+const REFUSAL_KEYS = {
+  closed: "refusal.closed",
+  budget_checkpoint: "refusal.budget_checkpoint",
+  dependency_hold: "refusal.dependency_hold",
+  spec_not_waiting: "refusal.spec_not_waiting",
+  no_files: "refusal.no_files",
+  recheck_paths: "refusal.recheck_paths",
+  note_blocked: "refusal.note_blocked",
+  paths_invalid: "refusal.paths_invalid",
+  decision_answer: "refusal.decision_answer",
+  split_filing: "refusal.split_filing",
+  split_paths: "refusal.split_paths",
+  option_paths: "refusal.option_paths",
+  floor_tier: "refusal.floor_tier",
+  rule_of_two: "refusal.rule_of_two",
+  over_cap_no_size: "refusal.over_cap_no_size",
+  over_cap_note: "refusal.over_cap_note",
+  merge: "refusal.merge",
+  not_allowed: "refusal.not_allowed",
+} as const satisfies Record<RefusalCode, string>;
+
 /** The codes whose refusal keeps the controller's detail beside the wording: a merge refusal and a grant refusal. */
 const DETAIL_CODES: readonly string[] = ["merge", "not_allowed"];
 
@@ -156,7 +178,7 @@ const DETAIL_CODES: readonly string[] = ["merge", "not_allowed"];
  */
 export function plainRefusal(code: string | null | undefined, text?: string | null): string {
   if (code == null || !(REFUSAL_CODES as readonly string[]).includes(code)) return t("refusal.none");
-  const wording = t(`refusal.${code as RefusalCode}`);
+  const wording = t(REFUSAL_KEYS[code as RefusalCode]);
   return DETAIL_CODES.includes(code) && text ? `${wording}: ${plainText(text)}` : wording;
 }
 
