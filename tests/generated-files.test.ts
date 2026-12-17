@@ -63,8 +63,10 @@ function fake(opts: { command?: string[]; fail?: string[]; stages?: Record<strin
   const ran: string[] = [];
   const gitCalls: string[] = [];
   const written: Record<string, string> = {};
-  const exec = async (_h: unknown, argv: string[]) => {
+  const envs: Record<string, string>[] = [];
+  const exec = async (_h: unknown, argv: string[], o: { env: Record<string, string> }) => {
     ran.push(argv.join(" "));
+    envs.push(o.env);
     return { exit_code: opts.fail?.includes(argv.join(" ")) ? 3 : 0, stdout: "", stderr: "" };
   };
   const w = {
@@ -72,7 +74,8 @@ function fake(opts: { command?: string[]; fail?: string[]; stages?: Record<strin
       coordination: { ...S, ...(opts.command ? { generated_command: opts.command } : {}) },
       repo: { install_command: ["npm", "ci"] }, run_timeout_ms: 1000,
     },
-    d: { sandbox: { exec }, toolEnv: {} },
+    d: { sandbox: { exec }, toolEnv: { PATH: "/bin" } },
+    slotEnv: () => ({ SF_WORKER_INDEX: "2" }),
     mergeIO: () => ({
       stage: async (path: string) => opts.stages?.[path] ?? null,
       write: async (path: string, text: string) => { written[path] = text; },
@@ -83,7 +86,7 @@ function fake(opts: { command?: string[]; fail?: string[]; stages?: Record<strin
     },
     git: async (_h: unknown, args: string[]) => opts.git?.[args.join(" ")] ?? "",
   };
-  return { w: w as never, ran, gitCalls, written };
+  return { w: w as never, ran, envs, gitCalls, written };
 }
 
 describe("generated conflicts are rebuilt, not merged by hand", () => {
@@ -119,6 +122,7 @@ describe("generated conflicts are rebuilt, not merged by hand", () => {
     await rebuildGenerated(f.w, {} as never, GEN);
     expect(f.ran).toEqual(["npm ci", "npm run gen:api"]);
     expect(f.gitCalls).toEqual(GEN.map((p) => `add -A -- ${p}`));
+    for (const env of f.envs) expect(env).toEqual({ PATH: "/bin", SF_WORKER_INDEX: "2" });
   });
 
   it("a failing command aborts the merge, stages nothing and names the command and its exit code", async () => {

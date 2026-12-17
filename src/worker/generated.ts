@@ -69,11 +69,12 @@ export async function takeGenerated(w: Pick<Worker, "cfg" | "mergeIO">, handle: 
  * then every generated path staged (the command may rewrite more than the conflicted ones). A failure aborts the merge (`git merge --abort`, then the tree back on HEAD) so
  * nothing half-merged is committed, and throws a RunFailure that names the command and how it ended.
  */
-export async function rebuildGenerated(w: Pick<Worker, "cfg" | "d" | "gitRaw">, handle: Parameters<Worker["gitRaw"]>[0], taken: readonly string[], signal: AbortSignal = new AbortController().signal): Promise<void> {
+export async function rebuildGenerated(w: Pick<Worker, "cfg" | "d" | "gitRaw" | "slotEnv">, handle: Parameters<Worker["gitRaw"]>[0], taken: readonly string[], signal: AbortSignal = new AbortController().signal): Promise<void> {
   const command = generatedCommand(w);
   if (!command || taken.length === 0) return;
+  // The slot env, as every other worker command gets (runner.ts): the rebuild must match the checks and not collide with other workers.
   const run = (commands: GateEntry[]) => runChecks({
-    sandbox: w.d.sandbox, handle, commands, env: { ...w.d.toolEnv }, timeout_ms: w.cfg.run_timeout_ms, signal, redact: [],
+    sandbox: w.d.sandbox, handle, commands, env: { ...w.d.toolEnv, ...w.slotEnv() }, timeout_ms: w.cfg.run_timeout_ms, signal, redact: [],
   });
   const abort = async () => {
     await w.gitRaw(handle, [...NO_HOOKS, "merge", "--abort"]);
