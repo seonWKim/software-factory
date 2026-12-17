@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BACKENDS } from "./helpers/store.js";
 import { batchRuns, DIR, factory, git, landed } from "./helpers/merge-queue-batch-fixture.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // The merge queue's batch check (design 10-event-driven, 2026-12-11): when two or more entries wait and none is being
 // checked, one merge-check run merges up to 5 of them in queue order and runs the checks once. Green: each lands as
@@ -77,7 +78,7 @@ for (const backend of BACKENDS) {
       // Drive a's solo check and landing until b and c wait as one batch.
       let batchId: string | null = null;
       for (let i = 0; i < 40 && batchId === null; i++) {
-        await f.worker.tick();
+        await requestThenTick(f.store, f.clock, () => f.worker.tick());
         await f.controller.tickRuns();
         batchId = (await f.entriesOf(b))[0]?.batch_id ?? null;
       }
@@ -99,7 +100,7 @@ for (const backend of BACKENDS) {
       await f.controller.tickCommands();
       const entry = async (id: (typeof ids)[number]) => (await f.entriesOf(id))[0]!;
       for (let i = 0; i < 40 && (await entry(ids[3])).suspect_head === null; i++) {
-        await f.worker.tick();
+        await requestThenTick(f.store, f.clock, () => f.worker.tick());
         await f.controller.tickRuns();
       }
       return { f, ids, entry };
