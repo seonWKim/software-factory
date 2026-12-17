@@ -1,5 +1,5 @@
 import { refusalReply } from "../shared/owner-refusal.js";
-import { PrePushSelection } from "./pre-push-selection.js"; import { runChecks } from "../shared/run-checks.js"; import { failingTestFiles } from "../shared/checks.js"; import { type GateEntry, checkedLines, commandText, installStep } from "../shared/checks.js"; import { cachedInstall } from "../worker/install-cache.js";
+import { PrePushSelection } from "./pre-push-selection.js"; import { runChecks } from "../shared/run-checks.js"; import { failingTestFiles } from "../shared/checks.js"; import { type GateEntry, checkedLines, commandText, installStep } from "../shared/checks.js"; import { cachedInstall } from "../shared/install-cache.js";
 import type { FactoryConfig } from "../shared/config-types.js";
 import { requiredTier } from "../shared/diff-gate.js";
 import type { Logger } from "../shared/log.js";
@@ -17,6 +17,7 @@ import type { FactoryStore, SessionUpdate, StartSessionInput, StartSessionResult
 import type { Sandbox, SandboxHandle } from "../shared/sandbox.js";
 import { PREFLIGHT, STORE_BRANCH, type ToolBroker, type ToolCallContext } from "../shared/tool-broker.js";
 import type { SessionReservation } from "../shared/stores/sessions.js";
+import { recordSessionTool, watchSessionFolder } from "../shared/run-progress.js";
 import { type SessionEnds, isTokenCount, openSession, pickSession, withTokens } from "./session-open.js";
 
 // `factory session` (design §5, 2026-11-01): the owner's own LLM session on an item, as one `interactive` run. `finish`
@@ -256,19 +257,17 @@ export class Sessions {
     return last?.reason === SESSION_STARTED ? "owner" : "triage";
   }
 
-  /**
-   * Keeps the lease until `signal` aborts ("stopped") or a renewal is refused ("ended": finished, abandoned, reaped
-   * or cancelled elsewhere). Stopping does not end the run: its lease runs out and the reaper writes `session_lost`.
-   */
+  /** Keeps the lease until `signal` aborts ("stopped") or a renewal is refused ("ended": finished, abandoned, reaped or cancelled
+   * elsewhere). Stopping does not end the run: its lease runs out and the reaper writes `session_lost`. */
   async heartbeat(file: SessionFile, signal: AbortSignal): Promise<"stopped" | "ended"> {
-    while (await this.d.clock.sleep(this.d.config.heartbeat_ms, signal).then(() => true, () => false)) {
-      if ((await this.d.store.heartbeat(file.run_id, file.token, this.d.config.lease_ms)).ok) continue;
-      await this.d.files.remove(file.work_item_id);
-      this.d.passports.end(file.run_id, file.token);
-      return "ended";
-    }
-    this.d.passports.end(file.run_id, file.token);
-    return "stopped";
+    const stopWatch = watchSessionFolder(this.d, file, signal); // the run folder watch (design 05-restarts): a listing, never git
+    try {
+      while (await this.d.clock.sleep(this.d.config.heartbeat_ms, signal).then(() => true, () => false)) {
+        if ((await this.d.store.heartbeat(file.run_id, file.token, this.d.config.lease_ms)).ok) continue;
+        await this.d.files.remove(file.work_item_id); this.d.passports.end(file.run_id, file.token); return "ended";
+      }
+      this.d.passports.end(file.run_id, file.token); return "stopped";
+    } finally { stopWatch(); }
   }
 
   /** The session run's passport in this process, from its lease token: the item, its branch and the session's forge tools. */
@@ -414,6 +413,7 @@ export class Sessions {
     // M7), as an implement run's, and the controller puts the PR on the item when that delivery completes.
     // The broker checks the call against the run's passport, minted in this process from the lease token, revoked after.
     await this.mintPassport(file, item);
+    await recordSessionTool(this.d, file, STORE_BRANCH); // design 05-restarts
     const store = await broker.call(ctx, STORE_BRANCH, { workdir: handle.workdir, branch: file.branch, base_ref: cfg.repo.base_branch })
       .finally(() => this.revokePassport(file, "session finish called the broker"));
     if (!store.ok) return this.refuseFinish(file, [`push: ${store.error_code}: ${store.message}`.slice(0, 500)]);

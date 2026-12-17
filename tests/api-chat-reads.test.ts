@@ -40,6 +40,7 @@ const store = {
   listMergeEvaluations: async (since: string) => ITEMS.filter((i) => MERGED_AT[i.id] !== undefined && MERGED_AT[i.id]! >= since)
     .sort((a, b) => MERGED_AT[a.id]!.localeCompare(MERGED_AT[b.id]!)).map((i) => ({ work_item_id: i.id, title: i.title, merge_sha: i.merge_sha, merged_at: MERGED_AT[i.id] })),
   listRuns: async () => [],
+  listStateChanges: async () => [],
   listSettingChanges: async (limit: number) => CHANGES.slice(0, limit),
 };
 const d = { clock, store, scanner } as unknown as ServerDeps;

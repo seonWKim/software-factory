@@ -227,7 +227,7 @@ export function checkCommands(repo: FactoryConfig["repo"]): GateEntry[] {
 
 /**
  * The install step (design 04-gate-commands): `run` on `repo.install_commands` in order, each in its folder, as they
- * are; absent: `run` on `[repo.install_command]` through `cache`, the run-side install cache (src/worker/install-cache.ts),
+ * are; absent: `run` on `[repo.install_command]` through `cache`, the run-side install cache (src/shared/install-cache.ts),
  * which stands in only for that one command. Null: the cache stood in for the install.
  */
 export function installStep<R>(

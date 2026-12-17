@@ -19,25 +19,34 @@ function files(dir: string): string[] {
   );
 }
 
-function imports(file: string): string[] {
-  const text = readFileSync(file, "utf8");
-  return [...text.matchAll(/^\s*(?:import|export)[^"']*from\s+["']([^"']+)["']/gm)].map((m) => m[1]!);
+/** Every import of `text` (static, re-export, dynamic, type-only), as written. */
+function allImports(text: string): string[] {
+  return [...text.matchAll(/(?:\bfrom\s+|\bimport\s*\(\s*|^\s*import\s+)["']([^"']+)["']/gm)].map((m) => m[1]!);
+}
+
+/** Each import of `text` (a file at src/`path`) that `layer` may not make: it must be relative and land in core/, interfaces/ or shared/ (core may also read a setting file). */
+function layerViolations(layer: string, path: string, text: string): string[] {
+  const out: string[] = [];
+  for (const spec of allImports(text)) {
+    const target = relative(SRC, join(SRC, path, "..", spec));
+    const ok = spec.startsWith(".") && (/^(core|interfaces|shared)\//.test(target) || (layer === "core" && SETTING_FILE.test(target.replace(/\.js$/, ".ts"))));
+    if (!ok) out.push(`${path} → ${spec}`);
+  }
+  return out;
 }
 
 describe("layer boundaries", () => {
   for (const layer of ["core", "interfaces"]) {
     it(`${layer}/ imports only core/, interfaces/ and shared/`, () => {
-      const violations: string[] = [];
-      for (const file of files(join(SRC, layer))) {
-        for (const spec of imports(file)) {
-          const target = relative(SRC, join(file, "..", spec));
-          const ok = spec.startsWith(".") && (/^(core|interfaces|shared)\//.test(target) || (layer === "core" && SETTING_FILE.test(target.replace(/\.js$/, ".ts"))));
-          if (!ok) violations.push(`${relative(SRC, file)} → ${spec}`);
-        }
-      }
+      const violations = files(join(SRC, layer)).flatMap((file) => layerViolations(layer, relative(SRC, file), readFileSync(file, "utf8")));
       expect(violations).toEqual([]);
     });
   }
+
+  it("checks a second import on one line", () => {
+    const text = `import { a } from "./a.js"; import { b } from "../worker/b.js";\nconst c = await import("../impl/c.js");`;
+    expect(layerViolations("core", "core/x.ts", text)).toEqual(["core/x.ts → ../worker/b.js", "core/x.ts → ../impl/c.js"]);
+  });
 });
 
 // Core and interfaces are forge-neutral: their comments, messages and agent prompts say "the forge", "the source"
@@ -135,11 +144,6 @@ const GITHUB_EXEMPT: readonly Exempt[] = [
   { file: "impl/source/slack-format.ts", reason: "the RepoRef type of the configured repo (follow-up: a forge-neutral repo type)" },
   { file: "impl/network-probe/http-network-probe.ts", reason: "the network probe's GitHub endpoint (follow-up: the forge plugin names it)" },
 ];
-
-/** Every import of `text` (static, re-export, dynamic, type-only), as written. */
-function allImports(text: string): string[] {
-  return [...text.matchAll(/(?:\bfrom\s+|\bimport\s*\(\s*|^\s*import\s+)["']([^"']+)["']/gm)].map((m) => m[1]!);
-}
 
 /** Each file of `sources` (paths relative to src/) that imports from src/impl/github/ or names api.github.com. */
 function githubCodeViolations(sources: readonly { path: string; text: string }[]): string[] {

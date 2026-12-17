@@ -1,7 +1,8 @@
 // Split specs: the approval that files one phase per sub-issue through outbound, phase holds and releases, closing a
 // finished split. Moved out of the legacy controller (RFC 0015 M5); its store I/O is still inline (unit-purity ratchet).
 
-import { type TriageOutput, type TriagePhase, parseJudge, parseTriage } from "../../../shared/outputs.js";
+import { type TriageOutput, type TriagePhase, parseJudge } from "../../../shared/outputs.js";
+import { latestSpec } from "../../../shared/commands.js";
 import { failureClass, runKey, sameStep, takenOver } from "../../../shared/policy.js";
 import { specDecisionDetail } from "../../../shared/standing-rules.js";
 import { withParentDependsOn } from "../../../shared/split-rule.js"; import { SPLIT_APPROVED, SPLIT_FILING, goalLinesText, parseSubIssues, phaseIssueBody, phaseLinkDetail, phaseMarker, phaseTitle } from "../../../shared/split-rule.js"; import { GOAL_LIMIT, GOAL_QUESTION, PHASE_HOLD, PHASES_OPEN } from "../../../shared/split-rule.js"; import { itemSizeCaps } from "../../../shared/size-caps.js"; import { atSizeCheckpoint } from "../../../shared/split-rule.js";
@@ -79,18 +80,14 @@ export class PhasesUnit {
 
   /** The split of the latest succeeded triage run: its phases and the goal lines of the same run, or null for no split. */
   private async specSplit(it: WorkItem): Promise<{ phases: TriagePhase[]; goal: string[] | undefined } | null> {
-    const spec = await this.latestSpec(it);
+    const spec = await this.waitingSpec(it);
     return spec?.phases ? { phases: spec.phases, goal: spec.goal_done_when } : null;
   }
 
-  /** The spec of the latest succeeded, applied triage run, or null when there is none or it does not parse. */
-  private async latestSpec(it: WorkItem): Promise<TriageOutput | null> {
-    const run = (await this.c.k.d.store.listRuns(it.id))
-      .filter((r) => r.kind === "triage" && r.outcome?.status === "succeeded" && r.acknowledged_at !== null)
-      .at(-1);
-    if (run?.outcome?.status !== "succeeded") return null;
-    const parsed = parseTriage(run.outcome.data.spec);
-    return parsed.ok ? parsed.value : null;
+  /** The spec `/approve` answers (shared latestSpec), read from the item's stored runs and state changes. */
+  private async waitingSpec(it: WorkItem): Promise<TriageOutput | null> {
+    const store = this.c.k.d.store;
+    return latestSpec(await store.listRuns(it.id), await store.listStateChanges(it.id));
   }
 
   /**
@@ -322,7 +319,7 @@ export class PhasesUnit {
     const it = await this.c.k.d.store.getWorkItem(id);
     if (!it || !phaseSpecPending(it)) return;
     // A phase whose own triage proposed phases, or whose spec is at its size checkpoint, still waits for a human.
-    const spec = await this.latestSpec(it);
+    const spec = await this.waitingSpec(it);
     if (!spec || !(await this.approvedByParent(it, spec))) return;
     await this.c.unit("transitions").decide(id, (cur) => phaseSpecPending(cur) ? {
       patch: { stage: "RUNNING", blocked_on: "none", blocked_reason: null }, actor: SYSTEM, reason: "phase_spec_auto_approved",

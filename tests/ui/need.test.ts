@@ -18,7 +18,7 @@ function run(id: string, at: string, outcome: RunOutcome | null): Run {
 const failed = (error_code: string, detail: string, infra = false): RunOutcome => ({ status: "failed", error_code, detail, infra }) as RunOutcome;
 
 const w = new Withholder(new PatternEgressScanner(async () => []));
-const ctx = (runs: Run[]) => ({ store: { listRuns: async () => runs }, text: async (v: string, o?: { channel?: "run_outcome"; max?: number }) => (await w.plain(v, o)).text });
+const ctx = (runs: Run[]) => ({ store: { listRuns: async () => runs, listStateChanges: async () => [] }, text: async (v: string, o?: { channel?: "run_outcome"; max?: number }) => (await w.plain(v, o)).text });
 
 const stalled = [
   run("run_a", "2026-11-14T10:00:00.000Z", failed("tests_failed", "2 tests failed")),
@@ -60,7 +60,7 @@ describe("a recurring-failure hold names its failure", () => {
 
   it("an item not held as a recurring failure reads no runs", async () => {
     let reads = 0;
-    const c = { store: { listRuns: async () => (reads++, stalled) }, text: async (v: string) => v };
+    const c = { store: { listRuns: async () => (reads++, stalled), listStateChanges: async () => [] }, text: async (v: string) => v };
     expect(await heldFailureOf(c, { ...held, blocked_reason: "max_loops" })).toBeNull();
     expect(reads).toBe(0);
   });

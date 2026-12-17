@@ -18,7 +18,7 @@ export type Stage = "NEW" | "READY" | "RUNNING" | "REVIEW" | "CLOSED";
  */
 export type BlockedOn = "none" | "human" | "upstream" | "ci" | "budget" | "dependency" | "outbound";
 export const RECURRING_FAILURE = "recurring_failure";
-export type CloseReason = "completed" | "duplicate" | "wont_do" | "failed" | "rejected";
+export type CloseReason = "completed" | "duplicate" | "wont_do" | "failed" | "rejected" | "brain_folder_readonly";
 export type Tier = 1 | 2 | 3 | 4 | 5;
 
 /** The source adapter's type, e.g. `local`: an item filed on this machine (issue #198). Core names no other source. */

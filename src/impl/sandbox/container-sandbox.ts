@@ -8,7 +8,7 @@
 // home and Claude config folders, made fresh per run beside the run folders and mounted at the paths the runner
 // names (its `homesDir` and `claudeConfigDir`, under the state folder, which is never mounted), plus a read-only
 // relay folder beside them holding hard links to the gate hook and tool bridge sockets (relay). The run-deps cache
-// (src/worker/install-cache.ts) is never mounted either: its steps (clone the entry in, touch it, store a new one)
+// (src/shared/install-cache.ts) is never mounted either: its steps (clone the entry in, touch it, store a new one)
 // name a path under `<state>/run-deps` and run on the host in the run folder, which is the same path inside the
 // container, so node_modules comes from the lock file's entry, never from the host checkout. Create refuses a mount
 // that is, holds or lies inside a `deny_paths` entry, the secrets folder or the state folder, a mount that is or

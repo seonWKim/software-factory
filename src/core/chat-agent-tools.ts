@@ -1,5 +1,6 @@
 // The chat's tools (design 04-chat-agent): the chat's own ToolBroker, serving read-only tools only, the four
-// feature-map read tools and call_feature, and the chat's four writes, add_task, plugins_import,
+// feature-map read tools, call_feature and page_capture (chat-tool-call.ts: pages.capture's picture, which
+// call_feature refuses; only turnRunner's broker serves it, never the eval's), and the chat's four writes, add_task, plugins_import,
 // suggestion_answer and computer_goal (chat-computer-goal.ts), which chatTurn
 // calls itself (never through the broker). Each feature-map tool wraps the feature map (src/api/feature-map.ts, design
 // 09-api-registry) through an injected reader, so the tools come from the registry's declarations and no list of
@@ -32,6 +33,7 @@ import { COMMAND_TABLE, type TableCommand } from "../shared/command-table.js";
 import { parseQuickAdd } from "./quick-add.js";
 import { ProjectRefused, taskBody } from "./tasks.js";
 import { isRecord } from "../shared/is-record.js";
+import { PAGES_CAPTURE, PAGE_CAPTURE, callError } from "./chat-tool-call.js";
 import { CALL_FEATURE_MAX_CHARS, CALL_FEATURE_ROWS, trimResult } from "./trim-result.js";
 
 /** The feature map's answer for a path under /api/v1/feature-map/ (readFeatureMap over a registry), else null. */
@@ -135,9 +137,6 @@ export function featureMapTools(read: FeatureMapReader): ChatTool[] {
   ];
 }
 
-/** A caller's status as the tool's error code. */
-const callError = (status: number): string => (status === 404 ? "not_found" : status === 405 ? "not_get" : status === 400 ? "bad_input" : "refused");
-
 /** call_feature: one GET capability's live answer, by id and input, trimmed; any refusal is `ok: false` with its text. `now` is the chat's clock. */
 export function callFeatureTool(callFeature: FeatureCaller, now: () => Date): ChatTool {
   return {
@@ -164,6 +163,7 @@ export function callFeatureTool(callFeature: FeatureCaller, now: () => Date): Ch
       if (!isRecord(input)) return { ok: false, error_code: "bad_args", message: "input must be an object" };
       const fields = isRecord(args) ? (args.fields ?? []) : [];
       if (!Array.isArray(fields) || !fields.every((f) => typeof f === "string")) return { ok: false, error_code: "bad_args", message: "fields must be a list of strings" };
+      if (id === PAGES_CAPTURE) return { ok: false, error_code: "bad_args", message: `${PAGES_CAPTURE} answers a picture, which call_feature cannot pass on: call ${PAGE_CAPTURE} instead.` };
       const r = await callFeature(id, input);
       if (r.status !== 200) {
         const error = isRecord(r.value) && typeof r.value.error === "string" ? r.value.error : `${id} answered ${r.status}`;
@@ -176,7 +176,7 @@ export function callFeatureTool(callFeature: FeatureCaller, now: () => Date): Ch
   };
 }
 
-/** The chat's tools: the four feature-map tools, then call_feature. */
+/** The chat's data tools: the four feature-map tools, then call_feature (the eval's too; page_capture is the live turn's alone). */
 export const chatToolsOf = (read: FeatureMapReader, callFeature: FeatureCaller, now: () => Date): ChatTool[] => [...featureMapTools(read), callFeatureTool(callFeature, now)];
 
 /**

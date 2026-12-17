@@ -80,3 +80,19 @@ describe("FirstRunImport", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
+
+describe("the chat link /app/settings?import=setup", () => {
+  it("opens the dialog on Settings › General at step 1, and closing it clears the parameter", async () => {
+    stub([], false);
+    history.replaceState(null, "", "/app/settings?import=setup");
+    const GENERAL = "../web/src/views/settings/general.js";
+    const { GeneralTab } = (await import(/* @vite-ignore */ GENERAL)) as {
+      GeneralTab: FunctionComponent<{ view: unknown }>;
+    };
+    render(wrap(createElement(GeneralTab, { view: { csrf_token: "t", keys: [], notice_kinds: [] } })));
+    expect(await screen.findByText("Import setup · 1 of 4")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /close|cancel/i }));
+    await waitFor(() => expect(screen.queryByText("Import setup · 1 of 4")).toBeNull());
+    expect(location.search).not.toContain("import=");
+  });
+});
