@@ -6,7 +6,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CHAT_MAX_STEPS, type ChatDeps, chatTurn, continueChatTurn } from "../src/core/chat-agent.js";
+import { CHAT_TURN_TOKEN_BUDGET, type ChatDeps, chatTurn, continueChatTurn } from "../src/core/chat-agent.js";
 import { ChatToolBroker } from "../src/core/chat-agent-tools.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { SqlFactoryStore } from "../src/impl/store/sql/sql-factory-store.js";
@@ -17,7 +17,9 @@ import { cleanScanner } from "./helpers/fakes/config.js";
 
 const usage = { input_tokens: 1, output_tokens: 1, cost_usd: 0.01 };
 const says = (text: string): LLMResponse => ({ text, stop_reason: "end", usage });
-const reads = (n: number): LLMResponse => ({ text: "", tool_calls: [{ id: `c_${n}`, name: "nope", arguments: "{}" }], stop_reason: "end", usage });
+/** Calls a stopped turn makes: each `reads` call spends this share of the token budget. */
+const CALLS = 6;
+const reads = (n: number): LLMResponse => ({ text: "", tool_calls: [{ id: `c_${n}`, name: "nope", arguments: "{}" }], stop_reason: "end", usage: { input_tokens: CHAT_TURN_TOKEN_BUDGET / CALLS, output_tokens: 0, cost_usd: 0.01 } });
 
 /** Two workers' stores on one file, with the session's first turn answered: "Hi", "Hello.". */
 async function session() {
@@ -96,6 +98,6 @@ describe("an owner's turn while another writer appends to its session", () => {
     expect(r).toMatchObject({ ok: true, reply: "A." });
     expect((await said()).slice(0, 5)).toEqual(["Hi", "Hello.", "NOTICE", "NOTICE", "a?"]);
     expect((await said()).at(-1)).toBe("A.");
-    expect(await said()).toHaveLength(5 + CHAT_MAX_STEPS * 2 + 1);
+    expect(await said()).toHaveLength(5 + CALLS * 2 + 1);
   });
 });

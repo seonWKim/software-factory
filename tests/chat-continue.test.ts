@@ -1,11 +1,11 @@
 // Continue a stopped chat turn (design 04-chat-agent): a turn that stops on too_many_steps or model_cut_off stores its
 // scanned trajectory on its controller_chat_turns row, and chat.continue resumes it under the same turn id with a fresh
-// CHAT_MAX_STEPS budget, running no stored tool call again. Its refusals (404, 409, 503) call no model and change no
+// token budget, running no stored tool call again. Its refusals (404, 409, 503) call no model and change no
 // row. A scripted fake provider, a fake clock and a SQLite store in memory; no live model call.
 
 import { describe, expect, it } from "vitest";
 import { CHAT } from "../src/api/capabilities/chat.js";
-import { CHAT_MAX_STEPS, type ChatDeps, type ChatTurnResult, chatTurn, continueChatTurn } from "../src/core/chat-agent.js";
+import { CHAT_TURN_TOKEN_BUDGET, type ChatDeps, type ChatTurnResult, chatTurn, continueChatTurn } from "../src/core/chat-agent.js";
 import { ChatToolBroker, type ChatTool, type PluginImport, type SuggestionAnswerer } from "../src/core/chat-agent-tools.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
@@ -21,7 +21,9 @@ import type { ChatTrajectory } from "../src/interfaces/factory-store.js";
 
 const HOST = "127.0.0.1:4310";
 const DAY = "2026-12-06";
-type Step = Omit<LLMResponse, "usage" | "stop_reason"> & Partial<Pick<LLMResponse, "stop_reason">>;
+type Step = Omit<LLMResponse, "usage" | "stop_reason"> & Partial<Pick<LLMResponse, "usage" | "stop_reason">>;
+/** The calls a turn of tool-asking steps makes: each such step spends one sixth of the turn's token budget. */
+const CALLS = 6;
 
 /** A provider that answers `steps` in order (then `rest` for every later call) and keeps each request. */
 function scripted(steps: Step[], rest: (n: number) => Step = () => ({ text: "out of script" })): LLMProvider & { seen: LLMRequest[] } {
@@ -38,7 +40,7 @@ function scripted(steps: Step[], rest: (n: number) => Step = () => ({ text: "out
 
 let callN = 0;
 const call = (name: string, args: unknown = {}): LLMToolCall => ({ id: `c_${++callN}`, name, arguments: JSON.stringify(args) });
-const asks = (name: string, args: unknown = {}): Step => ({ text: "", tool_calls: [call(name, args)] });
+const asks = (name: string, args: unknown = {}): Step => ({ text: "", tool_calls: [call(name, args)], usage: { input_tokens: CHAT_TURN_TOKEN_BUDGET / CALLS, output_tokens: 0, cost_usd: 0.01 } });
 
 /** A read-only chat tool that counts its calls. */
 function counted(name: string, content: (n: number) => unknown): ChatTool & { calls: number } {
@@ -99,7 +101,7 @@ describe("the chat.continue declaration", () => {
 
 describe("a stopped turn's trajectory", () => {
   it("a turn stopped on too_many_steps stores its scanned messages with their seqs and no images on its row", async () => {
-    const llm = scripted([asks("add_task", { words: "call the bank" }), ...loops(CHAT_MAX_STEPS - 1)]);
+    const llm = scripted([asks("add_task", { words: "call the bank" }), ...loops(CALLS - 1)]);
     const { store, post } = await api(llm);
     const r = await post("send", { text: "add a task: call the bank" });
     expect(r.value).toMatchObject({ outcome: "failed", reason: "too_many_steps" });
@@ -112,7 +114,7 @@ describe("a stopped turn's trajectory", () => {
     for (const m of t.messages) expect(m).not.toHaveProperty("images");
     // Each stored tool result is the text the model read after the scan.
     const tools = t.messages.filter((m) => m.role === "tool");
-    expect(tools.length).toBe(CHAT_MAX_STEPS);
+    expect(tools.length).toBe(CALLS);
     const read = llm.seen.at(-1)!.messages.filter((m) => m.role === "tool").map((m) => m.content);
     expect(tools.slice(0, -1).map((m) => m.content)).toEqual(read);
     expect(JSON.parse(tools[0]!.content)).toMatchObject({ outcome: "added", task: { id: `tk_${r.value.turn_id}` } });
@@ -135,7 +137,7 @@ describe("a stopped turn's trajectory", () => {
       { body: { text: "Hi" }, steps: [{ text: "", stop_reason: "error" }], reason: "model_error" },
       {
         body: { text: "Look", images: [{ name: "a.png", data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]).toString("base64") }] },
-        steps: loops(CHAT_MAX_STEPS), reason: "too_many_steps",
+        steps: loops(CALLS), reason: "too_many_steps",
       },
     ];
     for (const c of cases) {
@@ -166,7 +168,7 @@ describe("a stopped turn's trajectory", () => {
 
 describe("chat.continue resumes the stored trajectory", () => {
   it("reuses each stored result, answers under the same turn id, names the added task, and records its own spend", async () => {
-    const llm = scripted([asks("add_task", { words: "call the bank" }), ...loops(CHAT_MAX_STEPS - 1), { text: "All done." }]);
+    const llm = scripted([asks("add_task", { words: "call the bank" }), ...loops(CALLS - 1), { text: "All done." }]);
     const { store, post } = await api(llm);
     const sent = (await post("send", { text: "add a task: call the bank" })).value;
     const stored = (await store.getChatTurn(sent.turn_id))!.trajectory!;
@@ -174,7 +176,7 @@ describe("chat.continue resumes the stored trajectory", () => {
     expect(r.status).toBe(200);
     expect(r.value).toMatchObject({ turn_id: sent.turn_id, session_id: sent.session_id, outcome: "answered" });
     expect(r.value.reply).toBe(`All done.\n\nAdded task tk_${sent.turn_id}: call the bank.`);
-    expect(llm.seen).toHaveLength(CHAT_MAX_STEPS + 1);
+    expect(llm.seen).toHaveLength(CALLS + 1);
     // The resumed call reads the stored messages as they are: no tool ran again in between.
     const resumed = llm.seen.at(-1)!.messages.slice(-stored.messages.length);
     expect(resumed.map((m) => [m.role, m.content])).toEqual(stored.messages.map((m) => [m.role, m.content]));
@@ -190,15 +192,15 @@ describe("chat.continue resumes the stored trajectory", () => {
     expect(spend.find((s) => s.turn_id === `${sent.turn_id}_c1`)).toMatchObject({ tokens: 15, cost_usd: 0.01 });
   });
 
-  it("has a fresh CHAT_MAX_STEPS budget, runs no stored call again, and a turn stopped again continues once more", async () => {
+  it("has a fresh token budget, runs no stored call again, and a turn stopped again continues once more", async () => {
     const { store, notes, deps } = await core();
     const llm = scripted([], () => asks("notes"));
     const first = await chatTurn(deps(llm), "s1", "Hi");
-    expect(notes.calls).toBe(CHAT_MAX_STEPS);
+    expect(notes.calls).toBe(CALLS);
     const t1 = trajectoryOf(first);
     const again = await continueChatTurn(deps(llm), "s1", "ct_1", t1);
-    expect(llm.seen).toHaveLength(2 * CHAT_MAX_STEPS);
-    expect(notes.calls).toBe(2 * CHAT_MAX_STEPS);
+    expect(llm.seen).toHaveLength(2 * CALLS);
+    expect(notes.calls).toBe(2 * CALLS);
     expect(again).toMatchObject({ ok: false, reason: "too_many_steps" });
     const t2 = trajectoryOf(again);
     expect(t2.continues).toBe(1);
@@ -211,7 +213,7 @@ describe("chat.continue resumes the stored trajectory", () => {
 
   it("names the context file a stored context_read result shows", async () => {
     const { store, ctx, deps } = await core();
-    const first = await chatTurn(deps(scripted([asks("context_read", { context: "notes", path: "plan.md" }), ...loops(CHAT_MAX_STEPS - 1, "notes")])), "s1", "When?");
+    const first = await chatTurn(deps(scripted([asks("context_read", { context: "notes", path: "plan.md" }), ...loops(CALLS - 1, "notes")])), "s1", "When?");
     const t = trajectoryOf(first);
     const r = await continueChatTurn(deps(scripted([{ text: "You launch on Friday." }])), "s1", "ct_1", t);
     expect(r).toEqual({ ok: true, cost_usd: 0.01, reply: "You launch on Friday.\n\nSource: notes: plan.md." });
@@ -236,7 +238,7 @@ describe("chat.continue resumes the stored trajectory", () => {
       },
     };
     const both = (): Step[] => [asks("plugins_import", { items: [{ kind: "skill", source: "claude", name: "deploy" }] }), asks("suggestion_answer", { id: "sg_1", answer: "accept" })];
-    const first = await chatTurn({ ...deps(scripted([...both(), ...loops(CHAT_MAX_STEPS - 2, "notes")])), plugins, suggestions }, "s1", "Import deploy");
+    const first = await chatTurn({ ...deps(scripted([...both(), ...loops(CALLS - 2, "notes")])), plugins, suggestions }, "s1", "Import deploy");
     const t = trajectoryOf(first);
     expect((await store.listHeldWrites(100)).map((w) => w.key).sort()).toEqual(["pi_ct_1_1", "sa_ct_1_1"]);
     const llm = scripted([...both(), asks("add_task", { words: "check deploy" }), { text: "Held them." }]);
@@ -248,7 +250,7 @@ describe("chat.continue resumes the stored trajectory", () => {
 
 describe("chat.continue's refusals", () => {
   async function stopped() {
-    const llm = scripted(loops(CHAT_MAX_STEPS));
+    const llm = scripted(loops(CALLS));
     const s = await api(llm);
     const sent = (await s.post("send", { text: "Hi" })).value;
     return { ...s, llm, sent, row: await s.store.getChatTurn(sent.turn_id) };
@@ -293,11 +295,11 @@ describe("chat.continue's refusals", () => {
   });
 
   it("a continued turn that answered cannot be continued again", async () => {
-    const llm = scripted([...loops(CHAT_MAX_STEPS), { text: "Done." }]);
+    const llm = scripted([...loops(CALLS), { text: "Done." }]);
     const { post } = await api(llm);
     const sent = (await post("send", { text: "Hi" })).value;
     expect((await post("continue", { turn_id: sent.turn_id })).value.outcome).toBe("answered");
     expect((await post("continue", { turn_id: sent.turn_id })).status).toBe(409);
-    expect(llm.seen).toHaveLength(CHAT_MAX_STEPS + 1);
+    expect(llm.seen).toHaveLength(CALLS + 1);
   });
 });

@@ -49,7 +49,7 @@ export type ChatTurnResult = (
    * refused the call. `model_cut_off`: the answer hit max_tokens. `model_error`: the call failed (stop_reason
    * "error"); `detail` holds the provider's own words (a login, quota or tool problem), scanned and capped at
    * CHAT_DETAIL_MAX characters, absent when it gave none or the scan flagged it. `too_many_steps`: still asking for
-   * tools after CHAT_MAX_STEPS calls. `seq_taken`: the same turn was stored meanwhile. `stopped`: the
+   * tools once its tokens reach CHAT_TURN_TOKEN_BUDGET. `seq_taken`: the same turn was stored meanwhile. `stopped`: the
    * turn's signal aborted before its reply ended (only a caller that passes a signal gets it). None stores a message.
    */
   /** `trajectory`: on too_many_steps and model_cut_off only, when the owner's message carried no image (design 04-chat-agent). */
