@@ -5,12 +5,13 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { describe, expect, it, onTestFinished } from "vitest";
 import { ItemDecision } from "../web/src/views/decision-card.js";
 import { commandOutcome } from "../web/src/views/command-send.js";
+import type { RefusalCode } from "../src/shared/commands.js";
 import { API } from "../web/src/api.js";
 import { AT, items, detail, RESPONSES, state, installShellFixtures, mount, cmd, SESSION, cap, button, settle } from "./ui-shell-fixtures.js";
 
 installShellFixtures();
 
-const reply = (seq: number, command: string, handled: boolean, refusal: string | null = null, refusal_code: string | null = null) =>
+const reply = (seq: number, command: string, handled: boolean, refusal: string | null = null, refusal_code: RefusalCode | null = null) =>
   ({ seq, command, created_at: AT, handled_at: handled ? AT : null, refusal, refusal_code });
 
 function mountCommands(commands = ["approve", "revise", "reject", "retry"].map(cmd), replies: ReturnType<typeof reply>[] = [], session: object | null = SESSION, nextActor = "human") {
