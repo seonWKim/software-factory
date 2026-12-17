@@ -11,6 +11,9 @@ import { AUTOMATION } from "./capabilities/automation.js";
 import { BROWSER } from "./capabilities/browser.js";
 import { CALENDAR } from "./capabilities/calendar.js";
 import { CHAT } from "./capabilities/chat.js";
+// Helper files of chat.ts hold no declarations; they are listed so the file check stays whole.
+import type {} from "./capabilities/chat-items.js";
+import type {} from "./capabilities/chat-turn.js";
 import { CHATS } from "./capabilities/chats.js";
 import { COMMANDS } from "./capabilities/commands.js";
 import { COMPUTER } from "./capabilities/computer.js";
