@@ -4,8 +4,8 @@
 // model's text before it is returned, and a finding names only its rule.
 
 import { describe, expect, it } from "vitest";
-import { createSchedule } from "../src/core/schedule.js";
-import { NO_MODEL, draftSchedule, improveSchedule, machineZone } from "../src/core/schedule-draft.js";
+import { SCHEDULE_TOKEN_CAP, createSchedule } from "../src/core/schedule.js";
+import { NO_MODEL, draftSchedule, improveSchedule, machineZone, scheduleCard } from "../src/core/schedule-draft.js";
 import type { UserId } from "../src/shared/types.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
@@ -51,7 +51,7 @@ describe("draftSchedule", () => {
     const r = await draftSchedule(WORDS, deps);
     expect(r).toEqual({
       ok: true,
-      value: { id: "sch_0f3a9c", fields: { title: "Design review", cadence: "daily", spec: "09:00", zone: "Asia/Seoul", action: "feedback", body: DRAFT.text } },
+      value: { id: "sch_0f3a9c", fields: { title: "Design review", cadence: "daily", spec: "09:00", zone: "Asia/Seoul", action: "feedback", body: DRAFT.text }, card: expect.stringContaining("When daily 09:00 (Asia/Seoul) → do feedback Design review: risk high, spend cap") },
     });
     if (r.ok) expect(r.value.fields.body).toContain("design-system/");
     expect(await store.listSchedules()).toEqual([]);
@@ -181,5 +181,20 @@ describe("improveSchedule", () => {
     const out = await improveSchedule("sch_fb", leak.deps);
     expect(out).toEqual({ ok: false, reason: expect.stringContaining("rule github_token") });
     expect(JSON.stringify(out)).not.toContain(SECRET);
+  });
+});
+
+describe("scheduleCard: the card line of a draft", () => {
+  const f = { title: "Tidy", cadence: "daily", spec: "09:00", zone: "UTC", action: "build" };
+  it("reads When cadence spec (zone) → do action title, with the risk and the default token cap when none is set", () => {
+    expect(scheduleCard(f)).toBe(`When daily 09:00 (UTC) → do build Tidy: risk low, spend cap ${SCHEDULE_TOKEN_CAP.toLocaleString("en-US")} tokens.`);
+  });
+  it("is low for build and high for agent, feedback, check page and any other kind", () => {
+    const risk = (action: string) => /risk (\w+)/.exec(scheduleCard({ ...f, action }))![1];
+    expect(["build", "agent", "feedback", "check-page", "suggest", "anything"].map(risk)).toEqual(["low", "high", "high", "high", "high", "high"]);
+  });
+  it("shows the token cap the add would store, and a USD cap only when one is set", () => {
+    expect(scheduleCard({ ...f, token_cap: 5000 })).toContain("spend cap 5,000 tokens.");
+    expect(scheduleCard({ ...f, run_cap_usd: 2 })).toContain("tokens and $2 a run.");
   });
 });
