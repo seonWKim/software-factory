@@ -1,5 +1,11 @@
 # 4. Agents: companion files of a plan
 
+**The file-level pairs of `factory.config.json` are annotations; the folder-level and generated-file pairs stay in config (decision changed 2026-12-17, wi_9ba6a445; replaces the checked-in `path_companions` pairs for the config keys, the design topic files, the table docs and the store interface's schema and contract test, see History).** An annotation adds only the file it sits in, so a pair whose `also` is a folder or a generated file cannot move yet (owner, 2026-12-17: they follow later).
+
+- **Moved.** `tests/config-keys.test.ts` (`src/config-keys.ts`), `docs/design.md` (`docs/design/**`), `src/controller/table-docs.ts` (`src/controller/migrations/**` and `src/impl/store/sqlite/schema.ts`), `src/impl/store/sqlite/schema.ts` and `tests/store-contract.test.ts` (each `src/interfaces/factory-store.ts`). The factory-store pair keeps `src/impl/store/sql/` in config.
+- **One difference.** A spec that names only a parent folder such as `src/controller/` no longer adds `src/controller/table-docs.ts` (owner, 2026-12-17); the glob `src/controller/migrations/**` still matches the folder `src/controller/migrations/` itself. A gate file stays gated.
+- **Still in config.** `docs/design.md` to `docs/design/`, `docs/plugins.md` to `docs/plugins/`, `src/impl/store/sql/sql-factory-store.ts` to `src/impl/store/sql/`, the migration and schema pairs to `schema/sqlite/`, the seven `src/<owner>/settings/` pairs, and the entries with `with`. The loader warning of the removal plan is not added yet: it would fire on each load while these entries stay.
+
 **Companions are declared in the companion file as `@companion-of` annotations; `path_companions` is deprecated (decision changed 2026-12-07; replaces "companions are declared in `path_companions`", see History).**
 
 - **The form.** One comment line in the companion file: `@companion-of <glob or kind>: <what to add here>`. A token with `/` or `*` is a glob over tracked paths; any other token is a kind (lowercase words with hyphens). The parser and glob matcher are in `src/shared/companion-annotations.ts`.
@@ -51,4 +57,4 @@ Not changed: the config key and its entries, the gate lists, the floors and the 
 - **Split specs.** Only the top-level `allowed_paths` gain companions. Each phase's `allowed_paths` stay as triage wrote them; the phase's own triage run applies the rule when it runs.
 - **The prompt.** `prompts/triage.md` asks which other files a change to the allowed paths requires, and names the topic files as the documentation targets, not the index, when the repository's docs are an index of topic files.
 
-- Replaced decisions are in [history/04-triage.md](history/04-triage.md), the history of triage these decisions were split from on 2026-12-13.
+- Replaced decisions of the checked-in pairs are in [history/04-companions.md](history/04-companions.md); the others are in [history/04-triage.md](history/04-triage.md), the history of triage these decisions were split from on 2026-12-13.
