@@ -7,6 +7,7 @@ import { JDK_PROBE } from "../src/worker/runs/merge-check/jdk-version.js";
 import { config } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
 import { issue, system } from "./helpers/store.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // Install and checks run on the project's Node major (.nvmrc, else package.json engines), as CI does, not on the
 // worker's own Node. The runtime lookup is the fake sandbox's reply to the probe command: no Node is installed and no
@@ -52,7 +53,7 @@ describe("merge check run: the project's Node version (fake sandbox, fake runtim
       enqueue: { kind: "merge-check", idempotency_key: "mc-1", input: { merge_check: { base_ref: "main", branches: [`factory/${item.id}`] } } },
     });
     if (!moved.ok) throw new Error("setup");
-    expect(await f.w1.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.w1.tick())).toBe(true);
     const outcome = (await f.runs(moved.item, "merge-check"))[0]!.outcome;
     return { argvs, probes, jdkProbes, outcome };
   }

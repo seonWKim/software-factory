@@ -4,6 +4,7 @@ import type { ExecOptions, ExecResult, SandboxHandle } from "../src/interfaces/s
 import implementKind from "../src/worker/runs/implement/implement.run.js";
 import { pipeline } from "./helpers/harness.js";
 import { waitFor } from "./helpers/fakes/config.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // The implement run's post-agent step (design 10-event-driven): the base sync, the before_finish pack checks, the
 // pre-push gates, the pre-push checks and their fix turns run in one named step with its own start_to_close. A
@@ -43,11 +44,11 @@ async function harness(hang: boolean) {
 /** Triage, then claim the implement run on w1 and leave its tick running. */
 async function startImplement(f: Harness) {
   const it0 = await f.submit();
-  while (await f.w1.tick()) {
+  while (await requestThenTick(f.store, f.clock, () => f.w1.tick())) {
     await f.controller.tickRuns();
     if ((await f.runs(it0, "implement")).length) break;
   }
-  return { it0, running: f.w1.tick() };
+  return { it0, running: requestThenTick(f.store, f.clock, () => f.w1.tick()) };
 }
 
 describe("implement post-agent step", () => {
