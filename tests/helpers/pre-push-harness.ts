@@ -20,6 +20,7 @@ import { FakeSource } from "./fakes/source.js";
 import { alice, cleanScanner, config, issueRef, recordingLog } from "./fakes/config.js";
 import { git, gitTemplate } from "./git-fixture.js";
 import { newStore } from "./store.js";
+import { requestThenTick } from "./request-then-tick.js";
 
 // Shared by tests/pre-push-*.test.ts: the setup, fakes, check fixtures and git helpers of the pre-push checks.
 
@@ -184,7 +185,7 @@ export async function setup(opts: {
   });
   const step = async () => {
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   const src = issueRef(5);

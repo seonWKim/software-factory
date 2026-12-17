@@ -19,6 +19,7 @@ import { cleanScanner, config, prompts, silent, triageSpec } from "./fakes/confi
 import type { BACKENDS } from "./store.js";
 import { answersDetail, splitAnswers } from "../../src/shared/command-notes.js";
 import { tempDir } from "./temp-dir.js";
+import { requestThenTick } from "./request-then-tick.js";
 
 // A local factory over a real git repo (no remote) whose nth implement run commits one given file: the merge queue's
 // batch and migration clash tests drive items to merge_pending with it and then run the queue.
@@ -78,7 +79,7 @@ export async function factory(backend: (typeof BACKENDS)[number], changes: reado
   });
   const step = async () => {
     await controller.tickIntake();
-    while (await worker.tick()) await controller.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await controller.tickRuns();
     await controller.tickRuns();
   };
   let n = 0;
