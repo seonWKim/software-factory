@@ -1,7 +1,8 @@
 // The screenshot run's capture (docs/design/04-screenshots.md), run by the worker's Chrome browser
 // (src/shared/chrome-browser.ts) through the run's sandbox, in the checkout it built. It seeds the same throwaway fixture store as
 // `npm run check:responsive` (fixture.mjs: no real item, token or secret), serves it with the checkout's built UI
-// server and opens headless Chrome through the check's driver (cdp.mjs). Nothing is written to disk but the fixture's
+// server and opens headless Chrome through the check's driver (cdp.mjs). With CAPTURE_DASHBOARD (pages.capture's host run,
+// a localhost URL) it seeds nothing and reads the owner's running dashboard instead, pressing nothing. Nothing is written to disk but the fixture's
 // and Chrome's temp folders, both removed on exit: every image goes back to the worker on stdout.
 //
 // Protocol, one JSON object per line. In, on stdin: the shots, {"shoot": {path, width, height, theme, open?}}, where a path's
@@ -47,12 +48,24 @@ async function openDialog(page, name) {
   throw new Error(`the ${name} dialog did not open${clicked ? "" : ": no enabled button is marked for it"}`);
 }
 
+/**
+ * The owner's running dashboard named by CAPTURE_DASHBOARD (pages.capture, design 04-chat-agent), as a fixture that seeds
+ * and closes nothing; null when unset. Only a localhost URL is read: any other throws.
+ */
+function ownerDashboard() {
+  const named = process.env.CAPTURE_DASHBOARD;
+  if (!named) return null;
+  const url = new URL(named);
+  if (url.protocol !== "http:" || !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) throw new Error("CAPTURE_DASHBOARD must be a dashboard on localhost");
+  return { url: url.origin, pages: { item: "", run: "" }, owner: true, close: async () => {} };
+}
+
 async function main() {
   const chrome = findChrome();
   if (!chrome) return out({ error: "Chrome is not installed on this worker (set CHROME_PATH)", unavailable: true });
   let fixture;
   try {
-    fixture = await (await import("./fixture.mjs")).startFixture();
+    fixture = ownerDashboard() ?? (await (await import("./fixture.mjs")).startFixture());
   } catch (e) {
     return out({ error: `the fixture dashboard did not start: ${message(e)}`, unavailable: true });
   }
@@ -76,6 +89,8 @@ async function main() {
         await metrics(shoot.height);
         await page.goto(`${fixture.url}/app/${at(shoot.path)}`);
         await page.frames();
+        // The owner's dashboard is only read: nothing on it is pressed.
+        if (shoot.open && fixture.owner) throw new Error("the owner's dashboard is only read: no dialog is opened");
         if (shoot.open) await openDialog(page, shoot.open);
         const full = Math.max(shoot.height, await page.eval(FULL_HEIGHT));
         if (full > shoot.height) {

@@ -469,6 +469,11 @@ export type PacksApprovalsOutput = { [key: string]: unknown };
 /** Approve or revoke a pack tool or MCP server (action approve or revoke, kind, name, description_hash), or add a pack from a descriptor file (action add, path). 400 for a bad body, 403 without approve_tool. (POST /api/v1/packs/approvals, permission owner) */
 export const packsApprovals = (token: string, input: PacksApprovalsInput, signal?: AbortSignal) => postJson<PacksApprovalsOutput & { error?: string }>("/api/v1/packs/approvals", token, input, signal);
 
+export type PagesCaptureInput = { "page": string; "width": number; "theme": "light" | "dark" };
+export type PagesCaptureOutput = { "png": string; "width": number; "theme": "light" | "dark" };
+/** One fresh PNG of one page of the owner's running dashboard on this computer, as the merge screenshot run takes it (the whole page, nothing pressed): page is a sidebar page path or one of its tabs (tasks, tasks?tab=work, health, settings), width 390 or 1280, theme light or dark. 400 for a URL or any page off that list, or another width or theme; 503 when the browser or the capture script is not available. Nothing is cached. (GET /api/v1/pages/capture, permission read) */
+export const pagesCapture = (input: PagesCaptureInput): Promise<PagesCaptureOutput> => getJson<PagesCaptureOutput>("/api/v1/pages/capture" + query(input));
+
 export type PausesDismissAlarmInput = { "alert_id": string };
 export type PausesDismissAlarmOutput = { [key: string]: unknown };
 /** Dismiss an alarm by its alert_id, as `factory alarm dismiss`; dismissed is false when it already was. 400 for no id, 403 for anyone but the owner, 404 for an unknown alert. (POST /api/v1/alarms/dismiss, permission owner) */
