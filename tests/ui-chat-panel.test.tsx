@@ -345,6 +345,23 @@ describe("the empty chat", () => {
     expect(keys.className.split(" ")).toContain("[@media(hover:none)]:hidden");
     expect(document.querySelector("[data-chat-context]")?.className).not.toContain("hover:none");
   });
+
+  it("shows its state word and the hint as text on a device with no hover pointer", async () => {
+    const original = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: q.includes("hover: none") || q.includes("hover:none"), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as typeof window.matchMedia;
+    try {
+      mount();
+      await waitFor(() => expect(document.querySelector("[data-chat-memory]")).not.toBeNull(), SLOW);
+      const chip = document.querySelector("[data-chat-memory]")!;
+      expect(chip.textContent).toBe("Use my rules and decisions: On");
+      expect(chip.getAttribute("title")).toBeNull();
+      expect(screen.getByText("On: each answer also knows the factory's rules and your last decisions. Off: it knows neither.")).toBeTruthy();
+      fireEvent.click(chip);
+      expect(chip.textContent).toBe("Use my rules and decisions: Off");
+    } finally {
+      window.matchMedia = original;
+    }
+  });
 });
 
 describe("Chat Card rows", () => {
