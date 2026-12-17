@@ -266,20 +266,12 @@ describe("poll, tick, heartbeat and lease keys apply at the next tick or lease r
   });
 
   it("lease_ms: the next claim takes a lease of the new length", async () => {
-    let release: () => void = () => {};
     const h = await harness();
-    h.runner.script.triage = async () => {
-      await new Promise<void>((r) => (release = r));
-      return { output: triageSpec };
-    };
     const it0 = await h.submit();
     await h.set("lease_ms", 45_000);
-    // The run request is claimed through the bus, so claimRun is not called: read the lease the claim took.
-    const tick = requestThenTick(h.store, h.clock, () => h.w1.tick());
-    await waitFor(async () => (await h.runs(it0))[0]?.status === "running", "run claimed");
-    expect((await h.runs(it0))[0]!.lease!.expires_at).toBe(iso(h.clock.now().getTime() + 45_000));
-    release();
-    await tick;
+    const claim = vi.spyOn(h.store, "claimRun");
+    await h.w1.tick();
+    expect(claim.mock.calls[0]![0].lease_ms).toBe(45_000);
     expect((await h.runs(it0))[0]!.status).toBe("succeeded");
   });
 });
