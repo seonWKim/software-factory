@@ -144,8 +144,6 @@ export const evals = {
   "evals.heldKeep": "Keep the current version",
   "evals.heldKeepTitle": "Keep the current version of {skill}?",
   "evals.heldKeepConsequence": "Version {n} is not used. The version in use now stays current.",
-  "evals.heldReason": "Reason (optional)",
-  "evals.heldReasonHelp": "For your own note here; it is not saved.",
   "evals.heldFailed": "The version could not be settled. Try again.",
   "evals.judge": "Judge checks",
   "evals.judgeIntro": "Mark each answer of the judge in the newest finished run as right or wrong. Improvements are drafted only while the judge agrees with you at least 80% of the time.",

@@ -48,7 +48,7 @@ function useBuild(task: TaskRow, token: string | null) {
         setError(r.error);
         return;
       }
-      announceStatus(t("tasks.inIntake", { title: task.title, id: r.work_item_id }));
+      announceStatus(t("tasks.inIntake", { title: task.title }));
       await client.invalidateQueries({ queryKey: [API.tasks] });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));

@@ -238,6 +238,15 @@ describe("+slug on the dashboard's add, edit and sub routes (design 02-tasks, ta
     expect(JSON.parse(r.body)).toEqual({ error: 'no project "nope"' });
     expect(await s.store.getTask("tk_sub_0123456789")).toBeNull();
   });
+
+  it("POST /api/v1/tasks/sub lists the unread day word and keeps it in the title", async () => {
+    const s = await withProjects();
+    await s.post({ id: ID, words: "move house" });
+    const r = await s.post({ parent: ID, id: "tk_sub_0123456789", words: "Order grout friday" }, { url: TASK_SUB_PATH });
+    expect(r.status).toBe(200);
+    expect(JSON.parse(r.body).unread).toEqual(["friday"]);
+    expect(await s.store.getTask("tk_sub_0123456789")).toMatchObject({ title: "Order grout friday" });
+  });
 });
 
 describe("POST /api/v1/tasks/reopen: undo a completion (design 02-tasks)", () => {

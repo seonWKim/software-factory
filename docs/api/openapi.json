@@ -11193,6 +11193,12 @@
                   "token_cap": {
                     "type": "number"
                   },
+                  "grants": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
                   "run_cap_usd": {
                     "anyOf": [
                       {
@@ -11450,6 +11456,12 @@
                   "token_cap": {
                     "type": "number"
                   },
+                  "grants": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
                   "run_cap_usd": {
                     "anyOf": [
                       {
@@ -11686,142 +11698,6 @@
                   },
                   "required": [
                     "schedules"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Refused",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/schedules/pause": {
-      "post": {
-        "operationId": "schedules.pause",
-        "summary": "Pause a schedule: none of its slots fire.",
-        "tags": [
-          "schedules"
-        ],
-        "x-permission": "owner",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "id"
-                ],
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "schedule": {
-                      "type": "object"
-                    }
-                  },
-                  "required": [
-                    "schedule"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Refused",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/schedules/resume": {
-      "post": {
-        "operationId": "schedules.resume",
-        "summary": "Resume a paused schedule at its first slot after now.",
-        "tags": [
-          "schedules"
-        ],
-        "x-permission": "owner",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "id"
-                ],
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "schedule": {
-                      "type": "object"
-                    }
-                  },
-                  "required": [
-                    "schedule"
                   ],
                   "additionalProperties": false
                 }
@@ -14645,7 +14521,7 @@
     "/api/v1/tasks/sub": {
       "post": {
         "operationId": "tasks.sub",
-        "summary": "Add a sub-task from quick-add words under a parent task, as `factory task sub`, under the caller's id, so a retry adds one. 400 for words the parser refuses or an unknown or archived project; 404 for an unknown parent; 409 when the parent is itself a sub-task.",
+        "summary": "Add a sub-task from quick-add words under a parent task, as `factory task sub`, under the caller's id, so a retry adds one. unread lists the day words kept in the title. 400 for words the parser refuses or an unknown or archived project; 404 for an unknown parent; 409 when the parent is itself a sub-task.",
         "tags": [
           "tasks"
         ],
@@ -14687,10 +14563,17 @@
                   "properties": {
                     "task": {
                       "type": "object"
+                    },
+                    "unread": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     }
                   },
                   "required": [
-                    "task"
+                    "task",
+                    "unread"
                   ],
                   "additionalProperties": false
                 }
