@@ -16,11 +16,12 @@ import { addedLine, builtIn, makeWriteTools, openLines, refusedLines } from "./c
 import { redactDeep, redactMessage, redactText } from "./secret-guard.js";
 import { utcDay } from "./spend.js";
 
-/** The most model calls one turn makes; a turn still asking for tools after them stores nothing. */
-export const CHAT_MAX_STEPS = 6;
-export const CHAT_MAX_TOKENS = 1024;
+/** The output tokens of one chat model call; a call without usage counts this many toward the turn's budget. */
+export const CHAT_MAX_TOKENS = 4096;
+/** The tokens (input plus output of its calls and summaries) a turn spends before it stops on too_many_steps. */
+export const CHAT_TURN_TOKEN_BUDGET = 300000;
 /** The model class a chat turn calls: chat.mode names its model. */
-export const CHAT_MODEL_CLASS = "cheap";
+export const CHAT_MODEL_CLASS = "standard";
 
 /** A provider answer that did not end as the turn's failure, with the provider's error text when it is clean. */
 async function modelFailure(scanner: EgressScanner, stop: "max_tokens" | "refused" | "error", text: string): Promise<ChatTurnResult> {
@@ -44,7 +45,7 @@ export const toLLM = ({ role, content, tool_calls, tool_call_id, images }: LLMMe
 });
 
 /**
- * The step loop of a turn (chatTurn and continueChatTurn): at most CHAT_MAX_STEPS model calls on `before` and `turn`,
+ * The step loop of a turn (chatTurn and continueChatTurn): model calls on `before` and `turn` until the turn's tokens reach CHAT_TURN_TOKEN_BUDGET,
  * pushing each new message onto `turn`, then the turn's spend row under `spend_key`. Stopped on too_many_steps or
  * model_cut_off with `continues` not null, the result carries the trajectory (`turn` without images). Stores no message.
  */
@@ -90,11 +91,16 @@ export async function runSteps(
   const summaries = new Map<number, string>();
   // The rejected reply and the feedback on it, for the next call only; undefined until the turn's one retry.
   let feedback: LLMMessage[] | undefined;
-  const spent = (u: LLMResponse["usage"]): void => {
+  const spent = (u: LLMResponse["usage"] | undefined): void => {
+    if (!u) {
+      usage.tokens += CHAT_MAX_TOKENS;
+      usage.cost_usd = null;
+      return;
+    }
     usage.tokens += u.input_tokens + u.output_tokens;
     usage.cost_usd = usage.cost_usd === null || u.cost_usd === null ? null : usage.cost_usd + u.cost_usd;
   };
-  for (let step = 0; step < CHAT_MAX_STEPS; step++) {
+  while (usage.tokens < CHAT_TURN_TOKEN_BUDGET) {
     if (signal?.aborted) {
       result = stopped;
       break;
@@ -117,7 +123,8 @@ export async function runSteps(
       result = stopped;
       break;
     }
-    spent(r.usage);
+    // A main call that reports no tokens counts as CHAT_MAX_TOKENS, so the budget always runs out.
+    spent(r.usage && r.usage.input_tokens + r.usage.output_tokens > 0 ? r.usage : undefined);
     if (signal?.aborted) {
       result = stopped;
       break;
@@ -137,7 +144,7 @@ export async function runSteps(
       const invented = await inventedIds(r.text, known, d.store);
       if (invented.length === 0) stream?.flush();
       else if (stream?.wrote()) onText?.("\n\n");
-      if (invented.length > 0 && feedback === undefined && step < CHAT_MAX_STEPS - 1) {
+      if (invented.length > 0 && feedback === undefined) {
         feedback = [{ role: "assistant", content: r.text }, { role: "user", content: inventedIdFeedback(invented) }];
         // A turn that made a write makes no more in its retry, so none is made twice.
         if (turn.some((m) => m.tool_calls?.some((c) => writes.some((w) => w.tool.descriptor.name === c.name)))) writes = [];

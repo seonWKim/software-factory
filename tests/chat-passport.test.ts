@@ -4,7 +4,7 @@
 // database and a fixed key); the chat's tools and the model are fakes, no live model call.
 
 import { describe, expect, it } from "vitest";
-import { CHAT_MAX_STEPS } from "../src/core/chat-agent.js";
+import { CHAT_TURN_TOKEN_BUDGET } from "../src/core/chat-agent.js";
 import { ChatToolBroker, type ChatTool, chatCallContext } from "../src/core/chat-agent-tools.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
@@ -141,7 +141,7 @@ describe("chat.send and chat.continue", () => {
   });
 
   it("a continued turn's tool calls carry a passport of the same chat session", async () => {
-    const { post, seen } = await api([...Array.from({ length: CHAT_MAX_STEPS + 1 }, (_, i) => listAreas(`c${i}`)), { text: "Done." }]);
+    const { post, seen } = await api([...[{ ...listAreas("c0"), usage: { input_tokens: CHAT_TURN_TOKEN_BUDGET, output_tokens: 0, cost_usd: 0 } }, listAreas("c1")], { text: "Done." }]);
     const sent = await post("send", { text: "Areas?" });
     expect(sent.reason).toBe("too_many_steps");
     const value = await post("continue", { turn_id: sent.turn_id });

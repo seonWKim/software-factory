@@ -11,7 +11,7 @@ import { readFeatureMap } from "../src/api/feature-map.js";
 import { buildRegistry, declare } from "../src/api/registry.js";
 import { object, string } from "../src/api/schema.js";
 import type { ChatImage } from "../src/shared/stores/attachments.js";
-import { CHAT_MAX_STEPS, type ChatDeps, chatTurn } from "../src/core/chat-agent.js";
+import { CHAT_MAX_TOKENS, CHAT_TURN_TOKEN_BUDGET, type ChatDeps, chatTurn } from "../src/core/chat-agent.js";
 import { type ChatTool, ChatToolBroker, featureMapTools } from "../src/core/chat-agent-tools.js";
 import { CHAT_INVENTED_ID_NOTE } from "../src/core/chat-reply.js";
 import { chatTimer } from "../src/core/chat-timing.js";
@@ -526,12 +526,71 @@ describe("chatTurn", () => {
     const { d, store } = await turnDeps(scripted([{ text: "", stop_reason: "error", usage: { input_tokens: 1, output_tokens: 0, cost_usd: null } }]));
     try {
       expect(await chatTurn(d, "s1", "Hi")).toEqual({ ok: false, reason: "model_error" });
-      const loop = scripted(Array.from({ length: 20 }, () => ({ text: "", tool_calls: [call("list_areas", {})] })));
+      const loop = scripted(Array.from({ length: 20 }, () => ({ text: "", tool_calls: [call("list_areas", {})], usage: { input_tokens: CHAT_TURN_TOKEN_BUDGET / 4, output_tokens: 0, cost_usd: 0 } })));
       expect(await chatTurn({ ...d, llm: loop }, "s2", "Hi")).toMatchObject({ ok: false, reason: "too_many_steps" });
       expect(await store.listChatMessages("s1")).toEqual([]);
       expect(await store.listChatMessages("s2")).toEqual([]);
       const spend = await store.listChatSpendBetween("2026-11-26", "2026-11-26");
       expect(spend.find((s) => s.session_id === "s1")).toMatchObject({ cost_usd: null, tokens: 1 });
+    } finally {
+      await store.close();
+    }
+  });
+
+  it("calls the standard class with CHAT_MAX_TOKENS, and answers after 8 tool calls under the token budget", async () => {
+    const steps: Step[] = [...Array.from({ length: 8 }, () => ({ text: "", tool_calls: [call("list_areas", {})] })), { text: "Done." }];
+    const llm = scripted(steps);
+    const { d, store } = await turnDeps(llm);
+    try {
+      expect(await chatTurn(d, "s1", "Hi")).toMatchObject({ ok: true, reply: "Done." });
+      expect(llm.seen).toHaveLength(9);
+      expect(llm.seen.every((r) => r.model_class === "standard" && r.max_tokens === CHAT_MAX_TOKENS)).toBe(true);
+      expect(CHAT_MAX_TOKENS).toBe(4096);
+    } finally {
+      await store.close();
+    }
+  });
+
+  it("stops before a call once its tokens reach the budget, keeping its trajectory", async () => {
+    const usage = { input_tokens: CHAT_TURN_TOKEN_BUDGET - 10, output_tokens: 10, cost_usd: 0 };
+    const llm = scripted([{ text: "", tool_calls: [call("list_areas", {})], usage }, { text: "never asked" }]);
+    const { d, store } = await turnDeps(llm);
+    try {
+      const r = await chatTurn(d, "s1", "Hi");
+      expect(r).toMatchObject({ ok: false, reason: "too_many_steps" });
+      expect(llm.seen).toHaveLength(1);
+      expect(!r.ok && r.trajectory?.messages.map((m) => m.role)).toEqual(["user", "assistant", "tool"]);
+    } finally {
+      await store.close();
+    }
+  });
+
+  it("summarizes a long session on the cheap class while the turn's call stays on the standard class", async () => {
+    const llm = scripted([{ text: "The owner asked about runs." }, { text: "Here." }]);
+    const { d, store } = await turnDeps(llm);
+    try {
+      const long = Array.from({ length: 80 }, (_, seq) => ({ seq, role: seq % 2 ? "assistant" : "user", content: `${seq} ${"x".repeat(1500)}` }) as const);
+      expect(await store.appendChatMessages("s1", long)).toBe(true);
+      expect(await chatTurn(d, "s1", "the current question")).toMatchObject({ ok: true, reply: "Here." });
+      expect(llm.seen.filter((r) => !r.tools).map((r) => r.model_class)).toEqual(["cheap"]);
+      expect(llm.seen.filter((r) => r.tools).map((r) => r.model_class)).toEqual(["standard"]);
+    } finally {
+      await store.close();
+    }
+  });
+
+  it.each([
+    ["reports no usage", undefined],
+    ["reports usage that sums to zero", { input_tokens: 0, output_tokens: 0, cost_usd: 0 }],
+  ])("counts CHAT_MAX_TOKENS for a call that %s, so the turn ends with an unknown cost", async (_name, usage) => {
+    const step = { text: "", tool_calls: [call("list_areas", {})], usage } as unknown as Step;
+    const llm = scripted(Array.from({ length: 200 }, () => step));
+    const { d, store } = await turnDeps(llm);
+    try {
+      expect(await chatTurn(d, "s1", "Hi")).toMatchObject({ ok: false, reason: "too_many_steps" });
+      expect(llm.seen).toHaveLength(Math.ceil(CHAT_TURN_TOKEN_BUDGET / CHAT_MAX_TOKENS));
+      const spend = await store.listChatSpendBetween("2026-11-26", "2026-11-26");
+      expect(spend.find((s) => s.session_id === "s1")).toMatchObject({ cost_usd: null });
     } finally {
       await store.close();
     }
@@ -847,13 +906,6 @@ describe("chatTurn: ids in a reply", () => {
     expect(r).toMatchObject({ ok: true, reply: CHAT_INVENTED_ID_NOTE });
     expect(seen).toHaveLength(2);
     expect(stored.map((m) => m.content)).toEqual(["Hi", CHAT_INVENTED_ID_NOTE]);
-  });
-
-  it("a miss on the turn's last call answers the note: never more than CHAT_MAX_STEPS calls", async () => {
-    const steps: Step[] = [...Array.from({ length: CHAT_MAX_STEPS - 1 }, () => ({ text: "", tool_calls: [read] })), { text: "wi_fake1" }, { text: "wi_real1" }];
-    const { r, seen } = await turnOf(steps, "Hi");
-    expect(r).toMatchObject({ ok: true, reply: CHAT_INVENTED_ID_NOTE });
-    expect(seen).toHaveLength(CHAT_MAX_STEPS);
   });
 
   it("after a write, the added task's id passes; the retry offers no write and runs none, and the note still names the task", async () => {

@@ -85,7 +85,7 @@ describe("the eval runner", () => {
     expect(firsts.map((r) => r.messages.length)).toEqual(QUESTIONS.map((q) => (readFor(q.question) === null ? 1 : 3)));
     expect(firsts.map((r) => r.messages[0]!.content)).toEqual(QUESTIONS.map((q) => q.question));
     for (const r of ask.seen) {
-      expect(r.model_class).toBe("cheap");
+      expect(r.model_class).toBe("standard");
       const asked = QUESTIONS.find((q) => q.question === r.messages[0]!.content)!;
       const names = r.tools!.map((t) => t.name);
       if (asked.writes === undefined) expect(names).toEqual(CHAT_TOOLS);
