@@ -245,7 +245,7 @@ export function ImportDialog({ start, token, onDone, onClose }: { start: "skills
       <div className="flex flex-col gap-4 sm:flex-row">
         <Panel />
         <div className="flex min-w-0 flex-1 flex-col gap-3">
-          <p className={SUB_TITLE}>{t("import.step", { n: step })}</p>
+          <p className={SUB_TITLE}>{step === 5 ? t("import.step") : t("plugins.importStep", { n: step })}</p>
           <h2 className={CARD_TITLE}>{t(head.title)}</h2>
           <p className="text-sm text-pretty text-text-2">{t(head.line)}</p>
           {body()}
