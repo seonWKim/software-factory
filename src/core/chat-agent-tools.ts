@@ -1,6 +1,6 @@
 // The chat's tools (design 04-chat-agent): the chat's own ToolBroker, serving read-only tools only, the four
-// feature-map read tools, call_feature and page_capture (pages.capture's picture, which call_feature refuses; only
-// turnRunner's broker serves it, never the eval's), and the chat's four writes, add_task, plugins_import,
+// feature-map read tools, call_feature and page_capture (chat-tool-call.ts: pages.capture's picture, which
+// call_feature refuses; only turnRunner's broker serves it, never the eval's), and the chat's four writes, add_task, plugins_import,
 // suggestion_answer and computer_goal (chat-computer-goal.ts), which chatTurn
 // calls itself (never through the broker). Each feature-map tool wraps the feature map (src/api/feature-map.ts, design
 // 09-api-registry) through an injected reader, so the tools come from the registry's declarations and no list of
@@ -33,7 +33,7 @@ import { COMMAND_TABLE, type TableCommand } from "../shared/command-table.js";
 import { parseQuickAdd } from "./quick-add.js";
 import { ProjectRefused, taskBody } from "./tasks.js";
 import { isRecord } from "../shared/is-record.js";
-import { SCREENSHOT_SIZES, SCREENSHOT_THEMES } from "../shared/screenshots.js";
+import { PAGES_CAPTURE, PAGE_CAPTURE, callError } from "./chat-tool-call.js";
 import { CALL_FEATURE_MAX_CHARS, CALL_FEATURE_ROWS, trimResult } from "./trim-result.js";
 
 /** The feature map's answer for a path under /api/v1/feature-map/ (readFeatureMap over a registry), else null. */
@@ -137,9 +137,6 @@ export function featureMapTools(read: FeatureMapReader): ChatTool[] {
   ];
 }
 
-/** A caller's status as the tool's error code. */
-const callError = (status: number): string => (status === 404 ? "not_found" : status === 405 ? "not_get" : status === 400 ? "bad_input" : "refused");
-
 /** call_feature: one GET capability's live answer, by id and input, trimmed; any refusal is `ok: false` with its text. `now` is the chat's clock. */
 export function callFeatureTool(callFeature: FeatureCaller, now: () => Date): ChatTool {
   return {
@@ -175,51 +172,6 @@ export function callFeatureTool(callFeature: FeatureCaller, now: () => Date): Ch
       const content = trimResult({ id }, r.value, now(), fields);
       if (content === null) return { ok: false, error_code: "too_large", message: `too_large: ${id}'s answer is over ${CALL_FEATURE_MAX_CHARS} characters with no list to cut; narrow its input.` };
       return { ok: true, content };
-    },
-  };
-}
-
-/** The capability page_capture calls, and the chat tool's name. */
-export const PAGES_CAPTURE = "pages.capture";
-export const PAGE_CAPTURE = "page_capture";
-
-/** The picture a page_capture result carries: the step loop sends it to the model as image input and keeps only its name. */
-export interface ToolPicture { name: string; media_type: "image/png"; data: string }
-
-/**
- * page_capture: one fresh PNG of a dashboard page on this computer (pages.capture through the chat's GET caller), as
- * text naming it plus the picture, which the step loop scans and sends to the model beside the owner's images.
- */
-export function pageCaptureTool(callFeature: FeatureCaller): ChatTool {
-  const widths = SCREENSHOT_SIZES.map((s) => s.width);
-  return {
-    name: PAGE_CAPTURE,
-    read_only: true,
-    description: "Takes one fresh picture of a page of the owner's dashboard on this computer, to compare it with a mockup or picture the owner sent: "
-      + "the picture comes after the tool results as an image. page is a dashboard page path such as tasks, tasks?tab=work, health or settings, never a URL; "
-      + `width ${widths.join(" or ")}; theme ${SCREENSHOT_THEMES.join(" or ")}. Answer the differences as a list, one per line.`,
-    input_schema: {
-      type: "object",
-      properties: {
-        page: { type: "string", description: "The page path under /app/, such as tasks or tasks?tab=work." },
-        width: { type: "integer", enum: widths, description: "The window width in CSS pixels." },
-        theme: { type: "string", enum: [...SCREENSHOT_THEMES], description: "The colour theme." },
-      },
-      required: ["page", "width", "theme"],
-      additionalProperties: false,
-    },
-    async call(args) {
-      const page = isRecord(args) && typeof args.page === "string" ? args.page : null;
-      if (page === null) return { ok: false, error_code: "bad_args", message: "page must be a dashboard page path" };
-      const { width, theme } = args as { width?: unknown; theme?: unknown };
-      const r = await callFeature(PAGES_CAPTURE, { page, width, theme });
-      if (r.status !== 200) {
-        const error = isRecord(r.value) && typeof r.value.error === "string" ? r.value.error : `${PAGES_CAPTURE} answered ${r.status}`;
-        return { ok: false, error_code: callError(r.status), message: error };
-      }
-      const v = r.value as { png: string; width: number; theme: string };
-      const picture: ToolPicture = { name: `page-${page.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "") || "floor"}-${v.width}-${v.theme}.png`, media_type: "image/png", data: v.png };
-      return { ok: true, content: { page, width: v.width, theme: v.theme, picture } };
     },
   };
 }

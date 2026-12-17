@@ -6,7 +6,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CHAT_TURN_TOKEN_BUDGET, type ChatDeps, chatTurn } from "../src/core/chat-agent.js";
-import { ChatToolBroker, type FeatureCaller, PAGE_CAPTURE, chatToolsOf, pageCaptureTool } from "../src/core/chat-agent-tools.js";
+import { ChatToolBroker, type FeatureCaller, chatToolsOf } from "../src/core/chat-agent-tools.js";
+import { PAGE_CAPTURE, pageCaptureTool } from "../src/core/chat-tool-call.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { LLMProvider, LLMRequest, LLMResponse, LLMToolCall } from "../src/shared/llm-provider.js";

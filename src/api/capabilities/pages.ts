@@ -13,8 +13,11 @@ import { SCREENSHOT_SIZES, SCREENSHOT_THEMES, type RunExec } from "../../shared/
 import { type Declared, declare, refuse } from "../registry.js";
 import { bytes, integer, object, oneOf, string } from "../schema.js";
 
-/** The factory checkout this server runs from: the capture script, the sidebar list and the config are read there. */
-const CHECKOUT = fileURLToPath(new URL("../../../", import.meta.url));
+/**
+ * The factory checkout this server runs from: the capture script, the sidebar list and the config are read there.
+ * Resolved at the call, not at load: under a browser-like test environment this module's URL is not a file URL.
+ */
+const checkout = (): string => fileURLToPath(new URL("../../../", import.meta.url));
 
 /** The longest one capture may take, Chrome's start included. */
 const CAPTURE_TIMEOUT_MS = 120_000;
@@ -41,7 +44,7 @@ async function dashboardUrl(): Promise<string> {
   const [{ uiPort }, { CONFIG_FILE }] = await Promise.all([import("../../config-values.js"), import("../../load-config.js")]);
   let ui: unknown;
   try {
-    ui = (JSON.parse(await readFile(join(CHECKOUT, CONFIG_FILE), "utf8")) as { ui?: unknown }).ui;
+    ui = (JSON.parse(await readFile(join(checkout(), CONFIG_FILE), "utf8")) as { ui?: unknown }).ui;
   } catch {
     ui = undefined;
   }
@@ -66,7 +69,7 @@ export const PAGES: readonly Declared[] = [
       const [{ CaptureUnavailable, capturePages }, { chromeBrowser }] = await Promise.all([import("../../shared/screenshots.js"), import("../../shared/chrome-browser.js")]);
       let pagesTs: string;
       try {
-        pagesTs = await readFile(join(CHECKOUT, "web/src/pages.ts"), "utf8");
+        pagesTs = await readFile(join(checkout(), "web/src/pages.ts"), "utf8");
       } catch {
         return refuse(503, "The checkout has no web/src/pages.ts: no page can be captured.");
       }
@@ -76,7 +79,7 @@ export const PAGES: readonly Declared[] = [
       const browser = chromeBrowser(process.env, { dashboard: await dashboardUrl(), only });
       const signal = AbortSignal.timeout(CAPTURE_TIMEOUT_MS);
       try {
-        const session = await browser.open(hostExec(CHECKOUT), signal);
+        const session = await browser.open(hostExec(checkout()), signal);
         try {
           const page = session.pages.find((p) => p.path === i.page && p.open === undefined);
           if (!page) return refuse(503, `The capture script lists no page ${i.page}.`);
