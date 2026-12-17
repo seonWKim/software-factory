@@ -35,7 +35,7 @@
 import { NO_HOOKS, RunFailure, failingTestNames, gitIdentity } from "../../support.js";
 import type { Worker } from "../../runner.js";
 import { DEFAULT_TIMEOUTS, defineRunKind, type RunCall } from "../../run-kind.js";
-import { cachedInstall } from "../../install-cache.js";
+import { cachedInstall } from "../../../shared/install-cache.js";
 import { type NodeChoice, chooseNode, offNode, onNode, projectNode } from "./node-version.js";
 import { checkJdk, projectJdk } from "./jdk-version.js";
 import { installKept } from "./kept-install.js";

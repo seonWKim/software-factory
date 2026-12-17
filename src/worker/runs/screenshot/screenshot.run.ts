@@ -6,7 +6,7 @@
 // Chrome or a failed capture is a result: the captures it has and a reason, never a run failure, so the item is not
 // held. The controller then queues the screenshot review on what it stored.
 
-import { cachedInstall } from "../../install-cache.js";
+import { cachedInstall } from "../../../shared/install-cache.js";
 import type { Worker } from "../../runner.js";
 import { DEFAULT_TIMEOUTS, type RunCall, type RunKindDescriptor, defineRunKind } from "../../run-kind.js";
 import { chromeBrowser } from "../../../shared/chrome-browser.js";
