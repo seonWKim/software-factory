@@ -42,7 +42,8 @@ export const STATUS: Record<ItemPhase, WorkStatus> = {
   person_wait: "needs_human",
 };
 
-/** The item's status, from its phase (shared/phase.ts). */
-export function statusOf(it: PhaseInput): WorkStatus {
+/** The item's status, from its phase (shared/phase.ts). `changes_nothing`: its plan changes no file, so no approval can happen: needs human. */
+export function statusOf(it: PhaseInput, changes_nothing = false): WorkStatus {
+  if (changes_nothing) return "needs_human";
   return STATUS[phaseOf(it)];
 }
