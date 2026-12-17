@@ -60,6 +60,7 @@ export function alarmText(a: Alert): string {
   if (a.pattern === "host_process_memory") return `Alarm: the program ${a.pattern_key.slice("host_process_memory:".length)} holds too much memory or keeps growing; restart it, or close it if you do not need it`;
   if (a.pattern === "main_checks") return `Alarm: ${a.pattern_key.slice("main_checks:".length)} is not passing its checks on GitHub; nothing is stopped, but it needs a fix`;
   if (a.pattern === "ci_rerun_failed") return "Alarm: an item's cancelled CI jobs could not be rerun; it waits on its checks with no loop counted";
+  if (a.pattern === "run_stalled") return `Alarm: a run has made no progress for ${a.count} minutes; it is still running, so look at it or cancel it`;
   if (a.pattern === "session_idle") return `Alarm: your session has held waiting work for ${a.count} hour${a.count === 1 ? "" : "s"} with no new commit; release it so the work can start, or commit to keep it`;
   return `Alarm: the factory restarted ${a.count} times in ${RESTART_WINDOW_MS / 60_000} minutes`;
 }
@@ -250,7 +251,7 @@ export function alarmsFor(open: readonly Alert[], it: WorkItem, runs: readonly R
     // A cancelled-jobs rerun that failed names its item in its key (design 05-ci-gate, Cancelled checks).
     if (a.pattern === "ci_rerun_failed") return a.pattern_key.startsWith(`ci_rerun_failed:${it.id}:`);
     // A stop of auto mode, a dead letter, a spend alert, red main, a skill draft limit, a held skill version, the coordinator limit, a failed chat check, a host memory alarm, main failing on GitHub, an audit sample or an idle session holds up no run of the item: Needs you shows the alarm.
-    if (a.pattern === "auto_stopped" || a.pattern === "dead_letter" || a.pattern === "spend_budget" || a.pattern === "red_main" || a.pattern === "skill_draft_limit" || a.pattern === "skill_version_gate" || a.pattern === "coordinator_limit" || a.pattern === "chat_eval_failed" || a.pattern === "host_swap" || a.pattern === "host_process_memory" || a.pattern === "main_checks" || a.pattern === "audit_sample" || a.pattern === "session_idle") return false;
+    if (a.pattern === "auto_stopped" || a.pattern === "dead_letter" || a.pattern === "spend_budget" || a.pattern === "red_main" || a.pattern === "skill_draft_limit" || a.pattern === "skill_version_gate" || a.pattern === "coordinator_limit" || a.pattern === "chat_eval_failed" || a.pattern === "host_swap" || a.pattern === "host_process_memory" || a.pattern === "main_checks" || a.pattern === "audit_sample" || a.pattern === "session_idle" || a.pattern === "run_stalled") return false;
     if (last === null || Date.parse(last.finished_at!) < Date.parse(a.created_at) - ALERT_DEDUPE_MS) return false;
     if (a.pattern === "repeated_error") return last.outcome?.status === "failed" && last.outcome.error_code === a.error_code;
     return (MODEL_RUN_KINDS as readonly string[]).includes(last.kind) && runTokenCount(last) === 0;

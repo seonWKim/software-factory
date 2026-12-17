@@ -31,18 +31,11 @@ import type { ChildRestart } from "../shared/updater.js"; import { ALERT_DEDUPE_
 export const RESTART_WINDOW_MS = 30 * 60_000;
 /** A recurring pattern counts its new failures over this long, and re-raises at most once per this long. */
 export const RERAISE_WINDOW_MS = 3_600_000;
-/**
- * A filed item not in the store yet counts as open this long after its filing. Intake takes a filed item in at its
- * next poll, so one still missing after this never will be: filed without the intake label, refused, or closed
- * before intake read it. Read from the filing's time alone: no forge call.
- */
+/** A filed item not in the store yet counts as open this long after its filing; one still missing after this never will be (no intake label, refused, or closed). No forge call. */
 export const FILED_INTAKE_MS = 3_600_000;
 /** The newest alerts a re-raise reads for a pattern's last alert and last re-raise: far more than one hour stores. */
 const ALERTS_READ = 100;
-/**
- * The error code of a run the pack grant check refused (the worker's PACK_TOOL_REFUSED, src/packs/pack-grants.ts).
- * Named here because src/core imports nothing outside it.
- */
+/** The error code of a run the pack grant check refused (the worker's PACK_TOOL_REFUSED); named here because src/core imports nothing outside it. */
 const PACK_TOOL_REFUSED = "pack_tool_refused";
 /** The key prefix of a grant refusal's alert; the improver's pattern key follows. */
 export const GRANT_REFUSED_PREFIX = "grant_refused:";
@@ -64,7 +57,7 @@ interface SpendBudgets {
 /** The shares of a budget, in percent, that alert once each per period. */
 const SPEND_THRESHOLDS = [80, 100] as const;
 /** Longer than the longest period: the key names its period, so the dedupe only has to outlast it. */
-const SPEND_DEDUPE_MS = 8 * DAY_MS; /** The idle-session alert's: its key names the session run, so one per run. */ const SESSION_IDLE_DEDUPE_MS = 8 * DAY_MS;
+const SPEND_DEDUPE_MS = 8 * DAY_MS; /** The idle-session alert's: its key names the session run, so one per run. */ const SESSION_IDLE_DEDUPE_MS = 8 * DAY_MS; /** The run-stall alert's: its key names the run and its last progress stamp, so one per stall. */ const RUN_STALL_DEDUPE_MS = 8 * DAY_MS;
 
 /** A pattern the detector found, before its detail is scanned and stored. */
 interface AlarmFinding {
@@ -152,11 +145,7 @@ const isStall = (r: Run) => r.outcome?.status === "failed" && r.outcome.error_co
 /** A failed run no person acts on (design 05-alarms): an abandoned interactive run (2026-11-23), the factory's version-switch stop (2026-12-05). */
 const notAFailure = (r: Run) => r.outcome?.status === "failed" && (r.outcome.error_code === CODE_VERSION_RESTART || (r.kind === INTERACTIVE && r.outcome.error_code === SESSION_ABANDONED));
 
-/**
- * The stall runs of `runs` that followed a recorded host sleep (`sleptRuns`, the improver's rule), which the repeated-error
- * check leaves out. Host sleeps are read only for a stall pattern with at least `threshold` runs, so a poll with no such
- * pattern reads none.
- */
+/** The stall runs of `runs` that followed a recorded host sleep (`sleptRuns`), which the repeated-error check leaves out. Host sleeps are read only for a stall pattern with at least `threshold` runs. */
 async function sleptStalls(store: Pick<FactoryStore, "listHostSleeps">, runs: readonly Run[], threshold: number): Promise<Set<RunId>> {
   const slept = new Set<RunId>();
   const { groups, patterns } = groupFailures(runs);
@@ -196,7 +185,7 @@ interface AlarmDeps {
   store: Pick<
     FactoryStore,
     "listRunsFinishedWithin" | "listRunsFinishedBetween" | "recordAlert" | "listAlerts" | "getFiledPattern" | "pauseClaims" | "getWorkItemBySource" | "listStateChanges"
-    | "listHostSleeps" | "listAlertDismissals" | "listSessionHolds"
+    | "listHostSleeps" | "listAlertDismissals" | "listSessionHolds" | "listRunningProgress"
   >;
   /** The newest commit time in a session run's folder (design 05-alarms, idle session). Absent, or null: the session's start is used. */
   lastCommit?: (run: SessionHold) => Promise<Timestamp | null>;
@@ -217,33 +206,30 @@ interface AlarmDeps {
  * One alarm step: reads the runs finished inside the window and the restart list, and stores each pattern found
  * unless it alerted within ALERT_DEDUPE_MS. A detail the egress scanner flags is dropped; the code and count stay.
  * A new zero-token alert starts the model_stall pause, first probe after `probe_interval_ms`; a new repeated-error
- * alert holds the items it hit (`hold`), so the failing items wait for a person and auto mode goes on. Each recurring
- * pattern re-raises first (`reraise`), then each failed run of an open filed pattern holds its item (`holdFiled`), then
- * each pack grant refusal holds its item and alerts (`holdRefused`). The new alert, the re-raise and the filed-pattern
- * hold leave out stalls that followed a host sleep (`sleptStalls`) and the runs no person acts on (`notAFailure`). Returns the alerts this call stored. Safe to run
- * twice and on several replicas at once: the store's conditional insert dedupes.
+ * alert holds the items it hit (`hold`). Each recurring pattern re-raises first (`reraise`), then each failed run of an
+ * open filed pattern holds its item (`holdFiled`), then each pack grant refusal holds its item and alerts (`holdRefused`).
+ * The new alert, the re-raise and the filed-pattern hold leave out stalls that followed a host sleep (`sleptStalls`) and
+ * the runs no person acts on (`notAFailure`). Returns the alerts this call stored. Safe to run twice and on several replicas.
  */
-export async function alarmStep(d: AlarmDeps, settings: AlarmSettings & { probe_interval_ms: number; spend?: SpendBudgets; session_idle_hours?: number }): Promise<Alert[]> {
+export async function alarmStep(d: AlarmDeps, settings: AlarmSettings & { probe_interval_ms: number; spend?: SpendBudgets; session_idle_hours?: number; stall_minutes?: number }): Promise<Alert[]> {
   const now = d.clock.now();
   const span = Math.max(settings.alarm_window_minutes * 60_000, RERAISE_WINDOW_MS);
   const runs = await d.store.listRunsFinishedWithin(span);
   const restarts = d.restarts ? await d.restarts() : [];
-  // A dismissal older than every run read here (and every restart, RESTART_WINDOW_MS) leaves out none of them.
   const dismissed = await dismissalsSince(d.store, now.getTime() - span);
   const skip = await sleptStalls(d.store, runs, settings.alarm_repeat_count);
   const counted = runs.filter((r) => !skip.has(r.id) && !notAFailure(r));
-  // Before this step's own alerts, so a pattern's new 6-hour alert never hides the re-raise it is due.
   const stored = await reraise(d, counted, now, settings.alarm_repeat_count, dismissed);
   await holdFiled(d, counted, now);
   stored.push(...(await holdRefused(d, runs, now, dismissed)));
   if (settings.session_idle_hours !== undefined) stored.push(...(await sessionIdleStep(d, now, settings.session_idle_hours)));
+  if (settings.stall_minutes !== undefined) stored.push(...(await runStallStep(d, now, settings.stall_minutes)));
   for (const { held, ...f } of detectAlarms({ runs, restarts, now, settings, skip, dismissed })) {
     // G5: alerts reach the status page, so the detail is scanned as UI text, never stored unscanned.
     const scan = await d.scanner.scan("ui", f.detail);
     const r = await d.store.recordAlert({ ...f, detail: scan.clean ? f.detail : null }, ALERT_DEDUPE_MS);
     if (!r.created) continue;
     stored.push(r.alert);
-    // The code and count only: the detail stays in the store, where the UI reads it.
     d.log.warn(`alarm: ${f.pattern}`, { alert_id: r.alert.id, error_code: f.error_code, count: f.count });
     // Only the replica whose insert created the alert holds; the hold is a conditional transition besides.
     if (held && d.hold) await d.hold({ pattern_key: held.pattern_key, work_item_ids: await unheld(d, held.runs, held.pattern_key, null) });
@@ -256,19 +242,36 @@ export async function alarmStep(d: AlarmDeps, settings: AlarmSettings & { probe_
   return stored;
 }
 
+/** Scans a step's detail as UI text, stores one alert through the conditional insert, logs it when this call created it (G5). */
+async function recordScanned(d: AlarmDeps, a: NewAlert, dedupe: number, extra: Record<string, unknown>, out: Alert[]): Promise<void> {
+  const clean = a.detail === null || (await d.scanner.scan("ui", a.detail)).clean;
+  const r = await d.store.recordAlert({ ...a, detail: clean ? a.detail : null }, dedupe);
+  if (r.created) out.push(r.alert), d.log.warn(`alarm: ${a.pattern}`, { alert_id: r.alert.id, count: a.count, ...extra });
+}
+
 /** Each open session holding queued runs, idle since the later of its last commit (`lastCommit`) and its start for `hours` or more: one `session_idle` alert per session run, counted in whole hours (design 05-alarms). */
 async function sessionIdleStep(d: AlarmDeps, now: Date, hours: number): Promise<Alert[]> {
   const stored: Alert[] = [];
   for (const s of await d.store.listSessionHolds()) {
     // The run folder starts on the base commit, older than the session: count from the later of the two.
     const commit = d.lastCommit ? await d.lastCommit(s) : null;
-    const since = Math.max(Date.parse(s.started_at), commit ? Date.parse(commit) : -Infinity);
-    const idle = (now.getTime() - since) / 3_600_000;
+    const idle = (now.getTime() - Math.max(Date.parse(s.started_at), commit ? Date.parse(commit) : -Infinity)) / 3_600_000;
     if (!(idle >= hours)) continue; // NaN (an unreadable time) alerts nothing
     const count = Math.floor(idle), detail = `the session on ${s.work_item_id} holds queued runs with no new commit for ${count} hour${count === 1 ? "" : "s"}`;
-    const clean = (await d.scanner.scan("ui", detail)).clean;
-    const r = await d.store.recordAlert({ pattern: "session_idle", pattern_key: `session_idle:${s.run_id}`, error_code: "session_idle", count, detail: clean ? detail : null }, SESSION_IDLE_DEDUPE_MS);
-    if (r.created) stored.push(r.alert), d.log.warn("alarm: session_idle", { alert_id: r.alert.id, run_id: s.run_id, count });
+    await recordScanned(d, { pattern: "session_idle", pattern_key: `session_idle:${s.run_id}`, error_code: "session_idle", count, detail }, SESSION_IDLE_DEDUPE_MS, { run_id: s.run_id }, stored);
+  }
+  return stored;
+}
+
+/** Each running run but an interactive session's (`session_idle` covers it), idle `minutes` or more since its last progress (its start when none): one `run_stalled` alert per stall, keyed on the run and that stamp. Alerts only: no hold, no pause (design 05-alarms). */
+async function runStallStep(d: AlarmDeps, now: Date, minutes: number): Promise<Alert[]> {
+  const stored: Alert[] = [];
+  for (const r of await d.store.listRunningProgress()) {
+    const stamp = r.last_progress_at ?? r.started_at;
+    const idle = stamp === null ? NaN : (now.getTime() - Date.parse(stamp)) / 60_000;
+    if (r.kind === INTERACTIVE || !(idle >= minutes)) continue; // NaN (an unreadable time) alerts nothing
+    const count = Math.floor(idle), detail = `run ${r.run_id} on item ${r.work_item_id} has made no progress for ${count} minutes; last tool: ${r.last_tool ?? "none"}`;
+    await recordScanned(d, { pattern: "run_stalled", pattern_key: `run_stalled:${r.run_id}:${stamp}`, error_code: "run_stalled", count, detail }, RUN_STALL_DEDUPE_MS, { run_id: r.run_id }, stored);
   }
   return stored;
 }
@@ -287,11 +290,10 @@ async function dismissalsSince(store: Pick<FactoryStore, "listAlertDismissals">,
 export const stopsAuto = (a: Pick<Alert, "pattern">): boolean => a.pattern === "child_restarts";
 
 /**
- * The spend budget check (design 06-spend): the known cost of the runs finished in the current UTC day and ISO
- * week (from Monday) against each budget set. Each threshold passed stores one `spend_budget` alert whose key
- * names the period, its start and the threshold (`spend:daily:2026-11-13:80`), so repeated steps, replicas and a
- * restarted controller store it once. Runs with no stored cost add nothing and are named in the detail. It only
- * alerts: no pause, hold or stop. Returns the alerts this call stored.
+ * The spend budget check (design 06-spend): the known cost of the runs finished in the current UTC day and ISO week
+ * (from Monday) against each budget set. Each threshold passed stores one `spend_budget` alert whose key names the
+ * period, its start and the threshold (`spend:daily:2026-11-13:80`), so repeats store it once. Runs with no stored
+ * cost add nothing and are named in the detail. It only alerts. Returns the alerts this call stored.
  */
 async function spendStep(d: Pick<AlarmDeps, "store" | "scanner" | "clock" | "log">, budgets: SpendBudgets): Promise<Alert[]> {
   const now = d.clock.now().getTime();
