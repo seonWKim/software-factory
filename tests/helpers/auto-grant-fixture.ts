@@ -71,7 +71,7 @@ export async function factory(implement: (n: number) => object, opts: FactoryOpt
   const comments = (key: string) => source.comments.filter((m) => m.marker.startsWith(`<!-- factory:${key}:`));
   const bodies = () => source.comments.map((m) => m.body);
   return {
-    store, log, step, approve, item, runs, changes, grants, comments, bodies, worker, controller,
+    store, clock, log, step, approve, item, runs, changes, grants, comments, bodies, worker, controller,
     get c() { return c; },
     restart: () => { c = controller(); },
     calls: () => calls,

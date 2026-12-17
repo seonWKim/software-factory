@@ -7,6 +7,7 @@ import { lockHash } from "../src/shared/kept-deps.js";
 import { type FolderEnd, MERGE_QUEUE_LANE, type SandboxHandle, type SandboxSpec } from "../src/shared/sandbox.js";
 import { pipeline } from "./helpers/harness.js";
 import { issue, system } from "./helpers/store.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 const LOCK = '{"lockfileVersion":3,"v":1}\n';
 
@@ -49,7 +50,7 @@ describe("merge check run: the merge queue's lane", () => {
       enqueue: { kind: "merge-check", idempotency_key: "mc-1", input },
     });
     if (!moved.ok) throw new Error("setup");
-    expect(await f.w1.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.w1.tick())).toBe(true);
     const outcome = (await f.runs(moved.item, "merge-check"))[0]!.outcome;
     return { specs, ends, commands, outcome };
   }

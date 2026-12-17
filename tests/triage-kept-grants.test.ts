@@ -5,6 +5,7 @@ import type { SourceEvent } from "../src/shared/source-adapter.js";
 import type { TriageOutput } from "../src/shared/outputs.js";
 import { alice, triageSpec } from "./helpers/fakes/config.js";
 import { pipeline } from "./helpers/harness.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // A re-triage keeps the paths granted earlier on the item (design 04-triage, 2026-12-13). Fakes only: sandbox, broker,
 // runner, source and auth; the SQLite store and controller are real.
@@ -16,7 +17,7 @@ import { pipeline } from "./helpers/harness.js";
 async function retriaged(granted: readonly string[], second: Partial<typeof triageSpec> = {}) {
   const f = await pipeline({ implement: () => ({ output: { summary: "", next_steps: "", spec_conflict: "criterion 1 needs another file" } }) });
   const it0 = await f.submit();
-  await f.w1.tick(); // triage
+  await requestThenTick(f.store, f.clock, () => f.w1.tick()); // triage
   await f.controller.tickRuns(); // spec auto-approved: implement queued
   if (granted.length > 0) {
     const grant: SourceEvent = { kind: "paths_requested", source: it0.source, comment_id: "901", requester: alice, note: granted.map((p) => `+${p}`).join(" ") };
