@@ -9,6 +9,7 @@ import { chatForm, commandFooter, commandState, commandsFor, helpReply, refusalT
 import { HealthMonitor } from "../src/ui/health.js";
 import { type ApiDeps, respond } from "../src/ui/server.js";
 import { plainRefusal } from "../web/src/api.js";
+import { en } from "../web/src/i18n/en.js";
 import { answersDetail, splitAnswers, storedAnswers } from "../src/shared/command-notes.js";
 import { NAMES_NO_ITEM } from "../src/impl/source/slack-notice-replies.js";
 import { UNLINKED } from "../src/impl/source/slack-commands.js";
@@ -253,7 +254,7 @@ describe("slack source: one help and refusal text (issue #528)", () => {
     for (const [surface, text] of table) expect({ surface, text }).toEqual({ surface, text: expect.stringContaining(want) });
     expect(stored).toBe(want);
     // The dashboard shows it as plain text; the stored row keeps the backticks.
-    expect(plainRefusal(stored)).toBe("/approve was not applied: the plan is not waiting for approval (the item is triaging).");
+    expect(plainRefusal("spec_not_waiting", stored)).toBe(en["refusal.spec_not_waiting"]);
     // The CLI and Slack refused before any write: no `cli:` row (Slack's go through the CLI's), only the others' rows.
     expect((await f.store.listCliCommandsAfter(0, 10)).filter((c) => c.key.startsWith("cli:"))).toEqual([]);
   });

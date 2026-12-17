@@ -20,7 +20,7 @@ export function MergeButton({ id, source, merge, replies = [], returned = null }
   const send = () => post("merge", "");
   const queued = mergeInFlight(merge);
   const reply = commandOutcome(replies, "merge", local.merge);
-  const back: Outcome = returned && reply?.tone !== "error" ? { tone: "error", text: plainRefusal(returned) } : null;
+  const back: Outcome = returned && reply?.tone !== "error" ? { tone: "error", text: plainRefusal("merge", returned) } : null;
   const outcome: Outcome = queued ? null : merge.enabled ? (back ?? reply) : { tone: "status", text: merge.reason ?? "" };
   // Merging… from the click until the controller's reply (handled or refused) arrives.
   const merging = merge.enabled && (busy || awaitsReply(outcome));

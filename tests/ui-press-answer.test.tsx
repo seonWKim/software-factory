@@ -62,7 +62,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const reply = (refusal: string | null) => ({ seq: 7, command: "retry", created_at: AT, handled_at: AT, refusal });
+const reply = (refusal: string | null) => ({ seq: 7, command: "retry", created_at: AT, handled_at: AT, refusal, refusal_code: refusal ? "over_cap_note" : null });
 function mount(ui: unknown) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(["/api/v1/items"], { items: [item] });
@@ -83,7 +83,7 @@ describe("a Needs you row's command the controller answers later", () => {
   it("a refused Retry says why on the row, and Retry can be pressed again", async () => {
     replies = [reply(REFUSAL)];
     const { row, shortcut } = await retry();
-    await waitFor(() => expect(within(row).getByRole("alert").textContent).toBe("/retry was not applied: the change is over its size limit."));
+    await waitFor(() => expect(within(row).getByRole("alert").textContent).toBe("The plan is over its size limit. Add a note with a new limit first."));
     expect(row.textContent).not.toContain("Sent, waiting…");
     expect(shortcut().disabled).toBe(false);
   });
@@ -106,14 +106,14 @@ describe("a Needs you row's command the controller answers later", () => {
 describe("Approve from ⌘K", () => {
   it("a refused Approve shows the refusal, not 'Approve sent'", async () => {
     item = { ...ITEM, blocked_reason: "too_large", commands: [cmd("approve")] };
-    postReply = { seq: 7, command: "approve", outcome: "refused", refusal: "`/approve` was not applied: only the owner may send this command.", state: { stage: "RUNNING", blocked_on: "human", blocked_reason: "too_large", phase: "x", label: null } };
+    postReply = { seq: 7, command: "approve", outcome: "refused", refusal_code: "not_allowed", refusal: "`/approve` was not applied: only the owner may send this command.", state: { stage: "RUNNING", blocked_on: "human", blocked_reason: "too_large", phase: "x", label: null } };
     const closed = vi.fn();
     mount(<SearchDialog navigate={() => undefined} onClose={closed} />);
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "approve" } });
     fireEvent.click(await screen.findByText(/^Approve.*Fix the build/));
     await waitFor(() => expect(closed).toHaveBeenCalled());
-    expect(document.querySelector("[data-toast]")!.textContent).toBe("/approve was not applied: only the owner may send this command.");
+    expect(document.querySelector("[data-toast]")!.textContent).toBe("Not sent: /approve was not applied: only the owner may send this command.");
   });
 });
 
@@ -124,7 +124,7 @@ describe("the chat's decision card", () => {
     replies = [reply(REFUSAL)];
     mount(<ChatDecision item="wi_1" token="tok" />);
     await press();
-    await waitFor(() => expect(document.querySelector("[data-chat-decision]")!.textContent).toContain("/retry was not applied: the change is over its size limit."));
+    await waitFor(() => expect(document.querySelector("[data-chat-decision]")!.textContent).toContain("The plan is over its size limit. Add a note with a new limit first."));
   });
 
   it("Reject with an empty reply box asks for the reason in its dialog, and sends it", async () => {
@@ -156,7 +156,7 @@ describe("the chat's Confirm", () => {
   it("a confirmed write the factory refused says it did not run and why", async () => {
     heldResult = { state: "refused", reason: "only the owner may send this command." };
     mount(held("confirmed"));
-    expect((await screen.findByRole("alert")).textContent).toBe("This did not run: only the owner may send this command. Ask again if you still want it.");
+    expect((await screen.findByRole("alert")).textContent).toBe("This did not run: The factory did not make this change. Ask again if you still want it.");
     expect(document.body.textContent).not.toContain("Adding");
   });
 
