@@ -182,7 +182,7 @@ export async function approveCheck<A extends GateAnswer>(r: ItemReads, it: WorkI
   }
   if (it.blocked_on === "dependency") return { refuse: dependencyHoldRefusal(it.blocked_reason), code: "dependency_hold" };
   if (!awaitingSpec(it)) return { refuse: specNotWaiting(commandPhase(it)), code: "spec_not_waiting" };
-  const spec = latestSpec(await r.listRuns(it.id));
+  const spec = latestSpec(await r.listRuns(it.id), await r.listStateChanges(it.id));
   const phases = spec?.phases ?? null;
   if (phases && a.paths.length > 0) return { refuse: SPLIT_PATHS, code: "split_paths" };
   // `N: <answer>` lines answer the spec's decisions (issue #526); a split's answers stay on its approval's tag.
@@ -303,7 +303,7 @@ export async function specDecision<D extends Checked>(it: WorkItem, d: D, kind: 
 
 /** The spec kind of `it` from its latest spec in the store: a phase, a split (its spec proposes phases) or single. */
 async function specKindOf(r: ItemReads, it: WorkItem): Promise<SpecKind> {
-  return specKind(it, it.parent_id === null && (latestSpec(await r.listRuns(it.id))?.phases ?? null) !== null);
+  return specKind(it, it.parent_id === null && (latestSpec(await r.listRuns(it.id), await r.listStateChanges(it.id))?.phases ?? null) !== null);
 }
 
 /** The run a request-time approval left to the controller (its QUEUED_RUN detail), or null. */

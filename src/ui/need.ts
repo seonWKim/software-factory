@@ -24,7 +24,7 @@ export interface Need {
 
 /** What needOf reads: the store for a failed run's message, and the egress scan of free text. */
 interface NeedCtx {
-  store: Pick<FactoryStore, "listRuns">;
+  store: Pick<FactoryStore, "listRuns" | "listStateChanges">;
   /** The value through the Withholder (cut to `max`), as plain text. */
   text(value: string, opts?: { channel?: "run_outcome"; max?: number }): Promise<string>;
 }
@@ -65,7 +65,7 @@ export async function needOf(c: NeedCtx, it: WorkItem, check: MergeCheckNeed | n
   if (p === "spec_pending") {
     // A question only the owner may answer is the reason; with none the plan has no reason of its own (the why says it),
     // and its Needs you row offers Approve (design 09-dashboard-tasks-needs).
-    const open = latestSpec(await c.store.listRuns(it.id))?.decision_items?.find((d) => d.owner_only);
+    const open = latestSpec(await c.store.listRuns(it.id), await c.store.listStateChanges(it.id))?.decision_items?.find((d) => d.owner_only);
     return { reason: open ? await c.text(open.text, { max: REASON_MAX }) : "spec ready", from_why: open === undefined, ...stored(it.spec_comment_url, "spec comment"), command: "/approve or /reject <reason>" };
   }
   if (p === "merge_pending") {
