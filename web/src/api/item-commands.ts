@@ -168,18 +168,13 @@ const REFUSAL_KEYS = {
   not_allowed: "refusal.not_allowed",
 } as const satisfies Record<RefusalCode, string>;
 
-/** The codes whose refusal keeps the controller's detail beside the wording: a merge refusal and a grant refusal. */
-const DETAIL_CODES: readonly string[] = ["merge", "not_allowed"];
-
 /**
  * A refusal as the page shows it (design 09-dashboard-item-actions): the plain wording of its code, never the
- * controller's words, which name commands and fields. A merge or grant refusal keeps its detail after ": ", cleaned
- * as `plainText`. A null code, or one this page does not know (stored before codes existed), says `refusal.none`.
+ * controller's words, which name commands and fields, for every code (the text is not shown). A null code, or one this page does not know (stored before codes existed), says `refusal.none`.
  */
 export function plainRefusal(code: string | null | undefined, text?: string | null): string {
   if (code == null || !(REFUSAL_CODES as readonly string[]).includes(code)) return t("refusal.none");
-  const wording = t(REFUSAL_KEYS[code as RefusalCode]);
-  return DETAIL_CODES.includes(code) && text ? `${wording}: ${plainText(text)}` : wording;
+  return t(REFUSAL_KEYS[code as RefusalCode]);
 }
 
 /**

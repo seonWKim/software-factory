@@ -187,7 +187,7 @@ describe("item commands", () => {
     const refused = reply(1, "approve", true, "You may not approve this item.", "not_allowed");
     const outcomes = () => [...document.querySelectorAll("[data-outcome-of]")].map((e) => e.textContent);
     mountCommands(["approve", "revise", "reject"].map(cmd), [refused]);
-    expect(outcomes()).toEqual(["Not sent: You may not approve this item."]);
+    expect(outcomes()).toEqual(["You are not allowed to send this, so nothing changed."]);
     cleanup();
     mountCommands(["approve", "revise", "reject"].map(cmd), [refused, reply(2, "reject", false)]);
     expect(outcomes()).toEqual(["sent"]);
