@@ -163,7 +163,7 @@ describe("New chat", () => {
       expect(readFileSync(f, "utf8")).not.toContain(rule);
     }
     expect(readFileSync("src/shared/chat-context.ts", "utf8")).toContain(rule);
-    expect(readFileSync("src/api/capabilities/chat.ts", "utf8")).toContain("withoutContext(");
+    expect(readFileSync("src/api/capabilities/chat-items.ts", "utf8")).toContain("withoutContext(");
   });
 
   it("leaves the Chat Card's key and limit alone; the page reads no chat.turns", () => {

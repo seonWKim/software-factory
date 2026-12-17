@@ -1,3 +1,4 @@
+// @companion-of src/config-keys.ts: a config key change needs its key test
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/load-config.js";
 import { STORE_KEYS, TOP_LEVEL_KEYS, closestKey, editDistance } from "../src/config-keys.js"; import { ConfigKeyError, configFailLines } from "../src/shared/config-errors.js";

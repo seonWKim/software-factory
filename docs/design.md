@@ -1,6 +1,6 @@
 # Software factory: design index
 
-Read this index, then only topics you touch. Add a line only for a new topic. "ยง5" means `05-*`.
+Read only topics you touch. New topic: add a line.
 
 ## 1. Shape
 - [shape](design/01-shape.md): shape.
@@ -180,3 +180,5 @@ Read this index, then only topics you touch. Add a line only for a new topic. "ย
 
 ## 12. Channels
 - [channels](design/12-notification-channels.md): picker.
+
+<!-- @companion-of docs/design/**: a new design topic file needs its index line -->

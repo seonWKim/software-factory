@@ -1,3 +1,4 @@
+// @companion-of src/interfaces/factory-store.ts: a store interface change needs the SQLite schema
 import { COMMAND_PROPOSALS_SQLITE } from "../sql/command-proposals.js";
 import { GOLDEN_FINGERPRINTS_SQLITE } from "../sql/golden-fingerprints.js";
 import { IMPROVE_PROPOSALS_SQLITE } from "../sql/improve-proposals.js";
@@ -373,8 +374,7 @@ export const MIGRATIONS: readonly string[] = [ // Append-only list. Never edit a
     END
   FROM runs WHERE attempt >= 1;
   `,
-  // 21: local work items (issue #198). `item_messages`: the messages the controller would post as comments on an
-  // item, one per (item, marker). `cli_commands`: the commands the CLI sends, read in `seq` order; `command_key` is
+  // 21: local work items (issue #198). `item_messages`: the messages the controller would post as comments on an item, one per (item, marker). `cli_commands`: the commands the CLI sends, read in `seq` order; `command_key` is
   // the idempotency key. `args` is JSON text. AUTOINCREMENT: seq only grows, even after deletes. IF NOT EXISTS.
   `
   CREATE TABLE IF NOT EXISTS item_messages (

@@ -1,3 +1,5 @@
+// @companion-of src/controller/migrations/**: a new controller table needs its line in this file (tests/data-table-docs.test.ts)
+// @companion-of src/impl/store/sqlite/schema.ts: a new table in the SQLite schema is a controller table and needs its line in this file (tests/data-table-docs.test.ts)
 // What each store table the controller declares (its migrations) holds, one line each, and what a column means
 // where its name does not say (key `table.column`). Read by the Data page (src/ui/data.ts, design 09-dashboard-app);
 // tests/data-table-docs.test.ts fails on a table with none, or a line for a table or column that does not exist.

@@ -3,7 +3,7 @@
 // that fails when setup writes a path missing from it (tests/teardown.test.ts).
 
 import { progressFile } from "./cli/handlers/setup/progress.js";
-import { LOCAL_KEY_FILE } from "./identity/index.js";
+import { LOCAL_KEY_FILE } from "./impl/secrets/passport-key-step.js";
 import { EMPTY_HOOKS_DIR } from "./impl/sandbox/noop-sandbox.js";
 import { LEASES_DIR } from "./shared/folder-lease.js";
 import { SUPERVISOR_REQUEST_FILE, SUPERVISOR_STATUS_FILE } from "./shared/updater.js";
