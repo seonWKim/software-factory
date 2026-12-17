@@ -2,7 +2,9 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/load-config.js";
+import { execFileSync } from "node:child_process";
 import { applyCompanions } from "../src/core/companions.js";
+import { annotationCompanions, readAnnotations } from "../src/shared/companion-annotations.js";
 import { REPO_ROOT, answer } from "./helpers/classifier.js";
 import { tempDir } from "./helpers/temp-dir.js";
 
@@ -36,14 +38,20 @@ describe("path_companions load check", () => {
       expect(loaded.config.path_companions!.filter((c) => !c.reason)).toEqual([]);
     });
 
+    const repoGit = async (args: string[]) => {
+      try { return { exit_code: 0, stdout: execFileSync("git", args, { cwd: REPO_ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }) }; }
+      catch (e) { return { exit_code: (e as { status?: number }).status ?? 1, stdout: "" }; }
+    };
+
     // Issue #315: the checked-in pairs for the store interface, the config keys and a design topic file.
     const allowedFor = async (file: string): Promise<string[]> => {
       const loaded = await loadConfig(root(SQLITE));
-      const out = applyCompanions(answer({ allowed_paths: [file], files_to_change: [file] }), loaded.config.path_companions ?? [], []);
+      const annotated = annotationCompanions(await readAnnotations(repoGit), [file], []);
+      const out = applyCompanions(answer({ allowed_paths: [file], files_to_change: [file], annotated_companions: annotated }), loaded.config.path_companions ?? [], []);
       return (out.answer as { allowed_paths: string[] }).allowed_paths;
     };
 
-    it("naming the store interface adds the SQL store folder (a new store file goes there), the SQLite schema and the contract test", async () => {
+    it("naming the store interface adds the SQL store folder (config) and the SQLite schema and the contract test (annotations)", async () => {
       const paths = await allowedFor("src/interfaces/factory-store.ts");
       expect(paths).toEqual(expect.arrayContaining([
         "src/impl/store/sql/",
@@ -76,9 +84,21 @@ describe("path_companions load check", () => {
 
     // Decided 2026-11-22 (wi_3f9ab60a): the pairs behind most agent_needs_human stops of 2026-11-20..22.
     it("naming a controller migration or the SQLite schema adds src/controller/table-docs.ts", async () => {
+      // The annotation glob `src/controller/migrations/**` also matches the bare folder (`**` may be empty).
       expect(await allowedFor("src/controller/migrations/")).toContain("src/controller/table-docs.ts");
+      // A bare parent folder names no migration file: it adds nothing.
+      expect(await allowedFor("src/controller/")).not.toContain("src/controller/table-docs.ts");
       expect(await allowedFor("src/controller/migrations/20261122T1000-x.migration.ts")).toContain("src/controller/table-docs.ts");
       expect(await allowedFor("src/impl/store/sqlite/schema.ts")).toContain("src/controller/table-docs.ts");
+    });
+
+    it("the moved pairs are annotations, no longer config entries", async () => {
+      const loaded = await loadConfig(root(SQLITE));
+      const pairs = loaded.config.path_companions ?? [];
+      expect(pairs.filter((c) => ["src/config-keys.ts", "docs/design/"].includes(c.when))).toEqual([]);
+      expect(pairs.filter((c) => c.also.includes("src/controller/table-docs.ts"))).toEqual([]);
+      const store = pairs.find((c) => c.when === "src/interfaces/factory-store.ts");
+      expect(store?.also).toEqual(["src/impl/store/sql/"]);
     });
 
     it("naming the SQL store adds its folder, for the new file its line budget needs", async () => {

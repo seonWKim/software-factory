@@ -1,3 +1,4 @@
+// @companion-of src/interfaces/factory-store.ts: a store interface change needs the contract test
 import { describe, expect, it } from "vitest";
 import { MIGRATIONS } from "../src/impl/store/sqlite/schema.js";
 import { ARCHIVE_ONLY, RENAMES } from "../src/state/migrations/20261108T1300-state-prefix-tables.migration.js";

@@ -23,7 +23,7 @@ export type CliAction =
   | { action: "reopen"; id: string }
   | { action: "edit"; id: string; edit: TaskEdit; unread?: string[] }
   | { action: "delete"; id: string }
-  | { action: "sub"; parent: string; task: TaskFields }
+  | { action: "sub"; parent: string; task: TaskFields; unread?: string[] }
   | { action: "build"; id: string }
   /** `project`: the `--project` filter's name as typed; left out, every open task. */
   | { action: "list"; project?: string }
@@ -97,7 +97,7 @@ export function parseLocalCliArgs(word: string, args: readonly string[]): CliAct
       const [parent, ...words] = rest;
       if (!parent) return bad("task sub needs a parent task ID and quick-add words");
       const parsed = parseQuickAdd(words.join(" "));
-      return parsed.ok ? { action: "sub", parent, task: parsed.task } : bad(`task sub: ${parsed.reason}`);
+      return parsed.ok ? { action: "sub", parent, task: parsed.task, unread: parsed.unread } : bad(`task sub: ${parsed.reason}`);
     }
     if (sub === "paths") return rest.length > 1 ? { action: "command", command: "paths", id: rest[0] as WorkItemId, text: rest.slice(1).join(" ") } : bad("task paths needs a work item ID and at least one +<path>"); // stored as `/paths`
     if (sub === "note") return rest.length > 1 ? { action: "command", command: "note", id: rest[0] as WorkItemId, text: rest.slice(1).join(" ") } : bad("task note needs a work item ID and the note's text"); // stored as `/note`

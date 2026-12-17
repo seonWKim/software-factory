@@ -20,7 +20,6 @@ import { EmptyState, Notice, PageHeader } from "../components/ui/notice.js";
 import { ErrorNote, Loading, LIST_BOX } from "../components/ui/parts.js";
 import { Select } from "../components/ui/select.js";
 import { STAT_NOTE, StatTile } from "../components/ui/stat-tile.js";
-import { Textarea } from "../components/ui/textarea.js";
 import { t } from "../i18n/index.js";
 import { localShortDate } from "../lib/format.js";
 
@@ -366,16 +365,13 @@ export function HeldCases({ held }: { held: HeldVersion }) {
 }
 
 /**
- * "Use this version" (approve) and "Keep the current version" (reject, after a Dialog with an optional reason that is
- * not stored) for one held version. Both post the settle, then reload every read, so the alarm leaves Needs you and the
- * versions list marks the right version current. The buttons never change the row's height: the reason is asked in
- * the Dialog and a refusal shows in it, or (for Use this version) on its own line under the buttons.
+ * "Use this version" (approve) and "Keep the current version" (reject, after a Dialog that asks nothing) for one held version. Both post the settle, then reload every read, so the alarm leaves Needs you and the
+ * versions list marks the right version current. The buttons never change the row's height: a refusal shows in the Dialog, or (for Use this version) on its own line under the buttons.
  */
 export function HeldVersionActions({ held, skill, size = "md" }: { held: HeldVersion; skill: string; size?: "sm" | "md" }) {
   const token = useApi<Session>(API.session, false).data?.csrf_token ?? null;
   const keepButton = useRef<HTMLButtonElement>(null);
   const [keeping, setKeeping] = useState(false);
-  const [reason, setReason] = useState("");
   const [on, setOn] = useState<"use" | "keep">("use");
   const { busy, error: refused, setError, send } = useEvalPost(t("evals.heldFailed"));
   const error = refused === null ? null : { on, text: refused };
@@ -399,13 +395,9 @@ export function HeldVersionActions({ held, skill, size = "md" }: { held: HeldVer
           confirmDisabled={busy || token === null}
           error={error?.on === "keep" ? error.text : null}
           onConfirm={() => void settle("reject")}
-          onClose={() => { setKeeping(false); setReason(""); }}
+          onClose={() => setKeeping(false)}
           returnFocusTo={keepButton}
-        >
-          <Field label={t("evals.heldReason")} htmlFor="evals-held-reason" help={t("evals.heldReasonHelp")}>
-            <Textarea id="evals-held-reason" rows={3} value={reason} className="w-full" onChange={(e) => setReason(e.target.value)} />
-          </Field>
-        </Dialog>
+        />
       )}
     </>
   );

@@ -1,6 +1,6 @@
 // The Schedules page: GET /api/v1/schedules (useSchedules), GET /api/v1/schedules/runs?schedule=<id> (useScheduleRuns),
 // GET /api/v1/schedules/suggestions?schedule=<id> (useScheduleSuggestions), the writes under /api/v1/schedules
-// (postSchedule: add, edit, pause, resume, run and delete) and the draft and improve proposals, each through its
+// (postSchedule: add, edit, enable, run and delete) and the draft and improve proposals, each through its
 // generated typed call (generated.ts, the schedules.* capabilities; design 09-api-registry, 08-schedules,
 // 09-dashboard-schedules). Each read keeps its routes.ts key, so the page's reload of every key starting with
 // API.schedules reaches them all.
@@ -8,7 +8,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { POLL_MS } from "./client.js";
 import {
-  schedulesAdd, schedulesDelete, schedulesDraft, schedulesEdit, schedulesImprove, schedulesList, schedulesPause, schedulesResume, schedulesRun,
+  schedulesAdd, schedulesDelete, schedulesDraft, schedulesEdit, schedulesEnable, schedulesImprove, schedulesList, schedulesRun,
   schedulesRuns, schedulesSuggestions, schedulesTemplates,
 } from "./generated.js";
 import { plainStatus } from "./item-commands.js";
@@ -83,6 +83,8 @@ export interface ScheduleFields {
   daily_cap_usd?: number | null;
   /** Add only: first due now, not at the cadence's next slot. */
   run_now?: boolean;
+  /** Enable only: true turns the schedule on, false pauses it. */
+  enabled?: boolean;
 }
 
 /** One generated read under its routes.ts key, polled every POLL_MS as useApi is; the generated answer typed as the page's row type. */
@@ -125,7 +127,7 @@ export const pageUrl = (s: Pick<ScheduleRow, "action">): string => String(s.acti
 export const isPaused = (s: ScheduleRow): boolean => (isCheckPage(s) ? s.paused : s.next_due_at === null);
 
 /** The Schedules page's writes, each verb's generated call. */
-const WRITES = { add: schedulesAdd, edit: schedulesEdit, pause: schedulesPause, resume: schedulesResume, run: schedulesRun, delete: schedulesDelete };
+const WRITES = { add: schedulesAdd, edit: schedulesEdit, enable: schedulesEnable, run: schedulesRun, delete: schedulesDelete };
 
 /** A Schedules page write: the capability's name, `schedules.<verb>`. */
 export type ScheduleVerb = keyof typeof WRITES;
@@ -135,7 +137,8 @@ const refusal = (r: { status: number; value: { error?: string } }): string => pl
 
 /** POST one schedule write; a refusal (not the owner, the core's reason) comes back as `{ ok: false, error }`. */
 export async function postSchedule(token: string, verb: ScheduleVerb, id: string, fields: ScheduleFields = {}): Promise<{ ok: true } | { ok: false; error: string }> {
-  const r = await WRITES[verb](token, { id, ...fields });
+  // Each verb's input is its own shape; the fields given are the ones the verb takes (enable: `enabled`).
+  const r = await (WRITES[verb] as (token: string, input: object) => ReturnType<typeof schedulesRun>)(token, { id, ...fields });
   return r.ok ? { ok: true } : { ok: false, error: refusal(r) };
 }
 

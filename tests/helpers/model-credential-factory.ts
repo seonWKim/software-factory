@@ -23,6 +23,7 @@ import { FakeForge } from "./fakes/forge.js";
 import { FakeAuth, FakeRunner, FakeSandbox, MemoryStorage } from "./fakes/runner.js";
 import { FakeSource } from "./fakes/source.js";
 import { newStore } from "./store.js";
+import { requestThenTick } from "./request-then-tick.js";
 
 const dirs: string[] = [];
 
@@ -62,8 +63,8 @@ export async function factory() {
   const item = (await store.getWorkItemBySource("github_issue", issueRef(1).id))!;
   /** One tick of each worker, then the controller applies what they stored. */
   const tick = async () => {
-    await w1.tick();
-    await w2.tick();
+    await requestThenTick(store, clock, () => w1.tick());
+    await requestThenTick(store, clock, () => w2.tick());
     await controller.tickRuns();
   };
   const d: ApiDeps = { store, scanner, clock, lease_ms: 60_000, health: new HealthMonitor(async () => [], clock) };

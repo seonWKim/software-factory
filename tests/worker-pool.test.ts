@@ -23,6 +23,7 @@ import type { KeepAwake } from "../src/shared/keep-awake.js";
 import type { ExecOptions, ExecResult, SandboxHandle } from "../src/shared/sandbox.js";
 import { runDevChild } from "../src/supervisor.js";
 import { claimRequested, request } from "./helpers/bus-claim.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 import { issue, newStore, system } from "./helpers/store.js";
 import { FakeBroker } from "./helpers/fakes/broker.js";
 import { FakeRunner, FakeSandbox, MemoryStorage } from "./helpers/fakes/runner.js";
@@ -571,38 +572,38 @@ describe("SF_WORKER_INDEX", () => {
   }
 
   it("reaches the agent's environment as the worker's index", async () => {
-    const { pool, runner } = await poolWith("triage", 3);
+    const { pool, runner, store, clock } = await poolWith("triage", 3);
     // Worker 2 alone claims, so the index is known.
-    expect(await pool.workers[2]!.tick()).toBe(true);
+    expect(await requestThenTick(store, clock, () => pool.workers[2]!.tick())).toBe(true);
     expect(runner.specs).toHaveLength(1);
     expect(runner.specs[0]!.env_allowlist).toMatchObject({ SF_WORKER_INDEX: "2" });
   });
 
   it("is the base plus the worker's position in the pool", async () => {
-    const { pool, runner } = await poolWith("triage", 3, 6);
-    expect(await pool.workers[1]!.tick()).toBe(true);
+    const { pool, runner, store, clock } = await poolWith("triage", 3, 6);
+    expect(await requestThenTick(store, clock, () => pool.workers[1]!.tick())).toBe(true);
     expect(runner.specs[0]!.env_allowlist).toMatchObject({ SF_WORKER_INDEX: "7" });
   });
 
   it("reaches the test command's environment in the update run, next to the tool env", async () => {
-    const { pool, sandbox, store, item } = await poolWith("update", 2);
-    expect(await pool.workers[1]!.tick()).toBe(true);
+    const { pool, sandbox, store, item, clock } = await poolWith("update", 2);
+    expect(await requestThenTick(store, clock, () => pool.workers[1]!.tick())).toBe(true);
     expect((await store.listRuns(item.id))[0]).toMatchObject({ status: "succeeded", outcome: { data: { result: "pushed" } } });
     expect(sandbox.testEnvs).toEqual([{ PATH: "/usr/bin", SF_WORKER_INDEX: "1" }]);
   });
 
   it("with the host's CPUs known, a run's SF_TEST_WORKERS is the CPUs over the default test slot cap (cpus / 3) in the agent's and the test command's env", async () => {
     const triage = await poolWith("triage", 3, undefined, 10);
-    expect(await triage.pool.workers[0]!.tick()).toBe(true);
+    expect(await requestThenTick(triage.store, triage.clock, () => triage.pool.workers[0]!.tick())).toBe(true);
     expect(triage.runner.specs[0]!.env_allowlist).toMatchObject({ SF_WORKER_INDEX: "0", SF_TEST_WORKERS: "3" });
     const update = await poolWith("update", 2, undefined, 10);
-    expect(await update.pool.workers[1]!.tick()).toBe(true);
+    expect(await requestThenTick(update.store, update.clock, () => update.pool.workers[1]!.tick())).toBe(true);
     expect(update.sandbox.testEnvs).toEqual([{ PATH: "/usr/bin", SF_WORKER_INDEX: "1", SF_TEST_WORKERS: "3" }]);
   });
 
   it("a merge-check run gets at least half the CPUs in its check commands' env", async () => {
     const check = await poolWith("merge-check", 3, undefined, 10);
-    expect(await check.pool.workers[0]!.tick()).toBe(true);
+    expect(await requestThenTick(check.store, check.clock, () => check.pool.workers[0]!.tick())).toBe(true);
     expect((await check.store.listRuns(check.item.id))[0]).toMatchObject({ kind: "merge-check", status: "succeeded" });
     expect(check.sandbox.testEnvs.length).toBeGreaterThan(0);
     expect(check.sandbox.testEnvs.every((e) => e.SF_TEST_WORKERS === "5")).toBe(true);
@@ -619,7 +620,7 @@ describe("SF_WORKER_INDEX", () => {
     const busy = [1, 2, 3].map((n) => `run_busy${n}` as RunId);
     for (const holder of busy) expect(await full.store.takeTestSlot({ holder, cap: 3, lease_ms: 600_000, merge_check: false })).toBe(true);
     const [run] = await full.store.listRuns(full.item.id);
-    const done = full.pool.workers[0]!.tick();
+    const done = requestThenTick(full.store, full.clock, () => full.pool.workers[0]!.tick());
     await vi.waitFor(async () => expect(await full.store.listTestSlotWaits()).toEqual([run!.id]));
     expect(ran).not.toContain("npm test");
     await full.store.releaseTestSlot(busy[0]!, full.clock.now().toISOString());
