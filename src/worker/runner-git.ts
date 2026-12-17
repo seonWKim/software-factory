@@ -1,4 +1,4 @@
-import type { Run } from "../shared/types.js";
+import type { Run, RunId } from "../shared/types.js";
 import type { WorkerDeps } from "./support.js";
 import { NO_HOOKS, RunFailure, TRUSTED_GIT_ENV, gitVerb, untrustedGitConfig } from "./support.js";
 
@@ -104,7 +104,7 @@ export const PROGRESS_RECORD_MS = 30_000;
  * store, at once on the first call, then at most once per PROGRESS_RECORD_MS. A tool started inside that window is
  * not written; the next write carries the newest name. Best effort: a failed write lets the next call try.
  */
-export function progressRecorder(d: Pick<WorkerDeps, "store" | "clock">, run: Pick<Run, "id" | "lease">): (tool?: string) => void {
+export function progressRecorder(d: Pick<WorkerDeps, "store" | "clock">, run: { id: RunId; lease: { token: number } | null }): (tool?: string) => void {
   let last = -Infinity, tool: string | null = null;
   return (name) => {
     if (name) tool = name;

@@ -17,6 +17,7 @@ import type { FactoryStore, SessionUpdate, StartSessionInput, StartSessionResult
 import type { Sandbox, SandboxHandle } from "../shared/sandbox.js";
 import { PREFLIGHT, STORE_BRANCH, type ToolBroker, type ToolCallContext } from "../shared/tool-broker.js";
 import type { SessionReservation } from "../shared/stores/sessions.js";
+import { folderState, progressRecorder, watchFolder } from "../worker/runner-git.js";
 import { type SessionEnds, isTokenCount, openSession, pickSession, withTokens } from "./session-open.js";
 
 // `factory session` (design §5, 2026-11-01): the owner's own LLM session on an item, as one `interactive` run. `finish`
@@ -261,6 +262,14 @@ export class Sessions {
    * or cancelled elsewhere). Stopping does not end the run: its lease runs out and the reaper writes `session_lost`.
    */
   async heartbeat(file: SessionFile, signal: AbortSignal): Promise<"stopped" | "ended"> {
+    // The run folder watch (design 05-restarts): a listing, never git; stopped with the loop.
+    const watching = new AbortController(), run = { id: file.run_id, lease: { token: file.token } };
+    const w = { d: this.d, cfg: this.d.config }, progress = progressRecorder(this.d, run);
+    void watchFolder(this.d.clock, AbortSignal.any([signal, watching.signal]), () => folderState(w, file.folder), () => progress());
+    try { return await this.renew(file, signal); } finally { watching.abort(); }
+  }
+
+  private async renew(file: SessionFile, signal: AbortSignal): Promise<"stopped" | "ended"> {
     while (await this.d.clock.sleep(this.d.config.heartbeat_ms, signal).then(() => true, () => false)) {
       if ((await this.d.store.heartbeat(file.run_id, file.token, this.d.config.lease_ms)).ok) continue;
       await this.d.files.remove(file.work_item_id);
@@ -414,6 +423,8 @@ export class Sessions {
     // M7), as an implement run's, and the controller puts the PR on the item when that delivery completes.
     // The broker checks the call against the run's passport, minted in this process from the lease token, revoked after.
     await this.mintPassport(file, item);
+    // The finish runs in its own process, so its tool call is recorded by one direct write (design 05-restarts); best effort.
+    await this.d.store.recordRunProgress(file.run_id, file.token, STORE_BRANCH).catch(() => undefined);
     const store = await broker.call(ctx, STORE_BRANCH, { workdir: handle.workdir, branch: file.branch, base_ref: cfg.repo.base_branch })
       .finally(() => this.revokePassport(file, "session finish called the broker"));
     if (!store.ok) return this.refuseFinish(file, [`push: ${store.error_code}: ${store.message}`.slice(0, 500)]);
