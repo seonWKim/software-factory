@@ -17,7 +17,7 @@ import type { FactoryStore, SessionUpdate, StartSessionInput, StartSessionResult
 import type { Sandbox, SandboxHandle } from "../shared/sandbox.js";
 import { PREFLIGHT, STORE_BRANCH, type ToolBroker, type ToolCallContext } from "../shared/tool-broker.js";
 import type { SessionReservation } from "../shared/stores/sessions.js";
-import { recordSessionTool, watchSessionFolder } from "./run-progress.js";
+import { recordSessionTool, watchSessionFolder } from "../shared/run-progress.js";
 import { type SessionEnds, isTokenCount, openSession, pickSession, withTokens } from "./session-open.js";
 
 // `factory session` (design §5, 2026-11-01): the owner's own LLM session on an item, as one `interactive` run. `finish`

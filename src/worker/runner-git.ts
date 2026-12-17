@@ -1,4 +1,4 @@
-import { folderState, progressRecorder, watchFolder } from "../core/run-progress.js";
+import { folderState, progressRecorder, watchFolder } from "../shared/run-progress.js";
 import type { Run } from "../shared/types.js";
 import type { WorkerDeps } from "./support.js";
 import { NO_HOOKS, RunFailure, TRUSTED_GIT_ENV, gitVerb, untrustedGitConfig } from "./support.js";
@@ -77,7 +77,7 @@ export async function liveUntracked(w: GitCtx, handle: SandboxHandle): Promise<S
 /**
  * One agent step's progress (design 05-restarts): `on_output` calls `output` (the run's last model output time,
  * unchanged) and records progress with the started tool's name; the run folder is checked until `stop()` or `signal`.
- * The listing, recorder and watch live in core/run-progress.ts, which a session shares.
+ * The listing, recorder and watch live in shared/run-progress.ts, which a session shares.
  */
 export function stepProgress(w: GitCtx & { readonly d: Pick<WorkerDeps, "store" | "clock"> }, run: Pick<Run, "id" | "lease">, handle: SandboxHandle, signal: AbortSignal, output: () => void) {
   const progress = progressRecorder(w.d, run), done = new AbortController();
