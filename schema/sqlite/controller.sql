@@ -76,6 +76,18 @@ CREATE TABLE controller_automation_pending_runs (
     finished_at  TEXT
   , typed_values TEXT, step_results TEXT, screenshot TEXT);
 
+CREATE TABLE controller_browser_page_reads (
+    request_id   TEXT PRIMARY KEY,
+    url          TEXT NOT NULL,
+    status       TEXT NOT NULL CHECK (status IN ('pending', 'claimed', 'answered', 'failed')),
+    queued_at    TEXT NOT NULL,
+    claimed_at   TEXT,
+    claimed_by   TEXT,
+    finished_at  TEXT,
+    answer       TEXT,
+    reason       TEXT
+  );
+
 CREATE TABLE controller_budget_checkpoints (
     id                   TEXT PRIMARY KEY,
     work_item_id         TEXT NOT NULL REFERENCES controller_work_items(id),
@@ -820,6 +832,8 @@ CREATE INDEX controller_attachments_chat ON controller_attachments (chat_session
 CREATE INDEX controller_attachments_item ON controller_attachments (work_item_id, created_at);
 
 CREATE INDEX controller_automation_pending_runs_status ON controller_automation_pending_runs (status, created_at);
+
+CREATE INDEX controller_browser_page_reads_status ON controller_browser_page_reads (status, queued_at);
 
 CREATE INDEX controller_budget_checkpoints_work_item ON controller_budget_checkpoints (work_item_id, created_at);
 
