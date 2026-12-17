@@ -257,7 +257,7 @@ export interface WorkerDeps {
   prRef?: (pr: number) => SourceRef;
   /**
    * `<state_dir>/run-deps` (compose): the run-side install cache a run folder's `repo.install_command` step clones
-   * node_modules from (src/worker/install-cache.ts, design 05-sandbox.md). Absent: every such step runs the install command.
+   * node_modules from (src/shared/install-cache.ts, design 05-sandbox.md). Absent: every such step runs the install command.
    */
   install_cache?: string;
   /**

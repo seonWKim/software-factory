@@ -12,7 +12,7 @@ import type { ToolCallContext } from "../../../shared/tool-broker.js";
 import { MAX_PR_FILES, NO_HOOKS, RunFailure, gitIdentity, resolveScopeDetail, specQuery, tail } from "../../support.js";
 import { checkFailureFields, conflictAsk } from "../implement/conflict-ask.js";
 import type { Worker } from "../../runner.js";
-import { cachedInstall } from "../../install-cache.js";
+import { cachedInstall } from "../../../shared/install-cache.js";
 import { DEFAULT_TIMEOUTS, type RunCall, defineRunKind } from "../../run-kind.js";
 import { RESUME_LOST, fetchBundle, saveBundle } from "../../bundle.js";
 

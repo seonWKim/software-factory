@@ -20,6 +20,8 @@ export async function runChecks(o: {
   redact: readonly string[];
   /** The folder every command's folder is in, relative to the run folder; absent: the run folder itself. */
   cwd?: string;
+  /** Called after each command finishes, with any outcome (a progress mark for the worker's check round). */
+  on_command?: () => void;
 }): Promise<CheckRound> {
   const results: CheckResult[] = [];
   for (const entry of o.commands) {
@@ -32,11 +34,13 @@ export async function runChecks(o: {
         env: o.env, timeout_ms: o.timeout_ms, signal: o.signal, ...(cwd === undefined ? {} : { cwd }),
       });
     } catch (err) {
+      o.on_command?.();
       const why = redact(err instanceof Error ? err.message : "unknown", o.redact).slice(0, 300);
       const failed = { ...ran, ok: false, how: `could not run: ${why}`, tail: "" };
       results.push(failed);
       return { results, failed };
     }
+    o.on_command?.();
     if (o.signal.aborted) return { results, failed: null };
     if (r.exit_code === 0 && !r.timed_out) {
       results.push({ ...ran, ok: true, how: "passed", tail: "" });

@@ -3,7 +3,7 @@
 import { commandText, installStep, type GateEntry } from "../shared/checks.js";
 import { isUnder } from "../shared/policy.js";
 import { runChecks } from "../shared/run-checks.js";
-import { cachedInstall } from "./install-cache.js";
+import { cachedInstall } from "../shared/install-cache.js";
 import { NO_HOOKS, RunFailure, WARM_FAILED } from "./support.js";
 import type { Worker } from "./runner.js";
 
