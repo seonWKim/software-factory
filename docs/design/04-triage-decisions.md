@@ -17,6 +17,4 @@ Not changed: items already triaged or closed (no backfill), how triage chooses o
 - **The spec comment.** Under each decision's line, one nested bullet per option that changes anything: `If you answer "<option>": needs `<path>` (add with `+paths`); changes done when: <line>`, before the answer block. The approve gate refuses an uncovered path (design 04-spec-gate-commands); the dashboard shows the same (design 09-dashboard-item-commands).
 - **Revise feedback.** `prompts/triage.md` tells triage that an explicit instruction in the revision feedback sets the default of the decision it answers, never its opposite, or better is not asked again. It is a prompt rule only: the factory cannot tell by itself which decision an instruction answers, so the owner checks the revised spec comment. A change to this prompt needs a human merge, like every gate prompt.
 
-## History
-
-Older decisions: [history/04-triage-decisions.md](history/04-triage-decisions.md).
+- Replaced decisions are in [history/04-triage-decisions.md](history/04-triage-decisions.md).
