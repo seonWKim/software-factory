@@ -9,15 +9,13 @@ import { defaultsAsk, terminalAsk } from "../src/cli/handlers/setup/ask.js";
 import { type GuidedState, SETUP_STEPS, runSetup, terminalIo } from "../src/cli/handlers/setup/guided.js";
 import { progressFile } from "../src/cli/handlers/setup/progress.js";
 import { loadConfig } from "../src/load-config.js";
+import { type SetupIo, type SetupStep, runStep } from "../src/cli/handlers/setup/step.js";
 import {
-  type SetupIo,
-  type SetupStep,
   anthropicKeyCheck,
   checkLine,
   doctorChecks,
   markedLine,
   neededSecrets,
-  runStep,
   secretFileStep,
   secretsToPrompt,
 } from "../src/setup.js";
@@ -129,7 +127,7 @@ describe("one step frame", () => {
       "3. Secret file",
       "   Holds every credential, outside the repository, readable only by you (folder 700, file 600).",
       `   Create or update ${file}? [Y/n] `,
-      "   made a new passport key in SF_PASSPORT_KEY and passport.key",
+      "   made a new passport key in SF_PASSPORT_KEY",
       `   ✓ ${file} is ready (folder 700, file 600, outside the repository)`,
     ]);
   });

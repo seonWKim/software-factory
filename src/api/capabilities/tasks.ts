@@ -93,9 +93,9 @@ export const TASKS: readonly Declared[] = [
   declare({
     id: "tasks.sub", area: "tasks", without_asking: true,
     description: "Add a sub-task from quick-add words under a parent task, as `factory task sub`, under the caller's id, so a retry adds one. "
-      + "400 for words the parser refuses or an unknown or archived project; 404 for an unknown parent; 409 when the parent is itself a sub-task.",
+      + "unread lists the day words kept in the title. 400 for words the parser refuses or an unknown or archived project; 404 for an unknown parent; 409 when the parent is itself a sub-task.",
     permission: "owner", method: "POST", path: "/api/v1/tasks/sub",
-    input: object({ parent: string(), id: string(), words: string() }), output: TASK_OUTPUT,
+    input: object({ parent: string(), id: string(), words: string() }), output: object({ task: jsonObject(), unread: array(string()) }),
     run: async (c, i) => answer((await handlers()).writeTaskSub(c.d, i)),
   }),
   declare({

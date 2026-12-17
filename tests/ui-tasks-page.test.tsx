@@ -110,6 +110,7 @@ describe("Tasks page", () => {
     expect(s.posts[0]!.url).toBe("/api/v1/tasks/build");
     expect(new Headers(s.posts[0]!.init.headers).get("x-csrf-token")).toBe(TOKEN);
     expect(JSON.parse(String(s.posts[0]!.init.body))).toEqual({ id: "tk_now" });
+    await waitFor(() => expect(document.querySelector('[role="status"]')?.textContent).toBe("Sent to the factory: tk_now. It will plan it and ask you when it needs you."));
     s.answer = { status: 409, body: { error: "no project is stored yet" } };
     fireEvent.click(build("tk_late"));
     const alert = await within(card("tk_late")).findByRole("alert", undefined, SLOW);
@@ -357,7 +358,11 @@ describe("the description dialog (design 02-tasks and 09-dashboard-tasks)", () =
     const link = within(card("tk_built")).getByRole("link", { name: "tk_built" });
     expect(link.getAttribute("href")).toBe("/app/items/wi_1");
     chooseMenu(card("tk_built"), "Description");
-    expect(dialog()!.textContent).toContain("Built as wi_1: the work item keeps the text it was built with");
+    const d = dialog()!;
+    expect(d.textContent).toContain("Already sent to the factory. The factory keeps the text it was sent with; a change here only changes your task.");
+    expect(within(d).getByRole("link", { name: "Open the build" }).getAttribute("href")).toBe("/app/items/wi_1");
+    expect(d.querySelector("[data-ids]")!.textContent).toContain("wi_1");
+    expect(d.textContent!.replace(d.querySelector("[data-ids]")!.textContent!, "")).not.toContain("wi_1");
   });
 
   it("with no commands actor the title is plain text and the row has no menu", async () => {

@@ -46,9 +46,12 @@ async function setup(principal: UserId = OWNER, llm?: LLMProvider | null) {
       repo: { owner: "o", name: "r" }, actor: OWNER, resolveProject: async () => null, csrfToken: newCsrfToken(), ask: { llm, log: silent },
     };
   }
-  const send = async (verb: string, body: unknown, over: Partial<UiRequest> = {}) => {
+  // pause and resume are schedules.enable with enabled false and true (the registry has no pause or resume write).
+  const send = async (verb: string, body0: unknown, over: Partial<UiRequest> = {}) => {
+    const onOff = verb === "pause" || verb === "resume";
+    const body = onOff && body0 !== null && typeof body0 === "object" && !Array.isArray(body0) ? { ...body0, enabled: verb === "resume" } : body0;
     const r = await respond(d, {
-      method: "POST", url: `/api/v1/schedules/${verb}`, host: HOST, origin: ORIGIN, contentType: "application/json", csrfToken: pauses.csrfToken, body: JSON.stringify(body), ...over,
+      method: "POST", url: `/api/v1/schedules/${onOff ? "enable" : verb}`, host: HOST, origin: ORIGIN, contentType: "application/json", csrfToken: pauses.csrfToken, body: JSON.stringify(body), ...over,
     });
     return { status: r.status, value: JSON.parse(r.body) };
   };

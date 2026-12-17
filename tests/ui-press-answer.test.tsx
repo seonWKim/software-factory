@@ -174,9 +174,26 @@ describe("the chat card follows the build", () => {
   it("reads no changed files while the build is not ready, and shows its stage", async () => {
     decision = { ...decision, stage: "RUNNING", merge: { enabled: false, reason: "not waiting for a merge" } };
     mount(<ChatDecision item="wi_1" token="tok" />);
-    await waitFor(() => expect(document.querySelector("[data-build-state]")?.textContent).toContain("RUNNING"));
+    await waitFor(() => expect(document.querySelector("[data-build-state]")?.textContent).toContain("Being built"));
     expect(reads()).toEqual([]);
     expect(document.querySelector("[data-build-changes]")).toBeNull();
+  });
+
+  it.each(["NEW", "READY", "RUNNING", "REVIEW", "CLOSED", "SOMETHING_ELSE"])("stage %s reads as a phrase and a next step, its code only in the details", async (stage) => {
+    decision = { ...decision, stage, merge: { enabled: false, reason: "not waiting for a merge" } };
+    mount(<ChatDecision item="wi_1" token="tok" />);
+    await waitFor(() => expect(document.querySelector("[data-build-state]")).not.toBeNull());
+    const line = document.querySelector("[data-build-state]")!.textContent ?? "";
+    expect(line).not.toContain(stage);
+    expect(line.endsWith("Needs you: choose one of the buttons above.")).toBe(true);
+    const details = [...document.querySelectorAll("details")].find((d) => d.textContent?.includes(stage));
+    expect(details).toBeTruthy();
+  });
+
+  it("a ready build says what to do next and shows no stage code", async () => {
+    decision = ready();
+    mount(<ChatDecision item="wi_1" token="tok" />);
+    await waitFor(() => expect(document.querySelector("[data-build-state]")?.textContent).toBe("Ready to merge. Needs you: merge it, or change something first."));
   });
 
   it("a ready build with no branch to show reads no changed files, and still offers Merge", async () => {

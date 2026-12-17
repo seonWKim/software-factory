@@ -13,6 +13,7 @@ import { FakeBroker } from "./fakes/broker.js";
 import { FakeForge } from "./fakes/forge.js";
 import { FakeSource } from "./fakes/source.js";
 import { issueRef, prompts, recordingLog, silent, triageSpec, alice, config } from "./fakes/config.js";
+import { requestThenTick } from "./request-then-tick.js";
 
 /** The default test_globs, as the settings catalog gives them. */
 export const DEFAULT_TEST_GLOBS = SETTABLE_DEFAULTS.test_globs as string[];
@@ -51,7 +52,7 @@ export async function factory(implement: (n: number) => object, opts: FactoryOpt
   });
   const step = async () => {
     await c.tickIntake();
-    while (await worker.tick()) await c.tickRuns();
+    while (await requestThenTick(store, clock, () => worker.tick())) await c.tickRuns();
     await c.tickRuns();
   };
   const src = issueRef(1);

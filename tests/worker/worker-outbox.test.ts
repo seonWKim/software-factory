@@ -6,6 +6,7 @@ import { ACTION_INTENT } from "../../src/outbound/index.js";
 import { ManualTickGenerator } from "../../src/shared/ticks/plugins/manual/manual-tick-generator.js";
 import type { MigrationDescriptor } from "../../src/state/migrate/migration.js";
 import { pipeline } from "../helpers/harness.js";
+import { requestThenTick } from "../helpers/request-then-tick.js";
 
 // Design 10-event-outbound: the worker announces a run's push and PR on its own bus (worker_outbox, producer worker)
 // and relays it on its own ticks, so the intents reach outbound with no controller step; the controller's outbox
@@ -46,9 +47,9 @@ async function topicRequests(f: F, ids: readonly string[]): Promise<Requested[]>
 /** Submits an item and runs its triage and implement, leaving the implement's result unapplied. */
 async function implemented(f: F): Promise<string[]> {
   await f.submit();
-  await f.w1.tick(); // triage
+  await requestThenTick(f.store, f.clock, () => f.w1.tick()); // triage
   await f.controller.tickRuns();
-  await f.w1.tick(); // implement: its push and PR intents recorded
+  await requestThenTick(f.store, f.clock, () => f.w1.tick()); // implement: its push and PR intents recorded
   const ids = await runIntents(f);
   expect(ids.length).toBeGreaterThan(0);
   return ids;
