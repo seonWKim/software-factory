@@ -88,7 +88,7 @@ export const NO_MODEL = "Chat is off: no model is configured (plugins.llm).";
 type TurnOpts = { digest?: string; onText?: (piece: string) => void; onStep?: (step: AgentStep) => void; signal?: AbortSignal };
 
 /**
- * The one turn runner of chat.send and chat.continue: builds the chat's broker (feature map, call_feature, contexts),
+ * The one turn runner of chat.send and chat.continue: builds the chat's broker (feature map, call_feature, page_capture, contexts),
  * its plugin import, suggestion answerer, appearance setter and POST capability caller (call_write) over the registry, and answers a function that runs `begin` (chat.send
  * starts the row; chat.continue resumed it already), then `run` with those deps, and ends the turn's row with its
  * outcome (and the trajectory of a stopped turn), never left running, and answers TURN_OUTPUT. With a `question`
@@ -98,7 +98,7 @@ export async function turnRunner(
   c: Ctx, llm: NonNullable<NonNullable<NonNullable<Ctx["d"]["settings"]>["ask"]>["llm"]>, session_id: string, turn_id: string, begin: () => Promise<void>,
   run: (deps: ChatDeps, opts: TurnOpts) => Promise<ChatTurnResult>, question?: string, withMemory = true, keep = false,
 ) {
-  const [{ CHAT_DETAIL_MAX }, { ChatToolBroker, chatCallContext, chatToolsOf }, { readFeatureMap }, { registryOf, trackTurn }, { Withholder }, { chatPluginImport }, { contextTools }, { effectiveContexts }, { isCredentialPath, redactText }, { readDigest, readFor }, { chatTimer }] = await Promise.all([
+  const [{ CHAT_DETAIL_MAX }, { ChatToolBroker, chatCallContext, chatToolsOf, pageCaptureTool },{ readFeatureMap }, { registryOf, trackTurn }, { Withholder }, { chatPluginImport }, { contextTools }, { effectiveContexts }, { isCredentialPath, redactText }, { readDigest, readFor }, { chatTimer }] = await Promise.all([
     import("../../core/chat-agent.js"), import("../../core/chat-agent-tools.js"), import("../feature-map.js"), import("../index.js"),
     import("../../ui/withhold.js"), import("../../import/import-plugins.js"), import("../../core/contexts.js"), import("./contexts.js"),
     import("../../core/secret-guard.js"), import("../../core/chat-digest.js"), import("../../core/chat-timing.js"),
@@ -110,7 +110,7 @@ export async function turnRunner(
   const on = contexts ? (await effectiveContexts(c.d)).on : [];
   const read = rowsRead((id, input) => callCapability(registry, c.d, id, input, w));
   const served = new ChatToolBroker([
-    ...chatToolsOf((p) => readFeatureMap(registry, p), read.call, () => c.d.clock.now()), ...(contexts ? contextTools(on, contexts.reader, c.d.scanner) : []),
+    ...chatToolsOf((p) => readFeatureMap(registry, p), read.call, () => c.d.clock.now()), pageCaptureTool(read.call), ...(contexts ? contextTools(on, contexts.reader, c.d.scanner) : []),
   ]);
   const plugins = chatPluginImport((body) => registryWrite(registry, c.d, "/api/v1/plugins/import", body, w));
   const owner = c.d.commands?.actor;

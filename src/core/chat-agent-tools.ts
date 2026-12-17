@@ -1,5 +1,6 @@
 // The chat's tools (design 04-chat-agent): the chat's own ToolBroker, serving read-only tools only, the four
-// feature-map read tools, call_feature and page_capture (pages.capture's picture, which call_feature refuses), and the chat's four writes, add_task, plugins_import,
+// feature-map read tools, call_feature and page_capture (pages.capture's picture, which call_feature refuses; only
+// turnRunner's broker serves it, never the eval's), and the chat's four writes, add_task, plugins_import,
 // suggestion_answer and computer_goal (chat-computer-goal.ts), which chatTurn
 // calls itself (never through the broker). Each feature-map tool wraps the feature map (src/api/feature-map.ts, design
 // 09-api-registry) through an injected reader, so the tools come from the registry's declarations and no list of
@@ -223,9 +224,8 @@ export function pageCaptureTool(callFeature: FeatureCaller): ChatTool {
   };
 }
 
-/** The chat's tools: the four feature-map tools, call_feature, then page_capture. */
-export const chatToolsOf = (read: FeatureMapReader, callFeature: FeatureCaller, now: () => Date): ChatTool[] =>
-  [...featureMapTools(read), callFeatureTool(callFeature, now), pageCaptureTool(callFeature)];
+/** The chat's data tools: the four feature-map tools, then call_feature (the eval's too; page_capture is the live turn's alone). */
+export const chatToolsOf = (read: FeatureMapReader, callFeature: FeatureCaller, now: () => Date): ChatTool[] => [...featureMapTools(read), callFeatureTool(callFeature, now)];
 
 /**
  * The chat's broker: serves only read-only tools, so a chat turn, which has no run, lease or passport, can call

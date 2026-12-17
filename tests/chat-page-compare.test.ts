@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CHAT_TURN_TOKEN_BUDGET, type ChatDeps, chatTurn } from "../src/core/chat-agent.js";
-import { ChatToolBroker, type FeatureCaller, PAGE_CAPTURE, chatToolsOf } from "../src/core/chat-agent-tools.js";
+import { ChatToolBroker, type FeatureCaller, PAGE_CAPTURE, chatToolsOf, pageCaptureTool } from "../src/core/chat-agent-tools.js";
 import { FakeClock } from "../src/impl/clock/fake-clock.js";
 import { PatternEgressScanner } from "../src/impl/egress/pattern-egress-scanner.js";
 import type { LLMProvider, LLMRequest, LLMResponse, LLMToolCall } from "../src/shared/llm-provider.js";
@@ -42,6 +42,9 @@ let callN = 0;
 const call = (name: string, args: unknown): LLMToolCall => ({ id: `c_${++callN}`, name, arguments: JSON.stringify(args) });
 const capture = (page = "tasks", width = 1280, theme = "light"): Step => ({ text: "", tool_calls: [call(PAGE_CAPTURE, { page, width, theme })] });
 
+/** The tools turnRunner's broker serves for the feature map: the data tools, then page_capture. */
+const toolsOf = (caller: FeatureCaller) => [...chatToolsOf(() => null, caller, () => new Date()), pageCaptureTool(caller)];
+
 async function deps(llm: LLMProvider, png = PAGE_PNG) {
   const clock = new FakeClock("2026-12-17T09:00:00.000Z");
   const { store } = await newStore(clock);
@@ -51,7 +54,7 @@ async function deps(llm: LLMProvider, png = PAGE_PNG) {
     captured.push(input);
     return { status: 200, value: { png, width: input.width, theme: input.theme } };
   };
-  const broker = new ChatToolBroker(chatToolsOf(() => null, caller, () => clock.now()));
+  const broker = new ChatToolBroker(toolsOf(caller));
   const d: ChatDeps = { store, llm, broker, clock, scanner: new PatternEgressScanner(async () => [SECRET]), newTurnId: () => "ct_page" };
   return { d, store, captured };
 }
@@ -109,12 +112,12 @@ describe("page_capture in a chat turn", () => {
     const refused = scripted([], () => ({ ...capture("nowhere"), usage: big }));
     const b = await deps(refused);
     const refusing: FeatureCaller = async () => ({ status: 400, value: { error: "page must be one of tasks." } });
-    const r2 = await chatTurn({ ...b.d, broker: new ChatToolBroker(chatToolsOf(() => null, refusing, () => new Date())) }, "cs_4", "Compare the nowhere page.");
+    const r2 = await chatTurn({ ...b.d, broker: new ChatToolBroker(toolsOf(refusing)) }, "cs_4", "Compare the nowhere page.");
     expect(!r2.ok && r2.trajectory).toBeDefined();
   });
 
   it("call_feature refuses pages.capture and names page_capture; the OpenAPI document lists pages.capture", async () => {
-    const tools = chatToolsOf(() => null, async () => ({ status: 200, value: { png: PAGE_PNG } }), () => new Date());
+    const tools = toolsOf(async () => ({ status: 200, value: { png: PAGE_PNG } }));
     const callFeature = tools.find((t) => t.name === "call_feature")!;
     const r = await callFeature.call({ id: "pages.capture", input: { page: "tasks", width: 1280, theme: "light" } });
     expect(r.ok).toBe(false);

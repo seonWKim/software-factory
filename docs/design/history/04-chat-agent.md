@@ -1,5 +1,6 @@
 ## History
 
+- **The chat read the dashboard only as JSON** (until 2026-12-17, wi_a4468263; the page picture decision of 04-chat-agent.md). The feature-map tools and `call_feature` answered data, never a picture, so the model could not see a page or compare it with a mockup; the owner described both in words.
 - **`chat-agent.ts` held the turn and its step loop** (until 2026-12-16, wi_85ed358b; the parts decision of 04-chat-agent.md). `runSteps`, `ChatDeps` and the result types lived in it, so each feature that touched the loop, the imports or `ChatDeps` conflicted with parallel items. No behaviour changed.
 - **A turn running when the server drained stayed `running`** (until 2026-12-15, wi_99e0f287; the drain decision of 04-chat-agent.md). `close` called `closeAllConnections` at once; the turn's row was never ended, no message was stored, and only `CHAT_TURN_LOST_MS` (one hour) hid it.
 - **The cards were the items `show_cards` named, and nothing the reply said added one** (until 2026-12-15, wi_5a6fa161; the cards decision of 04-chat-agent.md). "No call, no card": "How's it going?" listed three items to merge with no Merge button when the model made no `show_cards` call.
