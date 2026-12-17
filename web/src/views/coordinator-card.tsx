@@ -88,7 +88,13 @@ function ActionRow({ a, now, titles }: { a: CoordinatorAction; now: number; titl
   );
 }
 
-function Body({ view, now, busy, onSwitch, titles }: { view: CoordinatorView; titles: ReadonlyMap<string, string>; now: number; busy: boolean; onSwitch(next: boolean): Promise<void> }) {
+/** The action rows; mounted only when there are actions, so a card with none makes no items request. */
+function ActionRows({ actions, now }: { actions: readonly CoordinatorAction[]; now: number }) {
+  const titles = useItemTitles();
+  return <>{actions.map((a) => <ActionRow key={`${a.cycle_id}:${a.seq}`} a={a} now={now} titles={titles} />)}</>;
+}
+
+function Body({ view, now, busy, onSwitch }: { view: CoordinatorView; now: number; busy: boolean; onSwitch(next: boolean): Promise<void> }) {
   const next = view.on && view.next_check_at !== null ? t("coordinator.next", { time: relativeTime(view.next_check_at, now) }) : null;
   return (
     <ul aria-label={t("coordinator.label")} className={cn("divide-y divide-border", LIST_BOX)}>
@@ -101,7 +107,7 @@ function Body({ view, now, busy, onSwitch, titles }: { view: CoordinatorView; ti
           {next !== null && <span title={localDateTime(view.next_check_at ?? "")}>{next}</span>}
         </>}
       />
-      {view.actions.map((a) => <ActionRow key={`${a.cycle_id}:${a.seq}`} a={a} now={now} titles={titles} />)}
+      {view.actions.length > 0 && <ActionRows actions={view.actions} now={now} />}
     </ul>
   );
 }
@@ -109,7 +115,6 @@ function Body({ view, now, busy, onSwitch, titles }: { view: CoordinatorView; ti
 /** The Coordinator card: its switch, current activity, next check and recent actions. */
 export function CoordinatorCard() {
   const now = useNow();
-  const titles = useItemTitles();
   const q = useCoordinator();
   const client = useQueryClient();
   // The token from the session read; a missing or stale one is refreshed and retried once by postJson.
@@ -124,7 +129,7 @@ export function CoordinatorCard() {
       {q.isError ? <ErrorNote error={q.error} /> : !q.data ? <Loading rows={2} label="loading.coordinator" onRetry={() => void q.refetch()} /> : (
         // One column with 16px between its blocks, so the switch's list and the empty state do not touch.
         <div className="flex flex-col gap-4">
-          <Body view={q.data} titles={titles} now={now} busy={busy} onSwitch={onSwitch} />
+          <Body view={q.data} now={now} busy={busy} onSwitch={onSwitch} />
           <Outcome error={error} done={null} />
           {q.data.on && q.data.actions.length === 0 && <EmptyState title={t("coordinator.noActions")} />}
         </div>
