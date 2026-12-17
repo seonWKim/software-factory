@@ -5,6 +5,7 @@ import { type ConflictCounts, conflictCounts } from "../shared/resolve.js";
 import { prNumber } from "../shared/change-ref.js";
 import { UNKNOWN_PROJECT_LABEL } from "../shared/project.js";
 import type { Alert, FactoryStore } from "../interfaces/factory-store.js";
+import { noFilesRefusal } from "../shared/commands.js";
 import { MERGE_REQUESTS_READ, pendingApproval, pendingMerge } from "../core/commands.js"; import { MERGE_QUEUED, mergeQueued } from "../shared/phase.js";
 import { blockingRunKind } from "../shared/policy.js";
 import { PERSON_PHASES, phaseOf } from "../shared/phase.js";
@@ -189,6 +190,7 @@ export function priorityInput(
     ...holdOf(decision, run, waiting.waiting_on_number),
     asked_by: blockingRunKind(it.blocked_reason, runs) ?? null,
     pending,
+    changes_nothing: noFilesRefusal(it, runs) !== null,
   };
 }
 

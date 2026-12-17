@@ -40,6 +40,13 @@ describe("statusOf", () => {
     it(`${name} → ${want}`, () => expect(statusOf(input)).toBe(want));
   }
 
+  it("gives needs_human for a plan that changes nothing, and the phase's status without the flag", () => {
+    const plan = item("READY", "human", "spec_pending");
+    expect(statusOf(plan, true)).toBe("needs_human");
+    expect(statusOf(plan)).toBe("needs_approval");
+    expect(statusOf(plan, false)).toBe("needs_approval");
+  });
+
   it("lists exactly eight statuses, each reachable", () => {
     expect(new Set(WORK_STATUSES).size).toBe(8);
     expect(new Set(cases.map((c) => c[2]))).toEqual(new Set(WORK_STATUSES));

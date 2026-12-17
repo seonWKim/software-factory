@@ -300,6 +300,8 @@ export interface ItemCommandRow {
   allowed: boolean;
   /** Why the viewer may not send it, in the controller's refusal words (through the Withholder); null when allowed. */
   reason: string | null;
+  /** The code of that refusal (always `not_allowed`: a grant refusal); null when allowed. The page words it by this code. */
+  reason_code: "not_allowed" | null;
   /**
    * A permission ask's paths (approve, retry or resolve only): the paths the run's needs_human names outside the
    * allowed paths, which the decision's button sends as `+paths`; or, on resolve only, the files of an out_of_scope
@@ -387,6 +389,7 @@ export async function itemCommands(
   it: WorkItem, runs: readonly Run[], grant: ActorGrant, text: (v: string) => Promise<string | null>, caps: SplitLimits | null = null,
 ): Promise<ItemCommandRow[]> {
   const reason = grant.allow ? null : await text(grant.reason);
+  const reason_code = grant.allow ? null : "not_allowed" as const;
   const asked = await askedPaths(it, runs, text);
   // Its state changes say how often the item stopped with its current blocked_reason, hold its one-time cap and name
   // its ignored triage runs (latestSpec, read only at the gate, which has a blocked_reason); none read when none is asked.
@@ -395,14 +398,14 @@ export async function itemCommands(
   const cmds = commandsFor(itemCommandState(it, runs)).filter((c) => APP_COMMANDS.includes(c.name) && !(nothing && c.name === "approve"));
   const stops = it.blocked_reason !== null ? stopCount(it, changes) : 0;
   const rows: ItemCommandRow[] = cmds.map((c) => ({
-    name: c.name, usage: c.usage, description: c.description, allowed: grant.allow, reason,
+    name: c.name, usage: c.usage, description: c.description, allowed: grant.allow, reason, reason_code,
     ...(asked.paths.length > 0 && asked.on.includes(c.name) ? { paths: asked.paths, ...(asked.scope ? { out_of_scope: true as const } : {}) } : {}),
     ...(stops >= REPEATED_STOP ? { repeated_stop: true as const } : {}),
     ...(nothing ? { changes_nothing: true as const } : {}),
   }));
   const over = caps && rows.some((r) => r.name === "approve") ? overCapRow(it, runs, changes, caps) : null;
   if (over) for (const r of rows) if (r.name === "approve") r.over_cap = over;
-  if (grant.restart === true && mergedIntoBase(it)) rows.push({ name: RESTART_COMMAND, usage: RESTART_COMMAND, description: RESTART_DESCRIPTION, allowed: grant.allow, reason });
+  if (grant.restart === true && mergedIntoBase(it)) rows.push({ name: RESTART_COMMAND, usage: RESTART_COMMAND, description: RESTART_DESCRIPTION, allowed: grant.allow, reason, reason_code });
   return rows;
 }
 
@@ -489,7 +492,7 @@ export async function itemProposals(d: UiDeps, id: WorkItemId, text: (v: string)
 export async function itemReplies(d: UiDeps, id: WorkItemId, text: (v: string | null) => Promise<string | null>) {
   const out = [];
   for (const r of await d.store.listAppCommandRequestsForItem(id, REPLIES_LIMIT)) {
-    out.push({ seq: r.seq, command: await text(r.command), created_at: r.created_at, handled_at: r.handled_at, refusal: await text(r.refusal) });
+    out.push({ seq: r.seq, command: await text(r.command), created_at: r.created_at, handled_at: r.handled_at, refusal: await text(r.refusal), refusal_code: r.refusal_code });
   }
   return out;
 }
