@@ -15,14 +15,14 @@ const same = async (v: string | null) => v;
 describe("waitingSpec", () => {
   it("carries each option's extra paths, done-when changes and uncovered paths", async () => {
     const option_changes = [{ option: "Only warn", extra_paths: ["docs/a.md", "docs/ci.md"], done_when: ["CI warns on an outside path"] }];
-    const spec = await waitingSpec(item, [triage({ ...triageSpec, decisions: [{ ...ask, option_changes }] })], same);
+    const spec = await waitingSpec(item, [triage({ ...triageSpec, decisions: [{ ...ask, option_changes }] })], same, []);
     expect(spec?.decisions[0]?.option_changes).toEqual([
       { option: "Only warn", extra_paths: ["docs/a.md", "docs/ci.md"], done_when: ["CI warns on an outside path"], uncovered_paths: ["docs/ci.md"] },
     ]);
   });
 
   it("an older spec whose options change nothing has no option changes", async () => {
-    const spec = await waitingSpec(item, [triage({ ...triageSpec, decisions: [ask] })], same);
+    const spec = await waitingSpec(item, [triage({ ...triageSpec, decisions: [ask] })], same, []);
     expect(spec?.decisions[0]).toMatchObject({ options: ask.options, default: "Fail the job", option_changes: [] });
   });
 });

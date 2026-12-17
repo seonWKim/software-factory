@@ -388,10 +388,11 @@ export async function itemCommands(
 ): Promise<ItemCommandRow[]> {
   const reason = grant.allow ? null : await text(grant.reason);
   const asked = await askedPaths(it, runs, text);
-  const nothing = noFilesRefusal(it, runs) !== null;
-  const cmds = commandsFor(itemCommandState(it, runs)).filter((c) => APP_COMMANDS.includes(c.name) && !(nothing && c.name === "approve"));
-  // Its state changes say how often the item stopped with its current blocked_reason, and hold its one-time cap (none read when neither is asked).
+  // Its state changes say how often the item stopped with its current blocked_reason, hold its one-time cap and name
+  // its ignored triage runs (latestSpec, read only at the gate, which has a blocked_reason); none read when none is asked.
   const changes = (it.blocked_reason !== null || caps) && grant.changes ? await grant.changes(it.id) : [];
+  const nothing = noFilesRefusal(it, runs, changes) !== null;
+  const cmds = commandsFor(itemCommandState(it, runs)).filter((c) => APP_COMMANDS.includes(c.name) && !(nothing && c.name === "approve"));
   const stops = it.blocked_reason !== null ? stopCount(it, changes) : 0;
   const rows: ItemCommandRow[] = cmds.map((c) => ({
     name: c.name, usage: c.usage, description: c.description, allowed: grant.allow, reason,
@@ -435,7 +436,7 @@ export async function needsYouCommands(
  * revision limit), from the latest applied triage run's stored output; null for any other item. Every text passes
  * `text` (the Withholder). Store reads only: the caller passes the item's runs and state changes (an ignored run is no plan).
  */
-export async function waitingSpec(it: WorkItem, runs: readonly Run[], text: (v: string | null) => Promise<string | null>, changes: readonly StateChange[] = []) {
+export async function waitingSpec(it: WorkItem, runs: readonly Run[], text: (v: string | null) => Promise<string | null>, changes: readonly StateChange[]) {
   const phase = phaseOf(it);
   if (phase !== "spec_pending" && phase !== "max_revisions") return null;
   const spec = latestSpec(runs, changes);
