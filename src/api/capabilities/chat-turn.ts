@@ -65,11 +65,11 @@ function causes(err: unknown): unknown[] {
   return seen;
 }
 
-
 /** The id fields of an overview.brief row (a short id, whether the owner may merge it now) and of an items.list row (the full id). */
 interface BriefRow { id: string; title: string | null; can_merge: boolean }
 interface ListRow { id: string; title: string | null; blocked_on?: unknown; merge?: { enabled?: unknown } | null }
 
+/** A held write as its card shows it. */
 export const HELD = { id: string(), tool: string(), summary: optional(string()), body: optional(string()) };
 
 /** chat.send's and chat.continue's answer. */
@@ -191,7 +191,6 @@ export async function turnRunner(
     return turn(text, clientSignal ? AbortSignal.any([clientSignal, drain.signal]) : drain.signal, () => drain.signal.aborted).finally(release);
   };
 }
-
 
 /** chat.send to the coordinator (design 05-coordinator): the owner's line is stored in the Factory thread; the controller's coordinator answers it there. */
 export async function sendToCoordinator(c: Ctx, text: string) {

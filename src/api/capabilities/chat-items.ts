@@ -24,7 +24,6 @@ export function previewOf(question: string | null): string | null {
   return text.length <= CHAT_PREVIEW_MAX ? text : `${text.slice(0, CHAT_PREVIEW_MAX - 1).trimEnd()}…`;
 }
 
-
 /** The most rows of the bulk card, and the most cards beside it, of one reply: the rest stay in the reply's words. */
 export const CARDS_MAX = 8;
 /** An item a turn's read returned: its id as the read gave it, its title and whether the owner may merge it now. */
@@ -40,8 +39,6 @@ export const ITEM_CARDS = object({
   cards: array(CARD),
   bulk: optional(object({ command: string(), rows: array(object({ id: string(), title: nullable(string()), why: jsonObject() })) })),
 });
-
-/** A held write as its card shows it. */
 
 /** The item detail fields chat.decision reads (src/ui/api.ts item). */
 export interface ChatItemDetail {

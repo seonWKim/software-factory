@@ -27,7 +27,6 @@ import { array, boolean, bytes, integer, jsonObject, nullable, number, object, o
 import { HELD, NO_MODEL, STARTERS_EACH, SUGGESTIONS_READ, type StarterItem, TURN_OUTPUT, askModel, sendToCoordinator, turnRunner } from "./chat-turn.js";
 import { CHAT_PREVIEW_MAX, decisionOf, itemDetail, previewOf, withItems } from "./chat-items.js";
 
-
 /**
  * chat.send's largest body: 5 images of 5 MB as base64 (4/3 larger) and the text around them (core/attachments.ts
  * MAX_CHAT_IMAGES and MAX_IMAGE_BYTES, which refuse each image by name; this only stops a body too large to read).
@@ -36,7 +35,6 @@ export const CHAT_SEND_MAX_BODY = 5 * Math.ceil((5 * 1024 * 1024 * 4) / 3) + 102
 
 /** chat.turns' answer when no limit is given. */
 export const CHAT_TURNS_LIMIT = 50;
-
 
 export const CHAT: readonly Declared[] = [
   declare({
