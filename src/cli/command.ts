@@ -27,6 +27,7 @@ export type { CleanupStore } from "../cleanup/index.js";
 import type { CleanupStore, PassResult } from "../cleanup/index.js";
 import type { Check } from "../core/health-check.js";
 import type { SkillStarter } from "../core/skill-eval-starter.js";
+import type { SqlDriver } from "../state/index.js";
 import type { UiDeps } from "../ui/deps.js";
 import type { UiPauses } from "../ui/pause-api.js";
 import type { MigrateDeps, UiMigrate } from "../ui/migrate-api.js";
@@ -53,6 +54,7 @@ type Clock = Awaited<ReturnType<PluginSet["clock"]>>;
 export interface UiPartsLike extends Required<Pick<UiDeps, "land" | "settings" | "commands" | "displayNames" | "tacit" | "skillImprove">> {
   readonly clock: Clock;
   readonly store: FactoryStore;
+  readonly db: SqlDriver;
   readonly scanner: EgressScanner;
   readonly pauses: UiPauses;
   readonly migrate: UiMigrate;

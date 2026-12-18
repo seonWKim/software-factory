@@ -435,7 +435,7 @@ export async function checkEnabledHooks(enabled: readonly string[], discovered?:
 
 export interface UiParts extends Required<Pick<import("./ui/deps.js").UiDeps, "land">> { // `land`: land.branch's owner check, project and git reads (design 10-event-driven)
   clock: Clock;
-  store: FactoryStore;
+  store: FactoryStore; db: import("./state/index.js").SqlDriver; // `db`: the UI routes' SQL driver (storeSql: a non-SQL store fails here)
   scanner: EgressScanner;
   /** The Settings page's write path (design §8, issue #236): the config base, repo, actor, store-only resolver, CSRF token. */
   settings: UiSettings;
@@ -464,7 +464,7 @@ export interface UiParts extends Required<Pick<import("./ui/deps.js").UiDeps, "l
 export async function buildUiParts(loaded: Loaded, opts: { identity: CliIdentity }): Promise<UiParts> {
   await mkdir(join(loaded.stateDir, "db"), { recursive: true, mode: 0o700 });
   const p = new Plugins(loaded), clock = await p.clock();
-  const secrets = await p.secrets(), store = await p.store(secrets, clock);
+  const secrets = await p.secrets(), store = await p.store(secrets, clock), db = storeSql(store);
   await store.migrate(); selectStepBrowser(loaded, { ...p.base, store, clock, chat: NO_AUTOMATION_CHAT }); // plugins.step_browser: what automation.run's Confirm runs on, its result posted to the owner's chat, down until wi_805e (design 08-schedules-actions)
   const scanner = await p.scanner(secrets);
   const { owner, name } = loaded.config.repo, token = newCsrfToken();
@@ -512,10 +512,10 @@ export async function buildUiParts(loaded: Loaded, opts: { identity: CliIdentity
     csrfToken: token,
     log: new ConsoleLogger(clock, "ui"),
   };
-  const profiles = new ProfileStore(storeSql(store)), displayNames = (ids: readonly string[]) => profiles.displayNames(ids);
+  const profiles = new ProfileStore(db), displayNames = (ids: readonly string[]) => profiles.displayNames(ids);
   const tacit = await uiTacit(loaded.plugins.tacit, (n) => createPlugin(loaded.registry, "tacit", n, p.base), { config: loaded.config, base: settingsBase(loaded), source: store, log: new ConsoleLogger(clock, "tacit") }); const land = (await import("./ui/land-api.js")).uiLand({ store, sandbox: sbx, repo: loaded.config.repo, user: opts.identity.user, request: landBranch, ownerRefusal: async () => refusalOf(await onProject(opts.identity.user, "approve_merge")), project: async () => (await settings.resolveProject())?.key ?? null }); // `factory land` (design 10-event-driven): the CLI identity as the owner, checked for approve_merge as the Merge button
   const migrate = (await import("./ui/migrate-api.js")).uiMigrate({ stateDir: loaded.stateDir, clock, runTimeoutMs: loaded.config.run_timeout_ms, githubApi: () => p.githubApi(), resolveProject }); // its GitHub client only for owner/name rows
-  return { clock, store, scanner, settings, commands, pauses, displayNames, tacit, migrate, changes, land, skillImprove: { hold: holdSkillDraft, reject: rejectSkillDraft, promote: promoteSkillDraft, wiring }, starter, close: () => identity.stop().then(() => store.close()) };
+  return { clock, store, db, scanner, settings, commands, pauses, displayNames, tacit, migrate, changes, land, skillImprove: { hold: holdSkillDraft, reject: rejectSkillDraft, promote: promoteSkillDraft, wiring }, starter, close: () => identity.stop().then(() => store.close()) };
 }
 
 const contextsCheck = (l: Loaded, home: string): import("./core/contexts.js").ContextsCheck => ({ home, expand: expandHome(home), real: (p) => { try { return realpathSync(p); } catch { return null; } }, repo: l.config.repo.path, state: l.stateDir, deny_paths: l.config.deny_paths }); // a runtime list is checked as load-config.ts checks the file's

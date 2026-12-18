@@ -49,6 +49,7 @@ export default defineCommand({
     const ui = await ctx.wiring.startUi(
       {
         store: parts.store,
+        db: parts.db,
         scanner: parts.scanner,
         clock: parts.clock,
         lease_ms: loaded.config.lease_ms,
