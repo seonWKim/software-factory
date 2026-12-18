@@ -237,7 +237,9 @@ describe("Calendar page", () => {
     show();
     await shownRange("2026-11-09", "2026-11-15");
     expect(document.querySelector('[data-event="work:standup"]')!.textContent).toContain("work");
-    expect(document.querySelector('[data-event="google-calendar:lunch"]')!.textContent).toContain("google-calendar");
+    // The chip names the calendar by its plugin's label, falling back to the source name; the id is not shown.
+    await waitFor(() => expect(document.querySelector('[data-event="google-calendar:lunch"]')!.textContent).toContain("· Google Calendar"));
+    expect(document.querySelector('[data-event="google-calendar:lunch"]')!.textContent).not.toContain("google-calendar");
   });
 
   it("Month shows the month's whole weeks, Monday first, the days outside it faint; every cell the same height, the day's number at its top right", async () => {
@@ -648,7 +650,8 @@ describe("Calendar page: event details", () => {
     fireEvent.click(document.querySelector<HTMLElement>('[data-event="google-calendar:holiday"]')!);
     const p = panel()!;
     expect(p.querySelector("[data-event-when] dd")!.textContent).toBe("Friday, November 13, 2026All day");
-    expect(p.textContent).toContain("google-calendar");
+    await waitFor(() => expect(panel()!.textContent).toContain("Google Calendar"));
+    expect(panel()!.textContent).not.toContain("google-calendar");
     expect(p.querySelector("[data-event-link], [data-event-notes]")).toBeNull();
   });
 

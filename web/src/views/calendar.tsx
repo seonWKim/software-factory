@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight, Plus, RefreshCw } from "lucide-react";
-import { type ReactNode, useMemo, useRef, useState } from "react";
-import { API, type CalendarDay, type CalendarEvent, type CalendarEvents, type CalendarSync, RECONNECT_ERROR, type Session, postCalendarSync, useApi, useCalendarEvents } from "../api.js";
+import { type ReactNode, useContext, useCallback, useMemo, useRef, useState } from "react";
+import { API, type CalendarDay, type CalendarEvent, type CalendarEvents, type CalendarSync, type CalendarView, RECONNECT_ERROR, type Session, postCalendarSync, useApi, useCalendarEvents } from "../api.js";
 import { Button } from "../components/ui/button.js";
 import { ButtonRow } from "../components/ui/button-row.js";
 import { Notice, PageHeader, PageToolbar } from "../components/ui/notice.js";
@@ -16,8 +16,8 @@ import { NewScheduleDialog, SchedulesTab } from "./schedules.js";
 import { cn } from "../lib/cn.js";
 import { Link } from "../nav.js";
 import { BASE } from "../pages.js";
-import { useReconnect } from "./calendar-connect.js";
-import { CalendarActionsContext } from "./calendar-event.js";
+import { calendarLabel, useReconnect } from "./calendar-connect.js";
+import { CalendarActionsContext, CalendarNamesContext } from "./calendar-event.js";
 import { EventDialog, type EventDialogTarget } from "./calendar-event-dialog.js";
 import { MonthGrid, WeekDays } from "./calendar-grid.js";
 
@@ -130,15 +130,19 @@ function StaleCalendar({ calendar: c }: { calendar: CalendarSync }) {
 }
 
 /** The connected sources with no sync yet (none failed either): their days are unknown until the first sync. */
-function UnsyncedCalendars({ unsynced }: { unsynced: readonly CalendarSync[] }) {
+function UnsyncedCalendars({ unsynced, s }: { unsynced: readonly CalendarSync[]; s: SyncDays }) {
+  const nameOf = useContext(CalendarNamesContext);
   if (unsynced.length === 0) return null;
   return (
-    <Notice tone="info" title={t("calendar.neverSynced")}>
-      {unsynced.map((c) => (
-        <p key={c.source} data-calendar-unsynced={c.source} className="text-pretty break-words">
-          {c.source}
-        </p>
-      ))}
+    <Notice tone="info" title={t("calendarPage.unsyncedTitle")}>
+      <div className="space-y-3">
+        {unsynced.map((c) => (
+          <p key={c.source} data-calendar-unsynced={c.source} className="text-pretty break-words">
+            {t("calendarPage.unsyncedLine", { label: nameOf(c.source) })}
+          </p>
+        ))}
+        <SyncButton s={s} label={t("calendarPage.syncNow")} />
+      </div>
     </Notice>
   );
 }
@@ -222,7 +226,7 @@ function Events({ v, view, label, month, s, filter }: { v: CalendarEvents; view:
         </Notice>
       )}
       <StaleCalendars calendar={v.calendar} />
-      <UnsyncedCalendars unsynced={unsynced} />
+      <UnsyncedCalendars unsynced={unsynced} s={s} />
       {s.error !== null && <Notice tone="bad">{s.error}</Notice>}
       {unsynced.length === 0 && days.some((d) => !d.synced) && (
         <Notice tone="info">
@@ -283,9 +287,12 @@ function CalendarTab({ switcher }: { switcher: ReactNode }) {
   const [newSchedule, setNewSchedule] = useState(false);
   const newButton = useRef<HTMLButtonElement>(null);
   const refetch = q.refetch;
+  const calendarView = useApi<CalendarView>(API.calendar).data;
+  const names = useCallback((source: string) => calendarLabel(calendarView, source), [calendarView]);
   const actions = useMemo(() => ({ newOn: (date: string) => setDialog({ kind: "new", date }), edit: (event: CalendarEvent) => setDialog({ kind: "edit", event }), refetch }), [refetch]);
   return (
     <CalendarActionsContext.Provider value={actions}>
+    <CalendarNamesContext.Provider value={names}>
     <PageToolbar>
       {switcher}
       {/* One row (09-dashboard-tasks-calendar): the view switch, Previous / Today / Next, the period, then a quiet Sync at the end.
@@ -328,6 +335,7 @@ function CalendarTab({ switcher }: { switcher: ReactNode }) {
     </Card>
     {newSchedule && <NewScheduleDialog action="agent" returnFocusTo={newButton} onClose={() => { setNewSchedule(false); void refetch(); }} />}
     {dialog !== null && v !== undefined && <EventDialog target={dialog} zone={v.time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone} onClose={() => setDialog(null)} onSaved={refetch} />}
+    </CalendarNamesContext.Provider>
     </CalendarActionsContext.Provider>
   );
 }

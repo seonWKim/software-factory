@@ -7,6 +7,7 @@ import { Dialog } from "../components/ui/dialog.js";
 import { LINK_CLASS } from "../components/ui/link-style.js";
 import { ChipButton, Popover } from "../components/ui/popover.js";
 import { t } from "../i18n/index.js";
+import { RawDetails } from "./display.js";
 import { cn } from "../lib/cn.js";
 import { linkParts, plainText } from "../lib/plain-text.js";
 
@@ -36,6 +37,9 @@ interface CalendarActions {
 }
 /** Provided by the page (calendar.tsx); with none (a grid shown alone) events are read-only. */
 export const CalendarActionsContext = createContext<CalendarActions | null>(null);
+
+/** Provided by the page: a source's plain calendar name (its plugin's label). With none, the source name itself. */
+export const CalendarNamesContext = createContext<(source: string) => string>((source) => source);
 
 /** The Edit and Delete buttons of a local event's details, under them. */
 function LocalActions({ onEdit, onDelete }: { onEdit: () => void; onDelete: () => void }) {
@@ -203,7 +207,8 @@ function EventDetail({ event, showSource }: { event: CalendarEvent; showSource: 
   const d = event.details;
   const when = eventWhen(event);
   const zone = d?.time_zone && !event.all_day && d.time_zone !== browserZone() ? d.time_zone : null;
-  const calendar = d?.calendar ?? event.source;
+  const nameOf = useContext(CalendarNamesContext);
+  const calendar = d?.calendar ?? nameOf(event.source);
   const notes = d?.description ? plainText(d.description) : "";
   const guests = d ? people(d) : [];
   return (
@@ -219,7 +224,7 @@ function EventDetail({ event, showSource }: { event: CalendarEvent; showSource: 
             <span aria-hidden data-colour className={cn("size-2 shrink-0 rounded-pill", colourOf(event.source))} />
             <span data-raw className="min-w-0 wrap-anywhere">{calendar}</span>
           </p>
-          {showSource && calendar !== event.source && <p data-raw className="text-xs text-text-2">{event.source}</p>}
+          {showSource && calendar !== event.source && <RawDetails className="text-xs text-text-2"><p>{event.source}</p></RawDetails>}
         </Row>
         {d?.location && (
           <Row icon={MapPin} term={t("calendarPage.eventLocation")} data-event-location="">
