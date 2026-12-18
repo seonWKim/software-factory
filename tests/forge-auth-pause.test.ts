@@ -7,6 +7,7 @@ import type { ToolResult } from "../src/shared/tool-broker.js";
 import { pipeline } from "./helpers/harness.js";
 import { claimNext } from "./helpers/bus-claim.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // Design §5 Restarts: a 401 or 403 from the forge pauses implement-type claims (implement and update) for every
 // worker, for auth_pause_ms (default retry_max_ms). Other run kinds go on. One comment and one log line per pause.
@@ -50,12 +51,12 @@ describe("forge-auth pause", () => {
     const start = f.clock.now().getTime();
     await f.step();
     f.clock.advance(f.config.retry_max_ms - 1);
-    expect(await f.w1.tick()).toBe(false);
-    expect(await f.w2.tick()).toBe(false);
+    expect(await requestThenTick(f.store, f.clock, () => f.w1.tick())).toBe(false);
+    expect(await requestThenTick(f.store, f.clock, () => f.w2.tick())).toBe(false);
     expect((await f.runs(a, "implement")).map((r) => r.status)).toEqual(["failed", "queued"]);
     f.clock.advance(1);
     expect(f.clock.now().getTime()).toBe(start + f.config.retry_max_ms);
-    expect(await f.w2.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.w2.tick())).toBe(true);
     await f.controller.tickRuns();
     expect((await f.runs(a, "implement")).map((r) => r.status)).toEqual(["failed", "succeeded"]);
     await f.step();
@@ -76,8 +77,8 @@ describe("forge-auth pause", () => {
     const a = await f.submit();
     const b = await f.submit();
     // Triage both: two implement runs queued.
-    await f.w1.tick();
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     await f.controller.tickRuns();
     // While a's agent runs, w2 takes b's implement, whose preflight is refused: the pause starts there.
     let first = true;
@@ -85,7 +86,7 @@ describe("forge-auth pause", () => {
       if (first) {
         first = false;
         f.clock.advance(1_000);
-        await f.w2.tick();
+        await requestThenTick(f.store, f.clock, () => f.w2.tick());
         f.clock.advance(1_000);
       }
       return { output: { summary: "s", next_steps: "n" } };
@@ -93,7 +94,7 @@ describe("forge-auth pause", () => {
     f.broker.responses["forge.preflight"] = [{ ok: true, content: {} }, AUTH];
     // a's run, already past its preflight, finishes: its push and PR are outbound's (RFC 0015 M7), so no forge
     // refusal reaches the run.
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     await f.controller.tickRuns();
     await f.controller.tickRuns();
 
@@ -115,7 +116,7 @@ describe("forge-auth pause", () => {
     f.runner.script.implement = () => ({ output: { summary: "s", next_steps: "n" } });
     f.broker.responses["forge.preflight"] = [AUTH];
     // a's review is queued too: claim until b's implement retry has run its preflight.
-    while (f.broker.responses["forge.preflight"].length > 0 && (await f.w1.tick())) await f.controller.tickRuns();
+    while (f.broker.responses["forge.preflight"].length > 0 && (await requestThenTick(f.store, f.clock, () => f.w1.tick()))) await f.controller.tickRuns();
     await f.controller.tickRuns();
     expect(pauseComments()).toHaveLength(2);
     expect(lines()).toHaveLength(2);
@@ -155,11 +156,11 @@ describe("forge-auth pause", () => {
     const f = await pipeline({ config: { workers: 2 } });
     const a = await f.submit();
     const b = await f.submit();
-    await f.w1.tick();
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     await f.controller.tickRuns();
     f.broker.responses["forge.preflight"] = [AUTH, AUTH];
-    await Promise.all([f.w1.tick(), f.w2.tick()]);
+    await Promise.all([requestThenTick(f.store, f.clock, () => f.w1.tick()), requestThenTick(f.store, f.clock, () => f.w2.tick())]);
     await f.controller.tickRuns();
     expect((await f.runs(a, "implement"))[0]!.outcome).toMatchObject({ error_code: "forge_auth" });
     expect((await f.runs(b, "implement"))[0]!.outcome).toMatchObject({ error_code: "forge_auth" });

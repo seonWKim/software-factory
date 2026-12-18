@@ -13,6 +13,7 @@ import { answersDetail, splitAnswers } from "../src/shared/command-notes.js";
 import { alice, issueRef } from "./helpers/fakes/config.js";
 import { claimNext } from "./helpers/bus-claim.js";
 import { pipeline } from "./helpers/harness.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // `/note <text>` (design 04-gate-commands, 2026-11-23): the owner adds a note at any open stage; it is stored on the
 // item as an `owner_note` state change with no stage change, shown in the item's thread, and read into the review and
@@ -106,7 +107,7 @@ describe("/note on an item", () => {
   it("in review: stored, no stage changes, and the review's approver notes carry it, so the line built differently is no finding", async () => {
     const h = await harness();
     const it = await h.approved();
-    await h.w1.tick(); // the implement run
+    await requestThenTick(h.store, h.clock, () => h.w1.tick()); // the implement run
     await h.controller.tickRuns();
     const inReview = await h.item(it);
     expect(inReview.stage).toBe("REVIEW");
