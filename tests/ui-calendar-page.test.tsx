@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { type FunctionComponent, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CalendarEvent, CalendarEvents, CalendarSync } from "../web/src/api.js";
+import { en } from "../web/src/i18n/en.js";
 
 // tsconfig.test.json checks this file without JSX, so the page is built with createElement and its .tsx module is
 // loaded by a specifier the node check skips (as tests/ui-tasks-page.test.tsx does).
@@ -137,7 +138,7 @@ describe("Calendar page", () => {
     const toolbar = (await screen.findByRole("radiogroup", { name: "Calendar view" }, SLOW)).parentElement!;
     expect(toolbar.hasAttribute("data-calendar-toolbar")).toBe(true);
     await within(toolbar).findByRole("button", { name: "Sync" }, SLOW);
-    expect(within(toolbar).getAllByRole("radio").map((b) => b.textContent)).toEqual(["Week", "Month", "All", "Human", "Agent"]);
+    expect(within(toolbar).getAllByRole("radio").map((b) => b.textContent)).toEqual(["Week", "Month", "All", "Mine", "Factory"]);
     // Previous, Next and Sync are icon buttons: their names are their aria-labels.
     expect(within(toolbar).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["Previous week", "Today", "Next week", "Sync", "New event"]);
     const order = [...toolbar.querySelectorAll("[role=radiogroup], button:not([role=radio]), h2")].map((e) => e.tagName === "H2" ? "period" : e.getAttribute("aria-label") ?? e.textContent);
@@ -518,17 +519,17 @@ describe("Calendar page: remembered toggles", () => {
     return within(group).getAllByRole("radio").filter((r) => r.getAttribute("aria-checked") === "true").map((r) => r.textContent);
   };
 
-  it("Week | Month and All | Human | Agent open on the last choice, kept across a return to the page; the period still opens on today", async () => {
+  it("Week | Month and All | Mine | Factory open on the last choice, kept across a return to the page; the period still opens on today", async () => {
     show();
     await shownRange("2026-11-09", "2026-11-15");
     press("Month");
-    press("Agent");
+    press("Factory");
     press("Next month");
     await shownRange("2026-11-30", "2027-01-03");
     cleanup();
     show();
     expect(await checked("Calendar view")).toEqual(["Month"]);
-    expect(await checked("Show entries")).toEqual(["Agent"]);
+    expect(await checked("Show entries")).toEqual(["Factory"]);
     // The month holding today (Nov 12), not December where the owner left it.
     await shownRange("2026-10-26", "2026-12-06");
   });
@@ -670,22 +671,22 @@ describe("Calendar page: event details", () => {
     expect(p.querySelector("[data-event-notes]")).not.toBeNull();
   });
 
-  describe("the All / Human / Agent filter", () => {
+  describe("the All / Mine / Factory filter", () => {
     beforeEach(() => {
       events["2026-11-14"] = [{ ...ev("sch_1:2026-11-14T07:00:00.000Z", "07:00", "agent"), kind: "agent", title: "Daily digest" }, { ...ev("sch_1:next", "08:00", "agent"), kind: "agent", title: "Daily digest", next: true }];
     });
     const chips = () => [...document.querySelectorAll<HTMLElement>("[data-event]")].map((e) => e.dataset.event);
     const pick = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
 
-    it("is a SegmentedControl All, Human, Agent in that order, All checked on load", async () => {
+    it("is a SegmentedControl All, Mine, Factory in that order, All checked on load", async () => {
       show();
       await screen.findByText("event holiday", undefined, SLOW);
       const group = screen.getByRole("radiogroup", { name: "Show entries" });
-      expect(within(group).getAllByRole("radio").map((r) => r.textContent)).toEqual(["All", "Human", "Agent"]);
+      expect(within(group).getAllByRole("radio").map((r) => r.textContent)).toEqual(["All", "Mine", "Factory"]);
       expect(screen.getByRole("radio", { name: "All" }).getAttribute("aria-checked")).toBe("true");
     });
 
-    /** The fold lines on screen: each day's "N agent runs". */
+    /** The fold lines on screen: each day's "N factory jobs". */
     const folds = () => [...document.querySelectorAll<HTMLElement>("[data-agent-runs]")];
     const panels = () => [...document.querySelectorAll<HTMLElement>("dialog[open][data-popover]")];
 
@@ -694,24 +695,24 @@ describe("Calendar page: event details", () => {
       show();
       await screen.findByText("Brunch", undefined, SLOW);
       const day = document.querySelector<HTMLElement>('[data-day="2026-11-14"]')!;
-      expect([...day.querySelectorAll("[data-chip]")].map((c) => c.textContent)).toEqual(["11:00Brunch", "2 agent runs"]);
-      expect(folds().map((f) => f.getAttribute("aria-label"))).toEqual(["2 agent runs on Sat, Nov 14"]);
+      expect([...day.querySelectorAll("[data-chip]")].map((c) => c.textContent)).toEqual(["11:00Brunch", "2 factory jobs"]);
+      expect(folds().map((f) => f.getAttribute("aria-label"))).toEqual(["Factory jobs on Saturday, November 14"]);
       expect(document.querySelector('[data-day="2026-11-13"] [data-agent-runs]')).toBeNull();
     });
 
-    it("the line opens to list the day's runs, in Week, Month and the compact month; the next slot says Next run, and an entry's details have no Edit or Delete", async () => {
+    it("the line opens to list the day's runs, in Week, Month and the compact month; the next slot says Runs next, and an entry's details have no Edit or Delete", async () => {
       events["2026-11-15"] = [{ ...ev("sch_2:x", "06:00", "agent"), kind: "agent", title: "Weekly review" }];
       show();
       await screen.findByText("event holiday", undefined, SLOW);
       const opens = async () => {
-        expect(folds().map((f) => f.getAttribute("aria-label"))).toEqual(["2 agent runs on Sat, Nov 14", "1 agent run on Sun, Nov 15"]);
+        expect(folds().map((f) => f.getAttribute("aria-label"))).toEqual(["Factory jobs on Saturday, November 14", "Factory jobs on Sunday, November 15"]);
         fireEvent.click(folds()[0]!);
         const [list] = panels();
-        expect(list!.querySelector("h2")!.textContent).toBe("2 agent runs on Sat, Nov 14");
+        expect(list!.querySelector("h2")!.textContent).toBe("Factory jobs on Saturday, November 14");
         expect(entries(list)).toEqual(["agent:sch_1:2026-11-14T07:00:00.000Z", "agent:sch_1:next"]);
         const [ran, next] = [...list!.querySelectorAll<HTMLElement>("[data-event]")];
         expect(ran!.textContent).toBe("07:00Daily digest");
-        expect(within(next!).getByText("Next run").closest("[data-level]")?.getAttribute("data-level")).toBe("info");
+        expect(within(next!).getByText("Runs next").closest("[data-level]")?.getAttribute("data-level")).toBe("info");
         fireEvent.click(next!);
         expect(panels()).toHaveLength(2);
         expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
@@ -726,7 +727,7 @@ describe("Calendar page: event details", () => {
       cleanup();
       vi.stubGlobal("innerWidth", 390);
       show();
-      fireEvent.click(await screen.findByRole("button", { name: "Sat, Nov 14, no events, 2 agent runs" }, SLOW));
+      fireEvent.click(await screen.findByRole("button", { name: "Sat, Nov 14, no events, 2 factory jobs" }, SLOW));
       fireEvent.click(folds()[0]!);
       expect(entries(await screen.findByRole("dialog", undefined, SLOW))).toEqual(["agent:sch_1:2026-11-14T07:00:00.000Z", "agent:sch_1:next"]);
     });
@@ -741,39 +742,39 @@ describe("Calendar page: event details", () => {
       const rows = (date: string) => [...document.querySelectorAll<HTMLElement>(`[role=table] [data-day="${date}"] [data-chip]`)];
       await waitFor(() => expect(rows("2026-11-20")).toHaveLength(3), SLOW);
       const texts = (date: string) => rows(date).map((c) => (c.matches("[data-agent-runs]") ? [...c.querySelectorAll("span")].map((s) => s.textContent) : c.textContent));
-      // Its two texts are the same count: "N agent runs" from 1024px, "N runs" in a narrower cell, which would cut the first.
-      expect(texts("2026-11-19")).toEqual(["08:00event x", "09:00event y", ["1 agent run", "1 run"]]);
-      expect(texts("2026-11-20")).toEqual(["08:00event a", "+4 more", ["2 agent runs", "2 runs"]]);
+      // Its two texts are the same count: "N factory jobs" from 1024px, "N jobs" in a narrower cell, which would cut the first.
+      expect(texts("2026-11-19")).toEqual(["08:00event x", "09:00event y", ["1 factory job", "1 job"]]);
+      expect(texts("2026-11-20")).toEqual(["08:00event a", "+4 more", ["2 factory jobs", "2 jobs"]]);
       // "+4 more" lists the owner's events only; the runs have their own line.
       fireEvent.click(rows("2026-11-20")[1]!);
       expect(entries(panels()[0])).toEqual(["a", "b", "c", "d", "e"].map((id) => `google-calendar:${id}`));
     });
 
-    it("Human hides the agent runs and Agent hides human events, in Week and Month", async () => {
+    it("Mine hides the factory jobs and Factory hides the owner events, in Week and Month", async () => {
       show();
       await screen.findByText("event holiday", undefined, SLOW);
-      pick("Human");
+      pick("Mine");
       expect(chips()).toContain("google-calendar:holiday");
       expect(folds()).toHaveLength(0);
-      pick("Agent");
+      pick("Factory");
       expect(chips()).toEqual([]);
       expect(folds()).toHaveLength(1);
       pick("Month");
       await screen.findByRole("table", undefined, SLOW);
       expect(chips()).toEqual([]);
       expect(folds()).toHaveLength(1);
-      pick("Human");
+      pick("Mine");
       expect(folds()).toHaveLength(0);
     });
 
-    it("with Agent picked the toolbar's primary action is New schedule, starting at Asks an agent, and it adds the agent schedule (owner: add agent schedules was gone)", async () => {
+    it("with Factory picked the primary action is New scheduled job, starting at Asks an agent, and it adds the agent schedule (owner: add agent schedules was gone)", async () => {
       show();
       await screen.findByText("event holiday", undefined, SLOW);
       const toolbar = document.querySelector<HTMLElement>("[data-calendar-toolbar]")!;
-      expect(within(toolbar).queryByRole("button", { name: "New schedule" })).toBeNull();
-      pick("Agent");
+      expect(within(toolbar).queryByRole("button", { name: "New scheduled job" })).toBeNull();
+      pick("Factory");
       expect(within(toolbar).queryByRole("button", { name: "New event" })).toBeNull();
-      fireEvent.click(within(toolbar).getByRole("button", { name: "New schedule" }));
+      fireEvent.click(within(toolbar).getByRole("button", { name: "New scheduled job" }));
       const dialog = await screen.findByRole("dialog", { name: "New schedule" }, SLOW);
       expect(within(dialog).getByLabelText("Does").textContent).toContain("Asks an agent");
       fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Morning review" } });
@@ -781,8 +782,23 @@ describe("Calendar page: event details", () => {
       fireEvent.click(within(dialog).getByRole("button", { name: "Add schedule" }));
       await waitFor(() => expect(screen.queryByRole("dialog", { name: "New schedule" })).toBeNull(), SLOW);
       expect(schedulePosts).toEqual([{ path: "add", token: TOKEN, body: expect.objectContaining({ id: "morning-review", title: "Morning review", action: "agent", body: "Review yesterday's merges." }) }]);
-      pick("Human");
+      pick("Mine");
       expect(within(toolbar).getByRole("button", { name: "New event" })).toBeTruthy();
+    });
+
+    it("names its entries factory jobs: 1 and 3 on a day, a hint under Factory, and no calendar string says agent", async () => {
+      events["2026-11-15"] = [{ ...ev("sch_2:x", "06:00", "agent"), kind: "agent", title: "Weekly review" }];
+      events["2026-11-13"] = [...(events["2026-11-13"] ?? []), ...[1, 2, 3].map((n) => ({ ...ev(`sch_3:${n}`, "06:00", "agent"), kind: "agent" as const }))];
+      show();
+      await screen.findByText("event holiday", undefined, SLOW);
+      expect(screen.getByText("1 factory job")).toBeTruthy();
+      expect(screen.getByText("3 factory jobs")).toBeTruthy();
+      expect(screen.queryByText("Jobs the factory runs on a schedule. New job adds one.")).toBeNull();
+      pick("Factory");
+      expect(screen.getByText("Jobs the factory runs on a schedule. New job adds one.")).toBeTruthy();
+      const calendarStrings = Object.entries(en).filter(([k]) => k.startsWith("calendarPage."));
+      expect(calendarStrings.length).toBeGreaterThan(0);
+      expect(calendarStrings.filter(([, v]) => /agent/i.test(String(v)))).toEqual([]);
     });
   });
 });

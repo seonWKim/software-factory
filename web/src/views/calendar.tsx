@@ -317,7 +317,7 @@ function CalendarTab({ switcher }: { switcher: ReactNode }) {
           {filter === "agent" ? (
             <Button ref={newButton} variant="primary" data-capture-open="new-agent-schedule" onClick={() => setNewSchedule(true)}>
               <Plus aria-hidden className="size-4" />
-              {t("schedules.new")}
+              {t("calendarPage.newJob")}
             </Button>
           ) : (
             <Button variant="primary" onClick={() => setDialog({ kind: "new", date: iso(new Date()) })}>
@@ -328,6 +328,7 @@ function CalendarTab({ switcher }: { switcher: ReactNode }) {
         </span>
       </div>
     </PageToolbar>
+    {filter === "agent" && <p className="text-sm text-muted-foreground">{t("calendarPage.factoryHint")}</p>}
     {/* The week or month, named by the period for assistive tech; the toolbar holds its visible title. */}
     <Card label={label}>
       {q.isError ? <ErrorNote error={q.error} /> : !v ? <Loading rows={3} label="loading.calendar" onRetry={() => void q.refetch()} /> : <Events v={v} view={view} label={label} month={iso(focus).slice(0, 7)} s={s} filter={filter} />}

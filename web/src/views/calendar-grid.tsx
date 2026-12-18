@@ -31,7 +31,7 @@ function entriesOf(day: CalendarDay): { own: CalendarEvent[]; runs: CalendarEven
   return { own: events.filter((e) => e.kind !== "agent"), runs: events.filter((e) => e.kind === "agent") };
 }
 
-const runsLabel = (n: number) => t(n === 1 ? "calendarPage.agentRun" : "calendarPage.agentRuns", { n });
+const runsLabel = (n: number) => t(n === 1 ? "calendarPage.factoryJob" : "calendarPage.factoryJobs", { n });
 
 /**
  * A day's click handler: a press on its empty area (not on an event, a button or a link, and not inside a panel opened
@@ -174,16 +174,16 @@ function FoldRow({ events, name, title, showSource, children, ...data }: { event
   );
 }
 
-/** A day's agent entries as its one last line, "N agent runs", which opens to list them; nothing for a day with none. `narrow` (a Month cell) says "N runs" below 1024px, where "N agent runs" would be cut. */
+/** A day's scheduled entries as its one last line, "N factory jobs", which opens to list them; nothing for a day with none. `narrow` (a Month cell) says "N jobs" below 1024px, where "N factory jobs" would be cut. */
 function AgentRuns({ date, runs, showSource, narrow = false }: { date: string; runs: readonly CalendarEvent[]; showSource: boolean; narrow?: boolean }) {
   if (runs.length === 0) return null;
   const label = runsLabel(runs.length);
-  const name = t("calendarPage.agentRunsOn", { runs: label, day: dayLabel(date) });
+  const name = t("calendarPage.factoryJobsOn", { day: longDay(date) });
   return (
     <FoldRow events={runs} name={name} title={name} showSource={showSource} data-agent-runs={date}>
       <Bot aria-hidden className={cn("size-3.5 shrink-0", AGENT_TONE)} />
       <span className={cn("min-w-0 truncate tabular-nums", narrow && "max-lg:hidden")}>{label}</span>
-      {narrow && <span className="truncate tabular-nums lg:hidden">{t(runs.length === 1 ? "calendarPage.run" : "calendarPage.runs", { n: runs.length })}</span>}
+      {narrow && <span className="truncate tabular-nums lg:hidden">{t(runs.length === 1 ? "calendarPage.job" : "calendarPage.jobs", { n: runs.length })}</span>}
     </FoldRow>
   );
 }
