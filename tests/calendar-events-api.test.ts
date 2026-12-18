@@ -28,7 +28,7 @@ import { newStore } from "./helpers/store.js";
 // tests/ui-calendar-page.test.tsx. server.ts and health.ts are not loaded: they import the Settings modules.
 const dom = await builtinEnvironments.jsdom.setup(globalThis, {});
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
-const { cleanup, render, screen } = await import("@testing-library/react");
+const { cleanup, render, screen, waitFor, within } = await import("@testing-library/react");
 const { createElement } = await import("react");
 // tsconfig.test.json checks this file without JSX, so the page's .tsx module is loaded by a specifier the node check skips.
 const PAGE_MODULE = "../web/src/views/calendar.js";
@@ -59,6 +59,7 @@ async function serve(connected: string[], sync: boolean) {
     const u = new URL(url, "http://127.0.0.1");
     const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
     if (u.pathname === "/api/v1/session") return json(200, { csrf_token: "tok_page", actor: "local:owner", commands: true });
+    if (u.pathname === "/api/v1/calendar") return json(200, { plugins: [{ name: "google-calendar", label: "Google Calendar", connected: true }] });
     if (u.pathname !== "/api/v1/calendar/events") return json(404, { error: "Not found." });
     const r = await readCalendarEvents(d, u.searchParams.get("from"), u.searchParams.get("to"));
     return json(r.status, r.value);
@@ -79,14 +80,17 @@ describe("Calendar page over the server read", () => {
     await screen.findByText("event review", undefined, SLOW);
     expect(entries()).toEqual(["google-calendar:review"]);
     expect(screen.queryByText("No calendar is connected.")).toBeNull();
-    expect(screen.queryByText("Not synced yet")).toBeNull();
+    expect(screen.queryByText("Waiting for the first sync")).toBeNull();
   });
 
-  it("a connected calendar that never synced says \"Not synced yet\", not \"No calendar is connected\"", async () => {
+  it("a connected calendar that never synced says it waits for the first sync, by its label, with Sync now", async () => {
     await serve(["google-calendar"], false);
     show();
-    const notice = (await screen.findByText("Not synced yet", undefined, SLOW)).closest("[role=status]");
-    expect(notice?.querySelector('[data-calendar-unsynced="google-calendar"]')?.textContent).toBe("google-calendar");
+    const notice = (await screen.findByText("Waiting for the first sync", undefined, SLOW)).closest("[role=status]");
+    const line = notice?.querySelector('[data-calendar-unsynced="google-calendar"]');
+    await waitFor(() => expect(line?.textContent).toBe("Google Calendar: no events loaded yet. Sync now to see them."));
+    expect(line?.textContent).not.toBe("google-calendar");
+    expect(within(notice as HTMLElement).getAllByRole("button", { name: "Sync now" })).toHaveLength(1);
     expect(screen.queryByText("No calendar is connected.")).toBeNull();
     expect(screen.queryByRole("link", { name: "Connect a calendar in Settings" })).toBeNull();
   });
