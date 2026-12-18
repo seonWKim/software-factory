@@ -14,6 +14,7 @@ import { cleanScanner } from "./helpers/fakes/config.js";
 import { claimNext, claimRequested } from "./helpers/bus-claim.js";
 import { pipeline } from "./helpers/harness.js";
 import { issue, newStore, system, w1, w2 } from "./helpers/store.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // Design §5 Restarts, stalls: a run that ends `stalled` (the model printed nothing for stall_ms) is an infra
 // failure (decision of 2026-11-23): its retry is queued under the step's key with backoff, it counts toward
@@ -53,10 +54,10 @@ async function stalled(answers: (boolean | "throw")[] = [], error = "no model ou
   const llm = probeLLM(answers);
   const prober = new ControllerRole({ store: f.store, source: f.source, auth: new FakeAuth(), clock: f.clock, config: f.config, log: f.log, scanner: cleanScanner, llm });
   const a = await f.submit();
-  await f.w1.tick(); // triage
+  await requestThenTick(f.store, f.clock, () => f.w1.tick()); // triage
   await f.controller.tickRuns();
   const stalledAt = f.clock.now().getTime();
-  await f.w1.tick(); // implement: stalls
+  await requestThenTick(f.store, f.clock, () => f.w1.tick()); // implement: stalls
   await f.controller.tickRuns();
   return { ...f, a, llm, prober, stalledAt };
 }
@@ -126,7 +127,7 @@ describe("stalled runs", () => {
     // Still paused once the probe time has passed but no probe has answered.
     f.clock.advance(PROBE_MS + 1);
     expect(await claimNext(f.store, f.clock, w1, kinds)).toBeNull();
-    expect(await f.w2.tick()).toBe(false);
+    expect(await requestThenTick(f.store, f.clock, () => f.w2.tick())).toBe(false);
   });
 
   it("a failed probe moves the pause 10 minutes later; a successful one lets claims resume and the retry completes", async () => {
@@ -143,14 +144,14 @@ describe("stalled runs", () => {
     expect(f.llm.requests[0]!.messages).toHaveLength(1);
     const t1 = f.clock.now().getTime();
     expect(await f.store.getClaimPause("model_stall")).toBe(iso(t1 + PROBE_MS));
-    expect(await f.w1.tick()).toBe(false);
+    expect(await requestThenTick(f.store, f.clock, () => f.w1.tick())).toBe(false);
 
     // A probe that throws is a failed probe too.
     f.clock.advance(PROBE_MS);
     await f.prober.tickModelProbe();
     const t2 = f.clock.now().getTime();
     expect(await f.store.getClaimPause("model_stall")).toBe(iso(t2 + PROBE_MS));
-    expect(await f.w1.tick()).toBe(false);
+    expect(await requestThenTick(f.store, f.clock, () => f.w1.tick())).toBe(false);
     expect(await modelStallLine(f.store)).toBe(`agents paused: model not answering since ${localWithOffset(iso(f.stalledAt))}, next probe at ${localWithOffset(iso(t2 + PROBE_MS))}`);
     expect(await modelStallChecks(f.store)).toEqual([{ ok: false, msg: "agents paused: model not answering", since: iso(f.stalledAt), next: iso(t2 + PROBE_MS) }]);
 
@@ -206,7 +207,7 @@ describe("one silent run or a silent model (decision of 2026-11-20)", () => {
     const llm = probeLLM(answers);
     const prober = new ControllerRole({ store: f.store, source: f.source, auth: new FakeAuth(), clock: f.clock, config: f.config, log: f.log, scanner: cleanScanner, llm });
     const a = await f.submit();
-    await f.w1.tick(); // triage
+    await requestThenTick(f.store, f.clock, () => f.w1.tick()); // triage
     await f.controller.tickRuns();
     const { item: reviewed } = await f.store.createWorkItem(issue(300), system, { enqueue: { kind: "review", idempotency_key: "other-review" } });
     const other = (await claimRequested(f.store, f.clock, (await f.store.listRuns(reviewed.id))[0]!, w2, ["review"], 3_600_000))!;
@@ -215,7 +216,7 @@ describe("one silent run or a silent model (decision of 2026-11-20)", () => {
       f.clock.advance(outputAgo);
     }
     const stalledAt = f.clock.now().getTime();
-    await f.w1.tick(); // implement: stalls
+    await requestThenTick(f.store, f.clock, () => f.w1.tick()); // implement: stalls
     await f.controller.tickRuns();
     return { ...f, a, other, llm, prober, stalledAt };
   }
@@ -307,9 +308,9 @@ describe("a stalled run's output tail", () => {
   it("keeps the transcript's last TAIL_CHARS characters", async () => {
     const f = await pipeline({ implement: () => stalledRun() });
     const a = await f.submit();
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     await f.controller.tickRuns();
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     const [run] = await f.runs(a, "implement");
     expect(run!.outcome).toMatchObject({ status: "failed", error_code: AGENT_STALLED, detail: SILENCE, output_tail: transcript.slice(-TAIL_CHARS) });
   });
@@ -317,9 +318,9 @@ describe("a stalled run's output tail", () => {
   it("is null when the egress scan flags it, and the run is still agent_stalled", async () => {
     const f = await pipeline({ implement: () => stalledRun(`${transcript}SECRETISH\n`), scanner: flagging });
     const a = await f.submit();
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     await f.controller.tickRuns();
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     const [run] = await f.runs(a, "implement");
     expect(run!.outcome).toMatchObject({ status: "failed", error_code: AGENT_STALLED, detail: SILENCE, output_tail: null });
   });
@@ -337,7 +338,7 @@ describe("a stalled run's output tail", () => {
       enqueue: { kind: "resolve", idempotency_key: `${item.id}:resolve:l0:r1`, input: { notes: "" } },
     });
     if (!moved.ok) throw new Error("setup");
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     return (await f.runs(moved.item, "resolve"))[0]!;
   }
 
@@ -467,7 +468,7 @@ describe("stalls in a row on one item (decision of 2026-11-23)", () => {
     const llm = probeLLM([]);
     const prober = new ControllerRole({ store: f.store, source: f.source, auth: new FakeAuth(), clock: f.clock, config: f.config, log: f.log, scanner: cleanScanner, llm });
     const a = await f.submit();
-    await f.w1.tick(); // triage
+    await requestThenTick(f.store, f.clock, () => f.w1.tick()); // triage
     await f.controller.tickRuns();
     /** Runs the next queued implement run: past its backoff and the stall pause, then applied. */
     const next = async () => {
@@ -475,7 +476,7 @@ describe("stalls in a row on one item (decision of 2026-11-23)", () => {
       if (queued?.not_before && queued.not_before > f.clock.now().toISOString()) f.clock.set(queued.not_before);
       f.clock.advance(PROBE_MS);
       await prober.tickModelProbe();
-      await f.w1.tick();
+      await requestThenTick(f.store, f.clock, () => f.w1.tick());
       await f.controller.tickRuns();
     };
     return { ...f, a, next, prober };

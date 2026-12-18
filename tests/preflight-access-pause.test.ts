@@ -4,6 +4,7 @@ import type { ToolResult } from "../src/shared/tool-broker.js";
 import { claimNext } from "./helpers/bus-claim.js";
 import { pipeline } from "./helpers/harness.js";
 import { issue, newStore, system, w1 } from "./helpers/store.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // Design §5 Restarts (issue #216): a push_access or pr_api preflight check that fails other than with a 401/403 is
 // `preflight_access`. It pauses implement and update claims for every worker (its own `preflight_access` row of
@@ -72,10 +73,10 @@ describe("preflight-access pause", () => {
     const a = await f.submit();
     await f.step();
     f.clock.advance(f.config.retry_max_ms - 1);
-    expect(await f.w1.tick()).toBe(false);
-    expect(await f.w2.tick()).toBe(false);
+    expect(await requestThenTick(f.store, f.clock, () => f.w1.tick())).toBe(false);
+    expect(await requestThenTick(f.store, f.clock, () => f.w2.tick())).toBe(false);
     f.clock.advance(1);
-    expect(await f.w2.tick()).toBe(true);
+    expect(await requestThenTick(f.store, f.clock, () => f.w2.tick())).toBe(true);
     await f.controller.tickRuns();
     expect((await f.runs(a, "implement")).map((r) => r.status)).toEqual(["failed", "succeeded"]);
   });
@@ -93,11 +94,11 @@ describe("preflight-access pause", () => {
     const f = await pipeline({ config: { workers: 2 } });
     const a = await f.submit();
     const b = await f.submit();
-    await f.w1.tick();
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     await f.controller.tickRuns();
     f.broker.responses["forge.preflight"] = [ACCESS, ACCESS];
-    await Promise.all([f.w1.tick(), f.w2.tick()]);
+    await Promise.all([requestThenTick(f.store, f.clock, () => f.w1.tick()), requestThenTick(f.store, f.clock, () => f.w2.tick())]);
     await f.controller.tickRuns();
     expect((await f.runs(a, "implement"))[0]!.outcome).toMatchObject({ error_code: "preflight_access" });
     expect((await f.runs(b, "implement"))[0]!.outcome).toMatchObject({ error_code: "preflight_access" });
@@ -121,8 +122,8 @@ describe("preflight-access pause", () => {
     const f = await pipeline({ config: { workers: 2 } });
     await f.submit();
     const b = await f.submit();
-    await f.w1.tick();
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     await f.controller.tickRuns();
     // While a's agent runs, w2 takes b's implement, whose push_access check fails: the pause starts there.
     let first = true;
@@ -130,13 +131,13 @@ describe("preflight-access pause", () => {
       if (first) {
         first = false;
         f.clock.advance(1_000);
-        await f.w2.tick();
+        await requestThenTick(f.store, f.clock, () => f.w2.tick());
         f.clock.advance(1_000);
       }
       return { output: { summary: "s", next_steps: "n" } };
     };
     f.broker.responses["forge.preflight"] = [{ ok: true, content: {} }, ACCESS];
-    await f.w1.tick();
+    await requestThenTick(f.store, f.clock, () => f.w1.tick());
     await f.controller.tickRuns();
     await f.controller.tickRuns();
     expect((await f.runs(b, "implement"))[0]!.outcome).toMatchObject({ error_code: "preflight_access" });

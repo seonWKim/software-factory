@@ -6,6 +6,7 @@ import { claimRequested } from "./helpers/bus-claim.js";
 import { FakeGitHubClient } from "./helpers/fakes/github.js";
 import { pipeline } from "./helpers/harness.js";
 import { runComments, waitFor } from "./helpers/fakes/config.js";
+import { requestThenTick } from "./helpers/request-then-tick.js";
 
 // The review run's cheap checks before any agent call, and the CI results in the review prompt (issue #223).
 
@@ -289,7 +290,7 @@ describe("review cheap checks: unchanged head", () => {
       id: cur.id, expected_version: cur.version, patch: { blocked_on: "none", blocked_reason: null },
       actor: { kind: "system", id: "system:test" }, reason: "test_requeue", enqueue: { kind: "review", idempotency_key: "paused" },
     });
-    const tick = f.w1.tick();
+    const tick = requestThenTick(f.store, f.clock, () => f.w1.tick());
     await waitFor(() => held, "the review to start");
     await f.store.pauseWorkers({ count: 1 }, "github:1");
     f.clock.advance(f.config.tick_ms);
