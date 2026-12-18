@@ -270,7 +270,7 @@ describe("poll, tick, heartbeat and lease keys apply at the next tick or lease r
     const it0 = await h.submit();
     await h.set("lease_ms", 45_000);
     const claim = vi.spyOn(h.store, "claimRun");
-    await h.w1.tick();
+    await requestThenTick(h.store, h.clock, () => h.w1.tick());
     expect(claim.mock.calls[0]![0].lease_ms).toBe(45_000);
     expect((await h.runs(it0))[0]!.status).toBe("succeeded");
   });
