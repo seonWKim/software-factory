@@ -6,6 +6,7 @@ import type { Clock } from "../interfaces/clock.js";
 import type { EgressScanner } from "../shared/egress-scanner.js";
 import type { FactoryStore } from "../interfaces/factory-store.js";
 import type { SharedStorage } from "../interfaces/shared-storage.js";
+import type { SqlDriver } from "../state/index.js";
 import type { UiChanges } from "./changes.js";
 import type { UiCommands } from "./commands.js";
 import type { FactoryStatus } from "./factory-status.js";
@@ -17,6 +18,8 @@ import type { UiSettings } from "./settings-api.js";
 
 export interface UiDeps {
   store: FactoryStore;
+  /** The SQL driver for routes that read tables directly; optional so hand-built deps in tests stay valid. */
+  db?: SqlDriver;
   scanner: EgressScanner;
   clock: Clock;
   /** Running runs whose last heartbeat is older than this are highlighted. */

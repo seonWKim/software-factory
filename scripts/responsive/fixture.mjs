@@ -92,6 +92,7 @@ export async function startFixture(extend = () => ({})) {
   const ui = await startUi(
     {
       store,
+      db: storeSql(store),
       scanner: new PatternEgressScanner(async () => []),
       clock,
       lease_ms: LEASE,
