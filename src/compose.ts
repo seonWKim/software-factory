@@ -435,8 +435,7 @@ export async function checkEnabledHooks(enabled: readonly string[], discovered?:
 
 export interface UiParts extends Required<Pick<import("./ui/deps.js").UiDeps, "land">> { // `land`: land.branch's owner check, project and git reads (design 10-event-driven)
   clock: Clock;
-  store: FactoryStore;
-  db: import("./state/index.js").SqlDriver; // the UI routes' SQL driver (storeSql: a non-SQL store fails here)
+  store: FactoryStore; db: import("./state/index.js").SqlDriver; // `db`: the UI routes' SQL driver (storeSql: a non-SQL store fails here)
   scanner: EgressScanner;
   /** The Settings page's write path (design §8, issue #236): the config base, repo, actor, store-only resolver, CSRF token. */
   settings: UiSettings;
